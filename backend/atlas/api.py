@@ -138,7 +138,7 @@ def company_discovery(q:str=Query(default="",max_length=200),location:str=Query(
     industry:str=Query(default="",pattern=r"^[0-9.]{0,6}$"),year:int|None=Query(default=None,ge=1900,le=2200),
     turnover_min:float|None=Query(default=None,ge=0,le=1e15,allow_inf_nan=False),turnover_max:float|None=Query(default=None,ge=0,le=1e15,allow_inf_nan=False),
     employees_min:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),employees_max:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),
-    status:Literal['active','inactive','all']='active',sort:Literal['turnover','employees','name']='turnover',
+    status:Literal['active','inactive','all']='active',sort:Literal['turnover','employees','wage','name']='turnover',
     limit:int=Query(default=25,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000),
     profitable_3y:bool=False,turnover_growing:bool=False,employees_growing:bool=False,margin_falling:bool=False):
     require_publication()

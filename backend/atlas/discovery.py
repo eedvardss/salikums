@@ -7,6 +7,7 @@ from .domain import search_text
 from .industry_catalogue import industry_options, SOURCE_URL, CLASSIFICATION
 from .wages import latest_for_companies
 from .discovery_signals import growth_predicates
+from . import wage_index
 
 TAX = 'pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata'
 
@@ -64,6 +65,7 @@ def rebuild(conn):
         conn.execute(f'DROP TABLE IF EXISTS {name}')
         conn.execute(f'ALTER TABLE {name}_next RENAME TO {name}')
         conn.execute(f'ANALYZE {name}')
+    wage_index.rebuild(conn)
 
 def ready(conn):
     if not conn.execute(text("SELECT to_regclass('discovery_state')")).scalar():
@@ -110,11 +112,14 @@ def discover(q='', location='', industry='', year=None, turnover_min=None,turnov
     growth_joins,growth_conditions=growth_predicates(profitable_3y,turnover_growing,employees_growing,margin_falling)
     conditions.extend(growth_conditions)
     where=' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
-    ordering={'turnover':'f.turnover DESC NULLS LAST','employees':'f.employees DESC NULLS LAST','name':'c.name ASC'}.get(sort,'f.turnover DESC NULLS LAST')
+    ordering={'turnover':'f.turnover DESC NULLS LAST','employees':'f.employees DESC NULLS LAST','wage':'w.monthly_gross DESC NULLS LAST','name':'c.name ASC'}.get(sort,'f.turnover DESC NULLS LAST')
     join='FROM discovery_companies c LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'+growth_joins
     with engine().connect() as c:
         at=ready(c)
         total=c.execute(text(f'SELECT count(*) {join} WHERE {where}'),params).scalar_one()
+        if sort == 'wage':
+            wage_index.ready(c)
+            join += ' LEFT JOIN discovery_wages w ON w.company_number=c.registration_number'
         rows=c.execute(text(f'SELECT c.*,f.turnover,f.employees,f.source_id AS report_id {join} WHERE {where} ORDER BY {ordering},c.registration_number LIMIT :limit OFFSET :offset'),params).mappings()
         items=[{k:v for k,v in dict(r).items() if k not in ('search_name','search_address')} for r in rows]
         wages=latest_for_companies(c,[item['registration_number'] for item in items],at.isoformat())

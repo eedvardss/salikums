@@ -107,7 +107,7 @@ const fields = [
 const supportedQuery = (query: string) => {
   const next = new URLSearchParams(query);
   const sort = next.get("sort");
-  if (sort !== null && sort !== "turnover" && sort !== "employees") {
+  if (sort !== null && !["turnover", "employees", "wage"].includes(sort)) {
     next.delete("sort");
     next.delete("offset");
   }
@@ -118,8 +118,8 @@ const initial = (params: URLSearchParams) =>
     fields.map((k) => [
       k,
       (k === "sort"
-        ? params.get(k) === "employees"
-          ? "employees"
+        ? ["employees", "wage"].includes(params.get(k) || "")
+          ? params.get(k)
           : "turnover"
         : discoverySignals.includes(k as (typeof discoverySignals)[number])
           ? signalValue(params.get(k))
@@ -498,6 +498,7 @@ export default function CompanyDiscovery() {
             options={[
               { value: "turnover", label: "Pēc apgrozījuma" },
               { value: "employees", label: "Pēc darbinieku skaita" },
+              { value: "wage", label: "Pēc vidējās algas" },
             ]}
             onValueChange={(v) => set("sort", v, 0)}
           />
