@@ -71,6 +71,9 @@ export default function MapExplorer() {
   const [layers, setLayers] = useState(false);
   const [parcels, setParcels] = useState(false);
   const [buildings, setBuildings] = useState(false);
+  const [buildings3d, setBuildings3d] = useState(true);
+  const buildings3dRef = useRef(buildings3d);
+  buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
   buildingsRef.current = buildings;
   const [object, setObject] = useState<{
@@ -107,6 +110,7 @@ export default function MapExplorer() {
     if (chosen) params.set(chosen.kind, chosen.id);
     if (parcelsRef.current) params.set("parcels", "1");
     if (buildingsRef.current) params.set("buildings", "1");
+    params.set("3d", buildings3dRef.current ? "1" : "0");
     window.history.replaceState(null, "", `/map?${params}`);
   };
 
@@ -132,6 +136,7 @@ export default function MapExplorer() {
       setSelection({ kind: "address", id: address });
     setParcels(params.get("parcels") === "1");
     setBuildings(params.get("buildings") === "1");
+    setBuildings3d(params.get("3d") !== "0");
     maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
     let m: maplibregl.Map;
     try {
@@ -178,7 +183,14 @@ export default function MapExplorer() {
           source: name,
           minzoom: 13,
           layout: { visibility: "none" },
-          paint: { "raster-opacity": name === "buildings" ? 0.38 : 0.8 },
+          paint:
+            name === "parcels"
+              ? {
+                  "raster-opacity": 1,
+                  "raster-saturation": -1,
+                  "raster-brightness-max": 0.3,
+                }
+              : { "raster-opacity": 0.38 },
         });
       }
       m.addSource("selected-object", { type: "geojson", data: empty });
@@ -311,6 +323,22 @@ export default function MapExplorer() {
     );
     saveView();
   }, [parcels, buildings, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    // Liberty switches to extruded buildings at z14. Extend its flat layer
+    // above that zoom when 3D is off, preserving all building footprints.
+    if (m.getLayer("building"))
+      m.setLayerZoomRange("building", 13, buildings3d ? 14 : 24);
+    if (m.getLayer("building-3d"))
+      m.setLayoutProperty(
+        "building-3d",
+        "visibility",
+        buildings3d ? "visible" : "none",
+      );
+    saveView();
+  }, [buildings3d, ready]);
 
   useEffect(() => {
     if (ready) saveView();
@@ -646,6 +674,14 @@ export default function MapExplorer() {
           {layerError && <p role="alert">{layerError}</p>}
           <p>Ielas, vietvārdi un ēku kontūras</p>
           <small>OpenFreeMap · OpenStreetMap</small>
+          <label>
+            <input
+              type="checkbox"
+              checked={buildings3d}
+              onChange={(e) => setBuildings3d(e.target.checked)}
+            />
+            3D ēkas
+          </label>
           <label>
             <input
               type="checkbox"
