@@ -9,10 +9,12 @@ import {
   YAxis,
   Tooltip,
   ResponsiveContainer,
+  ReferenceDot,
 } from "recharts";
 import { date, number } from "@/lib/format";
 import {
   wageChartPoints,
+  wageForYear,
   wageChange,
   wageChangeAmount,
   wagePeriod,
@@ -37,10 +39,12 @@ function unavailableLabel(point: WagePoint | null) {
 
 export function CompanyWageMetric({
   point,
+  year,
   selected,
   onSelect,
 }: {
   point: WagePoint | null;
+  year?: number;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -66,11 +70,11 @@ export function CompanyWageMetric({
         {available && <small>€/mēn.</small>}
       </strong>
       <span className="centrs-change company-wage-period">
-        {point && wagePeriod(point.period)}
+        {point ? wagePeriod(point.period) : year ? `${year}. gads` : ""}
         {change && <span> · {change}</span>}
         {!available && (
           <span>
-            {point ? " · " : ""}
+            {point || year ? " · " : ""}
             {unavailableLabel(point)}
           </span>
         )}
@@ -94,11 +98,17 @@ function WageTooltip({ point }: { point: WagePoint }) {
   );
 }
 
-export default function CompanyWages({ wages }: { wages: Wages }) {
+export default function CompanyWages({
+  wages,
+  year,
+}: {
+  wages: Wages;
+  year?: number;
+}) {
   const kinds = [...new Set(wages.history.map((point) => point.period_kind))];
-  const [chosenKind, setKind] = useState<WagePoint["period_kind"]>(
-    wages.latest?.period_kind || "quarter",
-  );
+  const preferredKind = wageForYear(wages, year)?.period_kind || "annual";
+  const [choice, setKind] = useState({ year, kind: preferredKind });
+  const chosenKind = choice.year === year ? choice.kind : preferredKind;
   const kind = kinds.includes(chosenKind) ? chosenKind : kinds[0] || chosenKind;
   const rows = useMemo(
     () =>
@@ -111,9 +121,10 @@ export default function CompanyWages({ wages }: { wages: Wages }) {
     () => wageChartPoints(wages.history, kind),
     [wages.history, kind],
   );
-  const newest = rows[0] || null;
+  const newest =
+    year == null ? rows[0] || null : wageForYear(wages, year, kind);
   const change = changeText(newest);
-  const source = newest || wages.latest;
+  const source = newest || rows[0] || wages.latest;
   return (
     <section
       className="company-wages"
@@ -136,16 +147,20 @@ export default function CompanyWages({ wages }: { wages: Wages }) {
               <button
                 key={value}
                 aria-pressed={kind === value}
-                onClick={() => setKind(value)}
+                onClick={() => setKind({ year, kind: value })}
               >
                 {value === "quarter" ? "Pa ceturkšņiem" : "Pa gadiem"}
               </button>
             ))}
         </div>
-        {newest && (
+        {(newest || year) && (
           <p className="company-wage-current">
-            <span>{wagePeriod(newest.period)}</span>
-            {change && newest.change_from && (
+            <span>
+              {newest
+                ? wagePeriod(newest.period)
+                : `${year}. gads · VID dati nav pieejami`}
+            </span>
+            {change && newest?.change_from && (
               <span>
                 {change} pret {wagePeriod(newest.change_from)}
               </span>
@@ -205,12 +220,26 @@ export default function CompanyWages({ wages }: { wages: Wages }) {
                 }}
                 activeDot={{ r: 4 }}
               />
+              {newest?.status === "estimated" &&
+                newest.estimated_monthly_gross_eur != null && (
+                  <ReferenceDot
+                    x={
+                      points.find((point) => point.period === newest.period)
+                        ?.label
+                    }
+                    y={newest.estimated_monthly_gross_eur}
+                    r={5}
+                    fill="#1d6653"
+                    stroke="white"
+                    strokeWidth={2}
+                  />
+                )}
             </LineChart>
           </ResponsiveContainer>
         </div>
       ) : (
         <p className="empty-inline company-wage-empty">
-          {wageUnavailable(newest || wages.latest)}
+          {wageUnavailable(newest)}
         </p>
       )}
       <div className="company-wage-disclosures">
@@ -280,8 +309,10 @@ export default function CompanyWages({ wages }: { wages: Wages }) {
             </p>
             <p>
               VID dati attiecas uz šo juridisko personu, arī tad, ja augšā
-              izvēlēts konsolidētais UR pārskats. VID ceturkšņi un gadi nav
-              atkarīgi no UR pārskata izvēles.
+              izvēlēts konsolidētais UR pārskats. Algas kartīte rāda izvēlētā
+              gada VID aplēsi; ja gada datu nav, tā rāda šī gada jaunāko
+              pieejamo ceturksni ar norādītu periodu. Grafiks saglabā pilno
+              vēsturi.
             </p>
             <p>
               Maksājumu kavējumi, parādi, korekcijas, atšķirīgas iemaksu likmes

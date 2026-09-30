@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  wageForYear,
   wagePeriod,
   wageValue,
   wageChange,
@@ -11,6 +12,8 @@ import {
 
 const point = (period = "2026-Q2", extra = {}) => ({
   period,
+  year: Number(period.slice(0, 4)),
+  quarter: period.includes("Q") ? Number(period.at(-1)) : null,
   period_kind: period.includes("Q") ? "quarter" : "annual",
   estimated_monthly_gross_eur: 2746.02,
   status: "estimated",
@@ -18,6 +21,57 @@ const point = (period = "2026-Q2", extra = {}) => ({
   change_amount_eur: 580.92,
   change_percent: 26.83,
   ...extra,
+});
+
+test("report year selects its annual estimate instead of the latest VID quarter", () => {
+  const annual2024 = point("2024", { estimated_monthly_gross_eur: 1500 });
+  const annual2025 = point("2025", { estimated_monthly_gross_eur: 1800 });
+  const latest = point("2026-Q2");
+  const wages = {
+    latest,
+    history: [latest, point("2025-Q4"), annual2025, annual2024],
+  };
+  assert.equal(wageForYear(wages, 2024), annual2024);
+  assert.equal(wageForYear(wages, 2025), annual2025);
+  assert.equal(wageForYear(wages, 2023), null);
+  assert.equal(wageForYear(wages), latest);
+});
+
+test("missing annual data uses only the newest quarter within the selected year", () => {
+  const quarter = point("2024-Q3");
+  const wages = {
+    latest: point("2026-Q2"),
+    history: [point("2024-Q1"), quarter, point("2025")],
+  };
+  assert.equal(wageForYear(wages, 2024), quarter);
+  assert.equal(wageForYear(wages, 2023), null);
+  assert.equal(wageForYear(wages, 2024, "annual"), null);
+});
+
+test("suppressed annual and quarterly records never fall back to earlier readable wages", () => {
+  const annual = point("2025", { status: "small_group" });
+  const quarter = point("2024-Q4", { status: "missing_contributions" });
+  const wages = {
+    latest: point("2026-Q2"),
+    history: [annual, point("2025-Q4"), point("2024-Q1"), quarter],
+  };
+  assert.equal(wageForYear(wages, 2025), annual);
+  assert.equal(wageValue(wageForYear(wages, 2025)), "—");
+  assert.equal(wageForYear(wages, 2024), quarter);
+  assert.equal(wageValue(wageForYear(wages, 2024)), "—");
+});
+
+test("chart mode selects the matching kind without mutating history", () => {
+  const quarter = point("2025-Q4");
+  const annual = point("2025");
+  const wages = {
+    latest: point("2026-Q2"),
+    history: [quarter, annual, point("2025-Q1")],
+  };
+  const before = [...wages.history];
+  assert.equal(wageForYear(wages, 2025, "quarter"), quarter);
+  assert.equal(wageForYear(wages, 2025, "annual"), annual);
+  assert.deepEqual(wages.history, before);
 });
 const text = (value) => value.replace(/\s/g, " ");
 

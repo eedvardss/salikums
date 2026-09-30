@@ -40,6 +40,28 @@ export type Wages = {
   invalid_period_records?: number;
 };
 
+// A report-year selection must never fall back to another year's VID figure.
+// Prefer an annual estimate; otherwise use the latest reported quarter in that
+// year, retaining its status rather than skipping a suppressed/missing value.
+export function wageForYear(
+  wages: Wages,
+  year?: number,
+  kind?: WagePoint["period_kind"],
+): WagePoint | null {
+  if (year == null) return wages.latest;
+  const points = [
+    ...wages.history,
+    ...(wages.latest ? [wages.latest] : []),
+  ].filter(
+    (point) => point.year === year && (!kind || point.period_kind === kind),
+  );
+  return (
+    points.find((point) => point.period_kind === "annual") ||
+    points.sort((a, b) => (b.quarter || 0) - (a.quarter || 0))[0] ||
+    null
+  );
+}
+
 export function wagePeriod(period: string): string {
   const quarter = /^(\d{4})-Q([1-4])$/.exec(period);
   return quarter

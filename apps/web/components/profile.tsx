@@ -26,6 +26,7 @@ import RegistryView from "@/components/registry-view";
 import CompanyAddress from "@/components/company-address";
 import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
+import { wageForYear } from "@/lib/wages";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import {
@@ -564,14 +565,15 @@ export default function Centrs({
                       </button>
                     ))}
                   <CompanyWageMetric
-                    point={wages.latest}
+                    point={wageForYear(wages, selected?.year)}
+                    year={selected?.year}
                     selected={chartView === "wages" || !selected}
                     onSelect={() => setChartView("wages")}
                   />
                 </div>
                 <div className="centrs-chart-view">
                   {chartView === "wages" || !selected ? (
-                    <CompanyWages wages={wages} />
+                    <CompanyWages wages={wages} year={selected?.year} />
                   ) : (
                     <>
                       <div
