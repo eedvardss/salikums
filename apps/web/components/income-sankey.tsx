@@ -22,7 +22,7 @@ function grouped(flows: Flow[]): Flow[] {
   const result = flows.filter((f) => f.kind === "profit" || f.kind === "loss");
   const keep = flows
     .filter((f) => !result.includes(f))
-    .filter((f, i) => i < 3 || f.kind === "tax");
+    .filter((f, i) => i < 2 || f.kind === "tax");
   const rest = flows.filter((f) => !keep.includes(f) && !result.includes(f));
   const extra: Flow[] =
     rest.length > 1
@@ -48,8 +48,8 @@ export default function IncomeSankey({ report }: { report: Financial }) {
     );
   const left = grouped(data.inputs),
     right = grouped(data.outputs);
-  const height = 330,
-    gap = 12;
+  const height = 244,
+    gap = 6;
   // Preserve proportional widths while reserving readable space for tiny flows.
   let low = 0,
     high = height / data.total;

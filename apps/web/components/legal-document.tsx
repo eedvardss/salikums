@@ -11,8 +11,10 @@ const routes = [
 
 export default function LegalDocument({
   documentKey,
+  children,
 }: {
   documentKey: LegalDocumentKey;
+  children?: React.ReactNode;
 }) {
   const document = getLegalDocument(documentKey);
   return (
@@ -33,6 +35,7 @@ export default function LegalDocument({
           </Link>
         ))}
       </nav>
+      {children}
       <div className="legal-body">
         {document.sections.map((section) => (
           <section

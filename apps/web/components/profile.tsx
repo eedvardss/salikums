@@ -681,6 +681,11 @@ export default function Centrs({
                     <h2>Publiskie iepirkumi</h2>
                     <span>{number(contracts.rows.length)} ieraksti</span>
                   </div>
+                  <p className="procurement-profile-link">
+                    <Link href={`/procurement?company=${id}`}>
+                      Meklēt šī uzņēmuma iepirkumu ierakstos
+                    </Link>
+                  </p>
                   <SupplementalSection section={contracts} company={id} />
                 </>
               )}
@@ -712,6 +717,12 @@ export default function Centrs({
               sources={data.sources}
               snapshot={data.coverage.snapshot_at}
             />
+            <Link
+              className="text-action"
+              href={`/data-corrections?company=${id}`}
+            >
+              Ziņot par kļūdu šajā profilā
+            </Link>
           </div>
         </section>
       </main>

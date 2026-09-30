@@ -21,6 +21,24 @@ def test_industry_and_address_routes_validate_before_data_access():
     assert client.get('/api/v1/companies/40003900010/address?limit=51').status_code == 422
     assert client.get('/api/v1/companies/40003900010/address?offset=-1').status_code == 422
 
+@pytest.mark.parametrize('path', [
+    '/api/v1/companies?q=private-query', '/api/v1/companies/40003900010',
+    '/api/v1/companies/40003900010/relationships?depth=4',
+    '/api/v1/companies/40003900010/address',
+    '/api/v1/companies/40003900010/competitors?year=2025',
+    '/api/v1/sources', '/api/v1/discovery/options', '/api/v1/discovery',
+    '/api/v1/funding', '/api/v1/funding/missing', '/api/v1/procurement?q=private-query',
+    '/api/v1/people?q=private-query', '/api/v1/person-directory?q=private-query',
+    '/api/v1/professionals?q=private-query',
+])
+def test_public_release_disabled_returns_unavailable_without_database(monkeypatch,path):
+    monkeypatch.setenv('ATLAS_PUBLIC_MODE','true')
+    monkeypatch.delenv('ATLAS_PUBLIC_LAUNCH_APPROVED',raising=False)
+    response=client.get(path)
+    assert response.status_code == 503
+    assert response.headers['cache-control'] == 'no-store'
+    assert 'private-query' not in response.text and '40003900010' not in response.text
+
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Requires imported local PostgreSQL snapshot')
 def test_real_search_detail_graph_and_export():
     response=client.get('/api/v1/companies?q=paraugfirma'); assert response.status_code==200

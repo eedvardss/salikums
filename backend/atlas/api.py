@@ -6,11 +6,17 @@ from . import discovery, funding
 from fastapi import FastAPI, Query, Response
 from sqlalchemy.exc import SQLAlchemyError
 from . import services
+from .publication import PublicationUnavailable, require_publication
 
 app=FastAPI(title="Company Atlas API",version="0.1.0",description="Public-source Latvian company research. Source-aware figures; missing values remain null.")
 
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches
+
+@app.exception_handler(PublicationUnavailable)
+async def publication_not_enabled(request,exc):
+    from fastapi.responses import JSONResponse
+    return JSONResponse(status_code=503,content={"detail":"Datu publicēšana šajā pakalpojumā vēl nav iespējota."},headers={"Cache-Control":"no-store"})
 
 @app.exception_handler(services.ProfessionalNotFound)
 async def missing_professional(request, exc):
@@ -54,6 +60,7 @@ def health_alias(): return services.health()
 
 @app.get("/api/v1/sources")
 def source_status():
+    require_publication()
     from .db import engine
     with engine().connect() as conn:
         data=services.snapshot(conn)
@@ -83,6 +90,7 @@ def industry_comparison(registration_number:str, year:int=Query(ge=1900,le=2200)
     scope:Literal['class','division']='class', sort:Literal['turnover','profit_after_tax','margin','employees']='turnover',
     direction:Literal['asc','desc']='desc', similar:bool=False, offset:int=Query(default=0,ge=0,le=10000)):
     from .competitors import load
+    require_publication()
     if not re.fullmatch(r'\d{11}', registration_number):
         from fastapi import HTTPException
         raise HTTPException(422,'Nederīgs reģistrācijas numurs.')
@@ -94,6 +102,7 @@ def industry_comparison(registration_number:str, year:int=Query(ge=1900,le=2200)
 def company_address(registration_number:str, limit:int=Query(default=10,ge=1,le=50),
     offset:int=Query(default=0,ge=0,le=100000)):
     from .address_context import get_company_address
+    require_publication()
     return get_company_address(registration_number,limit,offset)
 
 @app.get("/api/v1/companies/{registration_number}",response_model=CompanyOverview)
@@ -113,7 +122,9 @@ def person_overview(reference:str,limit:int=Query(default=20,ge=1,le=50),offset:
 
 
 @app.get("/api/v1/discovery/options")
-def discovery_options(): return discovery.options()
+def discovery_options():
+    require_publication()
+    return discovery.options()
 
 @app.get("/api/v1/discovery")
 def company_discovery(q:str=Query(default="",max_length=200),location:str=Query(default="",max_length=120),
@@ -122,14 +133,25 @@ def company_discovery(q:str=Query(default="",max_length=200),location:str=Query(
     employees_min:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),employees_max:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),
     status:Literal['active','inactive','all']='active',sort:Literal['turnover','employees','name']='turnover',
     limit:int=Query(default=25,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):
+    require_publication()
     return discovery.discover(q,location,industry,year,turnover_min,turnover_max,employees_min,employees_max,status,sort,limit,offset)
 
 @app.get("/api/v1/funding")
 def funding_search(q:str=Query(default="",max_length=200),program:Literal['','1420','2127','af']='',
     company:str=Query(default="",pattern=r"^(?:[0-9]{11})?$"),role:Literal['','recipient','partner','contractor']='',
     limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):
+    require_publication(person=True)
     return funding.search(q,program,company,role,limit,offset)
 
 @app.get("/api/v1/funding/{reference}")
 def funding_detail(reference:str,limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):
+    require_publication(person=True)
     return funding.detail(reference,limit=limit,offset=offset)
+
+@app.get("/api/v1/procurement")
+def procurement_search(q:str=Query(default="",max_length=200),
+    company:str=Query(default="",pattern=r"^(?:[0-9]{11})?$"),
+    role:Literal['all','buyer','supplier']='all',
+    limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=100000)):
+    from .procurement import search
+    return search(q,company,role,limit,offset)

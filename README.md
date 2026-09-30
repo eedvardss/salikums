@@ -92,6 +92,20 @@ Use the [source inventory](docs/research/source-inventory.md) for implemented so
 
 No person/company facts or special-case identity overrides may be hardcoded. Facts must be imported or reproducibly derived with provenance. Source/schema configuration and test fixtures are separate from live records. Authenticated UR API integration is deferred.
 
+## Centrs main-app design and review
+
+The accepted Centrs design is now the main `/company/[id]` view: centered hero, compact year/type/currency selectors, full financial reports and Sankey, compact registry records, taxes, people, procurement and funding. Topic URLs are shareable through `?section=...#details`. Industry comparison defaults to the exact NACE class, ten companies, turnover sorting and same-year individual EUR reports; broader industry and similar-size filtering are explicit options. Relationship expansion is bounded at four levels, 120 total nodes and 400 edges, with a persons toggle. The unlimited prototype API has been removed.
+
+The prior frontend is preserved in [prototypes/atlas-original](prototypes/atlas-original/README.md), including its original Uzņēmumi screen. It is a separate preview, not another production route.
+
+Company address context resolves the exact UR address code through licensed VZD records, and displays other organisations registered at that exact code. A premises record follows its explicit building parent for a map point; the map action opens an external site only when selected. This is registration/location context, not ownership. Address unavailability is distinct from a valid empty co-location result.
+
+Research and release decisions: [competitor comparison](docs/research/competitor-landscape-2026-09-30.md), [data/feature roadmap](docs/research/data-feature-roadmap-2026-09-30.md), [legal review](docs/research/legal-launch-requirements-2026-09-30.md), [public-release configuration](docs/public-release.md). Draft legal pages are available at `/privacy`, `/terms`, `/cookies` and `/data-corrections`; `/sources` shows source-copy coverage and dates. Actual operator/contact details and legal operational review remain required before public release.
+
+`/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details.
+
+The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes shipped changes from the researched next slices. Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
+
 ## Company discovery and funding
 
 `/companies` provides shareable filters for name/registration number, legal address or VID territory, NACE code, turnover, employees, status and reporting year. Sorting and pagination operate on a derived index. Finance filters use the latest individual EUR filing for an exact calendar year; missing values stay unknown. VID industry codes are retained verbatim because the extract does not state their classification revision. No company facts are embedded in the UI.

@@ -15,6 +15,7 @@ export default function SiteSearch() {
   const dialog = useRef<HTMLDialogElement>(null),
     button = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (
@@ -38,6 +39,7 @@ export default function SiteSearch() {
       return;
     }
     popup.showModal();
+    searchInput.current?.focus({ preventScroll: true });
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const from = button.current?.getBoundingClientRect(),
       to = popup.getBoundingClientRect();
@@ -127,6 +129,7 @@ export default function SiteSearch() {
             <label className="preview-search">
               <Search size={18} />
               <input
+                ref={searchInput}
                 autoFocus
                 role="combobox"
                 aria-expanded={items.length > 0}

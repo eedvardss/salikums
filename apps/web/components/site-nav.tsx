@@ -11,6 +11,7 @@ export default function SiteNav() {
     pathname.startsWith("/person/") ||
     pathname.startsWith("/professional/");
   const funding = pathname === "/funding" || pathname.startsWith("/funding/");
+  const procurement = pathname === "/procurement";
   const companies =
     pathname === "/" ||
     pathname === "/companies" ||
@@ -44,7 +45,7 @@ export default function SiteNav() {
     observer.observe(element);
     element.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [people, funding, companies]);
+  }, [people, funding, companies, procurement]);
   return (
     <nav
       ref={nav}
@@ -72,6 +73,13 @@ export default function SiteNav() {
         aria-current={funding ? "page" : undefined}
       >
         Finansējums
+      </Link>
+      <Link
+        href="/procurement"
+        className="header-section"
+        aria-current={procurement ? "page" : undefined}
+      >
+        Iepirkumi
       </Link>
       {indicator && (
         <span

@@ -48,7 +48,9 @@ export default async function CompanyPage({
       : []),
     ...(data.funding_count ? ["funding"] : []),
     ...(data.sections.some(
-      (s) => ![quarterSection, "eis_contracts"].includes(s.id),
+      (s) =>
+        ![quarterSection, "eis_contracts"].includes(s.id) &&
+        !(s.id === "eu_projects" && data.funding_count != null),
     )
       ? ["registry"]
       : []),
