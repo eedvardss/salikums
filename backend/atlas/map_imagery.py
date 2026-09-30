@@ -5,6 +5,7 @@ Inverse-project a 16px mesh into its native tile mosaic for each 256px output.
 See docs/research/photo-map-2026-10-01.md for rights, grid and live evidence.
 """
 from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 import math
 import threading
@@ -34,6 +35,8 @@ _TO_NATIVE = Transformer.from_crs(3857, 3059, always_xy=True)
 _TO_MERCATOR = Transformer.from_crs(4326, 3857, always_xy=True)
 _LATVIA_BOUNDS = (*_TO_MERCATOR.transform(20.9, 55.6), *_TO_MERCATOR.transform(28.3, 58.15))
 _WORKERS = threading.BoundedSemaphore(8)
+# Across all output requests, at most eight upstream connections are active.
+_FETCH_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="aerial-source")
 _TTL = 24 * 60 * 60
 
 
@@ -78,6 +81,49 @@ class _ByteCache:
                 self.size -= len(removed)
 
 
+class _SingleFlight:
+    """Share one result per key; bound distinct in-flight work, including failures."""
+    def __init__(self, max_entries: int):
+        self.max_entries = max_entries
+        self.pending = {}
+        self.condition = threading.Condition()
+
+    def run(self, key, produce, deadline: float, admission_deadline=None):
+        admission_deadline = deadline if admission_deadline is None else admission_deadline
+        with self.condition:
+            while True:
+                future = self.pending.get(key)
+                if future is not None:
+                    owner = False
+                    break
+                if len(self.pending) < self.max_entries:
+                    future = Future()
+                    self.pending[key] = future
+                    owner = True
+                    break
+                remaining = admission_deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError("Aerial work queue busy")
+                self.condition.wait(remaining)
+        if not owner:
+            return future.result(timeout=max(0, deadline - time.monotonic()))
+        try:
+            result = produce()
+        except BaseException as exc:
+            future.set_exception(exc)
+            raise
+        else:
+            future.set_result(result)
+            return result
+        finally:
+            with self.condition:
+                del self.pending[key]
+                self.condition.notify_all()
+
+
+_NATIVE_FLIGHTS = _SingleFlight(8)
+_OUTPUT_FLIGHTS = _SingleFlight(8)
+
 _NATIVE_CACHE = _ByteCache(32 * 1024 * 1024, 256)
 _OUTPUT_CACHE = _ByteCache(16 * 1024 * 1024, 256)
 
@@ -103,6 +149,15 @@ def _native_tile(level: int, row: int, col: int, deadline: float) -> bytes:
     cached = _NATIVE_CACHE.get(key)
     if cached is not None:
         return cached
+    return _NATIVE_FLIGHTS.run(key, lambda: _fetch_native_tile(key, deadline), deadline)
+
+
+def _fetch_native_tile(key, deadline: float) -> bytes:
+    # Recheck after acquiring ownership: an earlier owner may have just finished.
+    cached = _NATIVE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    level, row, col = key
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("Aerial source deadline exceeded")
@@ -142,12 +197,17 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
         return _TO_NATIVE.transform(west + px * step, north - py * step)
 
     # Sample the entire transform mesh, including curved edges, for source bounds.
-    points = [project(px, py) for py in range(0, 257, 16) for px in range(0, 257, 16)]
+    coordinates = [(px, py) for py in range(0, 257, 16) for px in range(0, 257, 16)]
+    native_x, native_y = _TO_NATIVE.transform(
+        [west + px * step for px, _ in coordinates],
+        [north - py * step for _, py in coordinates],
+    )
+    points = list(zip(native_x, native_y))
     min_x = min(p[0] for p in points)
     max_x = max(p[0] for p in points)
     min_y = min(p[1] for p in points)
     max_y = max(p[1] for p in points)
-    centre = project(128, 128)
+    centre = points[8 * 17 + 8]
     pixel = project(129, 128)
     desired = math.hypot(pixel[0] - centre[0], pixel[1] - centre[1])
     level = min(range(_MAX_NATIVE_LEVEL + 1), key=lambda i: abs(math.log(_RESOLUTIONS[i] / desired)))
@@ -168,25 +228,31 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
 
     mosaic = Image.new("RGBA", ((col1 - col0 + 1) * 512, (row1 - row0 + 1) * 512))
     deadline = time.monotonic() + 12
-    for row in range(row0, row1 + 1):
-        for col in range(col0, col1 + 1):
-            data = _native_tile(level, row, col, deadline)
+    tiles = [(row, col) for row in range(row0, row1 + 1) for col in range(col0, col1 + 1)]
+    futures = [_FETCH_POOL.submit(_native_tile, level, row, col, deadline) for row, col in tiles]
+    try:
+        for (row, col), future in zip(tiles, futures):
+            data = future.result(timeout=max(0, deadline - time.monotonic()))
             if data:
                 with Image.open(BytesIO(data)) as source:
                     mosaic.paste(source.convert("RGBA"), ((col - col0) * 512, (row - row0) * 512))
+    finally:
+        # A failed request must not leave queued work fetching unnecessary tiles.
+        for future in futures:
+            future.cancel()
     origin_x = _ORIGIN[0] + col0 * span
     origin_y = _ORIGIN[1] - row0 * span
 
-    def source_pixel(px, py):
-        native_x, native_y = project(px, py)
-        return (native_x - origin_x) / resolution, (origin_y - native_y) / resolution
-
+    source_pixels = [((nx - origin_x) / resolution, (origin_y - ny) / resolution)
+                     for nx, ny in points]
     mesh = []
-    for py in range(0, 256, 16):
-        for px in range(0, 256, 16):
-            # Pillow QUAD order: upper-left, lower-left, lower-right, upper-right.
-            corners = ((px, py), (px, py + 16), (px + 16, py + 16), (px + 16, py))
-            quad = tuple(value for corner in corners for value in source_pixel(*corner))
+    for iy in range(16):
+        for ix in range(16):
+            # Reuse shared grid vertices. Pillow QUAD order: UL, LL, LR, UR.
+            index = iy * 17 + ix
+            corners = (index, index + 17, index + 18, index + 1)
+            quad = tuple(value for corner in corners for value in source_pixels[corner])
+            px, py = ix * 16, iy * 16
             mesh.append(((px, py, px + 16, py + 16), quad))
     return _png(mosaic.transform((256, 256), Image.Transform.MESH, mesh, Image.Resampling.BILINEAR))
 
@@ -198,17 +264,26 @@ def historical_aerial(z: int, x: int, y: int):
     key = (z, x, y)
     data = _OUTPUT_CACHE.get(key)
     if data is None:
-        if not _WORKERS.acquire(timeout=3):
-            raise HTTPException(status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"})
+        def render():
+            if not _WORKERS.acquire(timeout=3):
+                raise HTTPException(status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"})
+            try:
+                cached = _OUTPUT_CACHE.get(key)
+                if cached is not None:
+                    return cached
+                rendered = _render_tile(z, x, y)
+                _OUTPUT_CACHE.put(key, rendered)
+                return rendered
+            except (OSError, ValueError, TimeoutError) as exc:
+                raise HTTPException(status_code=502, detail="LĢIA historical aerial map temporarily unavailable") from exc
+            finally:
+                _WORKERS.release()
+
         try:
-            data = _OUTPUT_CACHE.get(key)
-            if data is None:
-                data = _render_tile(z, x, y)
-                _OUTPUT_CACHE.put(key, data)
-        except (OSError, ValueError, TimeoutError) as exc:
-            raise HTTPException(status_code=502, detail="LĢIA historical aerial map temporarily unavailable") from exc
-        finally:
-            _WORKERS.release()
+            now = time.monotonic()
+            data = _OUTPUT_FLIGHTS.run(key, render, now + 15, admission_deadline=now + 3)
+        except TimeoutError as exc:
+            raise HTTPException(status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"}) from exc
     return Response(data, media_type="image/png", headers={
         "Cache-Control": "public, max-age=86400",
         "X-Imagery-Vintage": "2007-2008",

@@ -17,7 +17,10 @@ export function photoMapSource(): RasterSourceSpecification {
     tiles: ["/api/v1/map/imagery/2007-2008/{z}/{x}/{y}.png"],
     tileSize: 256,
     minzoom: 6,
-    maxzoom: 18,
+    // Available native imagery is ~1.32 m/px. z17 is already ~2× oversampled
+    // across Latvia; let the GPU enlarge it at closer zooms instead of asking
+    // the server to generate more tiles from the same source pixels.
+    maxzoom: 17,
     bounds: [20.9, 55.6, 28.3, 58.15],
     attribution:
       '<a href="https://www.lgia.gov.lv/lv/atvertie-dati" target="_blank" rel="noopener">Ortofoto © LĢIA, 2007–2008</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a> · pārprojicēts',

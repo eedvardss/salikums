@@ -18,6 +18,7 @@ import { pathDistance, polygonArea } from "@/lib/map-measure";
 import { cadastralTile, inspectCadastre } from "@/lib/map-layers";
 import { MAP_OVERLAYS, inspectOverlay } from "@/lib/map-overlays";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
+import { settleMapSources } from "@/lib/map-loading";
 import { buildingFacts } from "@/lib/map-property";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -108,6 +109,8 @@ export default function MapExplorer() {
   const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
   const measureMode = useRef(measure);
   const [points, setPoints] = useState<[number, number][]>([]);
+  const pointsRef = useRef(points);
+  pointsRef.current = points;
   const [previewPoint, setPreviewPoint] = useState<[number, number] | null>(
     null,
   );
@@ -137,7 +140,9 @@ export default function MapExplorer() {
     params.set("3d", buildings3dRef.current ? "1" : "0");
     for (const kind of overlayKinds)
       if (overlaysRef.current[kind]) params.set(kind, "1");
-    window.history.replaceState(null, "", `/map?${params}`);
+    const url = `/map?${params}`;
+    if (window.location.pathname + window.location.search !== url)
+      window.history.replaceState(null, "", url);
   };
 
   useEffect(() => {
@@ -200,7 +205,8 @@ export default function MapExplorer() {
       new maplibregl.ScaleControl({ unit: "metric" }),
       "bottom-left",
     );
-    m.on("load", () => {
+    // Install overlays as soon as the style is parsed, alongside base-map tiles.
+    m.once("style.load", () => {
       // A quiet base keeps addresses and cadastral boundaries readable.
       m.setPaintProperty("water", "fill-color", "#dce7e8");
       m.setPaintProperty("park", "fill-color", "#e5ebe2");
@@ -245,6 +251,9 @@ export default function MapExplorer() {
           type: "raster",
           tiles: [cadastralTile(name)],
           tileSize: 256,
+          minzoom: 13,
+          maxzoom: 20,
+          bounds: [20.9, 55.6, 28.3, 58.15],
           attribution:
             '© <a href="https://www.vzd.gov.lv/lv/inspire">Valsts zemes dienests</a> · CC BY 4.0',
         });
@@ -270,6 +279,9 @@ export default function MapExplorer() {
           type: "raster",
           tiles: [layer.tileUrl],
           tileSize: 256,
+          minzoom: layer.minzoom,
+          maxzoom: 20,
+          bounds: [20.9, 55.6, 28.3, 58.15],
           attribution: layer.attribution,
         });
         m.addLayer(
@@ -357,15 +369,30 @@ export default function MapExplorer() {
         );
     });
     m.on("moveend", saveView);
+    let previewFrame = 0;
+    let latestPreview: [number, number] | null = null;
+    const clearPreview = () => {
+      cancelAnimationFrame(previewFrame);
+      previewFrame = 0;
+      latestPreview = null;
+      setPreviewPoint(null);
+    };
     m.on("mousemove", (event) => {
-      if (measureMode.current && !m.isMoving())
-        setPreviewPoint([event.lngLat.lng, event.lngLat.lat]);
+      if (!measureMode.current || !pointsRef.current.length || m.isMoving())
+        return;
+      latestPreview = [event.lngLat.lng, event.lngLat.lat];
+      if (!previewFrame)
+        previewFrame = requestAnimationFrame(() => {
+          previewFrame = 0;
+          if (measureMode.current && pointsRef.current.length && !m.isMoving())
+            setPreviewPoint(latestPreview);
+        });
     });
-    m.on("mouseout", () => setPreviewPoint(null));
-    m.on("dragstart", () => setPreviewPoint(null));
+    m.on("mouseout", clearPreview);
+    m.on("dragstart", clearPreview);
     m.on("click", async (event) => {
       if (measureMode.current) {
-        setPreviewPoint(null);
+        clearPreview();
         setPoints((previous) => [
           ...previous,
           [event.lngLat.lng, event.lngLat.lat],
@@ -394,65 +421,64 @@ export default function MapExplorer() {
       marker.current?.remove();
       const timer = setTimeout(() => abort.abort(), 12000);
       try {
-        const results = await Promise.allSettled([
-          inspectParcels
-            ? inspectCadastre(
-                "parcels",
-                event.lngLat.lng,
-                event.lngLat.lat,
-                abort.signal,
-              )
-            : Promise.resolve(null),
-          inspectBuildings
-            ? inspectCadastre(
-                "buildings",
-                event.lngLat.lng,
-                event.lngLat.lat,
-                abort.signal,
-              )
-            : Promise.resolve(null),
-          ...activeOverlays.map((kind) =>
-            inspectOverlay(
-              kind,
-              event.lngLat.lng,
-              event.lngLat.lat,
-              abort.signal,
-            ),
-          ),
-        ]);
-        if (inspectRequest.current !== abort) return;
-        const parcel = results[0];
-        const building = results[1];
-        setObject({
-          parcel:
-            parcel.status === "fulfilled"
-              ? (parcel.value as Record<string, unknown> | null)
-              : null,
-          building:
-            building.status === "fulfilled"
-              ? (building.value as Record<string, unknown> | null)
-              : null,
-        });
-        const found: Partial<Record<OverlayKind, OverlayResult>> = {};
-        activeOverlays.forEach((kind, i) => {
-          const result = results[i + 2];
-          if (result.status === "fulfilled")
-            found[kind] = result.value as OverlayResult;
-        });
-        setOverlayDetails(found);
-        const failed = results.flatMap((result, i) =>
-          result.status === "rejected"
-            ? [
-                i === 0
-                  ? "Zemes vienības"
-                  : i === 1
-                    ? "Ēkas"
-                    : MAP_OVERLAYS[activeOverlays[i - 2]].label,
-              ]
-            : [],
+        type Inspection = Record<string, unknown> | OverlayResult | null;
+        const requests: Record<string, Promise<Inspection>> = {};
+        if (inspectParcels)
+          requests.parcels = inspectCadastre(
+            "parcels",
+            event.lngLat.lng,
+            event.lngLat.lat,
+            abort.signal,
+          );
+        if (inspectBuildings)
+          requests.buildings = inspectCadastre(
+            "buildings",
+            event.lngLat.lng,
+            event.lngLat.lat,
+            abort.signal,
+          );
+        for (const kind of activeOverlays)
+          requests[kind] = inspectOverlay(
+            kind,
+            event.lngLat.lng,
+            event.lngLat.lat,
+            abort.signal,
+          );
+        const failed = await settleMapSources(
+          requests,
+          abort.signal,
+          (kind, value) => {
+            if (inspectRequest.current !== abort) return;
+            if (kind === "parcels" || kind === "buildings")
+              setObject((previous) => ({
+                parcel: previous?.parcel ?? null,
+                building: previous?.building ?? null,
+                [kind === "parcels" ? "parcel" : "building"]: value,
+              }));
+            else {
+              setObject(
+                (previous) => previous ?? { parcel: null, building: null },
+              );
+              setOverlayDetails((previous) => ({
+                ...previous,
+                [kind]: value as OverlayResult,
+              }));
+            }
+          },
         );
+        if (inspectRequest.current !== abort) return;
         if (failed.length)
-          setObjectError(`Neizdevās iegūt datus: ${failed.join(", ")}.`);
+          setObjectError(
+            `Neizdevās iegūt datus: ${failed
+              .map((kind) =>
+                kind === "parcels"
+                  ? "Zemes vienības"
+                  : kind === "buildings"
+                    ? "Ēkas"
+                    : MAP_OVERLAYS[kind as OverlayKind].label,
+              )
+              .join(", ")}.`,
+          );
       } finally {
         clearTimeout(timer);
         if (inspectRequest.current === abort) setObjectBusy(false);
@@ -462,6 +488,7 @@ export default function MapExplorer() {
     resize.observe(canvas.current);
     return () => {
       inspectRequest.current?.abort();
+      cancelAnimationFrame(previewFrame);
       resize.disconnect();
       marker.current?.remove();
       m.remove();
@@ -647,6 +674,11 @@ export default function MapExplorer() {
     m.getCanvas().style.cursor = measure ? "crosshair" : "";
     if (measure) m.doubleClickZoom.disable();
     else m.doubleClickZoom.enable();
+  }, [measure, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
     const features: GeoJSON.Feature[] = points.map((point) => ({
       type: "Feature",
       properties: {},
@@ -1157,6 +1189,7 @@ export default function MapExplorer() {
               );
             })}
           {object &&
+            !objectBusy &&
             !object.parcel &&
             !object.building &&
             !Object.keys(overlayDetails).length &&
