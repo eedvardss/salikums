@@ -665,6 +665,9 @@ input[type="number"]::-webkit-outer-spin-button {
   text-decoration-thickness: 2px;
   text-underline-offset: 4px;
 }
+.insight-details summary:focus-visible {
+  outline: none;
+}
 .atlas-select-trigger:focus-visible {
   outline: none;
   box-shadow: inset 0 -2px 0 #68786d;
