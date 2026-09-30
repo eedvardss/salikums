@@ -75,7 +75,7 @@ export default function SiteNav() {
         className="header-section"
         aria-current={funding ? "page" : undefined}
       >
-        Finansējums
+        Publiskā nauda
       </Link>
       <Link
         href="/procurement"

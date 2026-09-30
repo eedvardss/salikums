@@ -7,6 +7,7 @@ import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { money, number } from "@/lib/format";
 import { FundingResults, fundingRoles, fundingPrograms } from "@/lib/funding";
+import entryStyles from "./feature-entry-points.module.css";
 const MAX_OFFSET = 10000;
 function startingOffset(query: string) {
   const value = Number(new URLSearchParams(query).get("offset") || 0);
@@ -285,8 +286,12 @@ export default function FundingSearch() {
   }, [error, hasMore, loadPage, data, query, stale]);
   return (
     <main id="main" className="browse-page">
-      <div className="browse-heading">
-        <h1>Finansējums</h1>
+      <div className={entryStyles.sectionIntro}>
+        <h1>Publiskā nauda</h1>
+        <p>
+          ES finansēti projekti. Atver projektu, lai izsekotu finansējumam,
+          maksājumiem un līgumiem.
+        </p>
       </div>
       <form
         className="funding-search-form"

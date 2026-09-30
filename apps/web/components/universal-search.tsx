@@ -234,14 +234,26 @@ export default function UniversalSearch() {
           </button>
         ))}
       </div>
-      <div className={styles.shortcuts}>
+      <nav className={styles.shortcuts} aria-label="Izpētīt datus">
         <Link href="/companies">
-          Atlasīt uzņēmumus <ArrowRight size={14} />
+          <span>
+            Atlasīt uzņēmumus <ArrowRight size={14} aria-hidden="true" />
+          </span>
+          <small>Nozare, algas un izaugsme</small>
+        </Link>
+        <Link href="/funding">
+          <span>
+            Sekot publiskajai naudai <ArrowRight size={14} aria-hidden="true" />
+          </span>
+          <small>ES projekti, maksājumi un līgumi</small>
         </Link>
         <Link href="/opportunities">
-          Iepirkumu iespējas <ArrowRight size={14} />
+          <span>
+            Iepirkumu plāni <ArrowRight size={14} aria-hidden="true" />
+          </span>
+          <small>Plānotie projektu iepirkumi</small>
         </Link>
-      </div>
+      </nav>
       {query.trim().length > 0 && (
         <div className={styles.results}>
           <div className={styles.meta} aria-live="polite">

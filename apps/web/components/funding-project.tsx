@@ -98,7 +98,7 @@ export default function FundingProject({
     <main id="main" className="browse-page funding-detail">
       <Link href="/funding" className="browse-back">
         <ArrowLeft size={15} />
-        Finansējums
+        Publiskā nauda
       </Link>
       <p className="funding-detail-kicker">
         {initial.program_label}
@@ -124,7 +124,10 @@ export default function FundingProject({
           <p>{initial.description}</p>
         </details>
       )}
-      <ProjectIndicators key={`indicators:${initial.id}`} project={initial.id} />
+      <ProjectIndicators
+        key={`indicators:${initial.id}`}
+        project={initial.id}
+      />
       <div
         className="comparison-view"
         role="group"

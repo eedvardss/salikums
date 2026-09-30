@@ -38,6 +38,7 @@ import {
 } from "@/components/supplemental-sections";
 import { CompanyFunding } from "@/components/funding-search";
 import { quarterSection } from "@/lib/supplemental";
+import entryStyles from "./feature-entry-points.module.css";
 
 const metrics = [
   ["turnover", "Apgrozījums"],
@@ -401,12 +402,42 @@ export default function Centrs({
     ...(data.funding_count ? [["funding", "Finansējums"]] : []),
     ...(other.length ? [["registry", "Reģistrs"]] : []),
   ];
-  const chooseTopic = (key: string) => {
+  const entryPoints = [
+    ...(c.industry &&
+    financials.some(
+      (report) =>
+        ["UGP", "individual"].includes(report.type) &&
+        report.currency === "EUR" &&
+        report.period_start === `${report.year}-01-01` &&
+        report.period_end === `${report.year}-12-31`,
+    )
+      ? [["competitors", "Salīdzināt ar nozari"]]
+      : []),
+    ...(financials.length && ["EUR", "LVL"].includes(currency)
+      ? [["reports", "Pirms un pēc"]]
+      : []),
+    ...(data.funding_count ? [["funding", "Sekot publiskajai naudai"]] : []),
+  ];
+  const chooseTopic = (key: string, reveal = false) => {
     setTopic(key);
     setVisited((v) => (v.includes(key) ? v : [...v, key]));
     const url = new URL(window.location.href);
     url.searchParams.set("section", key);
+    if (reveal) url.hash = "details";
     window.history.replaceState(null, "", url);
+    if (reveal) {
+      setExploreDismissed(true);
+      requestAnimationFrame(() => {
+        document.getElementById(`tab-${key}`)?.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+          behavior: "instant",
+        });
+        const details = document.getElementById("details");
+        details?.focus({ preventScroll: true });
+        details?.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+    }
   };
   const facts: [string, string | null | undefined][] = [
     ["Pilns nosaukums", c.name],
@@ -488,6 +519,32 @@ export default function Centrs({
                 </a>
               </div>
             </div>
+            {entryPoints.length > 0 && (
+              <nav
+                className={entryStyles.companyLinks}
+                aria-label="Izpētīt uzņēmumu"
+              >
+                {entryPoints.map(([key, label]) => (
+                  <a
+                    key={key}
+                    href={`?section=${key}#details`}
+                    onClick={(event) => {
+                      if (
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      chooseTopic(key, true);
+                    }}
+                  >
+                    {label} <ArrowDown size={13} aria-hidden="true" />
+                  </a>
+                ))}
+              </nav>
+            )}
           </div>
           <section className="centrs-finance">
             <div className="section-title">
@@ -746,7 +803,13 @@ export default function Centrs({
               )}
               {key === "funding" && (
                 <>
-                  <h2 className="sr-only">Finansējums</h2>
+                  <div className={entryStyles.sectionIntro}>
+                    <h2>Publiskā nauda · ES projekti</h2>
+                    <p>
+                      Atver projektu, lai redzētu tā finansējumu, maksājumus un
+                      iesaistītos uzņēmumus.
+                    </p>
+                  </div>
                   <CompanyFunding company={id} />
                 </>
               )}

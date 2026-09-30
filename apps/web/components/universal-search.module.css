@@ -33,16 +33,31 @@
 }
 .shortcuts {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 26px;
+  gap: 14px 28px;
   margin: 21px 0 0;
   font-size: 14px;
 }
 .shortcuts a {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 4px;
+  color: var(--green);
+}
+.shortcuts a > span {
   display: inline-flex;
   gap: 7px;
   align-items: center;
-  color: var(--green);
+}
+.shortcuts small {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.shortcuts a:hover > span {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .results {
   min-height: 110px;
@@ -112,6 +127,7 @@
 @media (max-width: 600px) {
   .kinds {
     gap: 0;
+    flex-wrap: wrap;
   }
   .kinds button {
     padding: 8px 10px;
