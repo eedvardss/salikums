@@ -17,6 +17,7 @@ from .professional_service import (
     get_professional_matches as _get_professional_matches,
 )
 from .publication import require_publication
+from .wages import wage_history, QUARTERLY_TAX
 
 ANNUAL_TAX="pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata"
 TITLES={
@@ -121,7 +122,8 @@ def get_company(registration_number):
     financials=[financial_view(r) for r in latest_reports(reports)]
     relevant={"register",*(records.keys())}
     if reports: relevant.update(("financial_statements","income_statements","balance_sheets","cash_flow_statements"))
-    return {"funding_count":funding_count,"company":company,"financials":financials,"people":people,"taxes":taxes,"rating":rating,"vat":vat,"sections":sections,
+    wages=wage_history(records[ANNUAL_TAX],records[QUARTERLY_TAX],provenance['observed_at'].isoformat(),provenance['sources'])
+    return {"funding_count":funding_count,"company":company,"financials":financials,"people":people,"taxes":taxes,"wages":wages,"rating":rating,"vat":vat,"sections":sections,
         "sources":[s for s in provenance["sources"] if s["name"] in relevant],
         "coverage":{"snapshot_at":provenance["observed_at"].isoformat(),"financial_count":len(financials),"notes":[
             "Faila datums ir vietējās avota kopijas datums, nevis apliecinājums par aktuālo stāvokli.",
@@ -129,6 +131,7 @@ def get_company(registration_number):
             "Individuālie un konsolidētie pārskati netiek summēti. Vienam periodam un veidam izmantota jaunākā iesniegtā versija.",
             "Vēsturiskie LVL pārskati nav pārrēķināti EUR. Nezināms mērogs netiek minēts.",
             "VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir atšķirīgi rādītāji.",
+            "Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā 3 nodarbinātajiem aplēse netiek rādīta.",
             "NACE kods saglabāts no VID avota. Klasifikatora versija nav norādīta, tādēļ nozares nosaukums netiek minēts pēc citas versijas vārdnīcas.",
             "Pašreizējā kopijā VID gada nodokļi aptver 2023.–2024. gadu; ceturkšņi — 2025. IV līdz 2026. II.",
             "Personu lomas apvienotas pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi.",

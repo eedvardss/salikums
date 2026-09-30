@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from .db import engine, psycopg_url
 from .domain import search_text
 from .industry_catalogue import industry_options, SOURCE_URL, CLASSIFICATION
+from .wages import latest_for_companies
 
 TAX = 'pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata'
 
@@ -112,6 +113,9 @@ def discover(q='', location='', industry='', year=None, turnover_min=None,turnov
         total=c.execute(text(f'SELECT count(*) {join} WHERE {where}'),params).scalar_one()
         rows=c.execute(text(f'SELECT c.*,f.turnover,f.employees,f.source_id AS report_id {join} WHERE {where} ORDER BY {ordering},c.registration_number LIMIT :limit OFFSET :offset'),params).mappings()
         items=[{k:v for k,v in dict(r).items() if k not in ('search_name','search_address')} for r in rows]
+        wages=latest_for_companies(c,[item['registration_number'] for item in items],at.isoformat())
+        for item in items:
+            item['wage_estimate']=wages[item['registration_number']]
         return {'items':items,'total':total,'year':year,'limit':limit,'offset':offset,'snapshot_at':at.isoformat()}
 
 if __name__=='__main__':

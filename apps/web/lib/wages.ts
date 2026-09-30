@@ -1,0 +1,149 @@
+const number = (value: number, digits = 0) =>
+  new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(
+    value,
+  );
+
+export type WagePoint = {
+  period: string;
+  period_kind: "quarter" | "annual";
+  year: number;
+  quarter: number | null;
+  period_start: string;
+  period_end: string;
+  months: 3 | 12;
+  estimated_monthly_gross_eur: number | null;
+  status:
+    | "estimated"
+    | "small_group"
+    | "invalid_employees"
+    | "missing_contributions"
+    | "negative_contributions"
+    | "unsupported_year"
+    | "conflicting_records";
+  employees: number | null;
+  social_insurance_paid_eur: number | null;
+  standard_contribution_rate: number | null;
+  change_from: string | null;
+  change_amount_eur: number | null;
+  change_percent: number | null;
+  source: string;
+  source_url: string;
+  method_source_url?: string;
+  source_observed_at: string | null;
+  snapshot_at: string;
+  method: "vid_vsaoi_standard_rate";
+};
+
+export type Wages = {
+  latest: WagePoint | null;
+  history: WagePoint[];
+  invalid_period_records?: number;
+};
+
+export function wagePeriod(period: string): string {
+  const quarter = /^(\d{4})-Q([1-4])$/.exec(period);
+  return quarter
+    ? `${quarter[1]}. ${quarter[2]}. cet.`
+    : /^\d{4}$/.test(period)
+      ? `${period}. gads`
+      : period;
+}
+
+export function wageValue(point: WagePoint | null | undefined): string {
+  return point?.status === "estimated" &&
+    point.estimated_monthly_gross_eur != null
+    ? `≈ ${number(point.estimated_monthly_gross_eur)} €/mēn.`
+    : "—";
+}
+
+export function wageChange(point: WagePoint | null | undefined): string {
+  if (point?.status !== "estimated" || !point.change_from) return "";
+  if (point.change_percent != null) {
+    const rounded =
+      (Math.sign(point.change_percent) *
+        Math.round(Math.abs(point.change_percent) * 10)) /
+      10;
+    return `${rounded > 0 ? "+" : ""}${number(rounded || 0, 1)}%`;
+  }
+  if (point.change_amount_eur != null) return wageChangeAmount(point);
+  return "";
+}
+
+export function wageChangeAmount(point: WagePoint | null | undefined): string {
+  if (
+    point?.status !== "estimated" ||
+    !point.change_from ||
+    point.change_amount_eur == null
+  )
+    return "";
+  const rounded =
+    Math.sign(point.change_amount_eur) *
+    Math.round(Math.abs(point.change_amount_eur));
+  return `${rounded > 0 ? "+" : ""}${number(rounded || 0)} €`;
+}
+
+export function wageChangePeriod(point: WagePoint | null | undefined): string {
+  return point?.change_from ? wagePeriod(point.change_from) : "";
+}
+
+export function wageUnavailable(point: WagePoint | null | undefined): string {
+  if (!point) return "VID dati nav pieejami.";
+  const reasons: Record<WagePoint["status"], string> = {
+    estimated: "",
+    small_group: "Aplēse paslēpta: mazāk par 3 darbiniekiem.",
+    invalid_employees: "Nav derīga VID vidējā darbinieku skaita.",
+    missing_contributions: "Nav publicēta sociālo iemaksu summa.",
+    negative_contributions: "Negatīvas sociālās iemaksas; aplēse nav pieejama.",
+    unsupported_year: "Šim periodam nav pārbaudītas aprēķina likmes.",
+    conflicting_records: "Avotā ir savstarpēji atšķirīgi ieraksti.",
+  };
+  return reasons[point.status];
+}
+
+export type WageChartPoint = {
+  period: string;
+  label: string;
+  value: number | null;
+  point: WagePoint | null;
+};
+
+// Empty calendar slots stop the chart from joining across unpublished periods.
+export function wageChartPoints(
+  history: WagePoint[],
+  kind: WagePoint["period_kind"],
+): WageChartPoint[] {
+  const rows = history
+    .filter((point) => point.period_kind === kind)
+    .map((point) => {
+      const match = /^(\d{4})(?:-Q([1-4]))?$/.exec(point.period);
+      if (!match || (kind === "quarter") !== Boolean(match[2])) return null;
+      return {
+        point,
+        slot:
+          kind === "quarter"
+            ? Number(match[1]) * 4 + Number(match[2]) - 1
+            : Number(match[1]),
+      };
+    })
+    .filter((row): row is { point: WagePoint; slot: number } => row !== null)
+    .sort((a, b) => a.slot - b.slot);
+  if (!rows.length) return [];
+  const bySlot = new Map(rows.map((row) => [row.slot, row.point]));
+  const result: WageChartPoint[] = [];
+  for (let slot = rows[0].slot; slot <= rows.at(-1)!.slot; slot++) {
+    const year = kind === "quarter" ? Math.floor(slot / 4) : slot;
+    const quarter = (slot % 4) + 1;
+    const period = kind === "quarter" ? `${year}-Q${quarter}` : String(year);
+    const point = bySlot.get(slot) || null;
+    result.push({
+      period,
+      label: kind === "quarter" ? `${year} Q${quarter}` : String(year),
+      value:
+        point?.status === "estimated"
+          ? point.estimated_monthly_gross_eur
+          : null,
+      point,
+    });
+  }
+  return result;
+}

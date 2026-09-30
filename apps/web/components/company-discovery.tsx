@@ -7,6 +7,54 @@ import Select from "./select";
 import IndustryPicker, { type IndustryOption } from "./industry-picker";
 import LocationPicker from "./location-picker";
 import { money, number, date } from "@/lib/format";
+import {
+  type WagePoint,
+  wagePeriod,
+  wageValue,
+  wageChange,
+  wageUnavailable,
+} from "@/lib/wages";
+import styles from "./company-discovery-wages.module.css";
+
+function WageSnapshot({
+  point,
+  mobile = false,
+}: {
+  point: WagePoint | null;
+  mobile?: boolean;
+}) {
+  const change = wageChange(point);
+  const changeTitle = point?.change_from
+    ? `Pret ${wagePeriod(point.change_from)}: ${point.change_amount_eur != null ? `${point.change_amount_eur > 0 ? "+" : ""}${number(point.change_amount_eur)} EUR/mēn.` : ""}${point.change_percent != null ? ` (${change})` : ""}`
+    : "";
+  return (
+    <span
+      className={styles.salary}
+      title={
+        wageUnavailable(point) ||
+        `Aplēstā mēneša bruto alga pēc VID datiem. ${changeTitle}`
+      }
+    >
+      <span className={styles.value}>
+        <span>
+          {mobile ? "Bruto " : ""}
+          {wageValue(point)}
+        </span>
+        {change && (
+          <span className={styles.change} aria-label={changeTitle}>
+            {change}
+          </span>
+        )}
+      </span>
+      {point && (
+        <span className={styles.period}>
+          {mobile ? "VID · " : ""}
+          {wagePeriod(point.period)}
+        </span>
+      )}
+    </span>
+  );
+}
 
 type Options = {
   years: number[];
@@ -26,6 +74,7 @@ type Result = {
     status: string;
     turnover: number | null;
     employees: number | null;
+    wage_estimate: WagePoint | null;
   }[];
   total: number;
   year: number;
@@ -373,15 +422,22 @@ export default function CompanyDiscovery() {
           data && (
             <>
               <div className={loading ? "loading-results" : ""}>
-                <table className="discovery-table">
+                <table className={`discovery-table ${styles.table}`}>
                   <caption className="sr-only">
-                    Uzņēmumi · {data.year}. gada individuālie pārskati EUR
+                    Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
+                    algas aplēse pēc jaunākajiem VID datiem
                   </caption>
                   <thead>
                     <tr>
                       <th>Uzņēmums</th>
                       <th>Apgrozījums · {data.year}</th>
                       <th>Darbinieki</th>
+                      <th>
+                        Vid. bruto alga
+                        <span className={styles.headingNote}>
+                          VID · jaunākie dati
+                        </span>
+                      </th>
                       <th>
                         <span className="sr-only">Salīdzināt</span>
                       </th>
@@ -403,6 +459,12 @@ export default function CompanyDiscovery() {
                             {c.industry ? ` · NACE ${c.industry}` : ""}
                             {c.status === "inactive" ? " · Neaktīvs" : ""}
                           </p>
+                          <span className={styles.mobileSalary}>
+                            <WageSnapshot
+                              point={c.wage_estimate ?? null}
+                              mobile
+                            />
+                          </span>
                         </td>
                         <td>
                           {money(c.turnover, "EUR")}
@@ -411,6 +473,9 @@ export default function CompanyDiscovery() {
                           </span>
                         </td>
                         <td>{number(c.employees)}</td>
+                        <td>
+                          <WageSnapshot point={c.wage_estimate ?? null} />
+                        </td>
                         <td>
                           <Link
                             className="compare-discovery"
@@ -461,6 +526,24 @@ export default function CompanyDiscovery() {
           Finanšu atlase izmanto izvēlētā kalendārā gada individuālos pārskatus
           EUR. Trūkstoši rādītāji netiek aizstāti ar nulli. Atrašanās vieta
           meklē juridiskajā adresē un VID norādītajā teritorijā.
+        </p>
+        <p>
+          Vidējā mēneša bruto alga ir aplēse pēc katra uzņēmuma jaunākā VID
+          perioda, kas norādīts pie summas. Tā nav izvēlētā gada pārskata alga.
+          Samaksātās VSAOI dala ar vispārējo iemaksu likmi, tā paša perioda VID
+          vidējo darbinieku skaitu un mēnešu skaitu. Izmaiņas rāda pret tieši
+          iepriekšējo ceturksni vai gadu. Maksājumu nobīdes, īpašas likmes un
+          nodarbinātības izmaiņas var ietekmēt aplēsi. Tā nav neto alga vai
+          pilnas slodzes algas rādītājs. Aplēsi nerādām, ja darbinieku ir mazāk
+          par trim vai dati nav pietiekami. Avots:{" "}
+          <a
+            href="https://data.gov.lv/dati/dataset/nodoklu-maksataju-taksacijas-ceturksni-samaksato-vid-administreto-nodoklu-kopsummas"
+            target="_blank"
+            rel="noreferrer"
+          >
+            VID publiskotie nodokļu maksājumi
+          </a>
+          .
         </p>
         <p>
           NACE kods saglabāts no jaunākā pieejamā VID gada ieraksta;

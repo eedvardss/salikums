@@ -64,6 +64,7 @@ export type PersonGroup = {
   roles: (Person & { source_kind: string })[];
 };
 export type Profile = {
+  wages?: import("./wages").Wages;
   funding_count?: number | null;
   company: Company;
   financials: Financial[];

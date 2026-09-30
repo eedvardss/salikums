@@ -131,6 +131,34 @@ class Tax(PublicModel):
     industry:str|None
     raw:dict[str,Any]
 
+class WagePoint(BaseModel):
+    period:str
+    period_kind:Literal['annual','quarter']
+    year:int
+    quarter:int|None
+    period_start:str
+    period_end:str
+    months:Literal[3,12]
+    estimated_monthly_gross_eur:float|None
+    status:Literal['estimated','small_group','invalid_employees','missing_contributions','negative_contributions','unsupported_year','conflicting_records']
+    employees:float|None
+    social_insurance_paid_eur:float|None
+    standard_contribution_rate:float|None
+    change_from:str|None
+    change_amount_eur:float|None
+    change_percent:float|None
+    source:str
+    source_url:str
+    source_observed_at:str|None
+    snapshot_at:str
+    method:Literal['vid_vsaoi_standard_rate']
+    method_source_url:str
+
+class WageHistory(BaseModel):
+    latest:WagePoint|None=None
+    history:list[WagePoint]=Field(default_factory=list)
+    invalid_period_records:int=0
+
 class Source(BaseModel):
     name:str
     url:str
@@ -166,6 +194,7 @@ class CompanyOverview(BaseModel):
     financials:list[Financial]
     people:People
     taxes:list[Tax]
+    wages:WageHistory=Field(default_factory=WageHistory)
     rating:Rating|None
     vat:Vat|None
     sections:list[Section]

@@ -25,6 +25,7 @@ import CompetitorComparison from "@/components/competitor-comparison";
 import RegistryView from "@/components/registry-view";
 import CompanyAddress from "@/components/company-address";
 import IncomeSankey from "@/components/income-sankey";
+import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import {
@@ -267,6 +268,7 @@ export default function Centrs({
 }) {
   const { company: c, financials, people, taxes, vat, rating } = data,
     id = c.registration_number;
+  const wages = data.wages || { latest: null, history: [] };
   const types = [...new Set(financials.map((r) => r.type))];
   const [type, setType] = useState(
     types.find((t) => t === "UGP" || t === "individual") || types[0] || "",
@@ -294,7 +296,9 @@ export default function Centrs({
         )
       : undefined;
   const [metric, setMetric] = useState<Metric>("turnover");
-  const [chartView, setChartView] = useState<"trend" | "sankey">("trend");
+  const [chartView, setChartView] = useState<"trend" | "sankey" | "wages">(
+    "trend",
+  );
   const [exploreDismissed, setExploreDismissed] = useState(false);
   useEffect(() => {
     const dismissOnScroll = () => {
@@ -488,6 +492,9 @@ export default function Centrs({
             <div className="section-title">
               <h2>Finanses</h2>
               <div className="centrs-controls">
+                {selected && (
+                  <span className="centrs-report-context">UR pārskats</span>
+                )}
                 {types.length > 1 && (
                   <Select
                     label="Pārskata veids"
@@ -528,61 +535,73 @@ export default function Centrs({
                 )}
               </div>
             </div>
-            {selected ? (
+            {selected || wages.latest || wages.history.length ? (
               <div className="centrs-finance-layout">
                 <div className="centrs-metrics">
-                  {metrics.map(([key, label]) => (
-                    <button
-                      key={key}
-                      className="centrs-metric"
-                      aria-pressed={metric === key}
-                      onClick={() => {
-                        setMetric(key);
-                        setChartView("trend");
-                      }}
-                    >
-                      <span>{label}</span>
-                      <strong>
-                        {number(selected[key])}
-                        {key !== "employees" && selected[key] != null && (
-                          <small>{selected.currency}</small>
-                        )}
-                      </strong>
-                      <Change
-                        report={selected}
-                        previous={previous}
-                        metric={key}
-                      />
-                    </button>
-                  ))}
+                  {selected &&
+                    metrics.map(([key, label]) => (
+                      <button
+                        key={key}
+                        className="centrs-metric"
+                        aria-pressed={chartView !== "wages" && metric === key}
+                        onClick={() => {
+                          setMetric(key);
+                          setChartView("trend");
+                        }}
+                      >
+                        <span>{label}</span>
+                        <strong>
+                          {number(selected[key])}
+                          {key !== "employees" && selected[key] != null && (
+                            <small>{selected.currency}</small>
+                          )}
+                        </strong>
+                        <Change
+                          report={selected}
+                          previous={previous}
+                          metric={key}
+                        />
+                      </button>
+                    ))}
+                  <CompanyWageMetric
+                    point={wages.latest}
+                    selected={chartView === "wages" || !selected}
+                    onSelect={() => setChartView("wages")}
+                  />
                 </div>
                 <div className="centrs-chart-view">
-                  <div
-                    className="centrs-chart-switch"
-                    role="group"
-                    aria-label="Finanšu grafika veids"
-                  >
-                    <button
-                      aria-pressed={chartView === "trend"}
-                      onClick={() => setChartView("trend")}
-                    >
-                      Dinamika
-                    </button>
-                    <button
-                      aria-pressed={chartView === "sankey"}
-                      onClick={() => setChartView("sankey")}
-                    >
-                      Sankey
-                    </button>
-                  </div>
-                  {chartView === "trend" ? (
-                    <Trend
-                      reports={series}
-                      metric={metric}
-                      selected={selected}
-                    />
+                  {chartView === "wages" || !selected ? (
+                    <CompanyWages wages={wages} />
                   ) : (
-                    <IncomeSankey report={selected} />
+                    <>
+                      <div
+                        className="centrs-chart-switch"
+                        role="group"
+                        aria-label="Finanšu grafika veids"
+                      >
+                        <button
+                          aria-pressed={chartView === "trend"}
+                          onClick={() => setChartView("trend")}
+                        >
+                          Dinamika
+                        </button>
+                        <button
+                          aria-pressed={chartView === "sankey"}
+                          onClick={() => setChartView("sankey")}
+                        >
+                          Sankey
+                        </button>
+                      </div>
+                      {chartView === "trend" ? (
+                        <Trend
+                          reports={series}
+                          metric={metric}
+                          selected={selected}
+                        />
+                      ) : (
+                        <IncomeSankey report={selected} />
+                      )}
+                    </>
                   )}
                 </div>
               </div>
