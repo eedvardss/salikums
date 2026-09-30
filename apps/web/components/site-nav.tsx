@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 
 export default function SiteNav() {
   const pathname = usePathname();
+  const map = pathname === "/map";
   const funding = pathname === "/funding" || pathname.startsWith("/funding/");
   const procurement =
     pathname === "/procurement" ||
@@ -44,7 +45,7 @@ export default function SiteNav() {
     observer.observe(element);
     element.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [funding, companies, procurement]);
+  }, [funding, companies, procurement, map]);
   return (
     <nav
       ref={nav}
@@ -58,6 +59,13 @@ export default function SiteNav() {
         aria-current={companies ? "page" : undefined}
       >
         Uzņēmumi
+      </Link>
+      <Link
+        href="/map"
+        className="header-section"
+        aria-current={map ? "page" : undefined}
+      >
+        Karte
       </Link>
       <Link
         href="/funding"

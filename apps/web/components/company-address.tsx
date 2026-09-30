@@ -87,9 +87,7 @@ export default function CompanyAddress({ company }: { company: string }) {
   }, [company, offset, attempt]);
 
   const point = data?.map_point;
-  const map = point
-    ? `https://www.openstreetmap.org/?mlat=${point.latitude}&mlon=${point.longitude}#map=17/${point.latitude}/${point.longitude}`
-    : null;
+  const map = point ? `/map?company=${company}` : null;
   return (
     <section
       className="address-context"
@@ -106,14 +104,9 @@ export default function CompanyAddress({ company }: { company: string }) {
           )}
         </div>
         {map && (
-          <a
-            className="button small"
-            href={map}
-            target="_blank"
-            rel="noreferrer"
-          >
+          <Link className="button small" href={map}>
             <MapPin size={14} /> Atvērt kartē <ArrowUpRight size={13} />
-          </a>
+          </Link>
         )}
       </div>
       {busy && !data && (

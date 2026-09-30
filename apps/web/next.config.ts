@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   outputFileTracingIncludes: {
+    "/map-worker/*": [
+      "./node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs",
+      "./node_modules/maplibre-gl/dist/maplibre-gl-shared.mjs",
+    ],
     "/fonts/ABCArealVariable.woff2": ["./assets/fonts/ABCArealVariable.woff2"],
   },
   async rewrites() {

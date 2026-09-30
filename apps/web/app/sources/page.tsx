@@ -57,6 +57,19 @@ export default async function SourcesPage() {
           identificētus saistītus dokumentus, saglabājot atšķirīgus publicētos
           stāvokļus.
         </p>
+        <p>
+          Kartes fons: <a href="https://openfreemap.org/">OpenFreeMap</a>,
+          OpenMapTiles un{" "}
+          <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.
+          Kadastra kontūras un objektu lauki:{" "}
+          <a href="https://www.vzd.gov.lv/lv/inspire">VZD INSPIRE</a>,{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          Kontūras pārprojicētas Web Mercator un attēlotas ar caurspīdīgumu.
+          Ieraksta versijas datums norādīts objekta panelī; tas var būt senāks
+          par pašreizējo situāciju. Mērījumi ir aptuveni un neaizstāj zemes
+          robežu plānu. Adreses kods un kadastra apzīmējums ir atšķirīgi
+          identifikatori.
+        </p>
         {data ? (
           <DataSources sources={data.sources} snapshot={data.snapshot_at} />
         ) : (

@@ -1,0 +1,990 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import * as maplibregl from "maplibre-gl";
+import type { GeoJSONSource } from "maplibre-gl";
+import {
+  Search,
+  X,
+  Layers,
+  Share2,
+  Ruler,
+  ArrowUpRight,
+  Undo2,
+} from "lucide-react";
+import ScrollResults from "./scroll-results";
+import { pathDistance, polygonArea } from "@/lib/map-measure";
+import { cadastralTile, inspectCadastre } from "@/lib/map-layers";
+import "maplibre-gl/dist/maplibre-gl.css";
+
+type Point = { longitude: number; latitude: number; precision?: string };
+type Company = { registration_number: string; name: string; status: string };
+type Address = { code: string; label: string; updated_at?: string };
+type Detail = {
+  status: string;
+  address: Address | null;
+  map_point: Point | null;
+  company?: { address: string; address_code: string };
+  registered_companies: {
+    items: Company[];
+    total: number;
+    has_more?: boolean;
+    next_offset?: number | null;
+    limited?: boolean;
+  };
+  source?: { url: string; publisher: string; licence: string };
+  notes?: string[];
+};
+type SearchItem = {
+  id?: string;
+  code?: string;
+  title?: string;
+  label?: string;
+  description?: string;
+  href?: string;
+  map_point?: Point | null;
+};
+type Selection = { kind: "company" | "address"; id: string };
+const format = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
+const empty = { type: "FeatureCollection" as const, features: [] };
+
+export default function MapExplorer() {
+  const canvas = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLElement>(null);
+  const map = useRef<maplibregl.Map | null>(null);
+  const preserveView = useRef(false);
+  const marker = useRef<maplibregl.Marker | null>(null);
+  const [ready, setReady] = useState(false);
+  const [mapError, setMapError] = useState("");
+  const [kind, setKind] = useState<"address" | "company">("address");
+  const [query, setQuery] = useState("");
+  const [items, setItems] = useState<SearchItem[]>([]);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const [selection, setSelection] = useState<Selection | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detailError, setDetailError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [attempt, setAttempt] = useState(0);
+  const [layers, setLayers] = useState(false);
+  const [parcels, setParcels] = useState(false);
+  const [buildings, setBuildings] = useState(false);
+  const buildingsRef = useRef(buildings);
+  buildingsRef.current = buildings;
+  const [object, setObject] = useState<{
+    parcel: Record<string, unknown> | null;
+    building: Record<string, unknown> | null;
+  } | null>(null);
+  const [objectBusy, setObjectBusy] = useState(false);
+  const [layerError, setLayerError] = useState("");
+  const [objectError, setObjectError] = useState("");
+  const inspectRequest = useRef<AbortController | null>(null);
+  const [sources, setSources] = useState(false);
+  const [shared, setShared] = useState(false);
+  const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
+  const measureMode = useRef(measure);
+  const [points, setPoints] = useState<[number, number][]>([]);
+  const selectionRef = useRef(selection);
+  const parcelsRef = useRef(parcels);
+  selectionRef.current = selection;
+  parcelsRef.current = parcels;
+  measureMode.current = measure;
+
+  const saveView = () => {
+    const m = map.current;
+    if (!m) return;
+    const center = m.getCenter();
+    const params = new URLSearchParams({
+      lat: center.lat.toFixed(5),
+      lng: center.lng.toFixed(5),
+      z: m.getZoom().toFixed(2),
+      b: m.getBearing().toFixed(1),
+      p: m.getPitch().toFixed(1),
+    });
+    const chosen = selectionRef.current;
+    if (chosen) params.set(chosen.kind, chosen.id);
+    if (parcelsRef.current) params.set("parcels", "1");
+    if (buildingsRef.current) params.set("buildings", "1");
+    window.history.replaceState(null, "", `/map?${params}`);
+  };
+
+  useEffect(() => {
+    if (!canvas.current) return;
+    const params = new URLSearchParams(window.location.search);
+    const lat = Number(params.get("lat"));
+    const lng = Number(params.get("lng"));
+    const z = Number(params.get("z"));
+    const valid =
+      params.has("lat") &&
+      params.has("lng") &&
+      lat >= 55 &&
+      lat <= 59 &&
+      lng >= 20 &&
+      lng <= 29;
+    preserveView.current = valid;
+    const company = params.get("company");
+    const address = params.get("address");
+    if (company && /^\d{5,11}$/.test(company))
+      setSelection({ kind: "company", id: company });
+    else if (address && /^\d{9}$/.test(address))
+      setSelection({ kind: "address", id: address });
+    setParcels(params.get("parcels") === "1");
+    setBuildings(params.get("buildings") === "1");
+    maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
+    let m: maplibregl.Map;
+    try {
+      m = new maplibregl.Map({
+        container: canvas.current,
+        style: "https://tiles.openfreemap.org/styles/liberty",
+        center: valid ? [lng, lat] : [24.6, 56.9],
+        zoom: valid && z >= 4 && z <= 20 ? z : 6.5,
+        bearing: Number.isFinite(Number(params.get("b")))
+          ? Number(params.get("b")) % 360
+          : 0,
+        pitch: Math.max(0, Math.min(60, Number(params.get("p")) || 0)),
+        maxZoom: 20,
+        minZoom: 4,
+        attributionControl: { compact: true },
+      });
+    } catch {
+      setMapError(
+        "Šajā pārlūkā karti neizdevās atvērt. Adrešu un uzņēmumu meklēšana joprojām ir pieejama.",
+      );
+      return;
+    }
+    map.current = m;
+    m.addControl(
+      new maplibregl.NavigationControl({ showCompass: true }),
+      "bottom-right",
+    );
+    m.addControl(
+      new maplibregl.ScaleControl({ unit: "metric" }),
+      "bottom-left",
+    );
+    m.on("load", () => {
+      for (const name of ["parcels", "buildings"] as const) {
+        m.addSource(name, {
+          type: "raster",
+          tiles: [cadastralTile(name)],
+          tileSize: 256,
+          attribution:
+            '© <a href="https://www.vzd.gov.lv/lv/inspire">Valsts zemes dienests</a> · CC BY 4.0',
+        });
+        m.addLayer({
+          id: name,
+          type: "raster",
+          source: name,
+          minzoom: 13,
+          layout: { visibility: "none" },
+          paint: { "raster-opacity": name === "buildings" ? 0.38 : 0.8 },
+        });
+      }
+      m.addSource("selected-object", { type: "geojson", data: empty });
+      m.addLayer({
+        id: "selected-fill",
+        type: "fill",
+        source: "selected-object",
+        paint: { "fill-color": "#186952", "fill-opacity": 0.12 },
+      });
+      m.addLayer({
+        id: "selected-outline",
+        type: "line",
+        source: "selected-object",
+        paint: { "line-color": "#186952", "line-width": 2.5 },
+      });
+      m.addSource("measurement", { type: "geojson", data: empty });
+      m.addLayer({
+        id: "measure-fill",
+        type: "fill",
+        source: "measurement",
+        filter: ["==", "$type", "Polygon"],
+        paint: { "fill-color": "#186952", "fill-opacity": 0.15 },
+      });
+      m.addLayer({
+        id: "measure-line",
+        type: "line",
+        source: "measurement",
+        filter: ["!=", "$type", "Point"],
+        paint: { "line-color": "#186952", "line-width": 3 },
+      });
+      m.addLayer({
+        id: "measure-points",
+        type: "circle",
+        source: "measurement",
+        filter: ["==", "$type", "Point"],
+        paint: {
+          "circle-radius": 5,
+          "circle-color": "#186952",
+          "circle-stroke-color": "white",
+          "circle-stroke-width": 2,
+        },
+      });
+      setReady(true);
+      setMapError("");
+    });
+    m.on("error", (event) => {
+      const sourceId = (event as { sourceId?: string }).sourceId;
+      if (sourceId === "parcels" || sourceId === "buildings")
+        setLayerError("VZD slāni neizdevās pilnībā ielādēt.");
+      else if (!sourceId)
+        setMapError(
+          "Kartes fonu neizdevās pilnībā ielādēt. Pārbaudi interneta savienojumu.",
+        );
+    });
+    m.on("moveend", saveView);
+    m.on("click", async (event) => {
+      if (measureMode.current) {
+        setPoints((previous) => [
+          ...previous,
+          [event.lngLat.lng, event.lngLat.lat],
+        ]);
+        return;
+      }
+      if ((!parcelsRef.current && !buildingsRef.current) || m.getZoom() < 13)
+        return;
+      inspectRequest.current?.abort();
+      const abort = new AbortController();
+      inspectRequest.current = abort;
+      setObjectBusy(true);
+      setObjectError("");
+      setObject(null);
+      setSelection(null);
+      selectionRef.current = null;
+      setDetail(null);
+      marker.current?.remove();
+      const timer = setTimeout(() => abort.abort(), 12000);
+      try {
+        const [parcel, building] = await Promise.all([
+          parcelsRef.current
+            ? inspectCadastre(
+                "parcels",
+                event.lngLat.lng,
+                event.lngLat.lat,
+                abort.signal,
+              )
+            : Promise.resolve(null),
+          buildingsRef.current
+            ? inspectCadastre(
+                "buildings",
+                event.lngLat.lng,
+                event.lngLat.lat,
+                abort.signal,
+              )
+            : Promise.resolve(null),
+        ]);
+        if (inspectRequest.current === abort && !abort.signal.aborted)
+          setObject({ parcel, building });
+      } catch {
+        if (inspectRequest.current === abort)
+          setObjectError(
+            "VZD objekta datus pašlaik neizdevās iegūt. Mēģini klikšķināt vēlreiz.",
+          );
+      } finally {
+        clearTimeout(timer);
+        if (inspectRequest.current === abort) setObjectBusy(false);
+      }
+    });
+    const resize = new ResizeObserver(() => m.resize());
+    resize.observe(canvas.current);
+    return () => {
+      inspectRequest.current?.abort();
+      resize.disconnect();
+      marker.current?.remove();
+      m.remove();
+      map.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    map.current.setLayoutProperty(
+      "parcels",
+      "visibility",
+      parcels ? "visible" : "none",
+    );
+    map.current.setLayoutProperty(
+      "buildings",
+      "visibility",
+      buildings ? "visible" : "none",
+    );
+    saveView();
+  }, [parcels, buildings, ready]);
+
+  useEffect(() => {
+    if (ready) saveView();
+  }, [selection, ready]);
+
+  useEffect(() => {
+    const header = document.querySelector(".site-header");
+    const update = () =>
+      root.current?.style.setProperty(
+        "--map-header",
+        `${header?.getBoundingClientRect().height ?? 64}px`,
+      );
+    update();
+    const observer = new ResizeObserver(update);
+    if (header) observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    setItems([]);
+    setSearchError("");
+    if (q.length < 3) {
+      setSearching(false);
+      return;
+    }
+    const abort = new AbortController();
+    setSearching(true);
+    const timer = setTimeout(async () => {
+      try {
+        const url =
+          kind === "address"
+            ? `/api/v1/map/search?q=${encodeURIComponent(q)}`
+            : `/api/v1/search?q=${encodeURIComponent(q)}&kind=companies`;
+        const response = await fetch(url, { signal: abort.signal });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (data.status === "unavailable" || data.unavailable?.length)
+          throw new Error();
+        if (!abort.signal.aborted) setItems(data.items);
+      } catch {
+        if (!abort.signal.aborted)
+          setSearchError("Meklēšana pašlaik nav pieejama. Mēģini vēlreiz.");
+      } finally {
+        if (!abort.signal.aborted) setSearching(false);
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [query, kind]);
+
+  useEffect(() => {
+    if (!selection) return;
+    const abort = new AbortController();
+    setLoading(true);
+    setDetailError("");
+    const url =
+      selection.kind === "company"
+        ? `/api/v1/companies/${selection.id}/address?offset=${offset}`
+        : `/api/v1/map/address/${selection.id}?offset=${offset}`;
+    fetch(url, { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        return response.json() as Promise<Detail>;
+      })
+      .then((data) => {
+        if (abort.signal.aborted) return;
+        if (
+          offset &&
+          !data.registered_companies.items.length &&
+          offset < data.registered_companies.total
+        )
+          throw new Error("Empty page");
+        setDetail((old) =>
+          offset && old
+            ? {
+                ...data,
+                registered_companies: {
+                  ...data.registered_companies,
+                  items: [
+                    ...old.registered_companies.items,
+                    ...data.registered_companies.items,
+                  ],
+                },
+              }
+            : data,
+        );
+      })
+      .catch(() => {
+        if (!abort.signal.aborted)
+          setDetailError("Adreses datus neizdevās ielādēt.");
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [selection, offset, attempt]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    marker.current?.remove();
+    marker.current = null;
+    if (detail?.map_point) {
+      const { longitude, latitude } = detail.map_point;
+      marker.current = new maplibregl.Marker({ color: "#186952" })
+        .setLngLat([longitude, latitude])
+        .addTo(map.current);
+      if (!offset && !preserveView.current)
+        map.current.easeTo({
+          center: [longitude, latitude],
+          zoom: 17,
+          duration: window.matchMedia("(prefers-reduced-motion: reduce)")
+            .matches
+            ? 0
+            : 700,
+          offset: window.innerWidth > 700 ? [180, 0] : [0, -90],
+        });
+    }
+  }, [detail?.map_point?.latitude, detail?.map_point?.longitude, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    m.getCanvas().style.cursor = measure ? "crosshair" : "";
+    if (measure) m.doubleClickZoom.disable();
+    else m.doubleClickZoom.enable();
+    const features: GeoJSON.Feature[] = points.map((point) => ({
+      type: "Feature",
+      properties: {},
+      geometry: { type: "Point", coordinates: point },
+    }));
+    if (points.length > 1)
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry:
+          measure === "area" && points.length > 2
+            ? { type: "Polygon", coordinates: [[...points, points[0]]] }
+            : { type: "LineString", coordinates: points },
+      });
+    (m.getSource("measurement") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features,
+    });
+  }, [points, measure, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const features: GeoJSON.Feature[] = [
+      object?.parcel,
+      object?.building,
+    ].flatMap((item) =>
+      item?._geometry
+        ? [
+            {
+              type: "Feature" as const,
+              properties: {},
+              geometry: item._geometry as GeoJSON.Geometry,
+            },
+          ]
+        : [],
+    );
+    (map.current.getSource("selected-object") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features,
+    });
+  }, [object, ready]);
+
+  const choose = (item: SearchItem) => {
+    const id =
+      kind === "address"
+        ? item.code
+        : item.href?.match(/company\/(\d{5,11})/)?.[1] || item.id;
+    if (!id) return;
+    inspectRequest.current?.abort();
+    inspectRequest.current = null;
+    setObject(null);
+    setObjectError("");
+    setObjectBusy(false);
+    preserveView.current = false;
+    setSelection({ kind, id });
+    setDetail(null);
+    setOffset(0);
+    setQuery("");
+    setMeasure(null);
+    setPoints([]);
+  };
+  const closeDetail = () => {
+    setSelection(null);
+    selectionRef.current = null;
+    setDetail(null);
+    marker.current?.remove();
+    saveView();
+  };
+  const distance = pathDistance(points);
+  const area = polygonArea(points);
+  return (
+    <main
+      id="main"
+      className="map-page"
+      ref={root}
+      aria-label="Latvijas adreses un uzņēmumi kartē"
+    >
+      <div ref={canvas} className="map-canvas" />
+      {!ready && !mapError && (
+        <div className="map-loading" role="status">
+          Ielādē karti…
+        </div>
+      )}
+      {mapError && (
+        <div className="map-notice" role="alert">
+          {mapError}
+        </div>
+      )}
+      <div className="map-search-panel">
+        <div className="map-search-box">
+          <div className="map-search-types" aria-label="Meklēšanas veids">
+            <button
+              aria-pressed={kind === "address"}
+              onClick={() => setKind("address")}
+            >
+              Adreses
+            </button>
+            <button
+              aria-pressed={kind === "company"}
+              onClick={() => setKind("company")}
+            >
+              Uzņēmumi
+            </button>
+          </div>
+          <div className="map-search-input">
+            <Search size={19} />
+            <input
+              aria-label={
+                kind === "address"
+                  ? "Meklēt adresi kartē"
+                  : "Meklēt uzņēmumu kartē"
+              }
+              placeholder={
+                kind === "address"
+                  ? "Meklē adresi…"
+                  : "Nosaukums vai reģistrācijas numurs…"
+              }
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape") setQuery("");
+                if (event.key === "Enter" && items[0]) choose(items[0]);
+              }}
+            />
+            {query && (
+              <button
+                aria-label="Notīrīt meklējumu"
+                onClick={() => setQuery("")}
+              >
+                <X size={17} />
+              </button>
+            )}
+          </div>
+        </div>
+        {query.trim().length >= 3 && (
+          <div
+            className="map-search-results"
+            aria-label="Meklēšanas rezultāti"
+            aria-live="polite"
+          >
+            {searching ? (
+              <p>Meklē…</p>
+            ) : searchError ? (
+              <p role="alert">{searchError}</p>
+            ) : !items.length ? (
+              <p>Nekas nav atrasts.</p>
+            ) : (
+              items.map((item, index) => (
+                <button
+                  key={item.code || item.id || index}
+                  onClick={() => choose(item)}
+                >
+                  <span>{item.label || item.title}</span>
+                  {item.description && <small>{item.description}</small>}
+                </button>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+      <div className="map-tools">
+        <button
+          aria-expanded={layers}
+          onClick={() => {
+            setLayers(!layers);
+            setSources(false);
+            setMeasure(null);
+            setPoints([]);
+          }}
+        >
+          <Layers size={17} />
+          <span>Slāņi</span>
+        </button>
+        <button
+          aria-pressed={!!measure}
+          onClick={() => {
+            setLayers(false);
+            setSources(false);
+            setMeasure(measure ? null : "distance");
+            setPoints([]);
+          }}
+        >
+          <Ruler size={17} />
+          <span>Mērīt</span>
+        </button>
+        <button
+          onClick={async () => {
+            saveView();
+            try {
+              await navigator.clipboard.writeText(window.location.href);
+              setShared(true);
+              setTimeout(() => setShared(false), 2200);
+            } catch {
+              setMapError("Saite ir pārlūka adreses joslā — vari to nokopēt.");
+            }
+          }}
+        >
+          <Share2 size={17} />
+          <span>{shared ? "Nokopēts" : "Dalīties"}</span>
+        </button>
+      </div>
+      {layers && (
+        <section className="map-layer-panel">
+          <h2>Kartes slāņi</h2>
+          {layerError && <p role="alert">{layerError}</p>}
+          <p>Ielas, vietvārdi un ēku kontūras</p>
+          <small>OpenFreeMap · OpenStreetMap</small>
+          <label>
+            <input
+              type="checkbox"
+              checked={parcels}
+              onChange={(e) => {
+                setLayerError("");
+                setParcels(e.target.checked);
+              }}
+            />{" "}
+            Zemes vienības
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={buildings}
+              onChange={(e) => {
+                setLayerError("");
+                setBuildings(e.target.checked);
+              }}
+            />{" "}
+            Ēkas
+          </label>
+          <p className="map-caption">
+            VZD · CC BY 4.0. Pietuvini līdz ielu līmenim un klikšķini uz
+            objekta.
+          </p>
+          <button
+            className="map-source-link"
+            onClick={() => {
+              setLayers(false);
+              setSources(true);
+            }}
+          >
+            Datu avoti un precizitāte
+          </button>
+        </section>
+      )}
+      {measure && (
+        <section className="map-measure-panel" aria-label="Mērījums">
+          <div className="map-search-types">
+            <button
+              aria-pressed={measure === "distance"}
+              onClick={() => setMeasure("distance")}
+            >
+              Attālums
+            </button>
+            <button
+              aria-pressed={measure === "area"}
+              onClick={() => setMeasure("area")}
+            >
+              Platība
+            </button>
+            <button
+              aria-label="Beigt mērīt"
+              onClick={() => {
+                setMeasure(null);
+                setPoints([]);
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+          <strong>
+            {!Number.isFinite(measure === "distance" ? distance : area)
+              ? "—"
+              : measure === "distance"
+                ? distance < 1000
+                  ? `${format.format(distance)} m`
+                  : `${format.format(distance / 1000)} km`
+                : area < 10000
+                  ? `${format.format(area)} m²`
+                  : `${format.format(area / 10000)} ha`}
+          </strong>
+          <p>Atzīmē punktus kartē. Aptuvens mērījums.</p>
+          <button
+            disabled={!points.length}
+            onClick={() => setPoints((p) => p.slice(0, -1))}
+          >
+            <Undo2 size={15} /> Atcelt pēdējo
+          </button>
+        </section>
+      )}
+      {(object || objectBusy || objectError) && !selection && (
+        <section className="map-detail-panel" aria-label="Kadastra objekts">
+          <button
+            className="map-panel-close"
+            aria-label="Aizvērt kadastra objektu"
+            onClick={() => {
+              inspectRequest.current?.abort();
+              inspectRequest.current = null;
+              setObject(null);
+              setObjectBusy(false);
+              setObjectError("");
+            }}
+          >
+            <X size={18} />
+          </button>
+          <span className="map-eyebrow">VZD · Kadastrs</span>
+          {objectBusy && <p role="status">Ielādē objekta datus…</p>}
+          {objectError && <p role="alert">{objectError}</p>}
+          {object?.parcel && (
+            <>
+              <h1>Zemes vienība</h1>
+              <dl className="map-object-facts">
+                <dt>Apzīmējums</dt>
+                <dd>
+                  {String(object.parcel.nationalcadastralreference || "—")}
+                </dd>
+                <dt>Platība</dt>
+                <dd>
+                  {object.parcel.areavalue == null
+                    ? "—"
+                    : `${format.format(Number(object.parcel.areavalue))} m²`}
+                </dd>
+              </dl>
+              <p className="map-caption">
+                Ieraksta versija:{" "}
+                {String(
+                  object.parcel.beginlifespanversion || "nav norādīta",
+                ).slice(0, 10)}
+              </p>
+            </>
+          )}
+          {object?.building && (
+            <>
+              <h1>{String(object.building.name || "Ēka")}</h1>
+              <dl className="map-object-facts">
+                <dt>Apzīmējums</dt>
+                <dd>{String(object.building.inspireid || "—")}</dd>
+                <dt>Stāvi</dt>
+                <dd>
+                  {String(object.building.numberoffloorsaboveground ?? "—")}
+                </dd>
+                <dt>Dzīvokļi</dt>
+                <dd>{String(object.building.numberofdwellings ?? "—")}</dd>
+                <dt>Būvniecības gads</dt>
+                <dd>
+                  {String(object.building.dateofconstruction || "—").slice(
+                    0,
+                    4,
+                  )}
+                </dd>
+              </dl>
+              <p className="map-caption">
+                Ieraksta versija:{" "}
+                {String(
+                  object.building.beginlifespanversion || "nav norādīta",
+                ).slice(0, 10)}
+              </p>
+            </>
+          )}
+          {object && !object.parcel && !object.building && (
+            <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
+          )}
+          <p className="map-caption">
+            Avota dati var būt senāki par aktuālo situāciju. Kontūras neaizstāj
+            robežu plānu.
+          </p>
+          <a
+            className="map-source-link"
+            href="https://www.vzd.gov.lv/lv/inspire"
+            target="_blank"
+            rel="noreferrer"
+          >
+            VZD INSPIRE · CC BY 4.0 ↗
+          </a>
+        </section>
+      )}
+      {selection && (
+        <section
+          className="map-detail-panel"
+          aria-label="Izvēlētā adrese"
+          aria-busy={loading}
+        >
+          <button
+            className="map-panel-close"
+            aria-label="Aizvērt adreses informāciju"
+            onClick={closeDetail}
+          >
+            <X size={18} />
+          </button>
+          <span className="map-eyebrow">
+            {selection.kind === "company" ? "Juridiskā adrese" : "Adrese"}
+          </span>
+          <h1>
+            {detail?.address?.label ||
+              detail?.company?.address ||
+              "Ielādē adresi…"}
+          </h1>
+          {detailError && (
+            <p role="alert">
+              {detailError}{" "}
+              <button onClick={() => setAttempt((n) => n + 1)}>
+                Mēģināt vēlreiz
+              </button>
+            </p>
+          )}
+          {detail && (
+            <>
+              {!detail.map_point && (
+                <p>Oficiālo adreses punktu nevarējām apstiprināt.</p>
+              )}
+              {detail.map_point?.precision === "parent_building_address" && (
+                <p className="map-caption">
+                  Punkts norāda ēkas adresi; uzņēmums reģistrēts telpu grupā.
+                </p>
+              )}
+              {selection.kind === "company" && (
+                <Link
+                  className="map-profile-link"
+                  href={`/company/${selection.id}`}
+                >
+                  Atvērt uzņēmuma profilu <ArrowUpRight size={15} />
+                </Link>
+              )}
+              <h2>
+                {detail.registered_companies.total}{" "}
+                {selection.kind === "company"
+                  ? "citi uzņēmumi šajā adresē"
+                  : "uzņēmumi šajā adresē"}
+              </h2>
+              <ScrollResults
+                label="Adresē reģistrētie uzņēmumi"
+                className="map-company-list"
+                hasMore={
+                  detail.registered_companies.has_more ??
+                  (detail.registered_companies.items.length <
+                    detail.registered_companies.total &&
+                    detail.registered_companies.items.length < 100000)
+                }
+                loading={loading}
+                error={detailError}
+                resetKey={`${selection.kind}:${selection.id}`}
+                onLoadMore={() => {
+                  if (!loading) {
+                    setLoading(true);
+                    if (detailError) setAttempt((n) => n + 1);
+                    else
+                      setOffset(
+                        detail.registered_companies.next_offset ??
+                          detail.registered_companies.items.length,
+                      );
+                  }
+                }}
+              >
+                {detail.registered_companies.items.map((company) => (
+                  <Link
+                    key={company.registration_number}
+                    href={`/company/${company.registration_number}`}
+                  >
+                    <span>{company.name}</span>
+                    <small>
+                      {company.registration_number} ·{" "}
+                      {company.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                    </small>
+                  </Link>
+                ))}
+              </ScrollResults>
+              {detail.registered_companies.limited && (
+                <p className="map-caption">
+                  Sasniegta saraksta robeža. Pārējos uzņēmumus atrodi uzņēmumu
+                  meklēšanā.
+                </p>
+              )}
+              <p className="map-caption">
+                Juridiskā adrese neapliecina īpašumtiesības vai darbības vietu.
+              </p>
+              {detail.source && (
+                <a
+                  className="map-source-link"
+                  href={detail.source.url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {detail.source.publisher} · {detail.source.licence} ↗
+                </a>
+              )}
+            </>
+          )}
+        </section>
+      )}
+      <button
+        className="map-about"
+        aria-expanded={sources}
+        onClick={() => {
+          setSources(!sources);
+          setLayers(false);
+          setMeasure(null);
+          setPoints([]);
+        }}
+      >
+        Dati un avoti
+      </button>
+      {sources && (
+        <section className="map-sources-panel">
+          <h2>Dati un avoti</h2>
+          <p>
+            <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">
+              OpenFreeMap
+            </a>{" "}
+            un{" "}
+            <a
+              href="https://www.openstreetmap.org/copyright"
+              target="_blank"
+              rel="noreferrer"
+            >
+              OpenStreetMap
+            </a>{" "}
+            — kartes fons.
+          </p>
+          <p>
+            <a
+              href="https://data.gov.lv/dati/dataset/varis-atvertie-dati"
+              target="_blank"
+              rel="noreferrer"
+            >
+              VZD adrešu reģistrs
+            </a>{" "}
+            — oficiālie adrešu punkti, CC BY 4.0. Uzņēmumi piesaistīti pēc UR
+            adreses koda.
+          </p>
+          <p>
+            <a
+              href="https://www.vzd.gov.lv/lv/inspire"
+              target="_blank"
+              rel="noreferrer"
+            >
+              VZD INSPIRE
+            </a>{" "}
+            — zemes vienību un ēku slāņi, CC BY 4.0. Objekta panelī norādīta
+            ieraksta versija; dati var būt senāki par pašreizējo situāciju.
+          </p>
+          <p>
+            Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.
+          </p>
+          <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
+          <Link href="/privacy">Privātums</Link>
+        </section>
+      )}
+    </main>
+  );
+}

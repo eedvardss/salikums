@@ -74,7 +74,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         paragraphs: [
           "Publiskajā profilā parādītā informācija ir pieejama vietnes apmeklētājiem. Publiskie API un eksporta kanāli var izplatīt tikai tiem paredzētos laukus. Privāti sasaistīšanas pierādījumi nav publiska eksporta daļa.",
           "Pirms publiskas palaišanas pārzinim jānorāda faktiskie mitināšanas un saziņas pakalpojumu sniedzēji, glabāšanas vietas un, ja piemērojams, datu nosūtīšana ārpus Eiropas Ekonomikas zonas un tās aizsardzības pasākumi. Šīs izstrādes versijas dokumenti neapliecina vēl neizvēlēta pakalpojumu sniedzēja praksi.",
-          "Adreses pārbaudi pie VZD veic serveris pēc uzņēmuma oficiālā adreses koda. Tas nav pieprasījums par fiziskas personas īpašumiem. Atverot ārēju avota vai kartes saiti, jūs pārejat uz citas organizācijas vietni; tai tiek nosūtīta saites adresē iekļautā atrašanās vieta un tur piemērojama tās privātuma politika.",
+          "Adreses meklēšanu un pārbaudi VZD adrešu reģistrā veic serveris pēc ievadītā teksta vai oficiālā adreses koda. Atverot sadaļu Karte, pārlūks ielādē kartes fonu no OpenFreeMap; ieslēdzot kadastra slāņus, tas pieprasa attēlus un izvēlētā punkta informāciju no VZD pakalpojuma geo-dpps.viss.gov.lv. Šie pakalpojumi saņem IP adresi, pārlūka pieprasījuma tehniskos datus un pieprasīto kartes apgabalu. Uzņēmuma nosaukumu un reģistrācijas numuru kartes fonam nenosūtām. Ierīces atrašanās vieta netiek pieprasīta. Kartes skatījums un izvēlētās adreses vai uzņēmuma identifikators tiek saglabāts lapas URL; kopīgojot saiti, šo informāciju redz tās saņēmējs.",
         ],
       },
       {
@@ -204,7 +204,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "third-parties",
         title: "Ārējie resursi",
         paragraphs: [
-          "Pašreizējie vietnes fonti un atrašanās vietu simboli tiek piegādāti no pašas vietnes. Adreses pārbaude pie VZD notiek serverī. Ārēja karte pārlūkā netiek ielādēta automātiski; kartes saite atver izvēlēto pakalpojumu tikai pēc jūsu darbības. Ārēju datu avotu un karšu vietnēs ir spēkā attiecīgās organizācijas noteikumi.",
+          "Vietnes saskarnes fonti, atrašanās vietu simboli un kartes renderētājs tiek piegādāti no pašas vietnes. Sadaļā Karte fonu pārlūks ielādē no OpenFreeMap, bet ieslēgto zemes vienību un ēku slāņu datus — no VZD pakalpojuma. Šie tīkla pieprasījumi ir nepieciešami izvēlētās kartes attēlošanai; tie var nonākt pārlūka parastajā kešatmiņā. Kartē neesam pievienojuši reklāmas vai analītikas integrācijas. Informācija par ārējo pakalpojumu saņemtajiem datiem ir privātuma politikā.",
           "Pirms pievienot ārējas kartes, iegultu saturu vai citus pakalpojumus, jāizvērtē to tīkla pieprasījumi, sīkdatnes un līdzīgas tehnoloģijas. Piekrišana neobligātai glabāšanai vai piekļuvei ierīcē jāsaņem pirms tās sākšanas.",
         ],
       },
