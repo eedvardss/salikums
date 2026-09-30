@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { settleMapSources } from "../lib/map-loading.ts";
+import { settleMapSources, loadMapViewports } from "../lib/map-loading.ts";
 
 function deferred() {
   let resolve, reject;
@@ -10,6 +10,28 @@ function deferred() {
   });
   return { promise, resolve, reject };
 }
+
+test("six enabled viewport layers stay below backend concurrency and all finish", async () => {
+  let active = 0, peak = 0, finished = 0;
+  const jobs = Array.from({ length: 6 }, () => async () => {
+    active++;
+    peak = Math.max(peak, active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    finished++;
+  });
+  await loadMapViewports(jobs, new AbortController().signal);
+  assert.equal(peak, 3);
+  assert.equal(finished, 6);
+});
+
+test("obsolete viewport jobs never start after cancellation", async () => {
+  const abort = new AbortController();
+  let started = 0;
+  const jobs = Array.from({ length: 6 }, () => async () => { started++; abort.abort(); });
+  await loadMapViewports(jobs, abort.signal);
+  assert.equal(started, 1);
+});
 
 test("a fast cadastral result is published before a slow planning request finishes", async () => {
   const parcel = deferred(),

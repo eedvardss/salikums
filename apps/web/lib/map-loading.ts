@@ -17,3 +17,19 @@ export async function settleMapSources<T>(
   );
   return results.filter((key): key is string => key !== null);
 }
+
+/** Keep a full layer selection below the backend's four-request admission limit. */
+export async function loadMapViewports(
+  jobs: (() => Promise<void>)[],
+  signal: AbortSignal,
+) {
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(3, jobs.length) }, async () => {
+      while (!signal.aborted && next < jobs.length) {
+        const job = jobs[next++];
+        await job();
+      }
+    }),
+  );
+}

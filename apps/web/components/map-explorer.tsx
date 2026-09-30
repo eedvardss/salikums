@@ -14,17 +14,26 @@ import {
   Undo2,
 } from "lucide-react";
 import ScrollResults from "./scroll-results";
+import MapBuildingEnergy from "./map-building-energy";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
 import { cadastralTile, inspectCadastre } from "@/lib/map-layers";
-import { MAP_OVERLAYS, inspectOverlay } from "@/lib/map-overlays";
+import type { OverlayInspection } from "@/lib/map-overlays";
+import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
+import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
-import { settleMapSources } from "@/lib/map-loading";
+import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
 import { buildingFacts } from "@/lib/map-property";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-type OverlayKind = keyof typeof MAP_OVERLAYS;
-type OverlayResult = Awaited<ReturnType<typeof inspectOverlay>>;
-const overlayKinds = Object.keys(MAP_OVERLAYS) as OverlayKind[];
+type OverlayKind = string;
+type OverlayResult = OverlayInspection;
+const overlayKinds = Object.keys(MAP_LAYERS);
+const layerGroups = [
+  ...new Set(overlayKinds.map((kind) => MAP_LAYERS[kind].group)),
+];
+const pointLayerKinds = overlayKinds.filter(
+  (kind) => MAP_LAYERS[kind].type === "geojson",
+);
 
 type Point = { longitude: number; latitude: number; precision?: string };
 type Company = { registration_number: string; name: string; status: string };
@@ -78,6 +87,20 @@ export default function MapExplorer() {
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [layers, setLayers] = useState(false);
+  const [layerQuery, setLayerQuery] = useState("");
+  const [viewRevision, setViewRevision] = useState(0);
+  const [pointLayerStatus, setPointLayerStatus] = useState<
+    Record<string, string>
+  >({});
+  const pointCache = useRef(
+    new Map<
+      string,
+      {
+        expires: number;
+        data: GeoJSON.FeatureCollection & { limited?: boolean };
+      }
+    >(),
+  );
   const [photo, setPhoto] = useState(false);
   const photoRef = useRef(photo);
   photoRef.current = photo;
@@ -147,6 +170,7 @@ export default function MapExplorer() {
 
   useEffect(() => {
     if (!canvas.current) return;
+    setReady(false);
     const params = new URLSearchParams(window.location.search);
     const lat = Number(params.get("lat"));
     const lng = Number(params.get("lng"));
@@ -274,13 +298,42 @@ export default function MapExplorer() {
         });
       }
       for (const kind of overlayKinds) {
-        const layer = MAP_OVERLAYS[kind];
+        const layer = MAP_LAYERS[kind];
+        if (layer.type === "geojson") {
+          m.addSource(kind, {
+            type: "geojson",
+            data: empty,
+            attribution: layer.attribution,
+          });
+          m.addLayer({
+            id: kind,
+            type: "circle",
+            source: kind,
+            minzoom: layer.minzoom,
+            layout: { visibility: "none" },
+            paint: {
+              "circle-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                12,
+                4,
+                18,
+                7,
+              ],
+              "circle-color": layer.color ?? "#186952",
+              "circle-stroke-width": 1.5,
+              "circle-stroke-color": "#fff",
+            },
+          });
+          continue;
+        }
         m.addSource(kind, {
           type: "raster",
-          tiles: [layer.tileUrl],
+          tiles: [layer.tileUrl!],
           tileSize: 256,
           minzoom: layer.minzoom,
-          maxzoom: 20,
+          maxzoom: layer.maxzoom ?? 20,
           bounds: [20.9, 55.6, 28.3, 58.15],
           attribution: layer.attribution,
         });
@@ -359,7 +412,7 @@ export default function MapExplorer() {
         );
       else if (sourceId && overlayKinds.includes(sourceId as OverlayKind))
         setLayerError(
-          `${MAP_OVERLAYS[sourceId as OverlayKind].label}: slāni neizdevās pilnībā ielādēt.`,
+          `${MAP_LAYERS[sourceId as OverlayKind].label}: slāni neizdevās pilnībā ielādēt.`,
         );
       else if (sourceId === "parcels" || sourceId === "buildings")
         setLayerError("VZD slāni neizdevās pilnībā ielādēt.");
@@ -368,7 +421,10 @@ export default function MapExplorer() {
           "Kartes fonu neizdevās pilnībā ielādēt. Pārbaudi interneta savienojumu.",
         );
     });
-    m.on("moveend", saveView);
+    m.on("moveend", () => {
+      saveView();
+      setViewRevision((previous) => previous + 1);
+    });
     let previewFrame = 0;
     let latestPreview: [number, number] | null = null;
     const clearPreview = () => {
@@ -402,19 +458,49 @@ export default function MapExplorer() {
       const activeOverlays = overlayKinds.filter(
         (kind) =>
           overlaysRef.current[kind] &&
-          m.getZoom() >= MAP_OVERLAYS[kind].minzoom,
+          MAP_LAYERS[kind].type !== "geojson" &&
+          MAP_LAYERS[kind].inspectable !== false &&
+          m.getZoom() >= MAP_LAYERS[kind].minzoom,
       );
+      const visiblePointLayers = pointLayerKinds.filter(
+        (kind) => overlaysRef.current[kind] && m.getLayer(kind),
+      );
+      const clickedPoints = visiblePointLayers.length
+        ? m.queryRenderedFeatures(
+            [
+              [event.point.x - 6, event.point.y - 6],
+              [event.point.x + 6, event.point.y + 6],
+            ],
+            { layers: visiblePointLayers },
+          )
+        : [];
+      const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
+      for (const feature of clickedPoints) {
+        const kind = feature.layer.id;
+        const result = propertyFeatureInspection(feature.properties);
+        const previous = pointResults[kind] ?? { items: [], limited: false };
+        if (!previous.items.some((item) => item.id === result.items[0].id)) {
+          if (previous.items.length < 6) previous.items.push(...result.items);
+          else previous.limited = true;
+        }
+        pointResults[kind] = previous;
+      }
       const inspectParcels = parcelsRef.current && m.getZoom() >= 13;
       const inspectBuildings = buildingsRef.current && m.getZoom() >= 13;
-      if (!inspectParcels && !inspectBuildings && !activeOverlays.length)
+      if (
+        !inspectParcels &&
+        !inspectBuildings &&
+        !activeOverlays.length &&
+        !clickedPoints.length
+      )
         return;
       inspectRequest.current?.abort();
       const abort = new AbortController();
       inspectRequest.current = abort;
       setObjectBusy(true);
       setObjectError("");
-      setObject(null);
-      setOverlayDetails({});
+      setObject(clickedPoints.length ? { parcel: null, building: null } : null);
+      setOverlayDetails(pointResults);
       setSelection(null);
       selectionRef.current = null;
       setDetail(null);
@@ -438,7 +524,7 @@ export default function MapExplorer() {
             abort.signal,
           );
         for (const kind of activeOverlays)
-          requests[kind] = inspectOverlay(
+          requests[kind] = inspectMapLayer(
             kind,
             event.lngLat.lng,
             event.lngLat.lat,
@@ -475,7 +561,7 @@ export default function MapExplorer() {
                   ? "Zemes vienības"
                   : kind === "buildings"
                     ? "Ēkas"
-                    : MAP_OVERLAYS[kind as OverlayKind].label,
+                    : MAP_LAYERS[kind as OverlayKind].label,
               )
               .join(", ")}.`,
           );
@@ -497,7 +583,7 @@ export default function MapExplorer() {
   }, []);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     map.current.setLayoutProperty(
       "parcels",
       "visibility",
@@ -512,7 +598,7 @@ export default function MapExplorer() {
   }, [parcels, buildings, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     // Keep the flat footprints at all detailed zooms when 3D is off.
     if (m.getLayer("building"))
@@ -527,7 +613,7 @@ export default function MapExplorer() {
   }, [buildings3d, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     for (const kind of overlayKinds)
       map.current.setLayoutProperty(
         kind,
@@ -538,7 +624,105 @@ export default function MapExplorer() {
   }, [overlays, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
+    const m = map.current;
+    const abort = new AbortController();
+    const timer = setTimeout(() => {
+      const bounds = m.getBounds();
+      const bbox = [
+        Math.max(20.8, Math.floor(bounds.getWest() * 10000) / 10000),
+        Math.max(55.5, Math.floor(bounds.getSouth() * 10000) / 10000),
+        Math.min(28.4, Math.ceil(bounds.getEast() * 10000) / 10000),
+        Math.min(58.2, Math.ceil(bounds.getNorth() * 10000) / 10000),
+      ];
+      const jobs: (() => Promise<void>)[] = [];
+      for (const kind of pointLayerKinds) {
+        const layer = MAP_LAYERS[kind];
+        const source = m.getSource(kind) as GeoJSONSource;
+        if (
+          !overlays[kind] ||
+          m.getZoom() < layer.minzoom ||
+          bbox[0] >= bbox[2] ||
+          bbox[1] >= bbox[3]
+        ) {
+          source.setData(empty);
+          continue;
+        }
+        if (bbox[2] - bbox[0] > 0.5 || bbox[3] - bbox[1] > 0.35) {
+          source.setData(empty);
+          setPointLayerStatus((previous) => ({
+            ...previous,
+            [kind]: "Pietuvini karti, lai ielādētu objektus šajā skatā.",
+          }));
+          continue;
+        }
+        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: bbox.join(","), limit: "500" })}`;
+        const publish = (
+          data: GeoJSON.FeatureCollection & { limited?: boolean },
+        ) => {
+          if (abort.signal.aborted) return;
+          source.setData(data);
+          setPointLayerStatus((previous) => ({
+            ...previous,
+            [kind]: data.limited
+              ? "Parādīta daļa objektu. Pietuvini karti, lai redzētu pārējos."
+              : `${data.features.length} objekti šajā skatā`,
+          }));
+        };
+        const cached = pointCache.current.get(url);
+        if (cached && cached.expires > Date.now()) {
+          publish(cached.data);
+          continue;
+        }
+        source.setData(empty);
+        setPointLayerStatus((previous) => ({
+          ...previous,
+          [kind]: "Ielādē objektus…",
+        }));
+        jobs.push(() =>
+          fetch(url, { signal: abort.signal })
+            .then(async (response) => {
+              if (!response.ok)
+                throw new Error(
+                  "Avots pašlaik neatbild. Pamēģini pārslēgt slāni.",
+                );
+              const data = await response.json();
+              if (
+                data.type !== "FeatureCollection" ||
+                !Array.isArray(data.features)
+              )
+                throw new Error("Avots atgrieza nederīgus datus.");
+              if (abort.signal.aborted) return;
+              pointCache.current.delete(url);
+              pointCache.current.set(url, {
+                expires: Date.now() + 300000,
+                data,
+              });
+              while (pointCache.current.size > 20)
+                pointCache.current.delete(
+                  pointCache.current.keys().next().value!,
+                );
+              publish(data);
+            })
+            .catch((error) => {
+              if (!abort.signal.aborted)
+                setPointLayerStatus((previous) => ({
+                  ...previous,
+                  [kind]: error.message,
+                }));
+            }),
+        );
+      }
+      void loadMapViewports(jobs, abort.signal);
+    }, 180);
+    return () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+  }, [overlays, ready, viewRevision]);
+
+  useEffect(() => {
+    if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     m.setLayoutProperty("photo-map", "visibility", photo ? "visible" : "none");
     m.setPaintProperty("parcels", "raster-brightness-min", photo ? 0.8 : 0);
@@ -647,7 +831,7 @@ export default function MapExplorer() {
   }, [selection, offset, attempt]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     marker.current?.remove();
     marker.current = null;
     if (detail?.map_point) {
@@ -669,7 +853,7 @@ export default function MapExplorer() {
   }, [detail?.map_point?.latitude, detail?.map_point?.longitude, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     m.getCanvas().style.cursor = measure ? "crosshair" : "";
     if (measure) m.doubleClickZoom.disable();
@@ -677,7 +861,7 @@ export default function MapExplorer() {
   }, [measure, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     const features: GeoJSON.Feature[] = points.map((point) => ({
       type: "Feature",
@@ -729,7 +913,7 @@ export default function MapExplorer() {
   }, [points, previewPoint, measure, ready]);
 
   useEffect(() => {
-    if (!ready || !map.current) return;
+    if (!ready || !map.current?.getLayer("parcels")) return;
     const features: GeoJSON.Feature[] = [
       object?.parcel,
       object?.building,
@@ -972,57 +1156,94 @@ export default function MapExplorer() {
             />{" "}
             Ēkas
           </label>
-          <h3>Plānojums un ierobežojumi</h3>
-          {overlayKinds.map((kind) => (
-            <div key={kind} className="map-layer-option">
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!!overlays[kind]}
-                  onChange={(event) => {
-                    setLayerError("");
-                    setOverlays((previous) => ({
-                      ...previous,
-                      [kind]: event.target.checked,
-                    }));
-                  }}
-                />
-                {MAP_OVERLAYS[kind].label}
-              </label>
-              {overlays[kind] && zoom < MAP_OVERLAYS[kind].minzoom && (
-                <p className="map-caption">
-                  Pietuvini karti, lai redzētu šo slāni.
-                </p>
-              )}
-              {overlays[kind] && (
-                <details className="map-layer-explanation">
-                  <summary>Apzīmējumi un avots</summary>
-                  <p>{MAP_OVERLAYS[kind].description}</p>
-                  <div className="map-layer-legend">
-                    <img
-                      src={MAP_OVERLAYS[kind].legendUrl}
-                      alt={`${MAP_OVERLAYS[kind].label}: apzīmējumi`}
-                      loading="lazy"
-                    />
-                  </div>
-                  <a
-                    href={MAP_OVERLAYS[kind].sourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    TAPIS · avots ↗
-                  </a>
-                </details>
-              )}
-            </div>
-          ))}
+          <input
+            className="map-layer-search"
+            type="search"
+            aria-label="Meklēt slāni"
+            placeholder="Meklē slāni…"
+            value={layerQuery}
+            onChange={(event) => setLayerQuery(event.target.value)}
+          />
+          {layerGroups.map((group) => {
+            const matching = overlayKinds.filter(
+              (kind) =>
+                MAP_LAYERS[kind].group === group &&
+                `${MAP_LAYERS[kind].label} ${group}`
+                  .toLocaleLowerCase("lv")
+                  .includes(layerQuery.toLocaleLowerCase("lv")),
+            );
+            if (!matching.length) return null;
+            return (
+              <section className="map-layer-group" key={group}>
+                <h3>{group}</h3>
+                {matching.map((kind) => {
+                  const layer = MAP_LAYERS[kind];
+                  return (
+                    <div key={kind} className="map-layer-option">
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={!!overlays[kind]}
+                          onChange={(event) => {
+                            setLayerError("");
+                            setOverlays((previous) => ({
+                              ...previous,
+                              [kind]: event.target.checked,
+                            }));
+                          }}
+                        />
+                        {layer.color && (
+                          <span
+                            aria-hidden="true"
+                            className="map-layer-color"
+                            style={{ backgroundColor: layer.color }}
+                          />
+                        )}
+                        {layer.label}
+                      </label>
+                      {overlays[kind] && zoom < layer.minzoom && (
+                        <p className="map-caption">
+                          Pietuvini karti, lai redzētu šo slāni.
+                        </p>
+                      )}
+                      {overlays[kind] &&
+                        zoom >= layer.minzoom &&
+                        pointLayerStatus[kind] && (
+                          <p className="map-caption" role="status">
+                            {pointLayerStatus[kind]}
+                          </p>
+                        )}
+                      {overlays[kind] && (
+                        <details className="map-layer-explanation">
+                          <summary>Par slāni</summary>
+                          <p>{layer.description}</p>
+                          {layer.legendUrl && (
+                            <div className="map-layer-legend">
+                              <img
+                                src={layer.legendUrl}
+                                alt={`${layer.label}: apzīmējumi`}
+                                loading="lazy"
+                              />
+                            </div>
+                          )}
+                          <a
+                            href={layer.sourceUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Datu avots ↗
+                          </a>
+                        </details>
+                      )}
+                    </div>
+                  );
+                })}
+              </section>
+            );
+          })}
           <p className="map-caption">
-            TAPIS plānojuma slāņi nav visu ATIS vai zemesgrāmatas apgrūtinājumu
-            saraksts.
-          </p>
-          <p className="map-caption">
-            VZD · CC BY 4.0. Pietuvini līdz ielu līmenim un klikšķini uz
-            objekta.
+            Slāņa tukša vieta nav apliecinājums, ka nav risku vai ierobežojumu.
+            Avotus un pārklājumu skati pie slāņa.
           </p>
           <button
             className="map-source-link"
@@ -1146,13 +1367,18 @@ export default function MapExplorer() {
               </p>
             </>
           )}
+          {object?.building && (
+            <MapBuildingEnergy
+              designation={String(object.building.inspireid || "")}
+            />
+          )}
           {overlayKinds
             .filter((kind) => overlayDetails[kind])
             .map((kind) => {
               const result = overlayDetails[kind]!;
               return (
                 <section className="map-object-section" key={kind}>
-                  <h2>{MAP_OVERLAYS[kind].label}</h2>
+                  <h2>{MAP_LAYERS[kind].label}</h2>
                   {result.items.length ? (
                     result.items.map((item) => (
                       <div key={item.id} className="map-planning-record">
@@ -1165,6 +1391,16 @@ export default function MapExplorer() {
                             </Fragment>
                           ))}
                         </dl>
+                        {item.url && (
+                          <a
+                            className="map-source-link"
+                            href={item.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            Atvērt dokumentu ↗
+                          </a>
+                        )}
                       </div>
                     ))
                   ) : (
@@ -1179,11 +1415,11 @@ export default function MapExplorer() {
                   )}
                   <a
                     className="map-source-link"
-                    href={MAP_OVERLAYS[kind].sourceUrl}
+                    href={MAP_LAYERS[kind].sourceUrl}
                     target="_blank"
                     rel="noreferrer"
                   >
-                    TAPIS · plānojuma dati ↗
+                    Datu avots ↗
                   </a>
                 </section>
               );
@@ -1349,7 +1585,7 @@ export default function MapExplorer() {
           </p>
           <p>
             <a
-              href={MAP_OVERLAYS.zoning.sourceUrl}
+              href={MAP_LAYERS.zoning.sourceUrl}
               target="_blank"
               rel="noreferrer"
             >

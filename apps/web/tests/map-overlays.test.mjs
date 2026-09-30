@@ -80,3 +80,47 @@ test("clicks are bounded in the verified CRS and service failures remain errors"
     MAP_OVERLAYS.restrictions.tileUrl.includes("BBOX={bbox-epsg-3857}"),
   );
 });
+
+test("local and detailed plan tiles and inspections apply the same verified document classification", async (t) => {
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    urls.push(new URL(url));
+    return { ok: true, json: async () => ({ features: [] }) };
+  });
+  for (const [kind, code] of [
+    ["localPlans", "40603"],
+    ["detailedPlans", "40605"],
+  ]) {
+    await inspectOverlay(kind, 24.12, 56.95, new AbortController().signal);
+    assert.equal(urls.at(-1).searchParams.get("CQL_FILTER"), `kods='${code}'`);
+    assert.equal(
+      new URL(MAP_OVERLAYS[kind].tileUrl).searchParams.get("CQL_FILTER"),
+      `kods='${code}'`,
+    );
+  }
+});
+
+test("planning document details preserve approval dates and construct only official links", () => {
+  const result = parseOverlayInspection("localPlans", {
+    features: [
+      {
+        properties: {
+          dok_nosaukums: "Lokālplānojums",
+          dok_id: 31278,
+          apstipr: "2025-02-12Z",
+          dok_url: "https://untrusted.example/",
+        },
+      },
+    ],
+  });
+  assert.equal(result.items[0].title, "Lokālplānojums");
+  assert.equal(
+    result.items[0].url,
+    "https://geolatvija.lv/geo/tapis#document_31278",
+  );
+  assert.ok(
+    result.items[0].facts.some(
+      (f) => f.label === "Apstiprināts" && f.value === "12.02.2025.",
+    ),
+  );
+});

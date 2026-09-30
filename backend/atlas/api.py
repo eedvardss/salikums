@@ -20,6 +20,12 @@ from .map_api import router as map_router
 app.include_router(map_router)
 from .map_imagery import router as imagery_router
 app.include_router(imagery_router)
+from .map_nature import router as nature_router
+app.include_router(nature_router)
+from .map_environment import router as environment_router
+app.include_router(environment_router)
+from .map_property_layers import router as property_layers_router
+app.include_router(property_layers_router)
 
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches

@@ -1,0 +1,368 @@
+"""Bounded BIS public new-building map queries; fixed source, no generic proxy.
+
+Only source-provided geographic coordinates are mapped. Older cases can remain
+in this dataset: presence is not proof of current works or an issued permit.
+"""
+from collections import OrderedDict
+from datetime import datetime, timezone
+import json
+import math
+import threading
+import time
+from urllib.parse import urlencode
+from typing import Literal
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
+
+router = APIRouter()
+_RESOURCE = "10e7b228-845e-4345-b3c7-4d1774e27b85"
+_SOURCE = "https://data.gov.lv/dati/dataset/bis_04lylzfvt9f25h4divvcfq"
+_OBJECT_RESOURCE = "f41f3ee3-5040-4c65-8c80-f71495c817d9"
+_OBJECT_SOURCE = "https://data.gov.lv/dati/dataset/bis_tln9s3hrpjlnucmjip9r3g"
+_KINDS = {"reconstruction": "Pārbūve", "demolition": "Nojaukšana"}
+_TRANSACTIONS = {
+    "apartmentTransactions": ("a8167c61-7aea-44a6-ad3a-97cb24b78a20", "ee3a262f-dfc2-4e87-b74b-440629ee1e31", "PregCadNr", "darijumi-ar-telpu-grupam", "Dzīvokļa darījums"),
+    "landTransactions": ("5fc55b35-8957-454d-81f1-623218d6b231", "a6ea0267-06b6-4f76-93dd-df54d13b5f95", "ParCadNr", "darijumi-ar-zemes-vienibam", "Zemes darījums"),
+    "houseTransactions": ("4c429cf3-780a-4e59-9672-c17215d75b96", "1f84c7ed-be5f-4e53-a939-fcc9ea75f008", "BuiCadNr", "darijumi-ar-zemes-vienibam-un-buvem", "Zemes un ēku darījums"),
+}
+_ENDPOINT = "https://data.gov.lv/dati/api/3/action/datastore_search_sql"
+_LNG = "Buves_atrasanas_vieta_geografiskais_garums"
+_LAT = "Buves_atrasanas_vieta_geografiskais_platums"
+_FIELDS = {
+    "_id": "id", "Buvniecibas_lietas_numurs": "caseNumber",
+    "Buves_nosaukums": "title", "Buves_adreses_teksts": "address",
+    "Buves_kadastra_apzimejums": "cadastralDesignation",
+    "Planotais_buves_galvenais_lietosanas_veids": "plannedUse",
+}
+_CACHE = OrderedDict()
+_LOCK = threading.Lock()
+_FETCHES = threading.BoundedSemaphore(4)
+_TTL = 900
+_MAX_BYTES = 2 * 1024 * 1024
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_HTTP = build_opener(_NoRedirect())
+
+
+def _bbox(value: str) -> tuple[float, float, float, float]:
+    try:
+        coords = tuple(float(part) for part in value.split(","))
+        if len(coords) != 4 or not all(math.isfinite(x) for x in coords):
+            raise ValueError
+        west, south, east, north = coords
+        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
+            raise ValueError
+        # Prevent country-sized remote table scans on every map gesture.
+        if east - west > 0.5 or north - south > 0.35:
+            raise ValueError
+        return coords
+    except (ValueError, TypeError):
+        raise HTTPException(400, "Tuviniet karti, lai skatītu jaunbūvju lietas.") from None
+
+
+def _query(bounds, limit, kind="newBuildings"):
+    west, south, east, north = bounds
+    if kind in _TRANSACTIONS:
+        return _transaction_query(bounds, limit, kind)
+    if kind == "newBuildings":
+        fields = ", ".join(f'"{field}"' for field in (*_FIELDS, _LNG, _LAT))
+        resource, condition = _RESOURCE, ""
+    else:
+        names = [f'"{field}"' for field in _FIELDS if field not in ("Buves_adreses_teksts", "Planotais_buves_galvenais_lietosanas_veids")]
+        fields = ", ".join([*names, f'"{_LNG}"', f'"{_LAT}"', '"Buves_objekta_adreses_teksts" AS "Buves_adreses_teksts"', '"Buvniecibas_veids"'])
+        resource = _OBJECT_RESOURCE
+        condition = f"AND \"Buvniecibas_veids\" = '{_KINDS[kind]}' "
+    # Every identifier is a constant and every interpolated value is validated numeric.
+    return (f'SELECT {fields} FROM "{resource}" '
+            f'WHERE "{_LNG}" BETWEEN {west:.8f} AND {east:.8f} '
+            f'AND "{_LAT}" BETWEEN {south:.8f} AND {north:.8f} '
+            f'{condition}ORDER BY "_id" LIMIT {limit + 1}')
+
+
+def _transaction_query(bounds, limit, kind):
+    west, south, east, north = bounds
+    coord, data, cad, _, _ = _TRANSACTIONS[kind]
+    # Coordinates are source text with empty values; guarded numeric casts avoid
+    # lexical edge errors and never infer a point from an address.
+    match = 'AND c."PregCadNr" = d."PregCadNr" ' if kind == "apartmentTransactions" else ""
+    if kind == "houseTransactions":
+        # The data table stores numeric IDs (loses leading zero), coordinates text.
+        match = """AND LTRIM(c."BuiCadNr", '0') = d."BuiCadNr"::text """
+    if kind == "landTransactions":
+        match = """AND (',' || replace(d."ParCadNrList", ' ', '') || ',') LIKE ('%,' || c."ParCadNr" || ',%') """
+    category = """AND d."ObjType" = 'Dz' """ if kind == "apartmentTransactions" else ""
+    return (f'SELECT DISTINCT c."_id" AS "_id", c."{cad}" AS "cadastralDesignation", '
+            'c."DdE", c."DdN", d."DeaId", d."Std", d."DeaDate", d."DeaAmount" '
+            f'FROM "{coord}" c JOIN "{data}" d ON c."DeaId" = d."DeaId" {match}'
+            f"""WHERE CASE WHEN c."DdE"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdE"::numeric END BETWEEN {west:.8f} AND {east:.8f} """
+            f"""AND CASE WHEN c."DdN"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdN"::numeric END BETWEEN {south:.8f} AND {north:.8f} {category}"""
+            f'ORDER BY d."DeaDate" DESC, c."_id" LIMIT {limit + 1}')
+
+
+def _transaction_collection(records, bounds, limit, kind):
+    features = []
+    west, south, east, north = bounds
+    for row in records[:limit]:
+        if not isinstance(row, dict):
+            continue
+        try:
+            lng, lat = float(row.get("DdE")), float(row.get("DdN"))
+        except (TypeError, ValueError):
+            continue
+        if not (west <= lng <= east and south <= lat <= north and 20.9 <= lng <= 28.3 and 55.6 <= lat <= 58.15):
+            continue
+        props = {"title": _TRANSACTIONS[kind][4]}
+        for field, target in (("_id", "id"), ("DeaId", "transactionId"), ("Std", "address"), ("DeaDate", "transactionDate"), ("DeaAmount", "transactionAmount"), ("cadastralDesignation", "cadastralDesignation")):
+            value = row.get(field)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                props[target] = str(value).strip()[:500]
+        props["id"] = f'{row.get("DeaId")}-{row.get("_id")}'
+        props["amountScope"] = "Visa darījuma summa; darījumā var būt vairāki objekti vai domājamās daļas."
+        features.append({"type": "Feature", "id": f'{row.get("DeaId")}-{row.get("_id")}',
+                         "geometry": {"type": "Point", "coordinates": [lng, lat]}, "properties": props})
+    return {"type": "FeatureCollection", "features": features, "limited": len(records) > limit, "limit": limit,
+            "source": {"name": "VZD", "url": "https://data.gov.lv/dati/dataset/" + _TRANSACTIONS[kind][3],
+                       "licence": "CC-BY-4.0", "fetchedAt": datetime.now(timezone.utc).isoformat(),
+                       "note": "Reģistrēti pirkuma darījumi; objekta centroīds. Summa attiecas uz visu darījumu."}}
+
+
+def _fetch(bounds, limit, kind="newBuildings"):
+    request = Request(_ENDPOINT + "?" + urlencode({"sql": _query(bounds, limit, kind)}),
+                      headers={"Accept": "application/json", "User-Agent": "Salikums/1.0 public-map"})
+    with _HTTP.open(request, timeout=8) as response:
+        raw = response.read(_MAX_BYTES + 1)
+    if len(raw) > _MAX_BYTES:
+        raise ValueError("Oversized source response")
+    data = json.loads(raw)
+    if not isinstance(data, dict) or data.get("success") is not True:
+        raise ValueError("Invalid source response")
+    records = data.get("result", {}).get("records")
+    if not isinstance(records, list) or len(records) > limit + 1:
+        raise ValueError("Invalid source records")
+    return records
+
+
+def _collection(records, bounds, limit, kind="newBuildings"):
+    if kind in _TRANSACTIONS:
+        return _transaction_collection(records, bounds, limit, kind)
+    features = []
+    west, south, east, north = bounds
+    for row in records[:limit]:
+        if not isinstance(row, dict):
+            continue
+        lng, lat = row.get(_LNG), row.get(_LAT)
+        if (isinstance(lng, bool) or isinstance(lat, bool)
+                or not isinstance(lng, (float, int)) or not isinstance(lat, (float, int))
+                or not (west <= lng <= east and south <= lat <= north)
+                or not (20.9 <= lng <= 28.3 and 55.6 <= lat <= 58.15)):
+            continue
+        props = {}
+        for source, target in _FIELDS.items():
+            value = row.get(source)
+            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
+                text = str(value).strip()[:500]
+                if text and text != "-":
+                    props[target] = text
+        if kind in _KINDS:
+            props["constructionType"] = _KINDS[kind]
+        props.setdefault("title", "Būvniecības lieta")
+        features.append({"type": "Feature", "id": str(row.get("_id", len(features))),
+                         "geometry": {"type": "Point", "coordinates": [lng, lat]},
+                         "properties": props})
+    return {"type": "FeatureCollection", "features": features,
+            "limited": len(records) > limit, "limit": limit,
+            "source": {"name": "BIS / BVKB", "url": _SOURCE if kind == "newBuildings" else _OBJECT_SOURCE, "licence": "CC0-1.0",
+                       "fetchedAt": datetime.now(timezone.utc).isoformat(),
+                       "note": "Būvniecības lietas; dati neapliecina pašreiz notiekošus būvdarbus."}}
+
+
+@router.get("/api/v1/map/property-layers/{kind}")
+def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"], bbox: str = Query(max_length=120), limit: int = Query(default=500, ge=1, le=500)):
+    bounds = _bbox(bbox)
+    key = (kind, bounds, limit)
+    with _LOCK:
+        cached = _CACHE.get(key)
+        if cached and cached[0] > time.monotonic():
+            _CACHE.move_to_end(key)
+            return Response(cached[1], media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
+    west, south, east, north = bounds
+    if east < 20.9 or west > 28.3 or north < 55.6 or south > 58.15:
+        return JSONResponse(_collection([], bounds, limit, kind))
+    if not _FETCHES.acquire(timeout=0.1):
+        raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
+    try:
+        result = _collection(_fetch(bounds, limit, kind), bounds, limit, kind)
+    except Exception:
+        raise HTTPException(502, "Slāņa dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
+    finally:
+        _FETCHES.release()
+    encoded = json.dumps(result, ensure_ascii=False, allow_nan=False).encode("utf-8")
+    with _LOCK:
+        _CACHE[key] = (time.monotonic() + _TTL, encoded)
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > 32 or sum(len(item[1]) for item in _CACHE.values()) > 8 * 1024 * 1024:
+            _CACHE.popitem(last=False)
+    return Response(encoded, media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
+
+
+# Certificate CSV has no CKAN datastore. Fetch once lazily, retaining an index of
+# public building facts only; raw rows, addresses and expert names are discarded.
+_ENERGY_RESOURCE = "212c0946-a06e-4c2c-8112-833b2969b44b"
+_ENERGY_PACKAGE = "075498f5-0136-47d7-af86-0066acb0264c"
+_ENERGY_SOURCE = "https://data.gov.lv/dati/dataset/bis_ygdi8jmgg-bneuijz7wiwq"
+_ENERGY_INDEX = None
+_ENERGY_EXPIRES = 0.0
+_ENERGY_LOAD_LOCK = threading.Lock()
+_ENERGY_MAX_BYTES = 48 * 1024 * 1024
+_ENERGY_MAX_ROWS = 150_000
+_ENERGY_FIELDS = {
+    "Dokumenta_numurs": "documentNumber", "Dokumenta_veids": "documentType",
+    "Statuss": "sourceStatus", "Izdosanas_datums": "issuedAt",
+    "Deriguma_termins": "expiresAt", "Ekas_energoefektivitates_klase": "energyClass",
+    "Novertejuma_veids": "assessmentType", "Energija_apkurei_kwh_m_2_gada": "heatingKwhM2Year",
+}
+
+
+def _energy_download_url():
+    from urllib.parse import urlsplit
+    import re
+    url = "https://data.gov.lv/dati/api/3/action/resource_show?" + urlencode({"id": _ENERGY_RESOURCE})
+    with _HTTP.open(Request(url, headers={"Accept": "application/json"}), timeout=8) as response:
+        raw = response.read(64 * 1024 + 1)
+    if len(raw) > 64 * 1024:
+        raise ValueError("Oversized metadata")
+    metadata = json.loads(raw)
+    if metadata.get("success") is not True:
+        raise ValueError("Invalid metadata")
+    resource = metadata.get("result", {})
+    if resource.get("id") != _ENERGY_RESOURCE or resource.get("package_id") != _ENERGY_PACKAGE:
+        raise ValueError("Unexpected resource identity")
+    parsed = urlsplit(resource.get("url", ""))
+    expected = f"/dati/dataset/{_ENERGY_PACKAGE}/resource/{_ENERGY_RESOURCE}/download/"
+    filename = parsed.path.removeprefix(expected)
+    if (parsed.scheme != "https" or parsed.netloc != "data.gov.lv" or parsed.query or parsed.fragment
+            or not parsed.path.startswith(expected)
+            or not re.fullmatch(r"eku[-_]energosertifikati[-_][0-9._-]+\.csv", filename)):
+        raise ValueError("Unexpected download URL")
+    return resource["url"], resource.get("last_modified")
+
+
+def _parse_energy_csv(stream):
+    import csv
+    import re
+    reader = csv.DictReader(stream)
+    required = {*_ENERGY_FIELDS, "Objektu_identificejosie_kadastra_apzimejumi"}
+    if not reader.fieldnames or not required.issubset(reader.fieldnames):
+        raise ValueError("Unexpected certificate schema")
+    index = {}
+    retained_bytes = 0
+    for row_count, row in enumerate(reader, start=1):
+        if row_count > _ENERGY_MAX_ROWS:
+            raise ValueError("Certificate row cap exceeded")
+        # Land-unit and room-group IDs must never silently match a whole building.
+        identities = {value.strip() for value in (row.get("Objektu_identificejosie_kadastra_apzimejumi") or "").split(";")
+                      if re.fullmatch(r"\d{14}", value.strip())}
+        if not identities:
+            continue
+        facts = {target: (row.get(source) or "").strip()[:250] for source, target in _ENERGY_FIELDS.items()}
+        if not facts["documentNumber"]:
+            continue
+        # Key by document + assessment: different assessments must not be merged
+        # into an invented single rating for a building or certificate.
+        key = (facts["documentNumber"], facts["assessmentType"])
+        for identity in identities:
+            entry = index.setdefault(identity, {})
+            if key not in entry:
+                retained_bytes += len(json.dumps(facts, ensure_ascii=False).encode("utf-8"))
+                if retained_bytes > 32 * 1024 * 1024 or len(index) > 100_000:
+                    raise ValueError("Certificate index cap exceeded")
+                entry[key] = facts
+    return {identity: sorted(records.values(), key=lambda item: (item["issuedAt"], item["documentNumber"]), reverse=True)
+            for identity, records in index.items()}
+
+
+def _load_energy_index():
+    from io import RawIOBase, BufferedReader, TextIOWrapper
+    url, modified = _energy_download_url()
+    deadline = time.monotonic() + 30
+
+    class BoundedStream(RawIOBase):
+        def __init__(self, raw):
+            self.raw = raw
+            self.count = 0
+        def readable(self):
+            return True
+        def readinto(self, buffer):
+            if time.monotonic() > deadline:
+                raise TimeoutError("Certificate download deadline exceeded")
+            data = self.raw.read(min(len(buffer), 64 * 1024))
+            self.count += len(data)
+            if self.count > _ENERGY_MAX_BYTES:
+                raise ValueError("Certificate download cap exceeded")
+            buffer[:len(data)] = data
+            return len(data)
+
+    request = Request(url, headers={"Accept": "text/csv", "User-Agent": "Salikums/1.0 public-map"})
+    with _HTTP.open(request, timeout=8) as response:
+        with TextIOWrapper(BufferedReader(BoundedStream(response)), encoding="utf-8-sig", newline="") as text:
+            index = _parse_energy_csv(text)
+    return {"buildings": index, "fetchedAt": datetime.now(timezone.utc).isoformat(), "sourceModifiedAt": modified}
+
+
+def _energy_index():
+    global _ENERGY_INDEX, _ENERGY_EXPIRES
+    if _ENERGY_INDEX is not None and _ENERGY_EXPIRES > time.monotonic():
+        return _ENERGY_INDEX
+    if not _ENERGY_LOAD_LOCK.acquire(timeout=15):
+        raise HTTPException(503, "Energosertifikātu dati tiek ielādēti. Mēģiniet vēlreiz.")
+    try:
+        if _ENERGY_INDEX is None or _ENERGY_EXPIRES <= time.monotonic():
+            loaded = _load_energy_index()
+            _ENERGY_INDEX = loaded
+            _ENERGY_EXPIRES = time.monotonic() + 24 * 60 * 60
+        return _ENERGY_INDEX
+    finally:
+        _ENERGY_LOAD_LOCK.release()
+
+
+def _energy_validity(record, today):
+    from datetime import date
+    try:
+        expiry = date.fromisoformat(record["expiresAt"][:10])
+    except (ValueError, TypeError, KeyError):
+        expiry = None
+    if expiry is not None and expiry < today:
+        return "expired"
+    if record.get("sourceStatus", "").casefold() != "ir spēkā":
+        return "notCurrent"
+    if expiry is None:
+        return "unknown"
+    return "current"
+
+
+@router.get("/api/v1/map/property-layers/building-energy/{designation}")
+def building_energy(designation: str):
+    import re
+    from datetime import date
+    if not re.fullmatch(r"\d{14}", designation):
+        raise HTTPException(400, "Norādiet precīzu būves kadastra apzīmējumu.")
+    try:
+        loaded = _energy_index()
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Energosertifikātu dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
+    records = loaded["buildings"].get(designation, [])
+    today = date.today()
+    items = [{**record, "validity": _energy_validity(record, today)} for record in records[:5]]
+    return {"designation": designation, "items": items, "total": len(records), "limited": len(records) > 5,
+            "source": {"name": "BIS / BVKB", "url": _ENERGY_SOURCE, "licence": "CC0-1.0",
+                       "fetchedAt": loaded["fetchedAt"], "modifiedAt": loaded["sourceModifiedAt"],
+                       "note": "Precīza būves kadastra apzīmējuma sakritība; neatrasts ieraksts neapliecina sertifikāta neesību."}}

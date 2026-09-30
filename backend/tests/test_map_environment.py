@@ -1,0 +1,86 @@
+from io import BytesIO
+from unittest.mock import patch
+import math
+import pytest
+from fastapi import HTTPException
+from PIL import Image
+from atlas import map_environment as env
+
+CSV = ('Vietas reģistrācijas numurs;Vietas nosaukums;Pilna adrese;Kategorija;Piesārņotās vietas tips;Koordinātas Zpl;Koordinātas Ag\n'
+       '123;Testa vieta;Adrese;Piesārņota vieta;Ražošana;56.96;24.12\n').encode()
+KML = '''<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><ExtendedData><SimpleData name="id">1</SimpleData><SimpleData name="statuss">Vidi degradējošs objekts</SimpleData><SimpleData name="adrese">Test</SimpleData><SimpleData name="klasifikacija">A</SimpleData><SimpleData name="piederiba">Secret owner</SimpleData></ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>24.1,56.9 24.2,56.9 24.2,57.0 24.1,57.0 24.1,56.9</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>'''.encode()
+
+@pytest.fixture(autouse=True)
+def clear():
+    env._DATA.clear(); env._FAILURES.clear(); env._TILES.clear()
+
+
+def test_pollution_keeps_coordinates_and_explicit_history():
+    records = env.parse_records('pollutionHistorical', CSV)
+    assert len(records) == 1 and len(records[0].coordinates) == 1
+    assert ('Datu periods', '2024. gada oktobris') in records[0].facts
+    assert records[0].coordinates[0] == env.mercator(24.12, 56.96)
+
+
+def test_degraded_filters_unclassified_and_omits_owner_fields():
+    records = env.parse_records('degradedBuildings', KML)
+    assert len(records) == 1
+    assert 'Secret owner' not in str(records)
+    with pytest.raises(ValueError):
+        env.parse_records('degradedBuildings', KML.replace('Vidi degradējošs objekts'.encode(), b'Izvertejams'))
+
+
+def test_polygon_click_and_no_hit_are_distinct():
+    with patch.object(env, 'records_for', return_value=env.parse_records('degradedBuildings', KML)):
+        assert len(env.environment_inspect('degradedBuildings', 24.15, 56.95)['items']) == 1
+        assert env.environment_inspect('degradedBuildings', 24.25, 56.95)['items'] == []
+
+
+def test_source_download_is_cached_and_size_bounded():
+    class Reply(BytesIO): pass
+    with patch.object(env._HTTP, 'open', return_value=Reply(CSV)) as fetch:
+        assert env.records_for('pollutionHistorical') is env.records_for('pollutionHistorical')
+        assert fetch.call_count == 1
+    env._DATA.clear()
+    with patch.object(env._HTTP, 'open', return_value=Reply(b'x' * (env.MAX_BYTES+1))):
+        with pytest.raises(HTTPException) as error: env.records_for('pollutionHistorical')
+        assert error.value.status_code == 502
+
+
+def test_marker_tile_is_nonempty_and_tile_validation_precedes_fetch():
+    z=14; x=int((24.12+180)/360*2**z); y=int((1-math.asinh(math.tan(math.radians(56.96)))/math.pi)/2*2**z)
+    with patch.object(env, 'records_for', return_value=env.parse_records('pollutionHistorical', CSV)):
+        image=Image.open(BytesIO(env.render_tile('pollutionHistorical',z,x,y)))
+        assert image.size == (256,256) and image.getchannel('A').getbbox()
+    for args in [('unknown',z,x,y),('pollutionHistorical',30,0,0),('pollutionHistorical',z,-1,0)]:
+        with pytest.raises(HTTPException): env.environment_tile(*args)
+
+
+def test_xml_entities_rejected():
+    with pytest.raises(ValueError): env.parse_records('degradedBuildings', b'<!DOCTYPE x>'+KML)
+
+
+def test_coordinates_rejected_without_network():
+    for lat in [float('nan'),90,0]:
+        with pytest.raises(HTTPException): env.environment_inspect('pollutionHistorical',24,lat)
+
+
+def test_pollution_hit_radius_uses_ground_distance_and_deduplicates_id():
+    records=env.parse_records('pollutionHistorical',CSV)
+    with patch.object(env,'records_for',return_value=records*2):
+        assert len(env.environment_inspect('pollutionHistorical',24.12,56.96)['items'])==1
+        assert env.environment_inspect('pollutionHistorical',24.12,56.97)['items']==[]
+
+
+def test_polygon_hole_remains_unselected():
+    kml = KML.replace(b'</outerBoundaryIs>', b'</outerBoundaryIs><innerBoundaryIs><LinearRing><coordinates>24.14,56.94 24.16,56.94 24.16,56.96 24.14,56.96 24.14,56.94</coordinates></LinearRing></innerBoundaryIs>')
+    records = env.parse_records('degradedBuildings', kml)
+    assert len(records[0].holes) == 1
+    with patch.object(env, 'records_for', return_value=records):
+        assert env.environment_inspect('degradedBuildings',24.15,56.95)['items'] == []
+        assert len(env.environment_inspect('degradedBuildings',24.12,56.92)['items']) == 1
+
+
+def test_unknown_pollution_category_is_not_relabelled_potential():
+    with pytest.raises(ValueError):
+        env.parse_records('pollutionHistorical', CSV.replace('Piesārņota vieta'.encode(), b'Unknown'))
