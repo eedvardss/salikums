@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Search, ArrowRight, ArrowLeft, LoaderCircle } from "lucide-react";
 import Select from "./select";
+import ScrollResults from "./scroll-results";
 import { money, number } from "@/lib/format";
 import { FundingResults, fundingRoles, fundingPrograms } from "@/lib/funding";
 
@@ -45,7 +46,7 @@ export function FundingList({
           </div>
           <div className="funding-row-amount">
             <strong>{money(p.eu_funding, "EUR")}</strong>
-            <span>ES finansējums projektam</span>
+            {!company && <span>ES finansējums projektam</span>}
           </div>
         </li>
       ))}
@@ -53,44 +54,72 @@ export function FundingList({
   );
 }
 export function CompanyFunding({ company }: { company: string }) {
-  const [data, setData] = useState<FundingResults | null>(null),
-    [error, setError] = useState(""),
-    [loading, setLoading] = useState(true),
-    [offset, setOffset] = useState(0),
-    [role, setRole] = useState("all"),
-    [retry, setRetry] = useState(0);
+  return <CompanyFundingResults key={company} company={company} />;
+}
+function CompanyFundingResults({ company }: { company: string }) {
+  const [data, setData] = useState<FundingResults | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [offset, setOffset] = useState(0);
+  const [role, setRole] = useState("all");
+  const [retry, setRetry] = useState(0);
+  const [resolvedKey, setResolvedKey] = useState("");
+  const selectionKey = `${company}:${role}`;
+  const stale = resolvedKey !== selectionKey;
   useEffect(() => {
-    const a = new AbortController();
+    const abort = new AbortController();
     setLoading(true);
     setError("");
     fetch(
       `/api/v1/funding?company=${company}&role=${role === "all" ? "" : role}&limit=10&offset=${offset}`,
-      { signal: a.signal },
+      { signal: abort.signal },
     )
       .then(async (r) => {
         if (!r.ok) throw Error("Neizdevās ielādēt projektus.");
-        return r.json();
+        return r.json() as Promise<FundingResults>;
       })
-      .then((d) => {
-        if (!a.signal.aborted) setData(d);
+      .then((page) => {
+        if (abort.signal.aborted) return;
+        setData((previous) => ({
+          ...page,
+          items:
+            offset && previous
+              ? [
+                  ...previous.items,
+                  ...page.items.filter(
+                    (item) => !previous.items.some((old) => old.id === item.id),
+                  ),
+                ]
+              : page.items,
+        }));
+        setResolvedKey(selectionKey);
       })
-      .catch((e) => {
-        if (!a.signal.aborted) setError(e.message);
+      .catch(() => {
+        if (!abort.signal.aborted) setError("Neizdevās ielādēt projektus.");
       })
       .finally(() => {
-        if (!a.signal.aborted) setLoading(false);
+        if (!abort.signal.aborted) setLoading(false);
       });
-    return () => a.abort();
-  }, [company, offset, role, retry]);
+    return () => abort.abort();
+  }, [company, offset, role, retry, selectionKey]);
+  const hasMore = !stale && !!data && data.offset + data.limit < data.total;
+  const loadMore = useCallback(() => {
+    if (loading) return;
+    setLoading(true);
+    if (error) setRetry((value) => value + 1);
+    else if (hasMore && data) setOffset(data.offset + data.limit);
+  }, [loading, error, hasMore, data]);
   return (
     <div className="company-funding">
       <div className="browse-results-toolbar">
         <span role="status">
-          {loading
-            ? "Ielādē projektus…"
-            : data
-              ? `${number(data.total)} projekti`
-              : ""}
+          {error && stale
+            ? "Projektus neizdevās ielādēt"
+            : stale
+              ? "Ielādē projektus…"
+              : data
+                ? `${number(data.total)} projekti`
+                : ""}
         </span>
         <Select
           label="Loma projektā"
@@ -102,56 +131,40 @@ export function CompanyFunding({ company }: { company: string }) {
               label,
             })),
           ]}
-          onValueChange={(v) => {
-            setRole(v);
+          onValueChange={(value) => {
+            if (value === role) return;
+            setLoading(true);
+            setRole(value);
             setOffset(0);
           }}
         />
       </div>
-      {error ? (
-        <p role="alert">
-          {error}{" "}
-          <button
-            className="text-button"
-            onClick={() => setRetry((r) => r + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
-      ) : (
-        data && (
-          <>
-            <FundingList data={data} company />
-            {!data.items.length && !loading && (
-              <p className="browse-empty">Šajā lomā projektu nav.</p>
-            )}
-            {data.total > 10 && (
-              <div className="browse-pagination">
-                <button
-                  disabled={!offset || loading}
-                  onClick={() => setOffset((v) => Math.max(0, v - 10))}
-                >
-                  Iepriekšējie
-                </button>
-                <span>
-                  {offset + 1}–{Math.min(offset + 10, data.total)} /{" "}
-                  {number(data.total)}
-                </span>
-                <button
-                  disabled={offset + 10 >= data.total || loading}
-                  onClick={() => setOffset((v) => v + 10)}
-                >
-                  Nākamie
-                </button>
-              </div>
-            )}
-            <p className="funding-context-note">
-              Summas attiecas uz visu projektu. Izpildītāja līgumi un projekta
-              maksājumi pieejami projekta skatā.
-            </p>
-          </>
-        )
-      )}
+      <div className="funding-list-label">
+        Projekts <span>ES finansējums projektam</span>
+      </div>
+      <ScrollResults
+        label="Uzņēmuma finansējuma projekti"
+        hasMore={hasMore}
+        loading={loading}
+        error={error}
+        onLoadMore={loadMore}
+        resetKey={selectionKey}
+      >
+        <div
+          style={{ visibility: stale ? "hidden" : undefined }}
+          aria-hidden={stale || undefined}
+          inert={stale || undefined}
+        >
+          {data && <FundingList data={data} company />}
+          {data && !data.items.length && !loading && (
+            <p className="empty-inline">Šajā lomā projektu nav.</p>
+          )}
+        </div>
+      </ScrollResults>
+      <p className="funding-context-note">
+        Summas attiecas uz visu projektu. Izpildītāja līgumi un projekta
+        maksājumi pieejami projekta skatā.
+      </p>
     </div>
   );
 }

@@ -16,6 +16,8 @@ import {
   type Row,
 } from "@/lib/supplemental";
 import Select from "./select";
+import ScrollResults from "./scroll-results";
+import styles from "./compact-contracts.module.css";
 
 type Section = Profile["sections"][number];
 function External({
@@ -217,8 +219,15 @@ function Contract({ row, company }: { row: Row; company: string }) {
     ],
     ["Iepirkuma daļa", textValue(row.Iepirkuma_dalas_nosaukums)],
   ].filter(([, value]) => value && value !== "—");
+  const summaryFacts = facts.filter(([label]) =>
+    ["Noslēgts", "Izpilde līdz", "Iepirkuma numurs"].includes(label || ""),
+  );
+  const extraFacts = facts.filter(
+    ([label]) =>
+      !["Noslēgts", "Izpilde līdz", "Iepirkuma numurs"].includes(label || ""),
+  );
   return (
-    <article className="contract-record">
+    <article className={`contract-record ${styles.record}`}>
       <div className="contract-heading">
         <div>
           <h3>{textValue(row.Iepirkuma_nosaukums) || "Iepirkuma līgums"}</h3>
@@ -240,26 +249,41 @@ function Contract({ row, company }: { row: Row; company: string }) {
           <span>{current !== null ? "Līguma summa" : "Sākotnējā summa"}</span>
         </div>
       </div>
-      <dl className="compact-record-facts">
-        {facts.map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="contract-links">
-        {safeUrl(row.Hipersaite_uz_IUB_publikaciju) && (
-          <External href={row.Hipersaite_uz_IUB_publikaciju}>
-            IUB publikācija
-          </External>
-        )}
-        {safeUrl(row.Hipersaite_EIS_kura_pieejams_zinojums) && (
-          <External href={row.Hipersaite_EIS_kura_pieejams_zinojums}>
-            EIS iepirkums
-          </External>
-        )}
+      <div className={styles.metadata}>
+        <dl className={styles.facts}>
+          {summaryFacts.map(([label, value]) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className={`contract-links ${styles.links}`}>
+          {safeUrl(row.Hipersaite_uz_IUB_publikaciju) && (
+            <External href={row.Hipersaite_uz_IUB_publikaciju}>
+              IUB publikācija
+            </External>
+          )}
+          {safeUrl(row.Hipersaite_EIS_kura_pieejams_zinojums) && (
+            <External href={row.Hipersaite_EIS_kura_pieejams_zinojums}>
+              EIS iepirkums
+            </External>
+          )}
+        </div>
       </div>
+      {extraFacts.length > 0 && (
+        <details className={styles.details}>
+          <summary>Līguma detaļas</summary>
+          <dl className={styles.extraFacts}>
+            {extraFacts.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
     </article>
   );
 }
@@ -273,12 +297,37 @@ export function SupplementalSection({
   const [shown, setShown] = useState(10);
   const contracts = section.id === "eis_contracts";
   const rows = recentRecords(section.rows);
+  if (contracts)
+    return (
+      <>
+        <ScrollResults
+          label="Uzņēmuma iepirkumu līgumi"
+          hasMore={shown < rows.length}
+          onLoadMore={() => setShown((value) => value + 10)}
+          resetKey={`${company}:${section.id}`}
+        >
+          <div className={styles.list}>
+            {rows.slice(0, shown).map((row, index) => (
+              <Contract key={index} row={row} company={company} />
+            ))}
+          </div>
+        </ScrollResults>
+        <details className="statement-info">
+          <summary>
+            <Info size={13} /> Par datiem
+          </summary>
+          <p>
+            Līguma dokumenta summa nav faktiskais maksājums. Vienam iepirkumam
+            var būt vairāki līgumi vai grozījumi.
+          </p>
+          <External href={section.source}>Atvērt datu avotu</External>
+        </details>
+      </>
+    );
   return (
     <>
       <div className="supplemental-records">
         {rows.slice(0, shown).map((row, i) => {
-          if (contracts)
-            return <Contract key={i} row={row} company={company} />;
           const fields = visibleFields(section.id, row);
           return (
             <div className="supplemental-record" key={i}>
@@ -322,12 +371,6 @@ export function SupplementalSection({
         <summary>
           <Info size={13} /> Par datiem
         </summary>
-        {contracts && (
-          <p>
-            Līguma dokumenta summa nav faktiskais maksājums. Vienam iepirkumam
-            var būt vairāki līgumi vai grozījumi.
-          </p>
-        )}
         {section.id === "eu_projects" && (
           <p>Finansējuma un līgumu summas nav faktiskie maksājumi.</p>
         )}
