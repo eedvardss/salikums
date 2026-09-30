@@ -6,10 +6,6 @@ import { usePathname } from "next/navigation";
 
 export default function SiteNav() {
   const pathname = usePathname();
-  const people =
-    pathname === "/people" ||
-    pathname.startsWith("/person/") ||
-    pathname.startsWith("/professional/");
   const funding = pathname === "/funding" || pathname.startsWith("/funding/");
   const procurement =
     pathname === "/procurement" ||
@@ -48,7 +44,7 @@ export default function SiteNav() {
     observer.observe(element);
     element.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [people, funding, companies, procurement]);
+  }, [funding, companies, procurement]);
   return (
     <nav
       ref={nav}
@@ -62,13 +58,6 @@ export default function SiteNav() {
         aria-current={companies ? "page" : undefined}
       >
         Uzņēmumi
-      </Link>
-      <Link
-        href="/people"
-        className="header-section"
-        aria-current={people ? "page" : undefined}
-      >
-        Personas
       </Link>
       <Link
         href="/funding"
