@@ -5,7 +5,7 @@ export default function Home() {
     <main id="main" className="home">
       <div className="home-intro">
         <h1>
-          Latvijas uzņēmumu dati<span>.</span>
+          Atrodi. Izpēti. Saliec&nbsp;kopā<span>.</span>
         </h1>
         <p className="home-description">
           Uzņēmumi, cilvēki un publiskā nauda vienuviet.
