@@ -12,7 +12,7 @@ test('invalid and absent geometry cannot highlight a guessed parcel', () => {
   assert.equal(mercatorGeometry({type:'Point',coordinates:[1,2]}),null);
   assert.equal(mercatorGeometry({type:'Polygon',coordinates:[[[NaN,1]]]}),null);
 });
-test('raster query uses Web Mercator bbox and exact official layers', () => {
-  assert.ok(cadastralTile('parcels').includes('LAYERS=CP.CadastralParcel'));
-  assert.ok(cadastralTile('buildings').includes('BBOX={bbox-epsg-3857}'));
+test('cadastral tiles use shared same-origin caching without arbitrary upstream URLs', () => {
+  assert.equal(cadastralTile('parcels'), '/api/v1/map/cadastre/parcels/{z}/{x}/{y}.png?v=256');
+  assert.equal(cadastralTile('buildings'), '/api/v1/map/cadastre/buildings/{z}/{x}/{y}.png?v=256');
 });

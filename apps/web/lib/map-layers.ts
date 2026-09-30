@@ -1,4 +1,4 @@
-/** Public VZD INSPIRE services, verified GetMap/GetFeatureInfo and browser CORS. */
+/** Official VZD INSPIRE provenance; requests use the bounded, cached same-origin adapter. */
 export const CADASTRAL_LAYERS = {
   parcels: {
     layer: "CP.CadastralParcel",
@@ -12,8 +12,7 @@ export const CADASTRAL_LAYERS = {
   },
 };
 export function cadastralTile(kind: keyof typeof CADASTRAL_LAYERS) {
-  const { endpoint, layer } = CADASTRAL_LAYERS[kind];
-  return `${endpoint}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}`;
+  return `/api/v1/map/cadastre/${kind}/{z}/{x}/{y}.png?v=256`;
 }
 export async function inspectCadastre(
   kind: keyof typeof CADASTRAL_LAYERS,
@@ -21,26 +20,11 @@ export async function inspectCadastre(
   lat: number,
   signal: AbortSignal,
 ): Promise<Record<string, unknown> | null> {
-  const { endpoint, layer } = CADASTRAL_LAYERS[kind];
-  const x = (lng * 20037508.342789244) / 180;
-  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const params = new URLSearchParams({
-    SERVICE: "WMS",
-    VERSION: "1.1.1",
-    REQUEST: "GetFeatureInfo",
-    LAYERS: layer,
-    QUERY_LAYERS: layer,
-    STYLES: "",
-    SRS: "EPSG:3857",
-    BBOX: [x - 32, y - 32, x + 32, y + 32].join(","),
-    WIDTH: "256",
-    HEIGHT: "256",
-    X: "128",
-    Y: "128",
-    INFO_FORMAT: "application/json",
-    FEATURE_COUNT: "1",
-  });
-  const response = await fetch(`${endpoint}?${params}`, { signal });
+  const params = new URLSearchParams({ lng: String(lng), lat: String(lat) });
+  const response = await fetch(
+    `/api/v1/map/cadastre/${kind}/inspect?${params}`,
+    { signal },
+  );
   if (!response.ok) throw new Error("VZD unavailable");
   const data = await response.json();
   if (!Array.isArray(data.features)) throw new Error("Invalid VZD response");

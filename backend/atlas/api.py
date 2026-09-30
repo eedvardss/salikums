@@ -26,6 +26,8 @@ from .map_environment import router as environment_router
 app.include_router(environment_router)
 from .map_property_layers import router as property_layers_router
 app.include_router(property_layers_router)
+from .map_cadastre import router as cadastre_router
+app.include_router(cadastre_router)
 
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches

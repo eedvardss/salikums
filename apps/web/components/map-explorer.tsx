@@ -22,6 +22,12 @@ import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
 import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
+import {
+  planMapViewport,
+  findMapViewport,
+  rememberMapViewport,
+  type MapViewportCache,
+} from "@/lib/map-viewport";
 import { buildingFacts } from "@/lib/map-property";
 import "maplibre-gl/dist/maplibre-gl.css";
 
@@ -92,15 +98,9 @@ export default function MapExplorer() {
   const [pointLayerStatus, setPointLayerStatus] = useState<
     Record<string, string>
   >({});
-  const pointCache = useRef(
-    new Map<
-      string,
-      {
-        expires: number;
-        data: GeoJSON.FeatureCollection & { limited?: boolean };
-      }
-    >(),
-  );
+  const pointCache = useRef<
+    MapViewportCache<GeoJSON.FeatureCollection & { limited?: boolean }>
+  >(new Map());
   const [photo, setPhoto] = useState(false);
   const photoRef = useRef(photo);
   photoRef.current = photo;
@@ -629,12 +629,13 @@ export default function MapExplorer() {
     const abort = new AbortController();
     const timer = setTimeout(() => {
       const bounds = m.getBounds();
-      const bbox = [
-        Math.max(20.8, Math.floor(bounds.getWest() * 10000) / 10000),
-        Math.max(55.5, Math.floor(bounds.getSouth() * 10000) / 10000),
-        Math.min(28.4, Math.ceil(bounds.getEast() * 10000) / 10000),
-        Math.min(58.2, Math.ceil(bounds.getNorth() * 10000) / 10000),
-      ];
+      const plan = planMapViewport([
+        bounds.getWest(),
+        bounds.getSouth(),
+        bounds.getEast(),
+        bounds.getNorth(),
+      ]);
+      const queryZoom = m.getZoom();
       const jobs: (() => Promise<void>)[] = [];
       for (const kind of pointLayerKinds) {
         const layer = MAP_LAYERS[kind];
@@ -642,13 +643,13 @@ export default function MapExplorer() {
         if (
           !overlays[kind] ||
           m.getZoom() < layer.minzoom ||
-          bbox[0] >= bbox[2] ||
-          bbox[1] >= bbox[3]
+          plan.status === "outside" ||
+          plan.status === "invalid"
         ) {
           source.setData(empty);
           continue;
         }
-        if (bbox[2] - bbox[0] > 0.5 || bbox[3] - bbox[1] > 0.35) {
+        if (plan.status === "too-wide") {
           source.setData(empty);
           setPointLayerStatus((previous) => ({
             ...previous,
@@ -656,7 +657,8 @@ export default function MapExplorer() {
           }));
           continue;
         }
-        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: bbox.join(","), limit: "500" })}`;
+        if (plan.status !== "ready") continue;
+        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500" })}`;
         const publish = (
           data: GeoJSON.FeatureCollection & { limited?: boolean },
         ) => {
@@ -666,15 +668,19 @@ export default function MapExplorer() {
             ...previous,
             [kind]: data.limited
               ? "Parādīta daļa objektu. Pietuvini karti, lai redzētu pārējos."
-              : `${data.features.length} objekti šajā skatā`,
+              : `${data.features.length} ielādēti objekti`,
           }));
         };
-        const cached = pointCache.current.get(url);
-        if (cached && cached.expires > Date.now()) {
-          publish(cached.data);
+        const cached = findMapViewport(
+          pointCache.current,
+          kind,
+          plan.viewport,
+          queryZoom,
+        );
+        if (cached) {
+          publish(cached);
           continue;
         }
-        source.setData(empty);
         setPointLayerStatus((previous) => ({
           ...previous,
           [kind]: "Ielādē objektus…",
@@ -693,15 +699,14 @@ export default function MapExplorer() {
               )
                 throw new Error("Avots atgrieza nederīgus datus.");
               if (abort.signal.aborted) return;
-              pointCache.current.delete(url);
-              pointCache.current.set(url, {
-                expires: Date.now() + 300000,
+              rememberMapViewport(
+                pointCache.current,
+                kind,
+                plan,
+                queryZoom,
                 data,
-              });
-              while (pointCache.current.size > 20)
-                pointCache.current.delete(
-                  pointCache.current.keys().next().value!,
-                );
+                abort.signal,
+              );
               publish(data);
             })
             .catch((error) => {
