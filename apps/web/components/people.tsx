@@ -1,4 +1,7 @@
+"use client";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import ScrollResults from "./scroll-results";
 import { ArrowUpRight } from "lucide-react";
 import type { PersonGroup } from "@/lib/types";
 import { date, money, number } from "@/lib/format";
@@ -93,41 +96,54 @@ export function roleDetails(role: Role) {
 }
 
 export default function People({ groups }: { groups: PersonGroup[] }) {
+  const [shown, setShown] = useState(10);
+  useEffect(() => setShown(10), [groups]);
   if (!groups?.length)
     return <p className="empty-inline">Šajā datu kopijā nav ierakstu.</p>;
   return (
-    <ul className="people-overview">
-      {groups.map((person) => (
-        <li className="people-entry" key={person.id}>
-          <h3>
-            {person.registration_number &&
-            /^\d{11}$/.test(person.registration_number) ? (
-              <Link href={`/company/${person.registration_number}`}>
-                {person.name}
-                <ArrowUpRight size={13} />
-              </Link>
-            ) : person.person_ref ? (
-              <Link href={`/person/${encodeURIComponent(person.person_ref)}`}>
-                {person.name}
-                <ArrowUpRight size={13} />
-              </Link>
-            ) : (
-              person.name
-            )}
-          </h3>
-          <ul className="people-roles">
-            {person.roles.map((role, index) => (
-              <li key={`${role.source_kind}:${role.id}:${index}`}>
-                <span className="people-role-name">{roleLabel(role)}</span>
-                <span className="people-role-detail">{roleDetails(role)}</span>
-                <span className="people-role-date" title={roleDateTitle(role)}>
-                  {roleDate(role)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </li>
-      ))}
-    </ul>
+    <ScrollResults
+      label="Cilvēki un īpašnieki"
+      hasMore={shown < groups.length}
+      onLoadMore={() => setShown((value) => value + 10)}
+    >
+      <ul className="people-overview">
+        {groups.slice(0, shown).map((person) => (
+          <li className="people-entry" key={person.id}>
+            <h3>
+              {person.registration_number &&
+              /^\d{11}$/.test(person.registration_number) ? (
+                <Link href={`/company/${person.registration_number}`}>
+                  {person.name}
+                  <ArrowUpRight size={13} />
+                </Link>
+              ) : person.person_ref ? (
+                <Link href={`/person/${encodeURIComponent(person.person_ref)}`}>
+                  {person.name}
+                  <ArrowUpRight size={13} />
+                </Link>
+              ) : (
+                person.name
+              )}
+            </h3>
+            <ul className="people-roles">
+              {person.roles.map((role, index) => (
+                <li key={`${role.source_kind}:${role.id}:${index}`}>
+                  <span className="people-role-name">{roleLabel(role)}</span>
+                  <span className="people-role-detail">
+                    {roleDetails(role)}
+                  </span>
+                  <span
+                    className="people-role-date"
+                    title={roleDateTitle(role)}
+                  >
+                    {roleDate(role)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </li>
+        ))}
+      </ul>
+    </ScrollResults>
   );
 }

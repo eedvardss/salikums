@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -8,12 +8,12 @@ import {
   Info,
   UserRound,
   Building2,
-  LoaderCircle,
 } from "lucide-react";
 import type { PersonOverview } from "@/lib/types";
 import { date, number } from "@/lib/format";
 import { roleLabel, roleDetails, roleDate, roleDateTitle } from "./people";
 import ProfessionalMatches from "./professional-matches";
+import ScrollResults from "./scroll-results";
 
 function shortCompany(name: string) {
   return name.match(/[“"]([^”"]+)[”"]/)?.[1] || name;
@@ -82,16 +82,35 @@ export default function PersonProfile({
   const [candidates, setCandidates] = useState(data.candidates.items);
   const [loadingCandidates, setLoadingCandidates] = useState(false);
   const [candidateError, setCandidateError] = useState("");
+  const associationsPending = useRef(false);
+  const candidatesPending = useRef(false);
+  const associationOffset = useRef(data.offset + data.associations.length);
+  const candidateOffset = useRef(
+    data.candidates.offset + data.candidates.items.length,
+  );
+  const [associationTotal, setAssociationTotal] = useState(data.company_count);
+  const [candidateTotal, setCandidateTotal] = useState(data.candidates.total);
   async function loadCandidates() {
-    if (loadingCandidates) return;
+    const offset = candidateOffset.current;
+    if (
+      candidatesPending.current ||
+      offset >= 10000 ||
+      offset >= candidateTotal
+    )
+      return;
+    candidatesPending.current = true;
     setLoadingCandidates(true);
     setCandidateError("");
     try {
       const response = await fetch(
-        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=1&candidate_offset=${candidates.length}`,
+        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=1&candidate_offset=${offset}`,
       );
       if (!response.ok) throw new Error();
       const next: PersonOverview = await response.json();
+      if (next.candidates.items.length === 0 && next.candidates.total > offset)
+        throw new Error();
+      candidateOffset.current = offset + next.candidates.items.length;
+      setCandidateTotal(next.candidates.total);
       setCandidates((current) => [
         ...current,
         ...next.candidates.items.filter(
@@ -102,19 +121,31 @@ export default function PersonProfile({
     } catch {
       setCandidateError("Neizdevās ielādēt sakritības. Mēģini vēlreiz.");
     } finally {
+      candidatesPending.current = false;
       setLoadingCandidates(false);
     }
   }
   async function loadMore() {
-    if (loading) return;
+    const offset = associationOffset.current;
+    if (
+      associationsPending.current ||
+      offset >= 10000 ||
+      offset >= associationTotal
+    )
+      return;
+    associationsPending.current = true;
     setLoading(true);
     setError("");
     try {
       const response = await fetch(
-        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=${data.limit}&offset=${associations.length}`,
+        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=${data.limit}&offset=${offset}`,
       );
       if (!response.ok) throw new Error();
       const next: PersonOverview = await response.json();
+      if (next.associations.length === 0 && next.company_count > offset)
+        throw new Error();
+      associationOffset.current = offset + next.associations.length;
+      setAssociationTotal(next.company_count);
       setAssociations((current) => [
         ...current,
         ...next.associations.filter(
@@ -129,6 +160,7 @@ export default function PersonProfile({
     } catch {
       setError("Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.");
     } finally {
+      associationsPending.current = false;
       setLoading(false);
     }
   }
@@ -183,121 +215,121 @@ export default function PersonProfile({
         aria-labelledby="person-companies-heading"
       >
         <h2 id="person-companies-heading">Uzņēmumi un lomas</h2>
-        <ul className="person-company-list">
-          {associations.map((entry) => (
-            <li key={entry.company.registration_number}>
-              <div className="person-company-heading">
-                <h3>
-                  <Link href={`/company/${entry.company.registration_number}`}>
-                    {entry.company.name}
-                    <ArrowUpRight size={14} />
-                  </Link>
-                </h3>
-                <div className="person-company-meta">
-                  <span
-                    className={`status ${entry.company.status === "active" ? "active" : "inactive"}`}
-                  >
-                    <i />
-                    {entry.company.status === "active" ? "Aktīvs" : "Neaktīvs"}
-                  </span>
-                  <span>{entry.company.registration_number}</span>
-                </div>
-              </div>
-              <ul className="people-roles person-company-roles">
-                {entry.roles.map((role) => (
-                  <li key={`${role.source_kind}:${role.id}`}>
-                    <span className="people-role-name">{roleLabel(role)}</span>
-                    <span className="people-role-detail">
-                      {roleDetails(role)}
-                    </span>
-                    <span
-                      className="people-role-date"
-                      title={roleDateTitle(role)}
-                    >
-                      {roleDate(role)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-              {entry.history &&
-                (entry.history.former_name_count > 0 ||
-                  entry.history.reorganization_count > 0) && (
-                  <details className="person-company-history">
-                    <summary>
-                      Uzņēmuma vēsture <ChevronDown size={13} />
-                    </summary>
-                    <ul>
-                      {entry.history.former_names.map((item) => (
-                        <li key={`${item.name}:${item.until}`}>
-                          <span>{item.name}</span>
-                          <small>
-                            {item.until
-                              ? `Nosaukums līdz ${date(item.until)}`
-                              : "Iepriekšējais nosaukums"}
-                          </small>
-                        </li>
-                      ))}
-                      {entry.history.reorganizations.map((item) => (
-                        <li
-                          key={`${item.source_company_number}:${item.target_company_number}:${item.registered_on}:${item.type}`}
-                        >
-                          <span>
-                            {item.type || "Reorganizācija"} ·{" "}
-                            {item.source_company_number} →{" "}
-                            {item.target_company_number}
-                          </span>
-                          <small>
-                            {item.registered_on
-                              ? `Reģistrēts ${date(item.registered_on)}`
-                              : ""}
-                          </small>
-                        </li>
-                      ))}
-                    </ul>
-                    {(entry.history.former_name_count >
-                      entry.history.former_names.length ||
-                      entry.history.reorganization_count >
-                        entry.history.reorganizations.length) && (
-                      <p>
-                        Pārskatā redzami jaunākie vēstures ieraksti. Visi
-                        ieraksti — uzņēmuma datos.
-                      </p>
-                    )}
+        <ScrollResults
+          label="Personas uzņēmumi un lomas"
+          hasMore={
+            associationOffset.current < associationTotal &&
+            associationOffset.current < 10000
+          }
+          loading={loading}
+          error={error}
+          onLoadMore={loadMore}
+          resetKey={data.reference}
+        >
+          <ul className="person-company-list">
+            {associations.map((entry) => (
+              <li key={entry.company.registration_number}>
+                <div className="person-company-heading">
+                  <h3>
                     <Link
                       href={`/company/${entry.company.registration_number}`}
                     >
-                      Uzņēmuma dati un avoti <ArrowUpRight size={12} />
+                      {entry.company.name}
+                      <ArrowUpRight size={14} />
                     </Link>
-                  </details>
-                )}
-            </li>
-          ))}
-        </ul>
-        {error && (
-          <p role="alert" className="person-load-error">
-            {error}
-          </p>
-        )}
-        {associations.length < data.company_count && (
-          <button
-            className="person-load-more"
-            onClick={loadMore}
-            disabled={loading}
-          >
-            {loading ? (
-              <>
-                <LoaderCircle size={14} className="spin" />
-                Ielādē…
-              </>
-            ) : (
-              <>
-                Vēl uzņēmumi · {number(associations.length)} no{" "}
-                {number(data.company_count)}
-                <ChevronDown size={14} />
-              </>
-            )}
-          </button>
-        )}
+                  </h3>
+                  <div className="person-company-meta">
+                    <span
+                      className={`status ${entry.company.status === "active" ? "active" : "inactive"}`}
+                    >
+                      <i />
+                      {entry.company.status === "active"
+                        ? "Aktīvs"
+                        : "Neaktīvs"}
+                    </span>
+                    <span>{entry.company.registration_number}</span>
+                  </div>
+                </div>
+                <ul className="people-roles person-company-roles">
+                  {entry.roles.map((role) => (
+                    <li key={`${role.source_kind}:${role.id}`}>
+                      <span className="people-role-name">
+                        {roleLabel(role)}
+                      </span>
+                      <span className="people-role-detail">
+                        {roleDetails(role)}
+                      </span>
+                      <span
+                        className="people-role-date"
+                        title={roleDateTitle(role)}
+                      >
+                        {roleDate(role)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {entry.history &&
+                  (entry.history.former_name_count > 0 ||
+                    entry.history.reorganization_count > 0) && (
+                    <details className="person-company-history">
+                      <summary>
+                        Uzņēmuma vēsture <ChevronDown size={13} />
+                      </summary>
+                      <ul>
+                        {entry.history.former_names.map((item) => (
+                          <li key={`${item.name}:${item.until}`}>
+                            <span>{item.name}</span>
+                            <small>
+                              {item.until
+                                ? `Nosaukums līdz ${date(item.until)}`
+                                : "Iepriekšējais nosaukums"}
+                            </small>
+                          </li>
+                        ))}
+                        {entry.history.reorganizations.map((item) => (
+                          <li
+                            key={`${item.source_company_number}:${item.target_company_number}:${item.registered_on}:${item.type}`}
+                          >
+                            <span>
+                              {item.type || "Reorganizācija"} ·{" "}
+                              {item.source_company_number} →{" "}
+                              {item.target_company_number}
+                            </span>
+                            <small>
+                              {item.registered_on
+                                ? `Reģistrēts ${date(item.registered_on)}`
+                                : ""}
+                            </small>
+                          </li>
+                        ))}
+                      </ul>
+                      {(entry.history.former_name_count >
+                        entry.history.former_names.length ||
+                        entry.history.reorganization_count >
+                          entry.history.reorganizations.length) && (
+                        <p>
+                          Pārskatā redzami jaunākie vēstures ieraksti. Visi
+                          ieraksti — uzņēmuma datos.
+                        </p>
+                      )}
+                      <Link
+                        href={`/company/${entry.company.registration_number}`}
+                      >
+                        Uzņēmuma dati un avoti <ArrowUpRight size={12} />
+                      </Link>
+                    </details>
+                  )}
+              </li>
+            ))}
+          </ul>
+        </ScrollResults>
+        {associationOffset.current >= 10000 &&
+          associationOffset.current < associationTotal && (
+            <p className="source-note">
+              Pārējos uzņēmumus atrodi{" "}
+              <Link href="/companies">uzņēmumu meklēšanā</Link>.
+            </p>
+          )}
       </section>
       {data.candidates.total > 0 && (
         <details className="disclosure person-candidates">
@@ -314,41 +346,45 @@ export default function PersonProfile({
               Nav iekļautas uzņēmumu skaitā vai grafikā. Var attiekties uz citām
               personām.
             </p>
-            <ul className="person-candidate-list">
-              {candidates.map((candidate) => (
-                <li key={candidate.reference}>
-                  <Link
-                    href={`/person/${encodeURIComponent(candidate.reference)}`}
-                  >
-                    <span>
-                      <strong>{candidate.name}</strong>
-                      <small>
-                        {candidate.company_name}
-                        {candidate.company_count > 1
-                          ? ` · ${number(candidate.company_count)} uzņēmumi`
-                          : ""}
-                      </small>
-                    </span>
-                    <ArrowUpRight size={14} />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-            {candidateError && (
-              <p role="alert" className="person-load-error">
-                {candidateError}
-              </p>
-            )}
-            {candidates.length < data.candidates.total && (
-              <button
-                className="person-load-more"
-                onClick={loadCandidates}
-                disabled={loadingCandidates}
-              >
-                {loadingCandidates ? "Ielādē…" : "Vēl sakritības"}
-                <ChevronDown size={14} />
-              </button>
-            )}
+            <ScrollResults
+              label="Iespējamās personas vārda sakritības"
+              hasMore={
+                candidateOffset.current < candidateTotal &&
+                candidateOffset.current < 10000
+              }
+              loading={loadingCandidates}
+              error={candidateError}
+              onLoadMore={loadCandidates}
+              resetKey={data.reference}
+            >
+              <ul className="person-candidate-list">
+                {candidates.map((candidate) => (
+                  <li key={candidate.reference}>
+                    <Link
+                      href={`/person/${encodeURIComponent(candidate.reference)}`}
+                    >
+                      <span>
+                        <strong>{candidate.name}</strong>
+                        <small>
+                          {candidate.company_name}
+                          {candidate.company_count > 1
+                            ? ` · ${number(candidate.company_count)} uzņēmumi`
+                            : ""}
+                        </small>
+                      </span>
+                      <ArrowUpRight size={14} />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </ScrollResults>
+            {candidateOffset.current >= 10000 &&
+              candidateOffset.current < candidateTotal && (
+                <p className="source-note">
+                  Precizē meklējumu{" "}
+                  <Link href="/people">personu meklēšanā</Link>.
+                </p>
+              )}
           </div>
         </details>
       )}

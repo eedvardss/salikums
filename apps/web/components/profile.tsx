@@ -29,6 +29,7 @@ import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
+import ScrollResults from "@/components/scroll-results";
 import {
   Taxes,
   SupplementalSection,
@@ -201,7 +202,8 @@ function ReportTable({
   reports: Financial[];
   company: string;
 }) {
-  const [all, setAll] = useState(false);
+  const [shown, setShown] = useState(10);
+  useEffect(() => setShown(10), [company, reports]);
   return (
     <>
       <div className="section-title">
@@ -215,11 +217,13 @@ function ReportTable({
           CSV
         </a>
       </div>
-      <div
-        className="table-scroll"
-        tabIndex={0}
-        role="region"
-        aria-label="Gada pārskatu tabula"
+      <ScrollResults
+        label="Gada pārskatu tabula"
+        hasMore={shown < reports.length}
+        onLoadMore={() =>
+          setShown((count) => Math.min(count + 10, reports.length))
+        }
+        resetKey={company}
       >
         <table className="annual-table">
           <thead>
@@ -233,7 +237,7 @@ function ReportTable({
             </tr>
           </thead>
           <tbody>
-            {(all ? reports : reports.slice(0, 7)).map((r) => (
+            {reports.slice(0, shown).map((r) => (
               <tr key={r.id}>
                 <th scope="row">
                   {r.year}
@@ -250,12 +254,7 @@ function ReportTable({
             ))}
           </tbody>
         </table>
-      </div>
-      {reports.length > 7 && (
-        <button className="text-action" onClick={() => setAll(!all)}>
-          {all ? "Rādīt mazāk" : `Visi ${reports.length} pārskati`}
-        </button>
-      )}
+      </ScrollResults>
     </>
   );
 }

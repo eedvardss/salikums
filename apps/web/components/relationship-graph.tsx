@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import Link from "next/link";
+import ScrollResults from "./scroll-results";
 import {
   LoaderCircle,
   ArrowUpRight,
@@ -83,7 +84,7 @@ function GraphView({ id, showPeople, depth, setDepth }: {
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
   const [selected, setSelected] = useState<string | null>(null);
-  const [allPeople, setAllPeople] = useState(false);
+  const [shownPeople, setShownPeople] = useState(6);
   const [listOpen, setListOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const camera = useRef<{ id: string; x: number; y: number } | null>(null);
@@ -169,7 +170,7 @@ function GraphView({ id, showPeople, depth, setDepth }: {
     );
     camera.current = null;
   }, [layout, root]);
-  useEffect(() => setAllPeople(false), [selected]);
+  useEffect(() => setShownPeople(6), [selected]);
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -647,8 +648,9 @@ function GraphView({ id, showPeople, depth, setDepth }: {
                           <div className="ownership-subheading">
                             Personas <span>{people.length}</span>
                           </div>
+                          <ScrollResults label="Saistītās personas" hasMore={shownPeople < people.length} onLoadMore={() => setShownPeople(value => value + 10)} resetKey={selected || ""}>
                           <ul>
-                            {(allPeople ? people : people.slice(0, 6)).map(
+                            {people.slice(0, shownPeople).map(
                               ({ node, edges }) => (
                                 <li key={node.id}>
                                   <div>
@@ -665,19 +667,7 @@ function GraphView({ id, showPeople, depth, setDepth }: {
                               ),
                             )}
                           </ul>
-                          {people.length > 6 && (
-                            <button
-                              type="button"
-                              className="text-button ownership-more"
-                              aria-expanded={allPeople}
-                              onClick={() => setAllPeople(!allPeople)}
-                            >
-                              {allPeople
-                                ? "Rādīt mazāk"
-                                : `Visas personas (${people.length})`}
-                              <ChevronDown size={13} />
-                            </button>
-                          )}
+                          </ScrollResults>
                         </div>
                       )}
                       {ownership.length > 0 && (

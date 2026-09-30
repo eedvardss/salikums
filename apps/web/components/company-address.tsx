@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { date, number } from "@/lib/format";
+import ScrollResults from "./scroll-results";
 
 type Neighbor = {
   registration_number: string;
@@ -39,6 +40,7 @@ export default function CompanyAddress({ company }: { company: string }) {
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [sources, setSources] = useState(false);
+  const nextOffset = useRef(0);
   useEffect(() => {
     const abort = new AbortController();
     setBusy(true);
@@ -53,6 +55,9 @@ export default function CompanyAddress({ company }: { company: string }) {
       })
       .then((result) => {
         if (abort.signal.aborted) return;
+        const page = result.registered_companies;
+        if (page.items.length === 0 && page.total > offset) throw new Error();
+        nextOffset.current = offset + page.items.length;
         setData((previous) => ({
           ...result,
           registered_companies: {
@@ -116,7 +121,7 @@ export default function CompanyAddress({ company }: { company: string }) {
           Pārbaudām adresi VZD reģistrā…
         </p>
       )}
-      {error && (
+      {error && (!data || !data.company.address_code) && (
         <p role="alert" className="empty-inline">
           {error}{" "}
           <button
@@ -150,46 +155,64 @@ export default function CompanyAddress({ company }: { company: string }) {
                 UR vietējā datu kopija. Vienāda reģistrācijas adrese neapliecina
                 īpašumtiesības vai savstarpēju saistību.
               </p>
-              {data.registered_companies.items.length ? (
-                <ul className="address-companies">
-                  {data.registered_companies.items.map((item) => (
-                    <li key={item.registration_number}>
-                      <Link
-                        className="address-company-name"
-                        href={`/company/${item.registration_number}`}
-                      >
-                        {item.name}
-                      </Link>
-                      <span className="address-company-meta">
-                        {item.registration_number} ·{" "}
-                        {item.status === "active" ? "Aktīvs" : "Neaktīvs"}
-                      </span>
-                      <Link
-                        className="text-action address-compare"
-                        href={`/compare?left=${company}&right=${item.registration_number}`}
-                      >
-                        Salīdzināt
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="empty-inline">
-                  Šajā datu kopijā citu uzņēmumu ar tādu pašu adreses kodu nav.
-                </p>
-              )}
-              {data.registered_companies.items.length <
-                data.registered_companies.total && (
-                <button
-                  className="text-action"
-                  disabled={busy}
-                  onClick={() =>
-                    setOffset(data.registered_companies.items.length)
-                  }
-                >
-                  {busy ? "Ielādē…" : "Rādīt vēl 10"}
-                </button>
-              )}
+              <ScrollResults
+                label="Šajā adresē reģistrētie uzņēmumi"
+                hasMore={
+                  nextOffset.current < data.registered_companies.total &&
+                  nextOffset.current < 100000
+                }
+                loading={busy}
+                error={error}
+                onLoadMore={() => {
+                  if (
+                    busy ||
+                    nextOffset.current >= 100000 ||
+                    nextOffset.current >= data.registered_companies.total
+                  )
+                    return;
+                  setBusy(true);
+                  if (error) setAttempt((n) => n + 1);
+                  else setOffset(nextOffset.current);
+                }}
+                resetKey={company}
+              >
+                {data.registered_companies.items.length ? (
+                  <ul className="address-companies">
+                    {data.registered_companies.items.map((item) => (
+                      <li key={item.registration_number}>
+                        <Link
+                          className="address-company-name"
+                          href={`/company/${item.registration_number}`}
+                        >
+                          {item.name}
+                        </Link>
+                        <span className="address-company-meta">
+                          {item.registration_number} ·{" "}
+                          {item.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                        </span>
+                        <Link
+                          className="text-action address-compare"
+                          href={`/compare?left=${company}&right=${item.registration_number}`}
+                        >
+                          Salīdzināt
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="empty-inline">
+                    Šajā datu kopijā citu uzņēmumu ar tādu pašu adreses kodu
+                    nav.
+                  </p>
+                )}
+              </ScrollResults>
+              {nextOffset.current >= 100000 &&
+                nextOffset.current < data.registered_companies.total && (
+                  <p className="source-note">
+                    Pārējos uzņēmumus atrodi{" "}
+                    <Link href="/companies">uzņēmumu meklēšanā</Link>.
+                  </p>
+                )}
             </>
           )}
           <div className="address-provenance">

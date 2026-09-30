@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, Info } from "lucide-react";
+import { ArrowUpRight, Info } from "lucide-react";
 import type { Profile } from "@/lib/types";
 import { date, money, number } from "@/lib/format";
 import {
@@ -37,21 +37,6 @@ function External({
     <>{children}</>
   );
 }
-function More({
-  shown,
-  total,
-  onClick,
-}: {
-  shown: number;
-  total: number;
-  onClick: () => void;
-}) {
-  return shown < total ? (
-    <button className="table-more" onClick={onClick}>
-      Rādīt vēl ({Math.min(10, total - shown)}) <ChevronDown size={14} />
-    </button>
-  ) : null;
-}
 export function Taxes({
   taxes,
   rating,
@@ -63,6 +48,7 @@ export function Taxes({
 }) {
   const [period, setPeriod] = useState(taxes.length ? "annual" : "quarterly");
   const [shown, setShown] = useState(10);
+  useEffect(() => setShown(10), [period, taxes, quarterly?.rows]);
   const quarters = quarterlyTaxes(quarterly?.rows || []);
   const annual = [...taxes]
     .sort((a, b) => b.year - a.year)
@@ -109,11 +95,13 @@ export function Taxes({
         )}
       </div>
       {rows.length ? (
-        <div
-          className="table-scroll"
-          tabIndex={0}
-          role="region"
-          aria-label="Nodokļu maksājumi"
+        <ScrollResults
+          label="Nodokļu maksājumi"
+          hasMore={shown < rows.length}
+          onLoadMore={() =>
+            setShown((count) => Math.min(count + 10, rows.length))
+          }
+          resetKey={period}
         >
           <table className="annual-table tax-table">
             <thead>
@@ -161,15 +149,10 @@ export function Taxes({
               ))}
             </tbody>
           </table>
-        </div>
+        </ScrollResults>
       ) : (
         <p className="empty-inline">Nodokļu maksājumu dati nav pieejami.</p>
       )}
-      <More
-        shown={shown}
-        total={rows.length}
-        onClick={() => setShown(shown + 10)}
-      />
       <details className="statement-info">
         <summary>
           <Info size={13} /> Par nodokļu datiem
@@ -295,6 +278,7 @@ export function SupplementalSection({
   company: string;
 }) {
   const [shown, setShown] = useState(10);
+  useEffect(() => setShown(10), [company, section.id, section.rows]);
   const contracts = section.id === "eis_contracts";
   const rows = recentRecords(section.rows);
   if (contracts)
@@ -326,47 +310,51 @@ export function SupplementalSection({
     );
   return (
     <>
-      <div className="supplemental-records">
-        {rows.slice(0, shown).map((row, i) => {
-          const fields = visibleFields(section.id, row);
-          return (
-            <div className="supplemental-record" key={i}>
-              {fields.length ? (
-                <dl className="compact-record-facts">
-                  {fields.map(({ key, label, value, format }) => (
-                    <div key={key}>
-                      <dt>{label}</dt>
-                      <dd>
-                        {format === "date"
-                          ? date(value)
-                          : format === "eur"
-                            ? money(numeric(value))
-                            : format === "money"
-                              ? money(
-                                  numeric(value),
-                                  textValue(row.currency) || "",
-                                )
-                              : format === "number"
-                                ? number(numeric(value), 2)
-                                : value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="empty-inline">
-                  Detalizēta informācija par šo ierakstu pieejama avotā.
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <More
-        shown={shown}
-        total={section.rows.length}
-        onClick={() => setShown(shown + 10)}
-      />
+      <ScrollResults
+        label={section.title}
+        hasMore={shown < rows.length}
+        onLoadMore={() =>
+          setShown((count) => Math.min(count + 10, rows.length))
+        }
+        resetKey={`${company}:${section.id}`}
+      >
+        <div className="supplemental-records">
+          {rows.slice(0, shown).map((row, i) => {
+            const fields = visibleFields(section.id, row);
+            return (
+              <div className="supplemental-record" key={i}>
+                {fields.length ? (
+                  <dl className="compact-record-facts">
+                    {fields.map(({ key, label, value, format }) => (
+                      <div key={key}>
+                        <dt>{label}</dt>
+                        <dd>
+                          {format === "date"
+                            ? date(value)
+                            : format === "eur"
+                              ? money(numeric(value))
+                              : format === "money"
+                                ? money(
+                                    numeric(value),
+                                    textValue(row.currency) || "",
+                                  )
+                                : format === "number"
+                                  ? number(numeric(value), 2)
+                                  : value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : (
+                  <p className="empty-inline">
+                    Detalizēta informācija par šo ierakstu pieejama avotā.
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </ScrollResults>
       <details className="statement-info">
         <summary>
           <Info size={13} /> Par datiem

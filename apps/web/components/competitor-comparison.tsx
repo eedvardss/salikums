@@ -8,6 +8,7 @@ import {
   type IndustrySort,
 } from "@/lib/industry-comparison";
 import Select from "@/components/select";
+import ScrollResults from "./scroll-results";
 
 const columns: { key: IndustrySort; label: string }[] = [
   { key: "turnover", label: "Apgrozījums, EUR" },
@@ -80,6 +81,8 @@ export default function CompetitorComparison({
         return r.json() as Promise<IndustryComparison>;
       })
       .then((data) => {
+        if (offset > 0 && data.has_more && data.items.length === 0)
+          throw Error("Nākamie uzņēmumi nav pieejami.");
         if (!abort.signal.aborted) {
           setResult((previous) => ({
             ...data,
@@ -187,18 +190,24 @@ export default function CompetitorComparison({
               : ""}
         </span>
       </div>
-      <div aria-busy={busy}>
-        {error && (
-          <p className="empty-inline" role="alert">
-            {error}{" "}
-            <button
-              className="text-action"
-              onClick={() => setRetry((n) => n + 1)}
-            >
-              Mēģināt vēlreiz
-            </button>
-          </p>
-        )}
+      <ScrollResults
+        label="Uzņēmumu salīdzinājuma tabula"
+        className="competitor-results-scroll"
+        hasMore={!stale && !!result?.has_more && result.items.length <= 10000}
+        loading={busy}
+        error={error}
+        resetKey={queryKey}
+        onLoadMore={() => {
+          if (busy) return;
+          setBusy(true);
+          if (error) setRetry((value) => value + 1);
+          else if (result?.has_more && result.items.length <= 10000)
+            setQuery((previous) => ({
+              ...previous,
+              offset: result.items.length,
+            }));
+        }}
+      >
         <div
           className="competitor-result-content"
           style={{ visibility: stale ? "hidden" : undefined }}
@@ -216,11 +225,7 @@ export default function CompetitorComparison({
             </p>
           ) : (
             <>
-              <div
-                className="competitor-table-scroll"
-                tabIndex={0}
-                aria-label="Uzņēmumu salīdzinājuma tabula"
-              >
+              <div className="competitor-table-scroll">
                 <table
                   className="competitor-table"
                   aria-label="Uzņēmumu salīdzinājums"
@@ -346,24 +351,15 @@ export default function CompetitorComparison({
                     : "Šajā nozarē un gadā nav citu uzņēmumu ar salīdzināmiem pārskatiem."}
                 </p>
               )}
-              {result?.has_more && (
-                <button
-                  className="text-action competitor-more"
-                  disabled={busy || !!error}
-                  onClick={() =>
-                    setQuery((previous) => ({
-                      ...previous,
-                      offset: result.items.length,
-                    }))
-                  }
-                >
-                  {busy ? "Ielādē…" : "Rādīt vēl 10"}
-                </button>
-              )}
             </>
           )}
         </div>
-      </div>
+      </ScrollResults>
+      {!stale && result?.has_more && result.items.length > 10000 && (
+        <p className="empty-inline">
+          Lai skatītu pārējos uzņēmumus, precizē nozari vai apgrozījuma filtru.
+        </p>
+      )}
       <div
         className="competitor-footer"
         style={{ visibility: stale ? "hidden" : undefined }}
@@ -387,7 +383,7 @@ export default function CompetitorComparison({
               tas atbilst atlasei. Kolonnas kārto visu atlasi, ne tikai redzamās
               rindas. Vienādu vērtību gadījumā kārto pēc reģistrācijas numura;
               trūkstošas vērtības ir saraksta beigās. Ja starp redzamajām rindām
-              ir izlaistas vietas, tās var ielādēt ar “Rādīt vēl 10”.
+              ir izlaistas vietas, tās ielādējas automātiski, ritinot sarakstu.
             </p>
             {result.company_rank_reason && (
               <p>

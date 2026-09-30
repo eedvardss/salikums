@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowRight, Search, X, LoaderCircle, UserRound } from "lucide-react";
 import type { PersonSearchItem } from "@/lib/types";
 import { useSearchExample } from "./search-example";
+import ScrollResults from "./scroll-results";
 import {
   professionalKinds,
   professionalIdLabel,
@@ -41,6 +42,7 @@ export default function PersonSearch() {
   const input = useRef<HTMLInputElement>(null);
   const request = useRef<AbortController | null>(null);
   const morePending = useRef(false);
+  const nextOffset = useRef(0);
 
   useEffect(() => {
     setQuery(params.get("q") || "");
@@ -52,6 +54,7 @@ export default function PersonSearch() {
     request.current?.abort();
     request.current = controller;
     morePending.current = false;
+    nextOffset.current = 0;
     setLoadingMore(false);
     setError("");
     setResult(empty);
@@ -72,6 +75,8 @@ export default function PersonSearch() {
         if (!response.ok) throw new Error();
         const data: SearchResult = await response.json();
         if (controller.signal.aborted) return;
+        if (data.items.length === 0 && data.total > 0) throw new Error();
+        nextOffset.current = data.offset + data.items.length;
         setResult(data);
         setSearched(true);
       } catch {
@@ -89,7 +94,14 @@ export default function PersonSearch() {
   }, [query, retry]);
 
   async function loadMore() {
-    if (morePending.current || loading) return;
+    const offset = nextOffset.current;
+    if (
+      morePending.current ||
+      loading ||
+      offset >= 10000 ||
+      offset >= result.total
+    )
+      return;
     morePending.current = true;
     const controller = new AbortController();
     request.current = controller;
@@ -97,12 +109,14 @@ export default function PersonSearch() {
     setError("");
     try {
       const response = await fetch(
-        `/api/v1/person-directory?q=${encodeURIComponent(query.trim())}&limit=20&offset=${result.items.length}`,
+        `/api/v1/person-directory?q=${encodeURIComponent(query.trim())}&limit=20&offset=${offset}`,
         { signal: controller.signal },
       );
       if (!response.ok) throw new Error();
       const next: SearchResult = await response.json();
       if (controller.signal.aborted) return;
+      if (next.items.length === 0 && next.total > offset) throw new Error();
+      nextOffset.current = offset + next.items.length;
       setResult((current) => ({
         ...next,
         items: [
@@ -201,7 +215,7 @@ export default function PersonSearch() {
               ? "Ievadi vismaz 3 rakstzīmes."
               : null}
       </div>
-      {error && (
+      {error && result.items.length === 0 && (
         <div className="search-message" role="alert">
           <p>{error}</p>
           <button
@@ -223,86 +237,79 @@ export default function PersonSearch() {
       )}
       {result.items.length > 0 && (
         <div className="search-results">
-          <ul>
-            {result.items.map((person) => (
-              <li key={person.reference}>
-                <Link
-                  href={`/${"kind" in person ? "professional" : "person"}/${encodeURIComponent(person.reference)}?q=${encodeURIComponent(query)}`}
-                >
-                  <div className="result-body">
-                    <h2>{person.name}</h2>
-                    <p className="person-result-roles">
-                      {"kind" in person
-                        ? professionalKinds[person.kind]
-                        : person.role_kinds
-                            .map((kind) => labels[kind])
-                            .join(" · ")}
-                    </p>
-                    {!("kind" in person) &&
-                      person.professional_match_count > 0 && (
-                        <p
-                          className="person-result-roles"
-                          title="Sakritība pēc vārda un uzņēmuma; personas identitāte nav apstiprināta."
-                        >
-                          Saistīts ieraksts ·{" "}
-                          {person.professional_match_kinds
-                            .map((kind) => professionalKinds[kind])
-                            .join(" · ")}
-                        </p>
-                      )}
-                    <p className="person-result-companies">
+          <ScrollResults
+            label="Personu meklēšanas rezultāti"
+            hasMore={
+              result.total > nextOffset.current && nextOffset.current < 10000
+            }
+            loading={loading || loadingMore}
+            error={error}
+            onLoadMore={loadMore}
+            resetKey={query.trim()}
+          >
+            <ul>
+              {result.items.map((person) => (
+                <li key={person.reference}>
+                  <Link
+                    href={`/${"kind" in person ? "professional" : "person"}/${encodeURIComponent(person.reference)}?q=${encodeURIComponent(query)}`}
+                  >
+                    <div className="result-body">
+                      <h2>{person.name}</h2>
+                      <p className="person-result-roles">
+                        {"kind" in person
+                          ? professionalKinds[person.kind]
+                          : person.role_kinds
+                              .map((kind) => labels[kind])
+                              .join(" · ")}
+                      </p>
+                      {!("kind" in person) &&
+                        person.professional_match_count > 0 && (
+                          <p
+                            className="person-result-roles"
+                            title="Sakritība pēc vārda un uzņēmuma; personas identitāte nav apstiprināta."
+                          >
+                            Saistīts ieraksts ·{" "}
+                            {person.professional_match_kinds
+                              .map((kind) => professionalKinds[kind])
+                              .join(" · ")}
+                          </p>
+                        )}
+                      <p className="person-result-companies">
+                        {"kind" in person ? (
+                          `${professionalIdLabel(person.kind)} ${person.source_id}`
+                        ) : (
+                          <>
+                            {person.companies
+                              .map((company) => company.name)
+                              .join(" · ")}
+                            {person.company_count > person.companies.length
+                              ? ` · +${person.company_count - person.companies.length}`
+                              : ""}
+                          </>
+                        )}
+                      </p>
+                    </div>
+                    <span className="person-result-count">
                       {"kind" in person ? (
-                        `${professionalIdLabel(person.kind)} ${person.source_id}`
+                        person.status
                       ) : (
                         <>
-                          {person.companies
-                            .map((company) => company.name)
-                            .join(" · ")}
-                          {person.company_count > person.companies.length
-                            ? ` · +${person.company_count - person.companies.length}`
-                            : ""}
+                          {person.company_count}{" "}
+                          {person.company_count === 1 ? "uzņēmums" : "uzņēmumi"}
                         </>
                       )}
-                    </p>
-                  </div>
-                  <span className="person-result-count">
-                    {"kind" in person ? (
-                      person.status
-                    ) : (
-                      <>
-                        {person.company_count}{" "}
-                        {person.company_count === 1 ? "uzņēmums" : "uzņēmumi"}
-                      </>
-                    )}
-                  </span>
-                  <ArrowRight className="result-arrow" size={18} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {result.total > result.items.length &&
-            result.items.length < 10000 && (
-              <button
-                className="table-more"
-                disabled={loadingMore}
-                onClick={loadMore}
-              >
-                {loadingMore ? (
-                  <>
-                    <LoaderCircle size={15} className="spin" />
-                    Ielādē…
-                  </>
-                ) : (
-                  "Rādīt vēl"
-                )}
-              </button>
-            )}
-          {result.items.length >= 10000 &&
-            result.total > result.items.length && (
-              <p className="source-note">
-                Precizē meklējumu, lai atrastu personu.
-              </p>
-            )}
+                    </span>
+                    <ArrowRight className="result-arrow" size={18} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </ScrollResults>
+          {nextOffset.current >= 10000 && result.total > nextOffset.current && (
+            <p className="source-note">
+              Precizē meklējumu, lai atrastu personu.
+            </p>
+          )}
         </div>
       )}
     </div>

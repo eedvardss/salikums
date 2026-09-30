@@ -3,40 +3,66 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { FundingDetail } from "@/lib/funding";
-import { fundingRoles } from "@/lib/funding";
 import { money, date, number } from "@/lib/format";
+import ScrollResults from "./scroll-results";
+
+type RecordsTab = "payments" | "contracts";
+type PageRequest = { projectId: string; tab: RecordsTab; offset: number };
+const maximumOffset = 10_000;
 export default function FundingProject({
   initial,
 }: {
   initial: FundingDetail;
 }) {
-  const [tab, setTab] = useState<"payments" | "contracts">(
+  const [tab, setTab] = useState<RecordsTab>(
       initial.payments.total ? "payments" : "contracts",
     ),
-    [offset, setOffset] = useState(0),
     [data, setData] = useState(initial),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
+    [retry, setRetry] = useState(0),
+    [request, setRequest] = useState<PageRequest | null>(null);
   useEffect(() => {
-    if (!offset) {
-      setData(initial);
-      setError("");
-      setLoading(false);
-      return;
-    }
+    setData(initial);
+    setTab(initial.payments.total ? "payments" : "contracts");
+    setRequest(null);
+    setError("");
+    setLoading(false);
+  }, [initial]);
+  useEffect(() => {
+    if (!request || request.projectId !== initial.id) return;
     const a = new AbortController();
     setLoading(true);
     setError("");
-    fetch(`/api/v1/funding/${initial.id}?offset=${offset}`, {
+    fetch(`/api/v1/funding/${initial.id}?offset=${request.offset}`, {
       signal: a.signal,
     })
       .then(async (r) => {
         if (!r.ok) throw Error("Neizdevās ielādēt ierakstus.");
         return r.json();
       })
-      .then((d) => {
-        if (!a.signal.aborted) setData(d);
+      .then((page: FundingDetail) => {
+        if (a.signal.aborted) return;
+        if (!page[request.tab].items.length) {
+          throw Error("Nākamie ieraksti šajā avota kopijā nav pieejami.");
+        }
+        setData((previous) =>
+          request.tab === "payments"
+            ? {
+                ...previous,
+                payments: {
+                  ...page.payments,
+                  items: [...previous.payments.items, ...page.payments.items],
+                },
+              }
+            : {
+                ...previous,
+                contracts: {
+                  ...page.contracts,
+                  items: [...previous.contracts.items, ...page.contracts.items],
+                },
+              },
+        );
       })
       .catch((e) => {
         if (!a.signal.aborted) setError(e.message);
@@ -45,8 +71,27 @@ export default function FundingProject({
         if (!a.signal.aborted) setLoading(false);
       });
     return () => a.abort();
-  }, [initial, offset, retry]);
+  }, [initial.id, request, retry]);
   const records = data[tab];
+  const hasMore =
+    records.items.length < records.total &&
+    records.items.length <= maximumOffset;
+  const switchTab = (next: RecordsTab) => {
+    if (next === tab) return;
+    setTab(next);
+    setRequest(null);
+    setLoading(false);
+    setError("");
+  };
+  const loadMore = () => {
+    if (loading || !hasMore) return;
+    setLoading(true);
+    if (error && request?.tab === tab) {
+      setRetry((value) => value + 1);
+      return;
+    }
+    setRequest({ projectId: initial.id, tab, offset: records.items.length });
+  };
   return (
     <main id="main" className="browse-page funding-detail">
       <Link href="/funding" className="browse-back">
@@ -119,20 +164,14 @@ export default function FundingProject({
       >
         <button
           aria-pressed={tab === "payments"}
-          onClick={() => {
-            setTab("payments");
-            setOffset(0);
-          }}
+          onClick={() => switchTab("payments")}
         >
           Maksājumi
           {initial.payment_count ? ` · ${number(initial.payment_count)}` : ""}
         </button>
         <button
           aria-pressed={tab === "contracts"}
-          onClick={() => {
-            setTab("contracts");
-            setOffset(0);
-          }}
+          onClick={() => switchTab("contracts")}
         >
           Līgumi
           {initial.contracts.total
@@ -141,17 +180,7 @@ export default function FundingProject({
         </button>
       </div>
       <div className="project-records" aria-busy={loading}>
-        {error ? (
-          <p role="alert">
-            {error}{" "}
-            <button
-              className="text-button"
-              onClick={() => setRetry((v) => v + 1)}
-            >
-              Mēģināt vēlreiz
-            </button>
-          </p>
-        ) : !records.total ? (
+        {!records.total ? (
           <p className="browse-empty">
             Šajā avota kopijā {tab === "payments" ? "maksājumu" : "līgumu"} nav.
           </p>
@@ -161,81 +190,90 @@ export default function FundingProject({
               Maksājumi reģistrēti projektam; tie nenorāda katra partnera vai
               izpildītāja saņemto summu.
             </p>
-            <table className="funding-payments">
-              <thead>
-                <tr>
-                  <th>Datums</th>
-                  <th>Summa, EUR</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.payments.items.map((p, i) => (
-                  <tr key={offset + i}>
-                    <td>{date(p.date)}</td>
-                    <td>{money(p.amount, "EUR")}</td>
+            <ScrollResults
+              label="Projekta maksājumi"
+              hasMore={hasMore}
+              loading={loading}
+              error={error}
+              onLoadMore={loadMore}
+              resetKey={`${initial.id}:${tab}`}
+            >
+              <table className="funding-payments">
+                <thead>
+                  <tr>
+                    <th>Datums</th>
+                    <th>Summa, EUR</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {data.payments.items.map((p, i) => (
+                    <tr key={i}>
+                      <td>{date(p.date)}</td>
+                      <td>{money(p.amount, "EUR")}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ScrollResults>
           </>
         ) : (
           <>
             <p className="funding-context-note">
               Līgumu summas norādītas bez PVN un nav faktiskie maksājumi.
             </p>
-            <ul className="project-contracts">
-              {data.contracts.items.map((c, i) => (
-                <li key={offset + i}>
-                  <div>
-                    <h2>{c.reference || "Iepirkuma līgums"}</h2>
-                    {c.contractor ? (
-                      <Link
-                        href={`/company/${c.contractor.registration_number}`}
-                      >
-                        {c.contractor.name}
-                        <ArrowUpRight size={14} />
-                      </Link>
-                    ) : (
-                      <span>
-                        Izpildītājs nav sasaistīts ar uzņēmumu reģistru
-                      </span>
-                    )}
-                    <p>
-                      {date(c.date)}
-                      {c.procedure ? ` · ${c.procedure}` : ""}
-                    </p>
-                  </div>
-                  <div className="contract-amount">
-                    <strong>{money(c.amount, "EUR")}</strong>
-                    {c.amount_scope === "project_share" && (
-                      <small>Uz projektu attiecināmā summa</small>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <ScrollResults
+              label="Projekta iepirkumu līgumi"
+              hasMore={hasMore}
+              loading={loading}
+              error={error}
+              onLoadMore={loadMore}
+              resetKey={`${initial.id}:${tab}`}
+            >
+              <ul className="project-contracts">
+                {data.contracts.items.map((c, i) => (
+                  <li key={i}>
+                    <div>
+                      <h2>{c.reference || "Iepirkuma līgums"}</h2>
+                      {c.contractor ? (
+                        <Link
+                          href={`/company/${c.contractor.registration_number}`}
+                        >
+                          {c.contractor.name}
+                          <ArrowUpRight size={14} />
+                        </Link>
+                      ) : (
+                        <span>
+                          Izpildītājs nav sasaistīts ar uzņēmumu reģistru
+                        </span>
+                      )}
+                      <p>
+                        {date(c.date)}
+                        {c.procedure ? ` · ${c.procedure}` : ""}
+                      </p>
+                    </div>
+                    <div className="contract-amount">
+                      <strong>{money(c.amount, "EUR")}</strong>
+                      {c.amount_scope === "project_share" && (
+                        <small>Uz projektu attiecināmā summa</small>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </ScrollResults>
           </>
         )}
-        {records.total > data.limit && (
-          <div className="browse-pagination">
-            <button
-              disabled={!offset || loading}
-              onClick={() => setOffset((o) => Math.max(0, o - data.limit))}
-            >
-              Iepriekšējie
-            </button>
-            <span>
-              {offset + 1}–{Math.min(offset + data.limit, records.total)} /{" "}
-              {number(records.total)}
-            </span>
-            <button
-              disabled={offset + data.limit >= records.total || loading}
-              onClick={() => setOffset((o) => o + data.limit)}
-            >
-              Nākamie
-            </button>
-          </div>
-        )}
+        {records.items.length > maximumOffset &&
+          records.items.length < records.total && (
+            <p className="funding-context-note">
+              Parādīti {number(records.items.length)} no {number(records.total)}{" "}
+              ierakstiem. Pārējie ieraksti pieejami{" "}
+              <a href={initial.source_url} target="_blank" rel="noreferrer">
+                datu avotā
+              </a>
+              .
+            </p>
+          )}
       </div>
       <details className="browse-method">
         <summary>Datu avoti</summary>

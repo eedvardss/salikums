@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, Info } from "lucide-react";
 import { date } from "@/lib/format";
+import ScrollResults from "./scroll-results";
 import {
   professionalKinds,
   professionalIdLabel,
@@ -27,7 +28,14 @@ export default function ProfessionalProfile({
 }) {
   const [detail, setDetail] = useState(data);
   const [loading, setLoading] = useState<Section | null>(null);
-  const [error, setError] = useState<Section | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
+  const pending = useRef(false);
+  const nextOffsets = useRef<Record<Section, number>>({
+    credentials: data.credentials.offset + data.credentials.items.length,
+    affiliations: data.affiliations.offset + data.affiliations.items.length,
+    status_history:
+      data.status_history.offset + data.status_history.items.length,
+  });
   const profile = detail.profile;
   const sourcePage = profile.source_url.split("/resource/")[0];
   const sourceMap = new Map<
@@ -46,9 +54,12 @@ export default function ProfessionalProfile({
   }
   const sources = [...sourceMap.values()];
   async function more(section: Section) {
-    if (loading) return;
+    const offset = nextOffsets.current[section];
+    if (pending.current || offset >= 10000 || offset >= detail[section].total)
+      return;
+    pending.current = true;
     setLoading(section);
-    setError(null);
+    setErrors((current) => ({ ...current, [section]: "" }));
     const parameter = {
       credentials: "credential_offset",
       affiliations: "affiliation_offset",
@@ -56,10 +67,13 @@ export default function ProfessionalProfile({
     }[section];
     try {
       const response = await fetch(
-        `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${detail[section].items.length}`,
+        `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${offset}`,
       );
       if (!response.ok) throw new Error();
       const next: ProfessionalOverview = await response.json();
+      if (next[section].items.length === 0 && next[section].total > offset)
+        throw new Error();
+      nextOffsets.current[section] = offset + next[section].items.length;
       setDetail((current) => ({
         ...current,
         [section]: {
@@ -76,32 +90,38 @@ export default function ProfessionalProfile({
         },
       }));
     } catch {
-      setError(section);
+      setErrors((current) => ({
+        ...current,
+        [section]: "Neizdevās ielādēt ierakstus.",
+      }));
     } finally {
+      pending.current = false;
       setLoading(null);
     }
   }
-  function moreButton(section: Section) {
+  function results(section: Section, label: string, children: ReactNode) {
+    const page = detail[section];
+    const offset = nextOffsets.current[section];
     return (
       <>
-        {error === section && (
-          <p role="alert" className="person-load-error">
-            Neizdevās ielādēt ierakstus.
+        <ScrollResults
+          label={label}
+          hasMore={offset < page.total && offset < 10000}
+          loading={loading !== null}
+          error={errors[section] || ""}
+          onLoadMore={() => more(section)}
+          resetKey={profile.reference}
+        >
+          {children}
+        </ScrollResults>
+        {offset >= 10000 && offset < page.total && (
+          <p className="source-note">
+            Pilns saraksts pieejams{" "}
+            <a href={sourcePage} target="_blank" rel="noreferrer">
+              datu avotā
+            </a>
+            .
           </p>
-        )}
-        {detail[section].items.length < detail[section].total && (
-          <button
-            className="person-load-more"
-            disabled={loading !== null}
-            onClick={() => more(section)}
-          >
-            {loading === section
-              ? "Ielādē…"
-              : error === section
-                ? "Mēģināt vēlreiz"
-                : `Rādīt vēl · ${detail[section].items.length} no ${detail[section].total}`}
-            <ChevronDown size={14} />
-          </button>
         )}
       </>
     );
@@ -155,30 +175,33 @@ export default function ProfessionalProfile({
           aria-labelledby="qualification-title"
         >
           <h2 id="qualification-title">Kvalifikācija</h2>
-          <ul className="professional-record-list">
-            {detail.credentials.items.map((item) => (
-              <li key={item.id}>
-                <div>
-                  <h3>{item.scope || "Sertifikāts"}</h3>
-                  {item.issuer_name && <p>{item.issuer_name}</p>}
-                </div>
-                <div className="professional-record-meta">
-                  {item.status && <span>{item.status}</span>}
-                  {!profile.status && item.certificate_status && (
-                    <span>Sertifikāts: {item.certificate_status}</span>
-                  )}
-                  {item.scope_number && profile.kind === "surveyor" && (
-                    <span>Sertifikāts {item.scope_number}</span>
-                  )}
-                  {item.issued_on && <span>{date(item.issued_on)}</span>}
-                  {item.valid_until && (
-                    <span>Derīgs līdz {date(item.valid_until)}</span>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {moreButton("credentials")}
+          {results(
+            "credentials",
+            "Kvalifikācijas ieraksti",
+            <ul className="professional-record-list">
+              {detail.credentials.items.map((item) => (
+                <li key={item.id}>
+                  <div>
+                    <h3>{item.scope || "Sertifikāts"}</h3>
+                    {item.issuer_name && <p>{item.issuer_name}</p>}
+                  </div>
+                  <div className="professional-record-meta">
+                    {item.status && <span>{item.status}</span>}
+                    {!profile.status && item.certificate_status && (
+                      <span>Sertifikāts: {item.certificate_status}</span>
+                    )}
+                    {item.scope_number && profile.kind === "surveyor" && (
+                      <span>Sertifikāts {item.scope_number}</span>
+                    )}
+                    {item.issued_on && <span>{date(item.issued_on)}</span>}
+                    {item.valid_until && (
+                      <span>Derīgs līdz {date(item.valid_until)}</span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>,
+          )}
         </section>
       )}
       {detail.affiliations.total > 0 && (
@@ -187,44 +210,47 @@ export default function ProfessionalProfile({
           aria-labelledby="employment-title"
         >
           <h2 id="employment-title">Profesionālā darbība</h2>
-          <ul className="professional-record-list">
-            {detail.affiliations.items.map((item) => {
-              const employerDetails = [
-                profile.kind === "responsible_accountant" &&
-                item.employer_registration_number === profile.source_id
-                  ? null
-                  : item.employer_registration_number,
-                item.employer_country !== "LV" ? item.employer_country : null,
-              ]
-                .filter(Boolean)
-                .join(" · ");
-              return (
-                <li key={item.id}>
-                  <div>
-                    <h3>
-                      {item.company_available &&
-                      item.company_registration_number ? (
-                        <Link
-                          href={`/company/${item.company_registration_number}`}
-                        >
-                          {item.employer_name}
-                          <ArrowUpRight size={13} />
-                        </Link>
-                      ) : (
-                        item.employer_name
-                      )}
-                    </h3>
-                    {employerDetails && <p>{employerDetails}</p>}
-                    {item.scope && <p>{item.scope}</p>}
-                  </div>
-                  <div className="professional-record-meta">
-                    <span>{period(item.started_on, item.ended_on)}</span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          {moreButton("affiliations")}
+          {results(
+            "affiliations",
+            "Profesionālās darbības ieraksti",
+            <ul className="professional-record-list">
+              {detail.affiliations.items.map((item) => {
+                const employerDetails = [
+                  profile.kind === "responsible_accountant" &&
+                  item.employer_registration_number === profile.source_id
+                    ? null
+                    : item.employer_registration_number,
+                  item.employer_country !== "LV" ? item.employer_country : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ");
+                return (
+                  <li key={item.id}>
+                    <div>
+                      <h3>
+                        {item.company_available &&
+                        item.company_registration_number ? (
+                          <Link
+                            href={`/company/${item.company_registration_number}`}
+                          >
+                            {item.employer_name}
+                            <ArrowUpRight size={13} />
+                          </Link>
+                        ) : (
+                          item.employer_name
+                        )}
+                      </h3>
+                      {employerDetails && <p>{employerDetails}</p>}
+                      {item.scope && <p>{item.scope}</p>}
+                    </div>
+                    <div className="professional-record-meta">
+                      <span>{period(item.started_on, item.ended_on)}</span>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>,
+          )}
         </section>
       )}
       {detail.status_history.total > 0 && (
@@ -241,20 +267,23 @@ export default function ProfessionalProfile({
             <ChevronDown size={20} />
           </summary>
           <div className="disclosure-content">
-            <ul className="professional-record-list">
-              {detail.status_history.items.map((item) => (
-                <li key={item.id}>
-                  <div>
-                    <h3>{item.status || "Statusa ieraksts"}</h3>
-                    {item.scope && <p>{item.scope}</p>}
-                  </div>
-                  <div className="professional-record-meta">
-                    <span>{date(item.changed_on || item.decision_on)}</span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-            {moreButton("status_history")}
+            {results(
+              "status_history",
+              "Profesionālā statusa vēsture",
+              <ul className="professional-record-list">
+                {detail.status_history.items.map((item) => (
+                  <li key={item.id}>
+                    <div>
+                      <h3>{item.status || "Statusa ieraksts"}</h3>
+                      {item.scope && <p>{item.scope}</p>}
+                    </div>
+                    <div className="professional-record-meta">
+                      <span>{date(item.changed_on || item.decision_on)}</span>
+                    </div>
+                  </li>
+                ))}
+              </ul>,
+            )}
           </div>
         </details>
       )}

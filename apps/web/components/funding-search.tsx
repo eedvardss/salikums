@@ -1,12 +1,17 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Search, ArrowRight, ArrowLeft, LoaderCircle } from "lucide-react";
+import { Search, ArrowRight, LoaderCircle } from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { money, number } from "@/lib/format";
 import { FundingResults, fundingRoles, fundingPrograms } from "@/lib/funding";
+const MAX_OFFSET = 10000;
+function startingOffset(query: string) {
+  const value = Number(new URLSearchParams(query).get("offset") || 0);
+  return Number.isInteger(value) ? Math.max(0, Math.min(MAX_OFFSET, value)) : 0;
+}
 
 export function FundingList({
   data,
@@ -102,7 +107,16 @@ function CompanyFundingResults({ company }: { company: string }) {
       });
     return () => abort.abort();
   }, [company, offset, role, retry, selectionKey]);
-  const hasMore = !stale && !!data && data.offset + data.limit < data.total;
+  const hasMore =
+    !stale &&
+    !!data &&
+    data.offset + data.limit < data.total &&
+    data.offset + data.limit <= MAX_OFFSET;
+  const capped =
+    !stale &&
+    !!data &&
+    data.offset + data.limit < data.total &&
+    data.offset + data.limit > MAX_OFFSET;
   const loadMore = useCallback(() => {
     if (loading) return;
     setLoading(true);
@@ -159,6 +173,12 @@ function CompanyFundingResults({ company }: { company: string }) {
           {data && !data.items.length && !loading && (
             <p className="empty-inline">Šajā lomā projektu nav.</p>
           )}
+          {capped && (
+            <p className="funding-context-note">
+              Sasniegts atlases ielādes limits. Izvēlies konkrētu lomu, lai
+              apskatītu pārējos projektus.
+            </p>
+          )}
         </div>
       </ScrollResults>
       <p className="funding-context-note">
@@ -175,35 +195,94 @@ export default function FundingSearch() {
   const [q, setQ] = useState(params.get("q") || ""),
     [data, setData] = useState<FundingResults | null>(null),
     [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
-  useEffect(() => setQ(params.get("q") || ""), [params]);
+    [error, setError] = useState("");
+  const [resolvedQuery, setResolvedQuery] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [capped, setCapped] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const inFlight = useRef(false);
+  useEffect(() => setQ(new URLSearchParams(query).get("q") || ""), [query]);
+  const loadPage = useCallback(
+    async (offset: number, append: boolean) => {
+      if (inFlight.current) return;
+      const abort = new AbortController();
+      request.current = abort;
+      inFlight.current = true;
+      setLoading(true);
+      setError("");
+      const pageQuery = new URLSearchParams(query);
+      pageQuery.set("limit", "20");
+      pageQuery.set("offset", String(offset));
+      try {
+        const response = await fetch("/api/v1/funding?" + pageQuery, {
+          signal: abort.signal,
+        });
+        if (!response.ok)
+          throw new Error("Finansējuma dati šobrīd nav pieejami.");
+        const page: FundingResults = await response.json();
+        if (abort.signal.aborted || request.current !== abort) return;
+        if (append && !page.items.length && offset < page.total)
+          throw new Error("Finansējuma dati šobrīd nav pieejami.");
+        setData((previous) => {
+          const items = append && previous ? [...previous.items] : [];
+          const seen = new Set(items.map((item) => item.id));
+          for (const item of page.items) {
+            if (!seen.has(item.id)) {
+              items.push(item);
+              seen.add(item.id);
+            }
+          }
+          return { ...page, items };
+        });
+        const next = page.offset + page.limit;
+        const remaining = page.items.length > 0 && next < page.total;
+        setMore(remaining && next <= MAX_OFFSET);
+        setCapped(remaining && next > MAX_OFFSET);
+        setResolvedQuery(query);
+      } catch (e) {
+        if (!abort.signal.aborted && request.current === abort)
+          setError(
+            e instanceof Error
+              ? e.message
+              : "Finansējuma dati šobrīd nav pieejami.",
+          );
+      } finally {
+        if (!abort.signal.aborted && request.current === abort) {
+          inFlight.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [query],
+  );
   useEffect(() => {
-    const a = new AbortController();
-    setLoading(true);
-    setError("");
-    fetch("/api/v1/funding?" + query, { signal: a.signal })
-      .then(async (r) => {
-        if (!r.ok) throw Error("Finansējuma dati šobrīd nav pieejami.");
-        return r.json();
-      })
-      .then((d) => {
-        if (!a.signal.aborted) setData(d);
-      })
-      .catch((e) => {
-        if (!a.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!a.signal.aborted) setLoading(false);
-      });
-    return () => a.abort();
-  }, [query, retry]);
+    setResolvedQuery(null);
+    setMore(false);
+    setCapped(false);
+    void loadPage(startingOffset(query), false);
+    return () => {
+      request.current?.abort();
+      inFlight.current = false;
+    };
+  }, [query, loadPage]);
   function update(key: string, value: string) {
     const p = new URLSearchParams(query);
     value ? p.set(key, value) : p.delete(key);
     if (key !== "offset") p.delete("offset");
     router.push("/funding" + (p.size ? "?" + p : ""), { scroll: false });
   }
+  const stale = resolvedQuery !== query;
+  const hasMore = !stale && more;
+  const loadMore = useCallback(() => {
+    if (inFlight.current) return;
+    if (error || hasMore) {
+      const append = !stale && !!data;
+      void loadPage(
+        append ? data.offset + data.limit : startingOffset(query),
+        append,
+      );
+    }
+  }, [error, hasMore, loadPage, data, query, stale]);
   return (
     <main id="main" className="browse-page">
       <div className="browse-heading">
@@ -243,10 +322,10 @@ export default function FundingSearch() {
       </form>
       <div className="browse-results-toolbar">
         <p role="status">
-          {loading
+          {stale && loading
             ? "Meklē projektus…"
-            : data
-              ? `${number(data.total)} projekti`
+            : !stale && data
+              ? `${number(data.total)} projekti · ielādēti ${number(data.items.length)}`
               : ""}
         </p>
         {query && (
@@ -255,63 +334,47 @@ export default function FundingSearch() {
           </Link>
         )}
       </div>
-      {error ? (
-        <div className="browse-empty" role="alert">
-          <p>{error}</p>
-          <button
-            className="text-button"
-            onClick={() => setRetry((r) => r + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </div>
-      ) : (
-        data && (
-          <div aria-busy={loading} className={loading ? "loading-results" : ""}>
-            {!data.items.length ? (
-              <div className="browse-empty">
-                <h2>Projekti nav atrasti</h2>
-                <p>Mēģini citu nosaukumu vai programmu.</p>
-              </div>
-            ) : (
-              <>
-                <FundingList data={data} />
-                <div className="browse-pagination">
-                  <button
-                    disabled={!data.offset || loading}
-                    onClick={() =>
-                      update(
-                        "offset",
-                        String(Math.max(0, data.offset - data.limit)),
-                      )
-                    }
-                  >
-                    <ArrowLeft size={16} />
-                    Iepriekšējie
-                  </button>
-                  <span>
-                    {data.offset + 1}–{data.offset + data.items.length} /{" "}
-                    {number(data.total)}
-                  </span>
-                  <button
-                    disabled={
-                      data.offset + data.items.length >= data.total ||
-                      data.offset >= 10000 ||
-                      loading
-                    }
-                    onClick={() =>
-                      update("offset", String(data.offset + data.limit))
-                    }
-                  >
-                    Nākamie
-                    <ArrowRight size={16} />
-                  </button>
+      <ScrollResults
+        label="Finansējuma meklēšanas rezultāti"
+        hasMore={hasMore}
+        loading={loading}
+        error={error}
+        onLoadMore={loadMore}
+        resetKey={query}
+      >
+        <div
+          style={{ visibility: stale ? "hidden" : undefined }}
+          aria-hidden={stale || undefined}
+          inert={stale || undefined}
+        >
+          {data && (
+            <div>
+              {!data.items.length ? (
+                <div className="browse-empty">
+                  <h2>Projekti nav atrasti</h2>
+                  <p>Mēģini citu nosaukumu vai programmu.</p>
                 </div>
-              </>
-            )}
-          </div>
-        )
-      )}
+              ) : (
+                <>
+                  {startingOffset(query) > 0 && (
+                    <p className="funding-context-note">
+                      Rezultāti sākot no {number(startingOffset(query) + 1)}.
+                      ieraksta.
+                    </p>
+                  )}
+                  <FundingList data={data} />
+                </>
+              )}
+            </div>
+          )}
+          {capped && (
+            <p className="funding-context-note">
+              Sasniegts atlases ielādes limits. Sašaurini meklējumu vai
+              programmu, lai apskatītu pārējos projektus.
+            </p>
+          )}
+        </div>
+      </ScrollResults>
       <details className="browse-method">
         <summary>Par datiem</summary>
         <p>

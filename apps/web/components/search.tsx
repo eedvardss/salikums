@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Company } from "@/lib/types";
 import { useSearchExample } from "./search-example";
+import ScrollResults from "./scroll-results";
 export default function Search({ compact = false }: { compact?: boolean }) {
   const params = useSearchParams();
   const router = useRouter();
@@ -24,36 +25,56 @@ export default function Search({ compact = false }: { compact?: boolean }) {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const results = useRef<HTMLDivElement>(null);
   const latestQuery = useRef(query);
+  const moreRequest = useRef<AbortController | null>(null);
   latestQuery.current = query;
   const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     setQuery(params.get("q") || "");
   }, [params]);
   async function loadMore() {
+    if (
+      moreRequest.current ||
+      loading ||
+      total <= items.length ||
+      items.length >= 10000
+    )
+      return;
     const requested = query;
+    const offset = items.length;
+    const controller = new AbortController();
+    moreRequest.current = controller;
     setLoadingMore(true);
+    setError("");
     try {
       const response = await fetch(
-        `/api/v1/companies?q=${encodeURIComponent(query.trim())}&limit=30&offset=${items.length}`,
+        `/api/v1/companies?q=${encodeURIComponent(query.trim())}&limit=30&offset=${offset}`,
+        { signal: controller.signal },
       );
       if (!response.ok) throw new Error("Neizdevās ielādēt nākamos uzņēmumus.");
       const result = await response.json();
-      if (latestQuery.current === requested) {
+      if (!controller.signal.aborted && latestQuery.current === requested) {
+        if (result.items.length === 0 && result.total > offset)
+          throw new Error("Neizdevās ielādēt nākamos uzņēmumus.");
         setItems((current) => [...current, ...result.items]);
         setTotal(result.total);
       }
     } catch (e) {
-      if (latestQuery.current === requested)
+      if (!controller.signal.aborted && latestQuery.current === requested)
         setError(
           e instanceof Error ? e.message : "Neizdevās ielādēt rezultātus.",
         );
     } finally {
-      setLoadingMore(false);
+      if (moreRequest.current === controller) {
+        moreRequest.current = null;
+        setLoadingMore(false);
+      }
     }
   }
   useEffect(() => {
+    moreRequest.current?.abort();
+    moreRequest.current = null;
+    setLoadingMore(false);
     const q = query.trim();
     if (q.length < 2) {
       if (!compact) {
@@ -85,8 +106,10 @@ export default function Search({ compact = false }: { compact?: boolean }) {
         if (!response.ok)
           throw new Error("Meklēšana šobrīd nav pieejama. Mēģini vēlreiz.");
         const data = await response.json();
+        if (controller.signal.aborted || latestQuery.current !== query) return;
+        if (data.items.length === 0 && data.total > 0)
+          throw new Error("Neizdevās ielādēt rezultātus. Mēģini vēlreiz.");
         setItems(data.items);
-        results.current?.scrollTo({ top: 0, behavior: "instant" });
         setTotal(data.total);
         setSearched(true);
       } catch (e) {
@@ -103,6 +126,7 @@ export default function Search({ compact = false }: { compact?: boolean }) {
     return () => {
       clearTimeout(timer);
       controller.abort();
+      moreRequest.current?.abort();
     };
   }, [query, compact]);
   return (
@@ -191,7 +215,7 @@ export default function Search({ compact = false }: { compact?: boolean }) {
                     ? "Ievadi vismaz 2 rakstzīmes."
                     : null}
           </div>
-          {error ? (
+          {error && items.length === 0 ? (
             <div className="search-message" role="alert">
               <AlertCircle size={20} />
               <p>{error}</p>
@@ -210,12 +234,14 @@ export default function Search({ compact = false }: { compact?: boolean }) {
             </div>
           ) : items.length > 0 ? (
             <div className={`search-results ${loading ? "is-loading" : ""}`}>
-              <div
-                ref={results}
+              <ScrollResults
                 className="search-results-scroll"
-                role="region"
-                aria-label="Meklēšanas rezultāti"
-                tabIndex={0}
+                label="Meklēšanas rezultāti"
+                hasMore={total > items.length && items.length < 10000}
+                loading={loading || loadingMore}
+                error={error}
+                onLoadMore={loadMore}
+                resetKey={query.trim()}
               >
                 <ul>
                   {items.map((company) => (
@@ -241,23 +267,7 @@ export default function Search({ compact = false }: { compact?: boolean }) {
                     </li>
                   ))}
                 </ul>
-              </div>
-              {total > items.length && items.length < 10000 && (
-                <button
-                  className="table-more"
-                  onClick={loadMore}
-                  disabled={loadingMore || loading}
-                >
-                  {loadingMore ? (
-                    <>
-                      <LoaderCircle size={15} className="spin" />
-                      Ielādē…
-                    </>
-                  ) : (
-                    `Rādīt vēl ${Math.min(30, total - items.length)} uzņēmumus`
-                  )}
-                </button>
-              )}
+              </ScrollResults>
               {items.length >= 10000 && total > items.length && (
                 <p className="source-note">
                   Precizē meklējumu, lai atrastu konkrētu uzņēmumu.

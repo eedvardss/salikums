@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, ArrowLeft, ArrowLeftRight, Search } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { ArrowRight, ArrowLeftRight, Search } from "lucide-react";
 import Select from "./select";
+import ScrollResults from "./scroll-results";
 import IndustryPicker, { type IndustryOption } from "./industry-picker";
 import LocationPicker from "./location-picker";
 import { money, number, date } from "@/lib/format";
@@ -124,10 +125,14 @@ const invalidRange = (draft: ReturnType<typeof initial>) =>
   (draft.employees_min !== "" &&
     draft.employees_max !== "" &&
     Number(draft.employees_min) > Number(draft.employees_max));
+const MAX_OFFSET = 10000;
+function startingOffset(query: string) {
+  const value = Number(new URLSearchParams(query).get("offset") || 0);
+  return Number.isInteger(value) ? Math.max(0, Math.min(MAX_OFFSET, value)) : 0;
+}
 
 export default function CompanyDiscovery() {
-  const params = useSearchParams(),
-    router = useRouter();
+  const params = useSearchParams();
   const [draft, setDraft] = useState(() =>
     initial(new URLSearchParams(params.toString())),
   );
@@ -142,6 +147,11 @@ export default function CompanyDiscovery() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
+  const [resolvedQuery, setResolvedQuery] = useState<string | null>(null);
+  const [more, setMore] = useState(false);
+  const [capped, setCapped] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const inFlight = useRef(false);
   const rawQuery = params.toString();
   const query = supportedQuery(rawQuery);
   useEffect(() => {
@@ -183,29 +193,73 @@ export default function CompanyDiscovery() {
       });
     return () => abort.abort();
   }, [retry]);
-  useEffect(() => {
-    const abort = new AbortController();
-    setLoading(true);
-    setError("");
-    fetch(`/api/v1/discovery?${query}`, { signal: abort.signal })
-      .then(async (response) => {
+  const loadPage = useCallback(
+    async (offset: number, append: boolean) => {
+      if (inFlight.current) return;
+      const abort = new AbortController();
+      request.current = abort;
+      inFlight.current = true;
+      setLoading(true);
+      setError("");
+      const pageQuery = new URLSearchParams(query);
+      pageQuery.set("limit", "25");
+      pageQuery.set("offset", String(offset));
+      try {
+        const response = await fetch(`/api/v1/discovery?${pageQuery}`, {
+          signal: abort.signal,
+        });
         if (!response.ok)
           throw new Error(
             response.status === 422
               ? "Pārbaudi ievadītos filtrus un diapazonus."
               : "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
           );
-        const result = await response.json();
-        if (!abort.signal.aborted) setData(result);
-      })
-      .catch((e) => {
-        if (!abort.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
-      });
-    return () => abort.abort();
-  }, [query, retry]);
+        const page: Result = await response.json();
+        if (abort.signal.aborted || request.current !== abort) return;
+        if (append && !page.items.length && offset < page.total)
+          throw new Error(
+            "Neizdevās ielādēt nākamos uzņēmumus. Mēģini vēlreiz.",
+          );
+        setData((previous) => {
+          const items = append && previous ? [...previous.items] : [];
+          const seen = new Set(items.map((item) => item.registration_number));
+          for (const item of page.items) {
+            if (!seen.has(item.registration_number)) {
+              items.push(item);
+              seen.add(item.registration_number);
+            }
+          }
+          return { ...page, items };
+        });
+        const next = page.offset + page.limit;
+        const remaining = page.items.length > 0 && next < page.total;
+        setMore(remaining && next <= MAX_OFFSET);
+        setCapped(remaining && next > MAX_OFFSET);
+        setResolvedQuery(query);
+      } catch (e) {
+        if (!abort.signal.aborted && request.current === abort)
+          setError(
+            e instanceof Error ? e.message : "Neizdevās ielādēt uzņēmumus.",
+          );
+      } finally {
+        if (!abort.signal.aborted && request.current === abort) {
+          inFlight.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [query],
+  );
+  useEffect(() => {
+    setResolvedQuery(null);
+    setMore(false);
+    setCapped(false);
+    void loadPage(startingOffset(query), false);
+    return () => {
+      request.current?.abort();
+      inFlight.current = false;
+    };
+  }, [query, retry, loadPage]);
   function apply(values = draftRef.current) {
     if (timer.current) clearTimeout(timer.current);
     if (invalidRange(values) || !form.current?.checkValidity()) return;
@@ -245,18 +299,35 @@ export default function CompanyDiscovery() {
     ownQuery.current = "";
     window.history.replaceState(null, "", "/companies");
   }
-  function page(offset: number) {
-    const next = new URLSearchParams(query);
-    if (offset) next.set("offset", String(offset));
-    else next.delete("offset");
-    router.push("/companies?" + next, { scroll: false });
-  }
   const invalid = invalidRange(draft);
   const applied = initial(new URLSearchParams(query));
   const pending = fields.some((key) => draft[key] !== applied[key]);
   const hasFilters = fields.some(
     (key) => draft[key] !== initial(new URLSearchParams())[key],
   );
+  const stale = resolvedQuery !== query;
+  const hasMore = !stale && !pending && !invalid && more;
+  const loadMore = useCallback(() => {
+    if (inFlight.current || pending || invalid) return;
+    if (optionsError) setRetry((value) => value + 1);
+    else if (error || hasMore) {
+      const append = !stale && !!data;
+      void loadPage(
+        append ? data.offset + data.limit : startingOffset(query),
+        append,
+      );
+    }
+  }, [
+    pending,
+    invalid,
+    optionsError,
+    error,
+    hasMore,
+    loadPage,
+    data,
+    query,
+    stale,
+  ]);
   return (
     <main id="main" className="browse-page">
       <div className="browse-heading">
@@ -384,10 +455,10 @@ export default function CompanyDiscovery() {
       <div className="browse-results" aria-busy={loading}>
         <div className="browse-results-toolbar">
           <p role="status">
-            {loading
+            {stale && loading
               ? "Meklē uzņēmumus…"
-              : data
-                ? `${number(data.total)} uzņēmumi`
+              : !stale && data
+                ? `${number(data.total)} uzņēmumi · ielādēti ${number(data.items.length)}`
                 : ""}
           </p>
           <Select
@@ -400,125 +471,115 @@ export default function CompanyDiscovery() {
             onValueChange={(v) => set("sort", v, 0)}
           />
         </div>
-        {error || optionsError ? (
-          <div className="browse-empty" role="alert">
-            <p>{error || optionsError}</p>
-            <button
-              className="text-button"
-              onClick={() => setRetry((r) => r + 1)}
-            >
-              Mēģināt vēlreiz
-            </button>
-          </div>
-        ) : data && !loading && data.items.length === 0 ? (
-          <div className="browse-empty">
-            <h2>Nav atbilstošu uzņēmumu</h2>
-            <p>Pamēģini plašāku diapazonu vai noņem kādu filtru.</p>
-            <button type="button" className="text-button" onClick={clear}>
-              Notīrīt filtrus
-            </button>
-          </div>
-        ) : (
-          data && (
-            <>
-              <div className={loading ? "loading-results" : ""}>
-                <table className={`discovery-table ${styles.table}`}>
-                  <caption className="sr-only">
-                    Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
-                    algas aplēse pēc jaunākajiem VID datiem
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th>Uzņēmums</th>
-                      <th>Apgrozījums · {data.year}</th>
-                      <th>Darbinieki</th>
-                      <th>
-                        Vid. bruto alga
-                        <span className={styles.headingNote}>
-                          VID · jaunākie dati
-                        </span>
-                      </th>
-                      <th>
-                        <span className="sr-only">Salīdzināt</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.items.map((c) => (
-                      <tr key={c.registration_number}>
-                        <td>
-                          <Link
-                            className="discovery-name"
-                            href={`/company/${c.registration_number}`}
-                          >
-                            {c.name}
-                            <ArrowRight size={15} />
-                          </Link>
-                          <p>
-                            {c.address || c.registration_number}
-                            {c.industry ? ` · NACE ${c.industry}` : ""}
-                            {c.status === "inactive" ? " · Neaktīvs" : ""}
-                          </p>
-                          <span className={styles.mobileSalary}>
-                            <WageSnapshot
-                              point={c.wage_estimate ?? null}
-                              mobile
-                            />
+        <ScrollResults
+          label="Uzņēmumu atlases rezultāti"
+          hasMore={hasMore}
+          loading={loading}
+          error={error || optionsError}
+          onLoadMore={loadMore}
+          resetKey={query}
+        >
+          <div
+            style={{ visibility: stale ? "hidden" : undefined }}
+            aria-hidden={stale || undefined}
+            inert={stale || undefined}
+          >
+            {data && data.items.length === 0 ? (
+              <div className="browse-empty">
+                <h2>Nav atbilstošu uzņēmumu</h2>
+                <p>Pamēģini plašāku diapazonu vai noņem kādu filtru.</p>
+                <button type="button" className="text-button" onClick={clear}>
+                  Notīrīt filtrus
+                </button>
+              </div>
+            ) : (
+              data && (
+                <div>
+                  {startingOffset(query) > 0 && (
+                    <p className="funding-context-note">
+                      Rezultāti sākot no {number(startingOffset(query) + 1)}.
+                      ieraksta.
+                    </p>
+                  )}
+                  <table className={`discovery-table ${styles.table}`}>
+                    <caption className="sr-only">
+                      Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
+                      algas aplēse pēc jaunākajiem VID datiem
+                    </caption>
+                    <thead>
+                      <tr>
+                        <th>Uzņēmums</th>
+                        <th>Apgrozījums · {data.year}</th>
+                        <th>Darbinieki</th>
+                        <th>
+                          Vid. bruto alga
+                          <span className={styles.headingNote}>
+                            VID · jaunākie dati
                           </span>
-                        </td>
-                        <td>
-                          {money(c.turnover, "EUR")}
-                          <span className="discovery-mobile-employees">
-                            {number(c.employees)} darbinieki
-                          </span>
-                        </td>
-                        <td>{number(c.employees)}</td>
-                        <td>
-                          <WageSnapshot point={c.wage_estimate ?? null} />
-                        </td>
-                        <td>
-                          <Link
-                            className="compare-discovery"
-                            href={`/compare?left=${c.registration_number}`}
-                            aria-label={`Salīdzināt ${c.name}`}
-                            title="Salīdzināt"
-                          >
-                            <ArrowLeftRight size={17} />
-                          </Link>
-                        </td>
+                        </th>
+                        <th>
+                          <span className="sr-only">Salīdzināt</span>
+                        </th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="browse-pagination">
-                <button
-                  disabled={!data.offset || loading || pending}
-                  onClick={() => page(Math.max(0, data.offset - data.limit))}
-                >
-                  <ArrowLeft size={16} />
-                  Iepriekšējie
-                </button>
-                <span>
-                  {data.offset + 1}–{data.offset + data.items.length} /{" "}
-                  {number(data.total)}
-                </span>
-                <button
-                  disabled={
-                    data.offset + data.items.length >= data.total ||
-                    data.offset >= 10000 ||
-                    loading ||
-                    pending
-                  }
-                  onClick={() => page(data.offset + data.limit)}
-                >
-                  Nākamie
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            </>
-          )
-        )}
+                    </thead>
+                    <tbody>
+                      {data.items.map((c) => (
+                        <tr key={c.registration_number}>
+                          <td>
+                            <Link
+                              className="discovery-name"
+                              href={`/company/${c.registration_number}`}
+                            >
+                              {c.name}
+                              <ArrowRight size={15} />
+                            </Link>
+                            <p>
+                              {c.address || c.registration_number}
+                              {c.industry ? ` · NACE ${c.industry}` : ""}
+                              {c.status === "inactive" ? " · Neaktīvs" : ""}
+                            </p>
+                            <span className={styles.mobileSalary}>
+                              <WageSnapshot
+                                point={c.wage_estimate ?? null}
+                                mobile
+                              />
+                            </span>
+                          </td>
+                          <td>
+                            {money(c.turnover, "EUR")}
+                            <span className="discovery-mobile-employees">
+                              {number(c.employees)} darbinieki
+                            </span>
+                          </td>
+                          <td>{number(c.employees)}</td>
+                          <td>
+                            <WageSnapshot point={c.wage_estimate ?? null} />
+                          </td>
+                          <td>
+                            <Link
+                              className="compare-discovery"
+                              href={`/compare?left=${c.registration_number}`}
+                              aria-label={`Salīdzināt ${c.name}`}
+                              title="Salīdzināt"
+                            >
+                              <ArrowLeftRight size={17} />
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )
+            )}
+            {capped && (
+              <p className="funding-context-note">
+                Sasniegts atlases ielādes limits. Sašaurini filtrus, lai
+                apskatītu pārējos uzņēmumus.
+              </p>
+            )}
+          </div>
+        </ScrollResults>
       </div>
       <details className="browse-method">
         <summary>Par datiem</summary>
