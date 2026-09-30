@@ -1,0 +1,112 @@
+# Company Atlas
+
+A new Latvian company research application, built alongside the legacy Saraksts.lv checkout. Next.js/TypeScript frontend, FastAPI/Python API and import workers, PostgreSQL storage with a PostGIS-ready runtime. The existing project and source snapshots are left intact.
+
+## First run
+
+Requirements: Node22+, Python3.11+, PostgreSQL17. Docker Compose can provide PostgreSQL/PostGIS, or macOS can use native PostgreSQL. Use only one database option on port55432.
+
+```bash
+# From company-atlas
+brew install postgresql@17
+./scripts/start-db.sh
+# Alternative database: docker compose up -d db
+
+python3 -m venv backend/.venv
+backend/.venv/bin/pip install -r backend/requirements.lock.txt
+backend/.venv/bin/pip install --no-deps -e './backend[test,mcp]'
+(cd apps/web && npm ci)
+backend/.venv/bin/atlas-import ../saraksts-lv/csv/SQLite/ur_data.db
+./scripts/dev.sh
+```
+
+Website: http://127.0.0.1:3000
+API docs: http://127.0.0.1:8100/docs
+Health: http://127.0.0.1:8100/api/v1/health
+
+`dev.sh` uses native PostgreSQL; when using Docker, run `python3 scripts/dev.py` after the import instead. Services bind to loopback, and runtime files/logs are ignored in `.runtime/`. Default database credentials are local-development-only. Configure `DATABASE_URL` and `API_URL` for other environments; see `.env.example` (shell exports are required; it is not automatically loaded by every process).
+
+## Data
+
+The initial importer reads the existing local public-data snapshot into PostgreSQL. The running website does not depend on the legacy PHP application or SQLite database. The bootstrap snapshot is not a live government sync. Source file dates are labelled as local acquisition dates; each profile includes source links and availability notes. Public person identity codes, birth dates and contact fields are excluded from the new published dataset.
+
+Raw income, balance and cash-flow fields are retained, as are report types, periods, currencies and versions. The API chooses the newest filing for each identical period/type/currency. Unknown values remain null. All table creation/publication happens transactionally in the importer; failed publication retains the previous dataset.
+
+## Development and verification
+
+```bash
+(cd backend && .venv/bin/pytest)
+(cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)
+(cd apps/web && npm run build)
+```
+
+See [backend/README.md](backend/README.md), [architecture](docs/architecture.md) and [API contract](docs/api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `apps/web/package-lock.json`.
+
+## MCP
+
+Run `backend/.venv/bin/atlas-mcp` with the same `DATABASE_URL`. Read-only tools use the same service functions as the REST API. This process uses stdio for a local MCP client. It does not expose arbitrary SQL or writes.
+
+The **Personas** navigation opens `/people`: indexed person-name search with company context, pagination and links to cross-company person overviews. REST `GET /api/v1/people` and MCP `search_people` share the same search service. Discovery ignores Latvian accents and name-token order; identity grouping still uses the existing evidence resolver and keeps namesakes separate. Blank queries return no roster. Person search and profile pages are marked `noindex` pending the public-launch privacy review.
+
+## Scope
+
+### Professional registers
+
+**Personas** searches company-role and professional records together in one ranked, paginated result list. The professional sources include seven official BIS feeds: construction specialists and inspectors, energy experts, their published qualifications, employment and status history. Import or refresh them atomically:
+
+```bash
+(cd backend && .venv/bin/python -m atlas.professional_importer)
+```
+
+The 23 September 2026 import contains 29,730 source profiles, 33,637 qualifications, 94,956 employment records and 63,526 status events. These are source-record counts, not unique-person counts. Separate certificates remain separate; reused certificate numbers with different structured names are split. Source timestamps and links remain attached to each record.
+
+UR person overviews show professional **candidates** only where the accent-preserving full name and an explicit Latvian company registration number agree. These are unconfirmed and excluded from confirmed company counts and graphs. Name-only matches do not qualify. Public profiles exclude personal identity codes, birth dates and private contact details, and remain `noindex` pending launch review.
+
+Further register research: [sources](docs/research/person-sources-expansion.md) and [linkage evidence](docs/research/person-linkage-evidence.md). Discovery or a public directory does not establish bulk-reuse permission or production legal clearance.
+
+### Remaining scope
+
+First slice is company search and detailed company research. Property maps, full cross-register person identity resolution, scheduled direct government refreshes, user accounts/alerts and public production deployment are future work. Docker Compose includes PostGIS; the working native PostgreSQL installation does not yet have that extension. Company search does not require it. No property records or map UI are implied by the company release.
+
+## Additional professional sources
+
+The shared person directory also contains 375 LMB surveyor profiles, 585 certificates with expiry dates and 426 published corporate affiliations. A bounded VID company lookup adapter imports the responsible accountant role; PARAUGFIRMA is the first verified lookup (one profile). This is **not** a nationwide accountant directory. Normal searches use the local snapshot and make no external register requests.
+
+```bash
+(cd backend && .venv/bin/python -m atlas.import_professional_sources lmb)
+(cd backend && .venv/bin/python -m atlas.import_professional_sources lad)
+(cd backend && .venv/bin/python -m atlas.import_professional_sources vid --company 40103900008)
+```
+
+Refreshes replace only their own namespace/company; BIS refreshes preserve these sources. Failed, challenged or empty VID lookups preserve the previous snapshot and return an explicit status. A verified removal/correction needs deliberate review; an unavailable source is never treated as proof a role ended. Provider licences are parsed separately and are not published as personal qualifications.
+
+Auditor ingestion remains unavailable because LZRA explicitly excludes register crawling. VI presents Turnstile and no permitted public bulk interface was verified. These sources were not imported or fabricated. See [access details](docs/research/regulated-professional-access.md). The LMB register and VID lookup do not provide an open-data licence; local evaluation is not public-launch legal clearance. Source dates and links remain visible.
+
+The LAD CC0 livestock-specialist feed is also imported: 884 source profiles and 1,344 certificate activities in the evaluated snapshot. Its latest published workbook is dated 11 March 2025; that date is visible in search/profile views and must not be mistaken for today's verification of licence status. The adapter discovers resources through CKAN and validates schema/licence before replacing its own namespace. No company affiliations are inferred from names.
+
+UR person/company roles now distinguish effective dates from registration dates. Nominal-capital percentages are calculated only where all published member holdings reconcile to capital; uncertain cases remain empty. Former company names and reorganizations appear as company history within person associations and do not increase personal relationship counts.
+
+## Source expansion
+
+Use the [source inventory](docs/research/source-inventory.md) for implemented sources, pending registers and the broader funding/property/service backlog. Refresh its official catalogue metadata with `python3 scripts/catalogue_sources.py`; the output is research metadata, not imported application facts.
+
+No person/company facts or special-case identity overrides may be hardcoded. Facts must be imported or reproducibly derived with provenance. Source/schema configuration and test fixtures are separate from live records. Authenticated UR API integration is deferred.
+
+## Company discovery and funding
+
+`/companies` provides shareable filters for name/registration number, legal address or VID territory, NACE code, turnover, employees, status and reporting year. Sorting and pagination operate on a derived index. Finance filters use the latest individual EUR filing for an exact calendar year; missing values stay unknown. VID industry codes are retained verbatim because the extract does not state their classification revision. No company facts are embedded in the UI.
+
+`/funding` lists imported CFLA projects for the 2014–2020, 2021–2027 and Recovery Fund programmes. Project pages separate awarded EU funding, total costs, published payments and procurement contract records. Company profiles include a lazy-loaded **Finansējums** section and role filters. Existing EIS public-contract sections remain separate. Joins use explicit registration and project numbers. Exact registration-number searches show the matched company's role; involvement as a contractor does not attribute the full project grant to that contractor.
+
+Backfill/refresh from the existing downloaded snapshot, from the project root:
+
+```bash
+backend/.venv/bin/python -m atlas.discovery
+backend/.venv/bin/python -m atlas.funding ../saraksts-lv/csv
+```
+
+The base snapshot importer rebuilds the discovery index before committing. Funding publication is atomic and requires all four files (projects, partners, payments, contracts) for all three programmes. Schema errors, invalid amounts, orphan payment/contract references and unexpected coverage drops retain the previous published tables. Funding is a separate import and must be rerun after a company snapshot refresh to refresh its company joins/names. These commands do not download new source files or configure scheduled updates.
+
+The initial funding publication contains 3,887 projects linked to at least one entity in our register snapshot. This is not complete national grant coverage or a directory of open applications. Local file timestamps are acquisition metadata, not proof of government freshness. An update date later than the acquired snapshot is preserved as source metadata, flagged on the project, and excluded from freshness sorting. Payment totals use each source row once, independently of company roles; equal-looking payments are not assumed to be duplicates. Identical contract source rows are deduplicated, but contract amounts are never added to project payments. Contract amounts can describe either a whole contract or the project's share, as labelled.
+
+Validation: `ATLAS_INTEGRATION=1 backend/.venv/bin/pytest backend/tests/test_funding_discovery.py`. These integration checks are read-only and include cross-checking all published project payment totals against payment rows.

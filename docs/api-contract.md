@@ -1,0 +1,167 @@
+# First slice API contract
+
+## Person search
+
+`GET /api/v1/people?q=P%C4%93teris%20Testi%C5%86%C5%A1&limit=20&offset=0` returns:
+
+```json
+{"items":[{"reference":"source:company:id","name":"Pēteris Testiņš","match_method":"name_mask","company_count":7,"role_count":13,"role_kinds":["beneficial_owners","members","officers"],"companies":[{"registration_number":"40103900008","name":"SIA PARAUGFIRMA"}]}],"total":1,"limit":20,"offset":0}
+```
+
+The example illustrates the shape; `reference` is an actual resolved source anchor
+in responses. Query maximum: 200 characters. Trimmed queries shorter than three
+characters return an empty page without querying PostgreSQL. Limit: 1–50; offset:
+0–10000. Tokens match in any order; Latvian accents are ignored for discovery only.
+Literal `%`, `_` and backslashes are escaped, not interpreted as search wildcards.
+
+Results group **only by `resolved_ref`**, never by name. Matching one spelling
+includes all evidence rows in that group in `company_count`, `role_count` and
+`role_kinds`. `companies` contains up to three distinct companies as context;
+open `/people/{reference}` for the full paginated overview. Namesakes remain
+separate. Exact full-name matches rank first (normalized spacing, accents and
+case, including reversed two-token names), then results sort deterministically
+by folded name, display name and reference. Ranking does not change counts.
+Public response models discard unknown fields; private codes, birth information,
+matching keys and resolver internals are never selected or returned.
+
+MCP `search_people(query, limit=20, offset=0)` shares this service and safe response
+model. The private display-name trigram index is built during imports; existing
+snapshots can add it with `python -m atlas.person_index` without reimporting data.
+Both uppercase and lowercase Latvian accents are folded even in PostgreSQL's C
+locale; Unicode-decomposed query input is normalized to NFC.
+
+Display labels use structured given-name/surname order where published. A unique
+structured forward/reverse spelling elsewhere in the snapshot may normalize a
+label only; ambiguous aliases remain unchanged. This does **not** change identity
+groups, name keys or counts. Existing imports can backfill labels using
+`python -m atlas.person_labels`; future imports apply the same formatting.
+
+## Person overview
+
+`GET /api/v1/people/{reference}?limit=20&offset=0&candidate_offset=0` returns
+`reference`, `name`, `match_method` (`name_mask` or `source_record`), `origin_company`,
+`company_count`, `active_company_count`, `role_count`, paginated
+`associations: [{company, is_origin, roles, history}]`, `limit`, `offset`, `snapshot_at`, and
+`sources`. Limits: 1–50 linked companies per page; offsets 0–10000.
+
+`candidates: {total,limit:20,offset,items:[{reference,name,company_count,company_name}]}`
+is a separate paginated collection of unresolved name matches. Candidates are
+**excluded** from main counts, associations and graph; known incompatible partial
+codes/birth months are excluded from suggestions. `company_name` is one sample
+company to distinguish candidate source records, not a claim about the current person.
+
+Get `reference` from `people.groups[].person_ref` or graph nodes' `person_ref`.
+It remains a source occurrence (`table:company_number:source_id`), not an official
+person ID. Existing URLs continue to work. Invalid, missing or non-person references
+return 404. API/MCP/UI never include masked codes, birth dates, matching keys or
+private evidence. Roles retain public business fields and provenance.
+
+Roles expose nullable `effective_from`, `registered_on` and `ownership_percent`.
+`since` remains for compatibility; clients must not label a registration date as a
+proven appointment date. Ownership is a derived nominal-capital proportion only
+when all published member holdings reconcile to equity capital. Missing/ambiguous
+denominators return null; this is not a voting-rights or beneficial-control percentage.
+
+Association `history` contains `former_names:[{name,until}]`, `former_name_count`,
+`reorganizations:[{source_company_number,target_company_number,registered_on,type}]`
+and `reorganization_count`. Each list contains at most the ten newest available
+records; full counts remain explicit. These are corporate history, never additional
+person roles or personal relationship counts.
+
+`name_mask` requires the same normalized name and masked code, with no detected
+conflict in birth-month evidence. Structured first/last-name aliases are scoped to
+the same code. Diacritics remain significant. Name-only and birth-month-only
+records are not merged. Partial evidence is corroboration, not proof of unique
+identity; counts cover the imported snapshot, not complete historical activity.
+`source_record` means only the anchor occurrence can be attributed.
+
+`get_person_overview(reference, limit=20, offset=0, candidate_offset=0)` uses the same
+service through MCP. See [person resolution](person-resolution.md) for storage,
+import/backfill and reversible separation rules.
+
+## Professional registers
+
+- `GET /api/v1/professionals?q=...&limit=20&offset=0`: name search, minimum three characters; accent-folded discovery, token-order independent. Returns `{items,total,limit,offset}` with safe professional summaries. Blank queries return no roster.
+- `GET /api/v1/professionals/{reference}?limit=50&credential_offset=0&affiliation_offset=0&history_offset=0`: `{profile,credentials,affiliations,status_history}`. Each collection is independently paginated. Limits 1–50, offsets 0–10000. Unknown or malformed references return 404.
+- `GET /api/v1/people/{reference}/professional-matches?limit=20&offset=0`: paginated **unconfirmed** professional candidates. Person overview also includes the first `professional_matches` page.
+
+Professional references are namespaced source references, not national person IDs. Supported local sources include BIS, LMB, bounded VID lookups and LAD (`lad:livestock:`; kind `livestock_specialist`). Opaque encoded suffixes preserve unusual certificate numbers. Certificate/name collisions stay separate. Use returned references rather than constructing them. Dates are ISO dates; source acquisition/update fields are timestamps. Qualification records retain both scope status and certificate status where the source distinguishes them. LAD exposes the published snapshot date and expiry dates without asserting current certificate status or company affiliations.
+
+Candidates require an accent-preserving name key and shared explicit Latvian corporate/institution registration number. `match_status` is always `candidate`; `evidence` is `exact_name` plus `shared_company`. Each includes `shared_company_count` and up to five company examples. Employment-period overlap is **not** asserted. Candidates never change UR identity groups, main counts or graph edges. Personal-code-shaped employer identifiers are excluded.
+
+MCP equivalents: `search_professionals`, `get_professional_overview`, `get_person_professional_matches`. All use shared services and allowlisted response models. Professional profile/child records retain `source_url`, `source_updated_at`, `acquired_at`; affiliations expose `company_available` so clients link only to imported companies.
+
+## Company endpoints
+Base: http://127.0.0.1:8100/api/v1 (web proxies /api/v1 through Next rewrites).
+GET /companies?q=paraugfirma&limit=20&offset=0
+{items:[{registration_number:string,name:string,status:'active'|'inactive',address:string|null,registered_on:string|null}],total:number,limit:number,offset:number}
+GET /companies/{registration_number}
+{company:{registration_number,name,status,address,registered_on,terminated_on,closed_on,legal_form,register,sepa,industry:string|null},financials:[{id:string,year:number,period_start:string|null,period_end:string|null,type:string,currency:string,turnover:number|null,profit:number|null,assets:number|null,equity:number|null,employees:number|null,cash:number|null,current_assets:number|null,current_liabilities:number|null,liabilities:number|null,operating_cash_flow:number|null,investing_cash_flow:number|null,financing_cash_flow:number|null,source:string,raw:{income:object,balance:object,cash_flow:object}}],people:{officers:[{id,name,position,representation,since}],members:[{id,name,registration_number:string|null,shares:number|null,nominal_value:number|null,currency,since}],beneficial_owners:[{id,name,nationality,since}]},taxes:[{year:number,total_paid:number|null,personal_income_tax:number|null,social_insurance:number|null,employees:number|null,industry:string|null}],rating:{value:string,description:string,date:string}|null,vat:{number:string,active:boolean,registered_on:string|null,excluded_on:string|null}|null,sections:[{id:string,title:string,source:string,rows:object[]}],sources:[{name:string,url:string,observed_at:string,description:string}],coverage:{snapshot_at:string,financial_count:number,notes:string[]}}
+GET /companies/{registration_number}/relationships
+{nodes:[{id:string,label:string,type:'company'|'person',registration_number:string|null}],edges:[{id:string,source:string,target:string,label:string,since:string|null}],notes:string[]}
+GET /companies/{registration_number}/financials.csv -> CSV
+GET /health -> {status:'ok',companies:number,snapshot_at:string}
+
+People also contains `groups:[{id,name,registration_number,person_ref,match_method,roles}]`.
+Company people lists and relationship API nodes use the same evidence resolver as
+person overviews. Legal entities group by registration number. Natural-person roles
+merge only when the resolver has supporting name-and-code evidence. Every edge
+retains its source occurrence ID, role and date; grouping does not discard roles.
+Missing or conflicting evidence remains separate. Graph node IDs are source-anchor
+based and can change after a new snapshot or reviewed correction; they are not an
+external persistent person identifier. Original public role arrays remain available.
+
+Monetary values are EUR when currency EUR; normalize rounded_to_nearest once in backend. Null remains null, zero remains zero. Financials newest first, prefer individual reports default; no silent aggregation of consolidated and individual. APIs 404 JSON detail for unknown IDs. Empty query returns no matches (no preloaded company roster). API uses existing snapshot migrated into PostgreSQL; schema/coverage provenance explicit. Strings in sections rows are safe public fields only, exclude personal ID numbers, birth dates and personal contact info. Frontend labels Latvian. Business rules exclusively backend.
+
+## Unified person directory
+
+`GET /api/v1/person-directory?q=...&limit=20&offset=0` and MCP `search_person_directory` return `{items,total,limit,offset}`. Items are a safe UR person summary or professional summary (distinguished by `kind`). UR directory items also expose `professional_match_count` and `professional_match_kinds` for matching professional records grouped beneath that result. Grouping requires an exact accent-preserving name key and the same explicit company registration number, with exactly one distinct resolved UR candidate across all professional affiliations and no invalid matching identity evidence. Name-only and ambiguous matches remain standalone. This is display grouping, not confirmed identity resolution: the original professional profiles and candidate evidence remain accessible, and UR role/company counts are unchanged. A target reached only through a professional name alias is included. One SQL union counts, ranks and paginates the grouped results globally within a repeatable-read snapshot; it never concatenates fixed first pages or deduplicates only the visible page. Existing `/people` and `/professionals` APIs remain available for clients needing source-specific discovery, but the website has no source selector.
+
+Professional kinds now include `surveyor` and `responsible_accountant`; namespaces `lmb:surveyor:<record>` and `vid:accountant:<company>:<name-hash>`. LMB credentials expose nullable `valid_until`; registration IDs are not labelled certificate numbers. VID source_id is the corporate provider number, not a personal identifier. No provider licence dates or status are inferred as employment dates or personal qualification status. Auditor/medical records are not imported while their access constraints remain unresolved.
+
+### Relationship depth
+
+`GET /api/v1/companies/{registration_number}/relationships?depth=1` accepts depth
+1–4 (other values return 422). Each increment traverses one more relationship
+step through known companies and source-resolved people. It returns one connected
+graph; companies share a registration-number node and people share only the
+existing resolved source identity, never a name-only key. Forward/reverse discovery
+uses the same role ID so the same holding is not counted twice.
+
+Additional response fields: `depth` (level reached), `max_depth`, `can_expand` and
+`truncated`. A probe of the next frontier disables expansion when no additional
+source relationships are available. Requests are bounded to 120 nodes and 400
+role edges with explicit truncation; this is not a complete national graph export.
+Foreign source entities without a common registration identity remain separate.
+The UI keeps the current graph on a failed expansion and supports retry. The
+relationship list names both endpoints, including links between non-root nodes.
+MCP `get_company_relationships` also accepts the optional depth argument.
+
+### Relationship presentation
+
+The company view ranks explicit corporate `Dalībnieks` / `Akcionārs` edges
+from owner to held company. This is participation, not an assertion of majority
+control. Strongly connected ownership components share a rank: cycles retain all
+companies and links. Orthogonal connectors run between fixed-size company cards.
+People are grouped by existing node identity in the selected company's panel;
+multiple roles remain visible and identical labels never merge identities.
+The panel previews six people, with the complete loaded list available on demand.
+Companies connected only through people or other roles appear outside the root
+ownership component. Shared-person details identify the actual linking records;
+these links never become ownership arrows. The full relationship list retains
+every loaded edge and its dates. All counts are bounded by the API response, with
+truncation displayed. Run layout regressions with `npm run test:network` in apps/web.
+
+## Discovery and funding
+
+- `GET /api/v1/discovery/options`: available filing years, coverage-based default completed year, literal VID NACE codes, suggested VID territories and snapshot date.
+- `GET /api/v1/discovery`: `q`, `location`, `industry` (numeric NACE prefix), `year`, `turnover_min/max`, `employees_min/max`, `status=active|inactive|all`, `sort=turnover|employees|name`, `limit` (1–50), `offset` (0–10000). Returns one row per company plus total, selected year and snapshot date. Monetary values normalized to EUR units; unknown scales remain null. Invalid or reversed ranges return 422. Unavailable/stale derived index returns 503.
+- `GET /api/v1/funding`: `q`, `program=1420|2127|af`, `company` (11-digit registration), `role=recipient|partner|contractor` with company, limit/offset. One row per project; company roles are an array. An exact registration-number query is an exact participant filter and returns `matched_company`, not a broad substring match. Project monetary values are not company receipts. Literal text matching escapes SQL wildcard characters.
+- `GET /api/v1/funding/{id}`: deterministic opaque programme/project ID; project details, linked participants, paginated payment and contract collections with totals. Both collections use the supplied limit/offset. Unknown project returns 404; unimported funding returns 503.
+- Company overview adds nullable `funding_count`. Null means funding is not imported; zero is a known empty result. The web profile replaces its legacy raw project section only when the new funding store is available.
+
+Funding sources: CFLA datasets `4ce3df9e-b3c4-4373-af8c-afb1dc6a9a61` (2014–2020), `bfa55ed7-f58c-48c4-bf8e-cb7ff4f12b05` (2021–2027), `588f2204-ad9a-4576-bdf0-23cf5ca0bed0` (Recovery Fund). Public fields are allowlisted; contact details and unverified personal identifiers are not published. Source-only entities without a company-register match do not gain fabricated profile links.
+
+The discovery industry picker resolves names through the CSP NACE 2.1 reference dictionary (`data.gov.lv/dati/dataset/nace21`, CC0). Options include `industry` (canonical digits for the existing prefix filter), `code` (display punctuation), `name` and count. Available parent categories are derived from observed codes; identical single-child groups are omitted. Unknown codes remain selectable without invented names. `industry_classification` and `industry_source_url` describe the lookup dictionary, not the revision of each VID record. The VID extract still lacks a revision field; no revision is inferred from tax year and no cross-revision conversion or company label assertion is introduced.
+
+Refresh the bundled reference dictionary with `python3 scripts/update_nace_dictionary.py`, then restart the API to clear the cached dictionary. The script validates schema/coverage and records source URL, retrieval time and SHA-256 in `backend/atlas/data/nace21-source.json`. No labels are handwritten in the frontend.

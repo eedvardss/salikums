@@ -1,0 +1,66 @@
+from copy import deepcopy
+from atlas.people import display_name, name_aliases, present_people as _present_people
+from atlas.person_identity import extract_evidence, resolve_records
+
+def present_people(people):
+    evidence=[]
+    for kind, rows in people.items():
+        for row in rows:
+            item=extract_evidence(kind,"40000000001",row["raw"])
+            if item: evidence.append(item)
+    return _present_people(people,resolve_records(evidence))
+
+
+def role(id, name, **raw):
+    return {"id": id, "name": name, "raw": {"id": id, "name": name, "entity_type": "NATURAL_PERSON", "latvian_identity_number_masked":"010190-*****", "at_legal_entity_registration_number":"40000000001", **raw}}
+
+
+def test_roles_group_locally_and_names_use_structured_order_without_changing_source():
+    people = {
+        "officers": [role("o", "Testiņš Pēteris")],
+        "members": [role("m", "Testiņš Pēteris", number_of_shares=100)],
+        "beneficial_owners": [role("b", "Pēteris Testiņš", forename="Pēteris", surname="Testiņš")],
+    }
+    original = deepcopy(people)
+    groups = present_people(people)
+    assert len(groups) == 1
+    assert groups[0]["name"] == "Pēteris Testiņš"
+    assert [r["source_kind"] for r in groups[0]["roles"]] == ["officers", "members", "beneficial_owners"]
+    for kind in original:
+        assert people[kind][0]["raw"] == original[kind][0]["raw"]
+
+
+def test_duplicate_name_without_evidence_is_not_merged_with_another_role():
+    people = {"officers": [role("1", "Anna Testiņa", latvian_identity_number_masked=None), role("2", "Anna Testiņa", latvian_identity_number_masked=None)],
+              "members": [role("3", "Anna Testiņa", latvian_identity_number_masked=None)], "beneficial_owners": []}
+    assert len(present_people(people)) == 3
+
+
+def test_company_names_are_not_reversed_or_merged_with_people():
+    corporate = role("c", "Testiņš Pēteris", entity_type="LEGAL_ENTITY")
+    corporate["registration_number"] = "12345678901"
+    people = {"officers": [role("o", "Testiņš Pēteris")], "members": [corporate],
+              "beneficial_owners": [role("b", "Pēteris Testiņš", forename="Pēteris", surname="Testiņš")]}
+    groups = present_people(people)
+    assert len(groups) == 2
+    assert groups[1]["name"] == "Testiņš Pēteris"
+    assert groups[1]["registration_number"] == "12345678901"
+
+
+def test_multi_part_names_and_ambiguous_order():
+    aliases = name_aliases([{"forename": "Anna Marija", "surname": "Testiņa-Paraudziņa"}])
+    assert display_name({"name": "Testiņa-Paraudziņa Anna Marija", "entity_type": "NATURAL_PERSON"}, aliases) == "Anna Marija Testiņa-Paraudziņa"
+    aliases = name_aliases([{"forename": "Jan", "surname": "Adam"}, {"forename": "Adam", "surname": "Jan"}])
+    assert not aliases
+    assert display_name({"name": "Jan Adam", "entity_type": "NATURAL_PERSON"}, aliases) == "Jan Adam"
+
+
+def test_unknown_names_and_accent_differences_stay_separate():
+    people = {"officers": [role("1", ""), role("2", "Anna Paraudzina")],
+              "members": [role("3", ""), role("4", "Anna Paraudziņa")], "beneficial_owners": []}
+    assert len(present_people(people)) == 4
+
+
+def test_partial_structured_name_is_preserved():
+    assert display_name({"forename": "Anna", "surname": None}, {}) == "Anna"
+    assert display_name({"forename": None, "surname": "Testiņa"}, {}) == "Testiņa"

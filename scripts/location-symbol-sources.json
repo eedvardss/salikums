@@ -1,0 +1,37 @@
+[
+  {
+    "name": "Rīga",
+    "image_url": "https://www.riga.lv/files/riga-s3/s3fs-public/styles/25_style/public/gallery_images/riga_kr.jpg?itok=P-s6Vb8e",
+    "source_url": "https://www.riga.lv/lv/rigas-simboli",
+    "terms_url": "https://www.vestnesis.lv/op/2025/3.4",
+    "public_use": true,
+    "usage_status": "permitted_under_section_22",
+    "districts_source": "https://www.riga.lv/lv/par-rigu"
+  },
+  {
+    "name": "Jūrmala",
+    "title": "Jūrmalas valstspilsētas ģerbonis",
+    "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1476&maxWidth=150&maxHeight=150",
+    "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1459",
+    "terms_url": "https://likumi.lv/ta/id/352485-par-jurmalas-valstspilsetas-simboliku",
+    "public_use": false,
+    "usage_status": "municipal_coordination_required"
+  },
+  {
+    "name": "Cēsis",
+    "title": "Cēsu pilsētas ģerbonis",
+    "image_url": "https://www.cesis.lv/images/userfiles/images/LOGO/c%C4%93su_ofici%C4%81lie/Cesu-pilsetas-gerbonis-kr.png",
+    "source_url": "https://www.cesis.lv/lv/novads/simbolika/cesu-novada-simbolika/",
+    "public_use": false,
+    "usage_status": "unreviewed"
+  },
+  {
+    "name": "Valmiera",
+    "title": "Valmieras valstspilsētas ģerbonis",
+    "image_url": "https://www.likumi.lv/wwwraksti/2023/031/BILDES/VALMIERA83_FILES/IMAGE014.PNG",
+    "source_url": "https://likumi.lv/ta/id/339410",
+    "terms_url": "https://likumi.lv/ta/id/339410",
+    "public_use": false,
+    "usage_status": "unreviewed"
+  }
+]

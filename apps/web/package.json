@@ -1,0 +1,30 @@
+{
+  "name": "company-atlas-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 3000",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 3000",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write app components lib next.config.ts tsconfig.json package.json",
+    "format:check": "prettier --check app components lib next.config.ts tsconfig.json package.json",
+    "test:network": "node --experimental-strip-types --test tests/network-layout.test.mjs"
+  },
+  "dependencies": {
+    "@radix-ui/react-select": "^2.3.7",
+    "elkjs": "^0.12.0",
+    "lucide-react": "^0.468.0",
+    "next": "^16.3.6",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "recharts": "^3.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "prettier": "^3.9.8",
+    "typescript": "^5.7.0"
+  }
+}

@@ -1,0 +1,38 @@
+import os
+import pytest
+from fastapi.testclient import TestClient
+from atlas.api import app
+
+client=TestClient(app)
+
+def test_query_validation():
+    assert client.get('/api/v1/companies?limit=1000').status_code==422
+    assert client.get('/api/v1/companies?q='+('a'*201)).status_code==422
+
+def test_empty_search_does_not_require_database():
+    assert client.get('/api/v1/companies?q=').json()=={"items":[],"total":0,"limit":20,"offset":0}
+
+@pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Requires imported local PostgreSQL snapshot')
+def test_real_search_detail_graph_and_export():
+    response=client.get('/api/v1/companies?q=paraugfirma'); assert response.status_code==200
+    assert response.json()['items'][0]['registration_number']=='40103900008'
+    assert client.get('/api/v1/companies?q=40003900037').json()['items'][0]['registration_number']=='40003900037'
+    data=client.get('/api/v1/companies/40103900008').json()
+    year=next(r for r in data['financials'] if r['year']==2025 and r['type']=='UGP')
+    assert year['profit']==100973 and year['turnover']==1221109
+    assert year['employees']==27
+    assert data['taxes'][0]['total_paid']==482280
+    body=str(data)
+    assert 'birth_date' not in body and 'latvian_identity_number' not in body
+    graph=client.get('/api/v1/companies/40103900008/relationships').json()
+    assert graph['edges'] and graph['nodes']
+    assert client.get('/api/v1/companies/40103900008/financials.csv').status_code==200
+    assert client.get('/api/v1/companies/00000000000').status_code==404
+    wildcard=client.get('/api/v1/companies?q=%25').json()
+    assert all('%' in item['name'] for item in wildcard['items'])
+    assert wildcard['total'] < 100
+    assert data['vat']['active'] is True
+    assert len(data['people']['groups']) == 1
+    assert data['people']['groups'][0]['name'] == 'Pēteris Testiņš'
+    assert len(data['people']['groups'][0]['roles']) == 3
+    assert all(node['label'] == 'Pēteris Testiņš' for node in graph['nodes'] if node['type'] == 'person')

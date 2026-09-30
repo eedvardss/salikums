@@ -1,0 +1,792 @@
+{
+  "retrieved_at": "2026-09-28T21:42:16.280427+00:00",
+  "catalogue_url": "https://gerboni.kulturaskarte.lv/emblem",
+  "sources": [
+    {
+      "name": "Rīga",
+      "image_url": "https://www.riga.lv/files/riga-s3/s3fs-public/styles/25_style/public/gallery_images/riga_kr.jpg?itok=P-s6Vb8e",
+      "source_url": "https://www.riga.lv/lv/rigas-simboli",
+      "terms_url": "https://www.vestnesis.lv/op/2025/3.4",
+      "public_use": true,
+      "usage_status": "permitted_under_section_22",
+      "districts_source": "https://www.riga.lv/lv/par-rigu",
+      "file": "dcc8a67adf5843e5.jpg",
+      "sha256": "dcc8a67adf5843e5bb98d077c1d0f7021166925e866bec3ef1593bed715b89b8"
+    },
+    {
+      "name": "Jūrmala",
+      "title": "Jūrmalas valstspilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1476&maxWidth=150&maxHeight=150",
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1459",
+      "terms_url": "https://likumi.lv/ta/id/352485-par-jurmalas-valstspilsetas-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_coordination_required",
+      "file": "667ddb32434ab1d1.jpg",
+      "sha256": "667ddb32434ab1d184ef803d44ff8815f4949c2b1bf3b946e05692247aaa0359"
+    },
+    {
+      "name": "Cēsis",
+      "title": "Cēsu pilsētas ģerbonis",
+      "image_url": "https://www.cesis.lv/images/userfiles/images/LOGO/c%C4%93su_ofici%C4%81lie/Cesu-pilsetas-gerbonis-kr.png",
+      "source_url": "https://www.cesis.lv/lv/novads/simbolika/cesu-novada-simbolika/",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "09c6c936584245fa.png",
+      "sha256": "09c6c936584245faf53d41066410b52d1cae9da70896013b633f08d58346743f"
+    },
+    {
+      "name": "Valmiera",
+      "title": "Valmieras valstspilsētas ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2023/031/BILDES/VALMIERA83_FILES/IMAGE014.PNG",
+      "source_url": "https://likumi.lv/ta/id/339410",
+      "terms_url": "https://likumi.lv/ta/id/339410",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "ecc36a6cbabe5233.png",
+      "sha256": "ecc36a6cbabe5233b20ff889222ff3ba6e56ac62d7300eeb9cb9b9228aba0663"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/203",
+      "title": "Jelgavas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1236&maxWidth=150&maxHeight=150",
+      "name": "Jelgava",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "fcc7c5c1f2ce3263.jpg",
+      "sha256": "fcc7c5c1f2ce3263533931d1890ddfd64cfb6c5de3c195da64d6756d4f0b052a"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/12",
+      "title": "Daugavpils pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=38&maxWidth=150&maxHeight=150",
+      "name": "Daugavpils",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "6b6105c8faa29cb2.jpg",
+      "sha256": "6b6105c8faa29cb21b2c044ec980ed1bca5d243938337b2d0b0d236b65404dd9"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1439",
+      "title": "Mārupes pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1456&maxWidth=150&maxHeight=150",
+      "name": "Mārupe",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "e5ab20e55581615c.jpg",
+      "sha256": "e5ab20e55581615c3665e63b77acc58d427bd3ee705087ce86b27f97ef8774a2"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/160",
+      "title": "Ventspils pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1248&maxWidth=150&maxHeight=150",
+      "name": "Ventspils",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "d9424d5b957c33ea.jpg",
+      "sha256": "d9424d5b957c33ea43b472d38df044c6f4fba39f8c0ef5dc6f439df62ecfe7a6"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/72",
+      "title": "Rēzeknes pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1244&maxWidth=150&maxHeight=150",
+      "name": "Rēzekne",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "475408ba91695249.png",
+      "sha256": "475408ba91695249aa45ed06c7f57200c4a4c14ce4312755933a7b1cf788300e"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1447",
+      "title": "Siguldas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1463&maxWidth=150&maxHeight=150",
+      "name": "Sigulda",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "c42cd1f53b56bcd7.jpg",
+      "sha256": "c42cd1f53b56bcd7e451e727b488e12b9535c80aed04e6918d59c96e7fcfb76c"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1415",
+      "title": "Babītes pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1431&maxWidth=150&maxHeight=150",
+      "name": "Babītes pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "3b8c269e18dc104a.jpg",
+      "sha256": "3b8c269e18dc104ad75bc81023440d6aaf4dc643433999714655cb04cc28f5af"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1387",
+      "title": "Stopiņu pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1402&maxWidth=150&maxHeight=150",
+      "name": "Stopiņu pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "649e4000f3f52c96.jpg",
+      "sha256": "649e4000f3f52c96f93d5dc9206d002e049e4dd04783f223943a5f7032dc01d4"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/77",
+      "title": "Ķekavas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=207&maxWidth=150&maxHeight=150",
+      "name": "Ķekavas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "7411ca1a8e904569.jpg",
+      "sha256": "7411ca1a8e904569d30ad70f0e4eebfbdf8c88909c197a3b2a7aadea4082a11f"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/73",
+      "title": "Jēkabpils pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1235&maxWidth=150&maxHeight=150",
+      "name": "Jēkabpils",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "9e9d5d775f29373a.jpg",
+      "sha256": "9e9d5d775f29373abbc40a220dd05fa194f55efdbab21f2bd51dff990e397b35"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1386",
+      "title": "Garkalnes pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1401&maxWidth=150&maxHeight=150",
+      "name": "Garkalnes pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "839f94204b6e8d62.jpg",
+      "sha256": "839f94204b6e8d6211406446b926069b208bdb84bb4fcfc607bea592de1825aa"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1414",
+      "title": "Mārupes pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1430&maxWidth=150&maxHeight=150",
+      "name": "Mārupes pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "fcb99580ae1a796b.jpg",
+      "sha256": "fcb99580ae1a796bfb3dbbc5478390dccfb8bb33fc77a9ea05bc980b907082cf"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/20",
+      "title": "Tukuma pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=147&maxWidth=150&maxHeight=150",
+      "name": "Tukums",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "4cd8940fbb4ca5d1.jpg",
+      "sha256": "4cd8940fbb4ca5d15b7f15046161aaa7c6933d61c85f289c003e864f60ea88ef"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1374",
+      "title": "Carnikavas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1388&maxWidth=150&maxHeight=150",
+      "name": "Carnikavas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "f02c8433b3e88d97.jpg",
+      "sha256": "f02c8433b3e88d97d4c09910e2ec294c7f0b91d24011fdc2a22ce69402db42c0"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/82",
+      "title": "Baložu pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1231&maxWidth=150&maxHeight=150",
+      "name": "Baloži",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "cafd3e33c1b2a805.jpg",
+      "sha256": "cafd3e33c1b2a80526dc79acb85c3e1e145900f74383e91ae5c9da9ae189aaf2"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/21",
+      "title": "Olaines pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1240&maxWidth=150&maxHeight=150",
+      "name": "Olaine",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "558b529b810b7bd5.jpg",
+      "sha256": "558b529b810b7bd5e3a88a4a1eaf785b80990183ac03c80862033d9d7aea109a"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1512",
+      "title": "Bauskas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1530&maxWidth=150&maxHeight=150",
+      "name": "Bauska",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "40ddbff8c2309fe4.jpg",
+      "sha256": "40ddbff8c2309fe42863b480e9734b1f72d9b9691da7a77e2230362b30312e2e"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1373",
+      "title": "Ādažu pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1387&maxWidth=150&maxHeight=150",
+      "name": "Ādažu pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "5c3ecfc267ce67e6.jpg",
+      "sha256": "5c3ecfc267ce67e6ae1a60d94aae4d0198a891f5324cf410784666a26271db4f"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1388",
+      "title": "Ropažu pagasta  ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1403&maxWidth=150&maxHeight=150",
+      "name": "Ropažu pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "60ddde8e592d81a4.jpg",
+      "sha256": "60ddde8e592d81a40eb9dd170b82b8cd50887ab8e1d76964f1bf44e4e302a419"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1443",
+      "title": "Ķekavas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1460&maxWidth=150&maxHeight=150",
+      "name": "Ķekava",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "066c485efb80412b.jpg",
+      "sha256": "066c485efb80412bd59818a15efb9b9a91199970e9a101cd8271500eacbdac20"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/25",
+      "title": "Limbažu pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1237&maxWidth=150&maxHeight=150",
+      "name": "Limbaži",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "83c4f422f70359af.png",
+      "sha256": "83c4f422f70359af1a712bdc81774c75ce2f5eb9f59fcd18534efaaec7e17a18"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1287",
+      "title": "Gulbenes pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1291&maxWidth=150&maxHeight=150",
+      "name": "Gulbene",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "6a8df955dfcdfe61.png",
+      "sha256": "6a8df955dfcdfe618daa0ac6c02c15cb92eb3f452afa82f4d0a394d58a62dbc1"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1442",
+      "title": "Alūksnes pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1459&maxWidth=150&maxHeight=150",
+      "name": "Alūksne",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "0a7104a6aa7dc422.jpg",
+      "sha256": "0a7104a6aa7dc422dfd433ddda9fe8ad43f15e56246c1d00f08940068ca26f04"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1397",
+      "title": "Iecavas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1413&maxWidth=150&maxHeight=150",
+      "name": "Iecava",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "2a54341ceb81ccd9.jpg",
+      "sha256": "2a54341ceb81ccd9728d26ead2e890558f1d9dca1e86ff482ae378d9db0a7b28"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/140",
+      "title": "Inčukalna pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1221&maxWidth=150&maxHeight=150",
+      "name": "Inčukalna pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "8edb067ced3d0016.jpg",
+      "sha256": "8edb067ced3d0016e5291b0e58c36dc8d9af0d68beee0a9b2ca20407e6d04e90"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1451",
+      "title": "Krimuldas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1467&maxWidth=150&maxHeight=150",
+      "name": "Krimuldas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "e7459fff5abb55a3.png",
+      "sha256": "e7459fff5abb55a35f81982d41f59ca03c48e83a935bae0341188659b031bffe"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1460",
+      "title": "Baldones pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1477&maxWidth=150&maxHeight=150",
+      "name": "Baldone",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "375538a53c47dd37.jpg",
+      "sha256": "375538a53c47dd373f299587c5ad6185f8e42f09cdb77f8048dedf00912cb7b0"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1508",
+      "title": "Tīnūžu pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1525&maxWidth=150&maxHeight=150",
+      "name": "Tīnūžu pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "89538f73ec050255.jpg",
+      "sha256": "89538f73ec0502557a22c02de2d579261841d8772826b34a9fbab574e4c1d85b"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1417",
+      "title": "Balvu pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1433&maxWidth=150&maxHeight=150",
+      "name": "Balvi",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "d56cfcadd5f5ae39.jpg",
+      "sha256": "d56cfcadd5f5ae3912ffdb9d033d7e6d3f259f9f8943b58e3689cd7a2acad352"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1509",
+      "title": "Ogresgala pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1526&maxWidth=150&maxHeight=150",
+      "name": "Ogresgala pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "551700ddd98da6b0.jpg",
+      "sha256": "551700ddd98da6b01dbf8b24e00964a845c05090fa42d0a52d531493c0a404a2"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1",
+      "title": "Mālpils pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=95&maxWidth=150&maxHeight=150",
+      "name": "Mālpils pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "f2657da216c4f130.jpg",
+      "sha256": "f2657da216c4f1309247713aa9916621ac9d63ba8d983baf54364e3aa3a8075d"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1402",
+      "title": "Rojas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1418&maxWidth=150&maxHeight=150",
+      "name": "Rojas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "726ad3ef45d59693.jpg",
+      "sha256": "726ad3ef45d5969390d2aad397487d7f8153af6f0c1ba44cd0ed17b7491fdaae"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1453",
+      "title": "Valkas pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1470&maxWidth=150&maxHeight=150",
+      "name": "Valka",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "3ba4c7a4308f1232.jpg",
+      "sha256": "3ba4c7a4308f123282ff1b2b399dcd04b9c9763a9f8f83a3509c158d2a6b01aa"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/15",
+      "title": "Skultes pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1226&maxWidth=150&maxHeight=150",
+      "name": "Skultes pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "d16dab4c686196ed.jpg",
+      "sha256": "d16dab4c686196edbab4554a33eb57df7c81d397f1d50e69924c93e5837a3d2d"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1516",
+      "title": "Vecumnieku pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1534&maxWidth=150&maxHeight=150",
+      "name": "Vecumnieku pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "ef64dc978ad08c3c.jpg",
+      "sha256": "ef64dc978ad08c3ca53e987a58d0302c603d621cd3ec4ad22149f03ddec86ac6"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1367",
+      "title": "Nīcas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1379&maxWidth=150&maxHeight=150",
+      "name": "Nīcas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "b5face18134e287f.jpg",
+      "sha256": "b5face18134e287f8f4463d8d0143198dbdafdbe079ea84fdbed0a2ef03f1ba2"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/139",
+      "title": "Vangažu pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1247&maxWidth=150&maxHeight=150",
+      "name": "Vangaži",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "1048abdc006b7125.png",
+      "sha256": "1048abdc006b71252d2d8500bf0ea325d05cd514d20a41c4df58dc5f5dacdacd"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1467",
+      "title": "Skrīveru pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1484&maxWidth=150&maxHeight=150",
+      "name": "Skrīveru pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "b1ad08ab8c36f737.jpg",
+      "sha256": "b1ad08ab8c36f73710c41cdde7b5c87e69498160863c62898a994f659486ed6a"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1376",
+      "title": "Iecavas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1390&maxWidth=150&maxHeight=150",
+      "name": "Iecavas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "a50e6f655106d72a.jpg",
+      "sha256": "a50e6f655106d72a613d65da5f1dd90cba46a8fbac581f3dde8c55d5e4228e14"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/28",
+      "title": "Īslīces pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1234&maxWidth=150&maxHeight=150",
+      "name": "Īslīces pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "333ab0e7319fbd2a.jpg",
+      "sha256": "333ab0e7319fbd2a8d8c7d7d5d0878b7848c42d9a44875dfb759a7cccb4b0b88"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1448",
+      "title": "Siguldas pagasta ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1464&maxWidth=150&maxHeight=150",
+      "name": "Siguldas pag.",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "3ab300e68d4ac53d.jpg",
+      "sha256": "3ab300e68d4ac53d1f485b5079fae3a33d967b3606b975eaf1d7ebea6e99c314"
+    },
+    {
+      "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1464",
+      "title": "Kokneses pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1481&maxWidth=150&maxHeight=150",
+      "name": "Koknese",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "file": "c616deb64bc356b3.jpg",
+      "sha256": "c616deb64bc356b34480d88129817b109f135d9542490cd2b534c4672588accb"
+    }
+  ],
+  "places": {
+    "Rīga": {
+      "label": "Rīga",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Centra rajons": {
+      "label": "Rīga · Centra rajons",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Kurzemes rajons": {
+      "label": "Rīga · Kurzemes rajons",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Latgales priekšpilsēta": {
+      "label": "Rīga · Latgales priekšpilsēta",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Vidzemes priekšpilsēta": {
+      "label": "Rīga · Vidzemes priekšpilsēta",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Zemgales priekšpilsēta": {
+      "label": "Rīga · Zemgales priekšpilsēta",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Ziemeļu rajons": {
+      "label": "Rīga · Ziemeļu rajons",
+      "symbol": "/location-symbols/dcc8a67adf5843e5.jpg",
+      "public_use": true
+    },
+    "Jūrmala": {
+      "label": "Jūrmala",
+      "symbol": "/location-symbols/667ddb32434ab1d1.jpg",
+      "public_use": false
+    },
+    "Cēsis": {
+      "label": "Cēsis",
+      "symbol": "/location-symbols/09c6c936584245fa.png",
+      "public_use": false
+    },
+    "Valmiera": {
+      "label": "Valmiera",
+      "symbol": "/location-symbols/ecc36a6cbabe5233.png",
+      "public_use": false
+    },
+    "Jelgava": {
+      "label": "Jelgava",
+      "symbol": "/location-symbols/fcc7c5c1f2ce3263.jpg",
+      "public_use": false
+    },
+    "Daugavpils": {
+      "label": "Daugavpils",
+      "symbol": "/location-symbols/6b6105c8faa29cb2.jpg",
+      "public_use": false
+    },
+    "Mārupe": {
+      "label": "Mārupe",
+      "symbol": "/location-symbols/e5ab20e55581615c.jpg",
+      "public_use": false
+    },
+    "Ventspils": {
+      "label": "Ventspils",
+      "symbol": "/location-symbols/d9424d5b957c33ea.jpg",
+      "public_use": false
+    },
+    "Rēzekne": {
+      "label": "Rēzekne",
+      "symbol": "/location-symbols/475408ba91695249.png",
+      "public_use": false
+    },
+    "Sigulda": {
+      "label": "Sigulda",
+      "symbol": "/location-symbols/c42cd1f53b56bcd7.jpg",
+      "public_use": false
+    },
+    "Babītes pag.": {
+      "label": "Babītes pag.",
+      "symbol": "/location-symbols/3b8c269e18dc104a.jpg",
+      "public_use": false
+    },
+    "Stopiņu pag.": {
+      "label": "Stopiņu pag.",
+      "symbol": "/location-symbols/649e4000f3f52c96.jpg",
+      "public_use": false
+    },
+    "Ķekavas pag.": {
+      "label": "Ķekavas pag.",
+      "symbol": "/location-symbols/7411ca1a8e904569.jpg",
+      "public_use": false
+    },
+    "Jēkabpils": {
+      "label": "Jēkabpils",
+      "symbol": "/location-symbols/9e9d5d775f29373a.jpg",
+      "public_use": false
+    },
+    "Garkalnes pag.": {
+      "label": "Garkalnes pag.",
+      "symbol": "/location-symbols/839f94204b6e8d62.jpg",
+      "public_use": false
+    },
+    "Mārupes pag.": {
+      "label": "Mārupes pag.",
+      "symbol": "/location-symbols/fcb99580ae1a796b.jpg",
+      "public_use": false
+    },
+    "Tukums": {
+      "label": "Tukums",
+      "symbol": "/location-symbols/4cd8940fbb4ca5d1.jpg",
+      "public_use": false
+    },
+    "Carnikavas pag.": {
+      "label": "Carnikavas pag.",
+      "symbol": "/location-symbols/f02c8433b3e88d97.jpg",
+      "public_use": false
+    },
+    "Baloži": {
+      "label": "Baloži",
+      "symbol": "/location-symbols/cafd3e33c1b2a805.jpg",
+      "public_use": false
+    },
+    "Olaine": {
+      "label": "Olaine",
+      "symbol": "/location-symbols/558b529b810b7bd5.jpg",
+      "public_use": false
+    },
+    "Bauska": {
+      "label": "Bauska",
+      "symbol": "/location-symbols/40ddbff8c2309fe4.jpg",
+      "public_use": false
+    },
+    "Ādažu pag.": {
+      "label": "Ādažu pag.",
+      "symbol": "/location-symbols/5c3ecfc267ce67e6.jpg",
+      "public_use": false
+    },
+    "Ropažu pag.": {
+      "label": "Ropažu pag.",
+      "symbol": "/location-symbols/60ddde8e592d81a4.jpg",
+      "public_use": false
+    },
+    "Ķekava": {
+      "label": "Ķekava",
+      "symbol": "/location-symbols/066c485efb80412b.jpg",
+      "public_use": false
+    },
+    "Limbaži": {
+      "label": "Limbaži",
+      "symbol": "/location-symbols/83c4f422f70359af.png",
+      "public_use": false
+    },
+    "Gulbene": {
+      "label": "Gulbene",
+      "symbol": "/location-symbols/6a8df955dfcdfe61.png",
+      "public_use": false
+    },
+    "Alūksne": {
+      "label": "Alūksne",
+      "symbol": "/location-symbols/0a7104a6aa7dc422.jpg",
+      "public_use": false
+    },
+    "Iecava": {
+      "label": "Iecava",
+      "symbol": "/location-symbols/2a54341ceb81ccd9.jpg",
+      "public_use": false
+    },
+    "Inčukalna pag.": {
+      "label": "Inčukalna pag.",
+      "symbol": "/location-symbols/8edb067ced3d0016.jpg",
+      "public_use": false
+    },
+    "Krimuldas pag.": {
+      "label": "Krimuldas pag.",
+      "symbol": "/location-symbols/e7459fff5abb55a3.png",
+      "public_use": false
+    },
+    "Baldone": {
+      "label": "Baldone",
+      "symbol": "/location-symbols/375538a53c47dd37.jpg",
+      "public_use": false
+    },
+    "Tīnūžu pag.": {
+      "label": "Tīnūžu pag.",
+      "symbol": "/location-symbols/89538f73ec050255.jpg",
+      "public_use": false
+    },
+    "Balvi": {
+      "label": "Balvi",
+      "symbol": "/location-symbols/d56cfcadd5f5ae39.jpg",
+      "public_use": false
+    },
+    "Ogresgala pag.": {
+      "label": "Ogresgala pag.",
+      "symbol": "/location-symbols/551700ddd98da6b0.jpg",
+      "public_use": false
+    },
+    "Mālpils pag.": {
+      "label": "Mālpils pag.",
+      "symbol": "/location-symbols/f2657da216c4f130.jpg",
+      "public_use": false
+    },
+    "Rojas pag.": {
+      "label": "Rojas pag.",
+      "symbol": "/location-symbols/726ad3ef45d59693.jpg",
+      "public_use": false
+    },
+    "Valka": {
+      "label": "Valka",
+      "symbol": "/location-symbols/3ba4c7a4308f1232.jpg",
+      "public_use": false
+    },
+    "Skultes pag.": {
+      "label": "Skultes pag.",
+      "symbol": "/location-symbols/d16dab4c686196ed.jpg",
+      "public_use": false
+    },
+    "Vecumnieku pag.": {
+      "label": "Vecumnieku pag.",
+      "symbol": "/location-symbols/ef64dc978ad08c3c.jpg",
+      "public_use": false
+    },
+    "Nīcas pag.": {
+      "label": "Nīcas pag.",
+      "symbol": "/location-symbols/b5face18134e287f.jpg",
+      "public_use": false
+    },
+    "Vangaži": {
+      "label": "Vangaži",
+      "symbol": "/location-symbols/1048abdc006b7125.png",
+      "public_use": false
+    },
+    "Skrīveru pag.": {
+      "label": "Skrīveru pag.",
+      "symbol": "/location-symbols/b1ad08ab8c36f737.jpg",
+      "public_use": false
+    },
+    "Iecavas pag.": {
+      "label": "Iecavas pag.",
+      "symbol": "/location-symbols/a50e6f655106d72a.jpg",
+      "public_use": false
+    },
+    "Īslīces pag.": {
+      "label": "Īslīces pag.",
+      "symbol": "/location-symbols/333ab0e7319fbd2a.jpg",
+      "public_use": false
+    },
+    "Siguldas pag.": {
+      "label": "Siguldas pag.",
+      "symbol": "/location-symbols/3ab300e68d4ac53d.jpg",
+      "public_use": false
+    },
+    "Koknese": {
+      "label": "Koknese",
+      "symbol": "/location-symbols/c616deb64bc356b3.jpg",
+      "public_use": false
+    }
+  },
+  "coverage": {
+    "options": 100,
+    "matched": 51,
+    "unmatched": [
+      "Liepāja",
+      "Ogre",
+      "Salaspils",
+      "Olaines pag.",
+      "Ikšķile",
+      "Kuldīga",
+      "Saldus",
+      "Ādaži",
+      "Talsi",
+      "Salaspils pag.",
+      "Dobele",
+      "Saulkrasti",
+      "Madona",
+      "Lielvārde",
+      "Aizkraukle",
+      "Ozolnieku pag.",
+      "Ludza",
+      "Krāslava",
+      "Salas pag.",
+      "Smiltene",
+      "Līvāni",
+      "Cenu pag.",
+      "Priekuļu pag.",
+      "Preiļi",
+      "Valmieras pag.",
+      "Grobiņa",
+      "Aizpute",
+      "Engures pag.",
+      "Salacgrīva",
+      "Drabešu pag.",
+      "Kocēnu pag.",
+      "Lapmežciema pag.",
+      "Līgatnes pag.",
+      "Sējas pag.",
+      "Kandava",
+      "Smārdes pag.",
+      "Baldones pag.",
+      "Ķegums",
+      "Ģibuļu pag.",
+      "Limbažu pag.",
+      "Saulkrastu pag.",
+      "Naujenes pag.",
+      "Saldus pag.",
+      "Valgundes pag.",
+      "Salacgrīvas pag.",
+      "Jaunsvirlaukas pag.",
+      "Raunas pag.",
+      "Brocēni",
+      "Tumes pag."
+    ],
+    "ambiguous": {
+      "Salas pag.": [
+        "031550",
+        "039420"
+      ]
+    }
+  }
+}

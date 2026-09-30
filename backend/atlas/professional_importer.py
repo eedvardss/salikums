@@ -1,0 +1,351 @@
+"""Import seven official BIS professional registers as one atomic public snapshot.
+
+Run: python -m atlas.professional_importer
+Only allowlisted public professional fields are stored. No UR-person merging,
+private contact details, personal codes or disciplinary reasons are imported.
+"""
+import csv
+import base64
+import hashlib
+import io
+import json
+import re
+import unicodedata
+from collections import defaultdict
+from datetime import date, datetime, timezone
+from urllib.parse import urlencode, urlparse
+from urllib.request import Request, urlopen
+
+import psycopg
+from psycopg import sql
+from .db import psycopg_url
+from .domain import search_text
+from .people import name_key
+
+# Resource IDs pin the active publication, excluding archived snapshots.
+FEEDS = {
+    'specialists': ('bis_tbsinntysqd_qjz6vpe_tw', '443d4936-2b81-40a0-9f95-932f5b480c3f'),
+    'specialist_employment': ('bis_b4y1xcb7pljzaqoucnivfa', '65dddd9f-17fa-4545-b6f8-d15b9b0a3e33'),
+    'specialist_history': ('bis_ia06wgu0pnu6yh_cxynlug', '217325f7-1640-4d03-9496-13caedb3201f'),
+    'inspectors': ('bis_dk_sh42rndoldt-fn0reoq', '19f7197d-6812-49e2-901f-9d8d65d9431e'),
+    'inspector_employment': ('bis_jbczodoulcpe87u25_tadg', '68dfe4ce-fc43-496f-aded-77a44b23e526'),
+    'energy_experts': ('bis_kztiqf7nhpsnv5fquq2qpq', 'a8d90166-3938-4126-ab02-fe4381bd2288'),
+    'energy_history': ('bis_bzhhgiyj2xj_grt6i5fygg', '5e079453-db99-4520-8b18-f892c159eaaf'),
+}
+FIELDS = {
+    'specialists': 'Vards Uzvards Sertifikata_numurs Sertifikata_pieskirsanas_datums Sertifikata_aktualais_statuss Darbibas_sferas_numurs Darbibas_sferas_jomas_nosaukums Aktualas_atbildigas_sertificesanas_institucijas_nosaukums Aktualas_atbildigas_sertificesanas_institucijas_registracijas_numurs Darbibas_sferas_pieskirsanas_datums Sferas_aktualais_statuss'.split(),
+    'specialist_employment': 'Buvkomersanta_nosaukums Buvkomersanta_mitnes_valsts Buvkomersanta_registracijas_numurs_mitnes_valsti Buvspecialista_vards Buvspecialista_uzvards Buvspecialista_sertifikata_numurs Buvspecialista_darbibas_sferas_numurs Buvspecialista_darbibas_sferas_jomas_nosaukums Datums_no_kura_ir_nodarbinats Datums_lidz_kuram_ir_nodarbinats'.split(),
+    'specialist_history': 'Buvspecialista_vards Buvspecialista_uzvards Sertifikata_numurs Veids Darbibas_sferas_numurs Darbibas_sfera_jomas_nosaukums Statuss Statusa_uzstadisanas_datums Lemuma_datums'.split(),
+    'inspectors': 'Registracijas_numurs Vards Uzvards Statuss Registrets Izslegts'.split(),
+    'inspector_employment': 'Registracijas_numurs Vards Uzvards Iestades_registracijas_numurs Iestades_nosaukums Datums_no Datums_lidz'.split(),
+    'energy_experts': 'Vards Uzvards Sertifikata_numurs Sertifikata_pieskirsanas_datums Sertifikata_aktualais_statuss Aktualas_atbildigas_sertificesanas_institucijas_nosaukums Aktualas_atbildigas_sertificesanas_institucijas_registracijas_numurs Kompetences_jomas'.split(),
+    'energy_history': 'Buvspecialista_vards Buvspecialista_uzvards Sertifikata_numurs Statuss Statusa_uzstadisanas_datums Lemuma_datums'.split(),
+}
+KINDS = {'specialist': 'construction_specialist', 'inspector': 'construction_inspector', 'energy': 'energy_expert'}
+PROVENANCE = ('source_url', 'source_updated_at', 'acquired_at')
+COLUMNS = {
+    'professional_profiles': ('reference', 'kind', 'source_id', 'given_name', 'surname', 'name', 'name_keys', 'search_key', 'status', 'issued_on', 'ended_on', *PROVENANCE),
+    'professional_credentials': ('id', 'profile_reference', 'scope_number', 'scope', 'status', 'issued_on', 'issuer_name', 'issuer_registration_number', 'certificate_status', 'certificate_issued_on', 'valid_until', *PROVENANCE),
+    'professional_affiliations': ('id', 'profile_reference', 'employer_name', 'employer_country', 'employer_registration_number', 'company_registration_number', 'scope_number', 'scope', 'started_on', 'ended_on', *PROVENANCE),
+    'professional_status_history': ('id', 'profile_reference', 'kind', 'scope_number', 'scope', 'status', 'changed_on', 'decision_on', *PROVENANCE),
+    'professional_sources': ('source_slug', 'resource_id', 'title', 'source_url', 'source_updated_at', 'acquired_at', 'row_count', 'license'),
+}
+
+
+def clean(value):
+    return ' '.join(unicodedata.normalize('NFC', value or '').split()) or None
+
+
+def source_date(value):
+    value = clean(value)
+    if value is None:
+        return None
+    if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+        raise ValueError('Invalid professional source date')
+    return date.fromisoformat(value)
+
+
+def timestamp(value):
+    if not value:
+        return None
+    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    # CKAN's naive ISO resource metadata timestamps are UTC.
+    return parsed.replace(tzinfo=timezone.utc) if parsed.tzinfo is None else parsed
+
+
+def read_url(url, maximum=64 * 1024 * 1024):
+    parsed = urlparse(url)
+    if parsed.scheme != 'https' or parsed.hostname != 'data.gov.lv' or parsed.username or parsed.password or parsed.port not in (None, 443):
+        raise ValueError('Unexpected BIS resource host')
+    request = Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-import/1.0'})
+    with urlopen(request, timeout=90) as response:
+        final = urlparse(response.geturl())
+        if final.scheme != 'https' or final.hostname != 'data.gov.lv':
+            raise ValueError('Unexpected BIS resource redirect')
+        body = response.read(maximum + 1)
+    if len(body) > maximum:
+        raise ValueError('BIS source exceeds import size limit')
+    return body
+
+
+def parse_csv(key, body):
+    reader = csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
+    if not reader.fieldnames or not set(FIELDS[key]).issubset(reader.fieldnames):
+        raise ValueError(f'BIS schema changed: {key}')
+    rows = []
+    for row in reader:
+        if None in row or any(row.get(field) is None for field in FIELDS[key]):
+            raise ValueError(f'Malformed BIS row: {key}')
+        # Do not retain unknown columns, reason/decision prose, BIS company codes,
+        # private identifiers, personal contact details or the raw source record.
+        rows.append({field: clean(row[field]) for field in FIELDS[key]})
+    if not rows:
+        raise ValueError(f'Unexpected empty BIS publication: {key}')
+    return rows
+
+
+def fetch_feeds(fetch=read_url):
+    feeds = {}
+    for key, (slug, resource_id) in FEEDS.items():
+        envelope = json.loads(fetch('https://data.gov.lv/dati/api/3/action/package_show?' + urlencode({'id': slug})))
+        if not envelope.get('success'):
+            raise ValueError(f'BIS metadata unavailable: {key}')
+        package = envelope['result']
+        if package.get('organization', {}).get('name') != 'buvniecibas-valsts-kontroles-birojs':
+            raise ValueError(f'Unexpected BIS publisher: {key}')
+        if package.get('license_id') != 'CC0-1.0':
+            raise ValueError(f'BIS license requires review: {key}')
+        resource = next((r for r in package['resources'] if r['id'] == resource_id), None)
+        if not resource or resource.get('format', '').upper() != 'CSV':
+            raise ValueError(f'Expected current BIS CSV resource missing: {key}')
+        source_url = resource['url']
+        rows = parse_csv(key, fetch(source_url))
+        feeds[key] = {'rows': rows, 'source_slug': slug, 'resource_id': resource_id,
+                      'title': package['title'], 'source_url': source_url,
+                      'source_updated_at': timestamp(resource.get('last_modified')),
+                      'acquired_at': datetime.now(timezone.utc), 'row_count': len(rows),
+                      'license': package['license_id']}
+    return feeds
+
+
+def row_identity(key, row):
+    family = 'specialist' if key.startswith('specialist') else 'inspector' if key.startswith('inspector') else 'energy'
+    number = clean(row.get('Registracijas_numurs') if family == 'inspector' else
+                   row.get('Sertifikata_numurs') or row.get('Buvspecialista_sertifikata_numurs'))
+    if not number:
+        # Real current energy feed includes unpublished draft rows, not certified experts.
+        if key == 'energy_experts' and row.get('Sertifikata_aktualais_statuss') == 'Sagatave':
+            return None
+        raise ValueError(f'Missing professional source identifier: {key}')
+    if len(number) > 80 or re.search(r'[\x00-\x1f\x7f]', number):
+        raise ValueError(f'Unexpected professional identifier format: {key}')
+    first = clean(row.get('Vards') or row.get('Buvspecialista_vards'))
+    last = clean(row.get('Uzvards') or row.get('Buvspecialista_uzvards'))
+    if not first or not last:
+        raise ValueError(f'Missing structured professional name: {key}')
+    return family, number, first, last
+
+
+def stable_id(prefix, record):
+    public_values = {k: v for k, v in record.items() if k not in PROVENANCE and k != 'id'}
+    digest = hashlib.sha256(json.dumps(public_values, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+    return prefix + ':' + digest
+
+
+def public_employer_number(country, value):
+    """Do not publish personal-code-shaped or ambiguous LV low-prefix IDs.
+
+    Latvian corporate/institution identifiers in these feeds use 4/5/9 prefixes.
+    A source field labelled institution/company number is not by itself proof
+    that an 11-digit value cannot be a personal identifier.
+    """
+    value = clean(value)
+    if value and (re.fullmatch(r'[0-9]{6}-[0-9]{5}', value) or
+                  (country == 'LV' and re.fullmatch(r'[0-3][0-9]{10}', value))):
+        return None
+    return value
+
+
+def normalize_feeds(feeds):
+    if set(feeds) != set(FEEDS):
+        raise ValueError('All seven BIS feeds are required before publication')
+    profiles, credentials, affiliations, history = {}, {}, {}, {}
+    names = defaultdict(set)
+    excluded_drafts = 0
+    for key, feed in feeds.items():
+        if not feed['rows']:
+            raise ValueError('Empty professional source')
+        for row in feed['rows']:
+            identity = row_identity(key, row)
+            if identity:
+                family, number, first, last = identity
+                names[(family, number)].add(name_key(first + ' ' + last))
+    states = defaultdict(set)
+    issued = defaultdict(set)
+    for key in FEEDS:  # Primary registers precede employment/history.
+        feed = feeds[key]
+        provenance = {k: feed[k] for k in PROVENANCE}
+        for row in feed['rows']:
+            identity = row_identity(key, row)
+            if identity is None:
+                excluded_drafts += 1
+                continue
+            family, number, first, last = identity
+            full_name = first + ' ' + last
+            canonical = name_key(full_name)
+            safe_number = number if re.fullmatch(r'[A-Za-z0-9._-]+', number) else 'encoded:' + base64.urlsafe_b64encode(number.encode()).decode().rstrip('=')
+            reference = f'bis:{family}:{safe_number}'
+            # Nine real specialist numbers belong to different published names.
+            # Keep source/name occurrences separate; never union them by number.
+            if len(names[(family, number)]) > 1:
+                reference += ':' + hashlib.sha256(canonical.encode()).hexdigest()[:12]
+            primary = key in ('specialists', 'inspectors', 'energy_experts')
+            profile = profiles.setdefault(reference, {
+                'reference': reference, 'kind': KINDS[family], 'source_id': number,
+                'given_name': first, 'surname': last, 'name': full_name,
+                'name_keys': sorted({canonical, name_key(last + ' ' + first)}),
+                'search_key': search_text(full_name), 'status': None, 'issued_on': None,
+                'ended_on': None, **provenance})
+            if primary:
+                status = row.get('Statuss') if family == 'inspector' else row.get('Sertifikata_aktualais_statuss')
+                states[reference].add(status)
+                issued[reference].add(source_date(row.get('Registrets') if family == 'inspector' else row.get('Sertifikata_pieskirsanas_datums')))
+                profile['ended_on'] = source_date(row.get('Izslegts'))
+            if key in ('specialists', 'energy_experts'):
+                scopes = [row.get('Darbibas_sferas_jomas_nosaukums')] if family == 'specialist' else [clean(s) for s in (row.get('Kompetences_jomas') or '').split(';')]
+                for scope in scopes:
+                    record = {'profile_reference': reference, 'scope_number': row.get('Darbibas_sferas_numurs'),
+                              'scope': scope, 'status': row.get('Sferas_aktualais_statuss') if family == 'specialist' else row.get('Sertifikata_aktualais_statuss'),
+                              'issued_on': source_date(row.get('Darbibas_sferas_pieskirsanas_datums') if family == 'specialist' else row.get('Sertifikata_pieskirsanas_datums')),
+                              'issuer_name': row.get('Aktualas_atbildigas_sertificesanas_institucijas_nosaukums'),
+                              'issuer_registration_number': row.get('Aktualas_atbildigas_sertificesanas_institucijas_registracijas_numurs'),
+                              'certificate_status': row.get('Sertifikata_aktualais_statuss'),
+                              'certificate_issued_on': source_date(row.get('Sertifikata_pieskirsanas_datums')), 'valid_until': None, **provenance}
+                    record['id'] = stable_id('credential', record)
+                    credentials[record['id']] = record
+            elif key.endswith('_employment'):
+                inspector = family == 'inspector'
+                country = 'LV' if inspector else (row.get('Buvkomersanta_mitnes_valsts') or '').upper() or None
+                reg = public_employer_number(country, row.get('Iestades_registracijas_numurs') if inspector else row.get('Buvkomersanta_registracijas_numurs_mitnes_valsti'))
+                record = {'profile_reference': reference,
+                          'employer_name': row.get('Iestades_nosaukums') if inspector else row.get('Buvkomersanta_nosaukums'),
+                          'employer_country': country, 'employer_registration_number': reg,
+                          'company_registration_number': reg if country == 'LV' and reg and re.fullmatch(r'[459][0-9]{10}', reg) else None,
+                          'scope_number': row.get('Buvspecialista_darbibas_sferas_numurs'),
+                          'scope': row.get('Buvspecialista_darbibas_sferas_jomas_nosaukums'),
+                          'started_on': source_date(row.get('Datums_no') if inspector else row.get('Datums_no_kura_ir_nodarbinats')),
+                          'ended_on': source_date(row.get('Datums_lidz') if inspector else row.get('Datums_lidz_kuram_ir_nodarbinats')), **provenance}
+                record['id'] = stable_id('affiliation', record)
+                affiliations[record['id']] = record
+            elif key.endswith('_history'):
+                record = {'profile_reference': reference, 'kind': row.get('Veids') or 'Sertifikāts',
+                          'scope_number': row.get('Darbibas_sferas_numurs'),
+                          'scope': row.get('Darbibas_sfera_jomas_nosaukums'), 'status': row.get('Statuss'),
+                          'changed_on': source_date(row.get('Statusa_uzstadisanas_datums')),
+                          'decision_on': source_date(row.get('Lemuma_datums')), **provenance}
+                record['id'] = stable_id('status', record)
+                history[record['id']] = record
+    for reference, profile in profiles.items():
+        profile['status'] = next(iter(states[reference])) if len(states[reference]) == 1 else None
+        profile['issued_on'] = next(iter(issued[reference])) if len(issued[reference]) == 1 else None
+    return {'professional_profiles': list(profiles.values()),
+            'professional_credentials': list(credentials.values()),
+            'professional_affiliations': list(affiliations.values()),
+            'professional_status_history': list(history.values()),
+            'professional_sources': [{k: feed[k] for k in COLUMNS['professional_sources']} for feed in feeds.values()],
+            'diagnostics': {'excluded_draft_rows': excluded_drafts,
+                            'ambiguous_certificate_numbers': sum(len(v) > 1 for v in names.values()),
+                            'conflicting_current_statuses': sum(len(v) > 1 for v in states.values())}}
+
+
+def ensure_schema(conn, schema='public'):
+    provenance = 'source_url text NOT NULL, source_updated_at timestamptz, acquired_at timestamptz NOT NULL'
+    profile_table = sql.Identifier(schema, 'professional_profiles')
+    definitions = {
+        'professional_profiles': f'reference text PRIMARY KEY, kind text NOT NULL, source_id text NOT NULL, given_name text NOT NULL, surname text NOT NULL, name text NOT NULL, name_keys text[] NOT NULL, search_key text NOT NULL, status text, issued_on date, ended_on date, {provenance}',
+        'professional_credentials': f'id text PRIMARY KEY, profile_reference text NOT NULL, scope_number text, scope text, status text, issued_on date, issuer_name text, issuer_registration_number text, certificate_status text, certificate_issued_on date, {provenance}',
+        'professional_affiliations': f'id text PRIMARY KEY, profile_reference text NOT NULL, employer_name text, employer_country text, employer_registration_number text, company_registration_number text, scope_number text, scope text, started_on date, ended_on date, {provenance}',
+        'professional_status_history': f'id text PRIMARY KEY, profile_reference text NOT NULL, kind text, scope_number text, scope text, status text, changed_on date, decision_on date, {provenance}',
+        'professional_sources': 'source_slug text PRIMARY KEY, resource_id text NOT NULL, title text NOT NULL, source_url text NOT NULL, source_updated_at timestamptz, acquired_at timestamptz NOT NULL, row_count integer NOT NULL, license text NOT NULL',
+    }
+    for table, definition in definitions.items():
+        foreign_key = sql.SQL(', FOREIGN KEY (profile_reference) REFERENCES {} (reference)').format(profile_table) if table in ('professional_credentials', 'professional_affiliations', 'professional_status_history') else sql.SQL('')
+        conn.execute(sql.SQL('CREATE TABLE IF NOT EXISTS {} ({}{})').format(sql.Identifier(schema, table), sql.SQL(definition), foreign_key))
+    conn.execute(sql.SQL('ALTER TABLE {} ADD COLUMN IF NOT EXISTS valid_until date').format(sql.Identifier(schema, 'professional_credentials')))
+    for name, table, expression in (
+        ('professional_profiles_names_idx', 'professional_profiles', 'USING gin (name_keys)'),
+        ('professional_profiles_search_idx', 'professional_profiles', 'USING gin (search_key gin_trgm_ops)'),
+        ('professional_profiles_source_idx', 'professional_profiles', '(kind,source_id)'),
+        ('professional_affiliations_profile_idx', 'professional_affiliations', '(profile_reference)'),
+        ('professional_affiliations_company_idx', 'professional_affiliations', '(company_registration_number,profile_reference)'),
+        ('professional_credentials_profile_idx', 'professional_credentials', '(profile_reference)'),
+        ('professional_status_history_profile_idx', 'professional_status_history', '(profile_reference)'),
+    ):
+        conn.execute(sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} {}').format(sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)))
+
+
+def publish_snapshot(conn, snapshot, schema='public'):
+    """Caller transaction commits all seven sources together, or preserves old data."""
+    if set(snapshot['professional_sources'][i]['source_slug'] for i in range(len(snapshot['professional_sources']))) != {v[0] for v in FEEDS.values()}:
+        raise ValueError('Incomplete professional snapshot')
+    return publish_source_snapshot(conn, snapshot, ('bis:',), schema)
+
+
+def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
+    """Replace only declared source namespaces, preserving other professional feeds.
+
+    Adapters validate completeness before calling; empty source refreshes fail
+    closed. The caller supplies fixed namespaces, never an end-user parameter.
+    """
+    allowed = {'bis:', 'lmb:surveyor:', 'lzra:auditor:', 'lad:livestock:'}
+    # Each independently complete feed is published in its own transaction.
+    # A partial multi-source payload must never erase an absent namespace.
+    if len(prefixes) != 1 or any(p not in allowed and not re.fullmatch(r'vid:accountant:[459][0-9]{10}:', p) for p in prefixes):
+        raise ValueError('Invalid professional namespace')
+    profiles = snapshot['professional_profiles']
+    sources = snapshot['professional_sources']
+    if not profiles or not sources:
+        raise ValueError('Empty professional snapshot')
+    if any(not row['reference'].startswith(tuple(prefixes)) for row in profiles):
+        raise ValueError('Professional record outside source namespace')
+    references = {row['reference'] for row in profiles}
+    for table in ('professional_status_history', 'professional_affiliations', 'professional_credentials'):
+        if any(row['profile_reference'] not in references for row in snapshot[table]):
+            raise ValueError('Professional child outside snapshot')
+    source_slugs = [row['source_slug'] for row in sources]
+    source_prefixes = {'bis:': 'bis_', 'lmb:surveyor:': 'lmb_', 'lzra:auditor:': 'lzra_',
+                      'lad:livestock:': 'lopkopiba-'}
+    metadata_prefixes = tuple(source_prefixes[p] if p in source_prefixes else 'vid_' + p.split(':')[2] for p in prefixes)
+    if any(not slug.startswith(metadata_prefixes) for slug in source_slugs):
+        raise ValueError('Source metadata outside namespace')
+    patterns = [prefix + '%' for prefix in prefixes]
+    with conn.transaction():
+        conn.execute('SELECT pg_advisory_xact_lock(621914)')
+        ensure_schema(conn, schema)
+        for table in ('professional_status_history', 'professional_affiliations', 'professional_credentials'):
+            conn.execute(sql.SQL('DELETE FROM {} WHERE profile_reference LIKE ANY(%s)').format(sql.Identifier(schema, table)), (patterns,))
+        conn.execute(sql.SQL('DELETE FROM {} WHERE reference LIKE ANY(%s)').format(sql.Identifier(schema, 'professional_profiles')), (patterns,))
+        conn.execute(sql.SQL('DELETE FROM {} WHERE source_slug=ANY(%s)').format(sql.Identifier(schema, 'professional_sources')), (source_slugs,))
+        for table in ('professional_profiles', 'professional_credentials', 'professional_affiliations', 'professional_status_history', 'professional_sources'):
+            columns = COLUMNS[table]
+            with conn.cursor().copy(sql.SQL('COPY {} ({}) FROM STDIN').format(sql.Identifier(schema, table), sql.SQL(',').join(map(sql.Identifier, columns)))) as copy:
+                for record in snapshot[table]:
+                    copy.write_row(tuple(record.get(column) for column in columns))
+            conn.execute(sql.SQL('ANALYZE {}').format(sql.Identifier(schema, table)))
+    return {table: len(snapshot[table]) for table in COLUMNS}
+
+
+def import_professionals(fetch=read_url):
+    # Download/validate everything before opening a publication transaction.
+    snapshot = normalize_feeds(fetch_feeds(fetch))
+    with psycopg.connect(psycopg_url()) as conn:
+        counts = publish_snapshot(conn, snapshot)
+    return {**counts, **snapshot['diagnostics']}
+
+
+def main():
+    print(json.dumps(import_professionals(), ensure_ascii=False))
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,472 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowRight, ArrowLeft, ArrowLeftRight, Search } from "lucide-react";
+import Select from "./select";
+import IndustryPicker, { type IndustryOption } from "./industry-picker";
+import LocationPicker from "./location-picker";
+import { money, number, date } from "@/lib/format";
+
+type Options = {
+  years: number[];
+  default_year: number | null;
+  industries: IndustryOption[];
+  industry_classification: string;
+  industry_source_url: string;
+  places: { municipality: string; count: number }[];
+  snapshot_at: string;
+};
+type Result = {
+  items: {
+    registration_number: string;
+    name: string;
+    address: string | null;
+    industry: string | null;
+    status: string;
+    turnover: number | null;
+    employees: number | null;
+  }[];
+  total: number;
+  year: number;
+  limit: number;
+  offset: number;
+  snapshot_at: string;
+};
+const fields = [
+  "q",
+  "location",
+  "industry",
+  "year",
+  "turnover_min",
+  "turnover_max",
+  "employees_min",
+  "employees_max",
+  "status",
+  "sort",
+] as const;
+const initial = (params: URLSearchParams) =>
+  Object.fromEntries(
+    fields.map((k) => [
+      k,
+      params.get(k) ||
+        ({ status: "active", sort: "turnover" } as Record<string, string>)[k] ||
+        "",
+    ]),
+  ) as Record<(typeof fields)[number], string>;
+const invalidRange = (draft: ReturnType<typeof initial>) =>
+  (draft.turnover_min !== "" &&
+    draft.turnover_max !== "" &&
+    Number(draft.turnover_min) > Number(draft.turnover_max)) ||
+  (draft.employees_min !== "" &&
+    draft.employees_max !== "" &&
+    Number(draft.employees_min) > Number(draft.employees_max));
+
+export default function CompanyDiscovery() {
+  const params = useSearchParams(),
+    router = useRouter();
+  const [draft, setDraft] = useState(() =>
+    initial(new URLSearchParams(params.toString())),
+  );
+  const [pickerReset, setPickerReset] = useState(0);
+  const draftRef = useRef(draft);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ownQuery = useRef<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const [optionsError, setOptionsError] = useState("");
+  const [options, setOptions] = useState<Options | null>(null),
+    [data, setData] = useState<Result | null>(null),
+    [loading, setLoading] = useState(true),
+    [error, setError] = useState(""),
+    [retry, setRetry] = useState(0);
+  const query = params.toString();
+  useEffect(() => {
+    if (ownQuery.current === query) {
+      ownQuery.current = null;
+      return;
+    }
+    if (timer.current) clearTimeout(timer.current);
+    draftRef.current = initial(new URLSearchParams(query));
+    setDraft(draftRef.current);
+    setPickerReset((version) => version + 1);
+  }, [query]);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  useEffect(() => {
+    const abort = new AbortController();
+    setOptionsError("");
+    fetch("/api/v1/discovery/options", { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error("Neizdevās ielādēt filtrus. Mēģini vēlreiz.");
+        const options = await response.json();
+        if (!abort.signal.aborted) setOptions(options);
+      })
+      .catch((error) => {
+        if (!abort.signal.aborted) setOptionsError(error.message);
+      });
+    return () => abort.abort();
+  }, [retry]);
+  useEffect(() => {
+    const abort = new AbortController();
+    setLoading(true);
+    setError("");
+    fetch(`/api/v1/discovery?${query}`, { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok)
+          throw new Error(
+            response.status === 422
+              ? "Pārbaudi ievadītos filtrus un diapazonus."
+              : "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
+          );
+        const result = await response.json();
+        if (!abort.signal.aborted) setData(result);
+      })
+      .catch((e) => {
+        if (!abort.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setLoading(false);
+      });
+    return () => abort.abort();
+  }, [query, retry]);
+  function apply(values = draftRef.current) {
+    if (timer.current) clearTimeout(timer.current);
+    if (invalidRange(values) || !form.current?.checkValidity()) return;
+    const next = new URLSearchParams();
+    for (const k of fields)
+      if (
+        values[k] &&
+        !(k === "status" && values[k] === "active") &&
+        !(k === "sort" && values[k] === "turnover")
+      )
+        next.set(k, values[k]);
+    if (
+      next.toString() === new URLSearchParams(window.location.search).toString()
+    )
+      return;
+    ownQuery.current = next.toString();
+    // Native history keeps focus and scroll stable and synchronizes useSearchParams.
+    window.history.replaceState(
+      null,
+      "",
+      "/companies" + (next.size ? "?" + next : ""),
+    );
+  }
+  function set(key: (typeof fields)[number], value: string, delay = 350) {
+    const next = { ...draftRef.current, [key]: value };
+    draftRef.current = next;
+    setDraft(next);
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => apply(next), delay);
+  }
+  function clear() {
+    if (timer.current) clearTimeout(timer.current);
+    const next = initial(new URLSearchParams());
+    draftRef.current = next;
+    setDraft(next);
+    setPickerReset((version) => version + 1);
+    ownQuery.current = "";
+    window.history.replaceState(null, "", "/companies");
+  }
+  function page(offset: number) {
+    const next = new URLSearchParams(query);
+    if (offset) next.set("offset", String(offset));
+    else next.delete("offset");
+    router.push("/companies?" + next, { scroll: false });
+  }
+  const invalid = invalidRange(draft);
+  const applied = initial(new URLSearchParams(query));
+  const pending = fields.some((key) => draft[key] !== applied[key]);
+  const hasFilters = fields.some(
+    (key) => draft[key] !== initial(new URLSearchParams())[key],
+  );
+  return (
+    <main id="main" className="browse-page">
+      <div className="browse-heading">
+        <h1>Uzņēmumi</h1>
+        <Link href="/" className="text-link">
+          Ātrā meklēšana <ArrowRight size={15} />
+        </Link>
+      </div>
+      <form
+        ref={form}
+        className="discovery-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!invalid) apply();
+        }}
+        role="search"
+        aria-label="Uzņēmumu atlase"
+      >
+        <div className="discovery-search">
+          <Search size={19} />
+          <input
+            aria-label="Nosaukums vai reģistrācijas numurs"
+            placeholder="Nosaukums vai reģistrācijas numurs"
+            value={draft.q}
+            onChange={(e) => set("q", e.target.value)}
+            maxLength={200}
+          />
+        </div>
+        <div className="discovery-filters">
+          <LocationPicker
+            value={draft.location}
+            options={options?.places || []}
+            onChange={(v) => set("location", v)}
+          />
+          <IndustryPicker
+            key={pickerReset}
+            loading={!options}
+            value={draft.industry}
+            options={options?.industries || []}
+            onChange={(v) => set("industry", v)}
+          />
+          <fieldset>
+            <legend>Apgrozījums, EUR</legend>
+            <div className="range-inputs">
+              <input
+                aria-label="Apgrozījums no"
+                type="number"
+                min="0"
+                step="any"
+                value={draft.turnover_min}
+                onChange={(e) => set("turnover_min", e.target.value)}
+                placeholder="No"
+              />
+              <span>–</span>
+              <input
+                aria-label="Apgrozījums līdz"
+                type="number"
+                min="0"
+                step="any"
+                value={draft.turnover_max}
+                onChange={(e) => set("turnover_max", e.target.value)}
+                placeholder="Līdz"
+              />
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>Darbinieki</legend>
+            <div className="range-inputs">
+              <input
+                aria-label="Darbinieki no"
+                type="number"
+                min="0"
+                step="any"
+                value={draft.employees_min}
+                onChange={(e) => set("employees_min", e.target.value)}
+                placeholder="No"
+              />
+              <span>–</span>
+              <input
+                aria-label="Darbinieki līdz"
+                type="number"
+                min="0"
+                step="any"
+                value={draft.employees_max}
+                onChange={(e) => set("employees_max", e.target.value)}
+                placeholder="Līdz"
+              />
+            </div>
+          </fieldset>
+        </div>
+        <div className="discovery-actions">
+          {options && (
+            <Select
+              label="Pārskata gads"
+              value={draft.year || String(options.default_year || "")}
+              options={options.years.map((y) => ({
+                value: String(y),
+                label: String(y),
+              }))}
+              onValueChange={(v) => set("year", v, 0)}
+            />
+          )}
+          <Select
+            label="Uzņēmuma statuss"
+            value={draft.status}
+            options={[
+              { value: "active", label: "Aktīvie" },
+              { value: "inactive", label: "Neaktīvie" },
+              { value: "all", label: "Visi statusi" },
+            ]}
+            onValueChange={(v) => set("status", v, 0)}
+          />
+          {(hasFilters || query) && (
+            <button type="button" className="text-button" onClick={clear}>
+              Notīrīt
+            </button>
+          )}
+        </div>
+        {invalid && (
+          <p className="browse-error" role="alert">
+            Diapazona sākums pārsniedz beigas.
+          </p>
+        )}
+      </form>
+      <div className="browse-results" aria-busy={loading}>
+        <div className="browse-results-toolbar">
+          <p role="status">
+            {loading
+              ? "Meklē uzņēmumus…"
+              : data
+                ? `${number(data.total)} uzņēmumi`
+                : ""}
+          </p>
+          <Select
+            label="Kārtot uzņēmumus"
+            value={draft.sort}
+            options={[
+              { value: "turnover", label: "Pēc apgrozījuma" },
+              { value: "employees", label: "Pēc darbinieku skaita" },
+              { value: "name", label: "Pēc nosaukuma" },
+            ]}
+            onValueChange={(v) => set("sort", v, 0)}
+          />
+        </div>
+        {error || optionsError ? (
+          <div className="browse-empty" role="alert">
+            <p>{error || optionsError}</p>
+            <button
+              className="text-button"
+              onClick={() => setRetry((r) => r + 1)}
+            >
+              Mēģināt vēlreiz
+            </button>
+          </div>
+        ) : data && !loading && data.items.length === 0 ? (
+          <div className="browse-empty">
+            <h2>Nav atbilstošu uzņēmumu</h2>
+            <p>Pamēģini plašāku diapazonu vai noņem kādu filtru.</p>
+            <button type="button" className="text-button" onClick={clear}>
+              Notīrīt filtrus
+            </button>
+          </div>
+        ) : (
+          data && (
+            <>
+              <div className={loading ? "loading-results" : ""}>
+                <table className="discovery-table">
+                  <caption className="sr-only">
+                    Uzņēmumi · {data.year}. gada individuālie pārskati EUR
+                  </caption>
+                  <thead>
+                    <tr>
+                      <th>Uzņēmums</th>
+                      <th>Apgrozījums · {data.year}</th>
+                      <th>Darbinieki</th>
+                      <th>
+                        <span className="sr-only">Salīdzināt</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.items.map((c) => (
+                      <tr key={c.registration_number}>
+                        <td>
+                          <Link
+                            className="discovery-name"
+                            href={`/company/${c.registration_number}`}
+                          >
+                            {c.name}
+                            <ArrowRight size={15} />
+                          </Link>
+                          <p>
+                            {c.address || c.registration_number}
+                            {c.industry ? ` · NACE ${c.industry}` : ""}
+                            {c.status === "inactive" ? " · Neaktīvs" : ""}
+                          </p>
+                        </td>
+                        <td>
+                          {money(c.turnover, "EUR")}
+                          <span className="discovery-mobile-employees">
+                            {number(c.employees)} darbinieki
+                          </span>
+                        </td>
+                        <td>{number(c.employees)}</td>
+                        <td>
+                          <Link
+                            className="compare-discovery"
+                            href={`/compare?left=${c.registration_number}`}
+                            aria-label={`Salīdzināt ${c.name}`}
+                            title="Salīdzināt"
+                          >
+                            <ArrowLeftRight size={17} />
+                          </Link>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="browse-pagination">
+                <button
+                  disabled={!data.offset || loading || pending}
+                  onClick={() => page(Math.max(0, data.offset - data.limit))}
+                >
+                  <ArrowLeft size={16} />
+                  Iepriekšējie
+                </button>
+                <span>
+                  {data.offset + 1}–{data.offset + data.items.length} /{" "}
+                  {number(data.total)}
+                </span>
+                <button
+                  disabled={
+                    data.offset + data.items.length >= data.total ||
+                    data.offset >= 10000 ||
+                    loading ||
+                    pending
+                  }
+                  onClick={() => page(data.offset + data.limit)}
+                >
+                  Nākamie
+                  <ArrowRight size={16} />
+                </button>
+              </div>
+            </>
+          )
+        )}
+      </div>
+      <details className="browse-method">
+        <summary>Par datiem</summary>
+        <p>
+          Finanšu atlase izmanto izvēlētā kalendārā gada individuālos pārskatus
+          EUR. Trūkstoši rādītāji netiek aizstāti ar nulli. Atrašanās vieta
+          meklē juridiskajā adresē un VID norādītajā teritorijā.
+        </p>
+        <p>
+          NACE kods saglabāts no jaunākā pieejamā VID gada ieraksta;
+          klasifikatora versija avotā nav norādīta. Nosaukumi atlasē ir no{" "}
+          <a
+            href={
+              options?.industry_source_url ||
+              "https://data.gov.lv/dati/dataset/nace21"
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            CSP {options?.industry_classification || "NACE 2.1"} vārdnīcas
+          </a>
+          . Atlase salīdzina avotā norādītos kodus, nepārveidojot to redakciju.
+          Var ievadīt arī koda sākumu.
+        </p>
+        <p>
+          Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}.{" "}
+          <a
+            href="https://data.gov.lv/dati/dataset/gada-parskati"
+            target="_blank"
+            rel="noreferrer"
+          >
+            UR gada pārskati ↗
+          </a>
+        </p>
+      </details>
+    </main>
+  );
+}
