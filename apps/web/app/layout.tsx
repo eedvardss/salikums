@@ -7,8 +7,8 @@ import "./centrs.css";
 import "./atlas.css";
 export const metadata: Metadata = {
   title: {
-    default: "Company Atlas — Latvijas uzņēmumu dati",
-    template: "%s · Company Atlas",
+    default: "Salikums — Latvijas uzņēmumu dati",
+    template: "%s · Salikums",
   },
   description:
     "Latvijas uzņēmumi, finanšu pārskati un saistības. Pārskatāmi atvērtie dati vienuviet.",
@@ -35,9 +35,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             <Link
               href="/"
               className="wordmark"
-              aria-label="Company Atlas sākumlapa"
+              aria-label="Salikums sākumlapa"
             >
-              Company Atlas
+              <img src="/brand/salikums.svg" alt="" width={26} height={26} />
+              Salikums
             </Link>
             <SiteNav />
             <SiteSearch />
@@ -45,7 +46,10 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </header>
         <div className="site-content">{children}</div>
         <footer className="site-footer">
-          <span>Company Atlas</span>
+          <span className="footer-brand">
+            <img src="/brand/salikums.svg" alt="" width={18} height={18} />
+            Salikums
+          </span>
           <nav className="footer-links" aria-label="Vietnes informācija">
             <Link href="/sources">Datu avoti</Link>
             <Link href="/privacy">Privātums</Link>

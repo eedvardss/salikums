@@ -501,7 +501,24 @@ input[type="number"]::-webkit-outer-spin-button {
   padding-inline: 40px;
 }
 .site-header .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
   font-size: 23px;
+}
+.site-header .wordmark img {
+  flex: none;
+  width: 1.13em;
+  height: 1.13em;
+}
+.footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.footer-brand img {
+  flex: none;
 }
 .browse-page {
   max-width: 1240px;

@@ -25,7 +25,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
   privacy: {
     title: "Privātuma politika",
     description:
-      "Kādus personas datus izmanto Company Atlas, kāpēc tos izmanto un kā īstenot savas tiesības.",
+      "Kādus personas datus izmanto Salikums, kāpēc tos izmanto un kā īstenot savas tiesības.",
     updatedAt,
     sections: [
       {
@@ -37,7 +37,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "scope",
         title: "Uz ko attiecas šī politika",
         paragraphs: [
-          "Politika attiecas gan uz vietnes apmeklētājiem, gan uz fiziskām personām, kuru profesionālās vai uzņēmējdarbības lomas norādītas mūsu izmantotajos avotos. Company Atlas ir neatkarīgs informācijas pakalpojums; tas nav valsts reģistrs.",
+          "Politika attiecas gan uz vietnes apmeklētājiem, gan uz fiziskām personām, kuru profesionālās vai uzņēmējdarbības lomas norādītas mūsu izmantotajos avotos. Salikums ir neatkarīgs informācijas pakalpojums; tas nav valsts reģistrs.",
           "Uzņēmuma dati var ietvert arī personas datus, piemēram, amatpersonas vārdu vai juridisko adresi, kas vienlaikus ir cilvēka dzīvesvieta. Tas, ka informācija ir publiski pieejama, neatceļ personas datu aizsardzību.",
         ],
       },
@@ -130,7 +130,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "service",
         title: "Informācijas pakalpojums",
         paragraphs: [
-          "Company Atlas apkopo un attēlo pārbaudāmu informāciju no attiecīgajās sadaļās norādītiem avotiem. Satura apskate šajā versijā ir bez maksas. Vietne nav valsts reģistrs un neizsniedz oficiālas izziņas.",
+          "Salikums apkopo un attēlo pārbaudāmu informāciju no attiecīgajās sadaļās norādītiem avotiem. Satura apskate šajā versijā ir bez maksas. Vietne nav valsts reģistrs un neizsniedz oficiālas izziņas.",
           "Katram datu avotam ir savs tvērums un atjaunošanas laiks. Neatrasts ieraksts nenozīmē, ka fakts nepastāv. Trūkstoša skaitliska vērtība nav nulle. Būtiskus darījumu, juridiskus un īpašuma lēmumus pārbaudiet attiecīgajā oficiālajā avotā.",
         ],
       },
@@ -244,7 +244,7 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "review",
         title: "Kā izskata pieprasījumu",
         paragraphs: [
-          "Vispirms nošķir kļūdu avotā no kļūdas Company Atlas attēlojumā, aprēķinā vai personu sasaistīšanā. Mūsu sasaistījuma kļūdai nav vajadzīgs, lai vispirms tiktu grozīts valsts reģistrs. Ja kļūda ir avotā, izskaidro, pie kura datu turētāja vērsties, vienlaikus izvērtējot nepieciešamo rīcību mūsu vietnē.",
+          "Vispirms nošķir kļūdu avotā no kļūdas Salikums attēlojumā, aprēķinā vai personu sasaistīšanā. Mūsu sasaistījuma kļūdai nav vajadzīgs, lai vispirms tiktu grozīts valsts reģistrs. Ja kļūda ir avotā, izskaidro, pie kura datu turētāja vērsties, vienlaikus izvērtējot nepieciešamo rīcību mūsu vietnē.",
           "Apstrīdēts sasaistījums un lūgums ierobežot apstrādi jāizvērtē, negaidot nākamo pilno datu importu. Apstiprināts labojums jāņem vērā arī grafikos, saistītajos profilos un kešatmiņā. Izņemtu informāciju nedrīkst automātiski atjaunot, neņemot vērā pieprasījuma lēmumu.",
           "Datu subjektu tiesību pieprasījumiem parasti jāsniedz atbilde viena mēneša laikā. Ja piemērojams pagarinājums, iemeslu paziņo sākotnējā termiņā. Atbildē izskaidro lēmumu un turpmākās tiesību aizsardzības iespējas.",
         ],
@@ -253,8 +253,8 @@ export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "authority",
         title: "Oficiālie dati un tiesību aizsardzība",
         paragraphs: [
-          "Company Atlas nevar grozīt Uzņēmumu reģistra, VID vai cita valsts datu turētāja reģistru. Mēs varam labot mūsu apstrādi un attēlojumu. Faktiskam labojumam oficiālajā reģistrā jāizmanto attiecīgā datu turētāja kārtība.",
-          "Ja uzskatāt, ka jūsu personas dati apstrādāti neatbilstoši, varat vērsties Datu valsts inspekcijā vai citā kompetentā uzraudzības iestādē. Pieprasījumu vispirms iesniegt Company Atlas nav obligāts priekšnoteikums sūdzības iesniegšanai.",
+          "Salikums nevar grozīt Uzņēmumu reģistra, VID vai cita valsts datu turētāja reģistru. Mēs varam labot mūsu apstrādi un attēlojumu. Faktiskam labojumam oficiālajā reģistrā jāizmanto attiecīgā datu turētāja kārtība.",
+          "Ja uzskatāt, ka jūsu personas dati apstrādāti neatbilstoši, varat vērsties Datu valsts inspekcijā vai citā kompetentā uzraudzības iestādē. Pieprasījumu vispirms iesniegt Salikums nav obligāts priekšnoteikums sūdzības iesniegšanai.",
         ],
         links: [
           {

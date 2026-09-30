@@ -21,7 +21,7 @@ export default function CorrectionRequest({
     identity: "Kļūdains personu sasaistījums",
     privacy: "Personas datu tiesību pieprasījums",
   };
-  const subject = `Company Atlas: ${labels[kind]}`;
+  const subject = `Salikums: ${labels[kind]}`;
   const body = `${subject}\nLapa vai ieraksts: ${reference.trim() || "Nav norādīts"}\n\n${description.trim()}\n\nLūdzu, informējiet par pieprasījuma izskatīšanu.`;
   return (
     <section className="correction-request" aria-labelledby="correction-title">
