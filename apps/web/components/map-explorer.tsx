@@ -23,7 +23,7 @@ import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
 import {
-  planMapViewport,
+  planPropertyViewport,
   findMapViewport,
   rememberMapViewport,
   type MapViewportCache,
@@ -99,7 +99,13 @@ export default function MapExplorer() {
     Record<string, string>
   >({});
   const pointCache = useRef<
-    MapViewportCache<GeoJSON.FeatureCollection & { limited?: boolean }>
+    MapViewportCache<
+      GeoJSON.FeatureCollection & {
+        limited?: boolean;
+        mode?: string;
+        total?: number;
+      }
+    >
   >(new Map());
   const [photo, setPhoto] = useState(false);
   const photoRef = useRef(photo);
@@ -275,7 +281,7 @@ export default function MapExplorer() {
           type: "raster",
           tiles: [cadastralTile(name)],
           tileSize: 256,
-          minzoom: 13,
+          minzoom: 4,
           maxzoom: 20,
           bounds: [20.9, 55.6, 28.3, 58.15],
           attribution:
@@ -285,12 +291,24 @@ export default function MapExplorer() {
           id: name,
           type: "raster",
           source: name,
-          minzoom: 13,
+          minzoom: 4,
           layout: { visibility: "none" },
           paint:
             name === "parcels"
               ? {
-                  "raster-opacity": 1,
+                  "raster-opacity": [
+                    "interpolate",
+                    ["linear"],
+                    ["zoom"],
+                    4,
+                    0.08,
+                    7,
+                    0.18,
+                    10,
+                    0.4,
+                    13,
+                    1,
+                  ],
                   "raster-saturation": -1,
                   "raster-brightness-max": 0.3,
                 }
@@ -303,6 +321,12 @@ export default function MapExplorer() {
           m.addSource(kind, {
             type: "geojson",
             data: empty,
+            cluster: true,
+            clusterRadius: 36,
+            clusterMaxZoom: 11,
+            clusterProperties: {
+              object_count: ["+", ["coalesce", ["get", "count"], 1]],
+            },
             attribution: layer.attribution,
           });
           m.addLayer({
@@ -313,18 +337,53 @@ export default function MapExplorer() {
             layout: { visibility: "none" },
             paint: {
               "circle-radius": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                12,
+                "case",
+                ["has", "point_count"],
+                [
+                  "step",
+                  ["coalesce", ["get", "object_count"], ["get", "point_count"]],
+                  13,
+                  1000,
+                  17,
+                  10000,
+                  21,
+                ],
                 4,
-                18,
-                7,
               ],
               "circle-color": layer.color ?? "#186952",
               "circle-stroke-width": 1.5,
               "circle-stroke-color": "#fff",
             },
+          });
+          m.addLayer({
+            id: `${kind}-counts`,
+            type: "symbol",
+            source: kind,
+            filter: ["has", "point_count"],
+            layout: {
+              visibility: "none",
+              "text-field": [
+                "let",
+                "count",
+                ["coalesce", ["get", "object_count"], ["get", "point_count"]],
+                [
+                  "case",
+                  [">=", ["var", "count"], 1000],
+                  [
+                    "concat",
+                    [
+                      "to-string",
+                      ["/", ["round", ["/", ["var", "count"], 100]], 10],
+                    ],
+                    "k",
+                  ],
+                  ["to-string", ["var", "count"]],
+                ],
+              ],
+              "text-size": 10,
+              "text-font": ["Noto Sans Regular"],
+            },
+            paint: { "text-color": "#fff" },
           });
           continue;
         }
@@ -474,6 +533,26 @@ export default function MapExplorer() {
             { layers: visiblePointLayers },
           )
         : [];
+      const cluster = clickedPoints.find(
+        (feature) => feature.properties?.cluster,
+      );
+      if (cluster && cluster.geometry.type === "Point") {
+        const clusterSource = m.getSource(cluster.layer.id) as GeoJSONSource;
+        const expansionZoom =
+          cluster.properties.cluster_id !== undefined
+            ? await clusterSource.getClusterExpansionZoom(
+                Number(cluster.properties.cluster_id),
+              )
+            : Number(cluster.properties.expansionZoom) || 12;
+        m.easeTo({
+          center: cluster.geometry.coordinates as [number, number],
+          zoom: Math.min(
+            m.getMaxZoom(),
+            Math.max(m.getZoom() + 1, expansionZoom),
+          ),
+        });
+        return;
+      }
       const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
       for (const feature of clickedPoints) {
         const kind = feature.layer.id;
@@ -614,12 +693,16 @@ export default function MapExplorer() {
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
-    for (const kind of overlayKinds)
-      map.current.setLayoutProperty(
-        kind,
-        "visibility",
-        overlays[kind] ? "visible" : "none",
-      );
+    for (const kind of overlayKinds) {
+      for (const id of [kind, `${kind}-counts`]) {
+        if (map.current.getLayer(id))
+          map.current.setLayoutProperty(
+            id,
+            "visibility",
+            overlays[kind] ? "visible" : "none",
+          );
+      }
+    }
     saveView();
   }, [overlays, ready]);
 
@@ -629,13 +712,16 @@ export default function MapExplorer() {
     const abort = new AbortController();
     const timer = setTimeout(() => {
       const bounds = m.getBounds();
-      const plan = planMapViewport([
-        bounds.getWest(),
-        bounds.getSouth(),
-        bounds.getEast(),
-        bounds.getNorth(),
-      ]);
-      const queryZoom = m.getZoom();
+      const plan = planPropertyViewport(
+        [
+          bounds.getWest(),
+          bounds.getSouth(),
+          bounds.getEast(),
+          bounds.getNorth(),
+        ],
+        m.getZoom(),
+      );
+      const queryZoom = plan.status === "ready" ? plan.queryZoom : m.getZoom();
       const jobs: (() => Promise<void>)[] = [];
       for (const kind of pointLayerKinds) {
         const layer = MAP_LAYERS[kind];
@@ -649,26 +735,25 @@ export default function MapExplorer() {
           source.setData(empty);
           continue;
         }
-        if (plan.status === "too-wide") {
-          source.setData(empty);
-          setPointLayerStatus((previous) => ({
-            ...previous,
-            [kind]: "Pietuvini karti, lai ielādētu objektus šajā skatā.",
-          }));
-          continue;
-        }
         if (plan.status !== "ready") continue;
-        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500" })}`;
+        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500", zoom: String(queryZoom) })}`;
         const publish = (
-          data: GeoJSON.FeatureCollection & { limited?: boolean },
+          data: GeoJSON.FeatureCollection & {
+            limited?: boolean;
+            mode?: string;
+            total?: number;
+          },
         ) => {
           if (abort.signal.aborted) return;
           source.setData(data);
           setPointLayerStatus((previous) => ({
             ...previous,
-            [kind]: data.limited
-              ? "Parādīta daļa objektu. Pietuvini karti, lai redzētu pārējos."
-              : `${data.features.length} ielādēti objekti`,
+            [kind]:
+              data.mode === "overview"
+                ? `${format.format(data.total ?? 0)} objekti Latvijā · grupēti kartē`
+                : data.limited
+                  ? "Parādīta daļa objektu. Pietuvini karti, lai redzētu pārējos."
+                  : `${data.features.length} ielādēti objekti`,
           }));
         };
         const cached = findMapViewport(
@@ -1222,15 +1307,17 @@ export default function MapExplorer() {
                         <details className="map-layer-explanation">
                           <summary>Par slāni</summary>
                           <p>{layer.description}</p>
-                          {layer.legendUrl && (
-                            <div className="map-layer-legend">
-                              <img
-                                src={layer.legendUrl}
-                                alt={`${layer.label}: apzīmējumi`}
-                                loading="lazy"
-                              />
-                            </div>
-                          )}
+                          {layer.legendUrl &&
+                            (layer.group !== "Teritorijas plānojums" ||
+                              zoom >= 13) && (
+                              <div className="map-layer-legend">
+                                <img
+                                  src={layer.legendUrl}
+                                  alt={`${layer.label}: apzīmējumi`}
+                                  loading="lazy"
+                                />
+                              </div>
+                            )}
                           <a
                             href={layer.sourceUrl}
                             target="_blank"

@@ -1,7 +1,7 @@
-"""Bounded BIS public new-building map queries; fixed source, no generic proxy.
+"""Fixed-source BIS construction and VZD transaction map queries.
 
-Only source-provided geographic coordinates are mapped. Older cases can remain
-in this dataset: presence is not proof of current works or an issued permit.
+Country views use cached, bounded grids of source object counts; close views use
+source coordinates. Older construction cases are not proof of current works.
 """
 from collections import OrderedDict
 from datetime import datetime, timezone
@@ -59,12 +59,9 @@ def _bbox(value: str) -> tuple[float, float, float, float]:
         west, south, east, north = coords
         if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
             raise ValueError
-        # Prevent country-sized remote table scans on every map gesture.
-        if east - west > 0.5 or north - south > 0.35:
-            raise ValueError
         return coords
     except (ValueError, TypeError):
-        raise HTTPException(400, "Tuviniet karti, lai skatītu jaunbūvju lietas.") from None
+        raise HTTPException(400, "Nederīgs kartes apgabals.") from None
 
 
 def _query(bounds, limit, kind="newBuildings"):
@@ -86,7 +83,7 @@ def _query(bounds, limit, kind="newBuildings"):
             f'{condition}ORDER BY "_id" LIMIT {limit + 1}')
 
 
-def _transaction_query(bounds, limit, kind):
+def _transaction_scope(bounds, kind):
     west, south, east, north = bounds
     coord, data, cad, _, _ = _TRANSACTIONS[kind]
     # Coordinates are source text with empty values; guarded numeric casts avoid
@@ -98,12 +95,18 @@ def _transaction_query(bounds, limit, kind):
     if kind == "landTransactions":
         match = """AND (',' || replace(d."ParCadNrList", ' ', '') || ',') LIKE ('%,' || c."ParCadNr" || ',%') """
     category = """AND d."ObjType" = 'Dz' """ if kind == "apartmentTransactions" else ""
+    return (f'FROM "{coord}" c JOIN "{data}" d ON c."DeaId" = d."DeaId" {match}'
+            f"""WHERE CASE WHEN c."DdE"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdE"::numeric END BETWEEN {west:.8f} AND {east:.8f} """
+            f"""AND CASE WHEN c."DdN"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdN"::numeric END BETWEEN {south:.8f} AND {north:.8f} {category}""")
+
+
+def _transaction_query(bounds, limit, kind):
+    cad = _TRANSACTIONS[kind][2]
     return (f'SELECT DISTINCT c."_id" AS "_id", c."{cad}" AS "cadastralDesignation", '
             'c."DdE", c."DdN", d."DeaId", d."Std", d."DeaDate", d."DeaAmount" '
-            f'FROM "{coord}" c JOIN "{data}" d ON c."DeaId" = d."DeaId" {match}'
-            f"""WHERE CASE WHEN c."DdE"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdE"::numeric END BETWEEN {west:.8f} AND {east:.8f} """
-            f"""AND CASE WHEN c."DdN"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c."DdN"::numeric END BETWEEN {south:.8f} AND {north:.8f} {category}"""
-            f'ORDER BY d."DeaDate" DESC, c."_id" LIMIT {limit + 1}')
+            + _transaction_scope(bounds, kind)
+            + f'ORDER BY d."DeaDate" DESC, c."_id" LIMIT {limit + 1}')
+
 
 
 def _transaction_collection(records, bounds, limit, kind):
@@ -133,10 +136,10 @@ def _transaction_collection(records, bounds, limit, kind):
                        "note": "Reģistrēti pirkuma darījumi; objekta centroīds. Summa attiecas uz visu darījumu."}}
 
 
-def _fetch(bounds, limit, kind="newBuildings"):
-    request = Request(_ENDPOINT + "?" + urlencode({"sql": _query(bounds, limit, kind)}),
+def _fetch_sql(query, limit, timeout=8):
+    request = Request(_ENDPOINT + "?" + urlencode({"sql": query}),
                       headers={"Accept": "application/json", "User-Agent": "Salikums/1.0 public-map"})
-    with _HTTP.open(request, timeout=8) as response:
+    with _HTTP.open(request, timeout=timeout) as response:
         raw = response.read(_MAX_BYTES + 1)
     if len(raw) > _MAX_BYTES:
         raise ValueError("Oversized source response")
@@ -144,9 +147,69 @@ def _fetch(bounds, limit, kind="newBuildings"):
     if not isinstance(data, dict) or data.get("success") is not True:
         raise ValueError("Invalid source response")
     records = data.get("result", {}).get("records")
-    if not isinstance(records, list) or len(records) > limit + 1:
+    if not isinstance(records, list) or len(records) > limit:
         raise ValueError("Invalid source records")
     return records
+
+
+def _fetch(bounds, limit, kind="newBuildings"):
+    return _fetch_sql(_query(bounds, limit, kind), limit + 1)
+
+
+# Two fixed national grids keep both remote work and payloads bounded. Aggregates
+# represent source objects, not unique sales: a sale can contain several objects.
+_LATVIA = (20.9, 55.6, 28.3, 58.15)
+_OVERVIEW_MAX = 5000
+_OVERVIEW_TTL = 3600
+_OVERVIEW_LOCKS = {kind: threading.Lock() for kind in ("newBuildings", *_KINDS, *_TRANSACTIONS)}
+
+
+def _overview_grid(zoom):
+    return (0.25, 0.15) if zoom < 8 else (0.1, 0.06)
+
+
+def _overview_query(kind, grid):
+    dx, dy = grid
+    if kind in _TRANSACTIONS:
+        objects = ('SELECT DISTINCT c."_id", c."DdE"::numeric AS lng, c."DdN"::numeric AS lat '
+                   + _transaction_scope(_LATVIA, kind))
+    else:
+        resource = _RESOURCE if kind == "newBuildings" else _OBJECT_RESOURCE
+        condition = "" if kind == "newBuildings" else f" AND \"Buvniecibas_veids\" = '{_KINDS[kind]}'"
+        objects = (f'SELECT "{_LNG}" AS lng, "{_LAT}" AS lat FROM "{resource}" '
+                   f'WHERE "{_LNG}" BETWEEN 20.9 AND 28.3 AND "{_LAT}" BETWEEN 55.6 AND 58.15{condition}')
+    return (f'SELECT floor(lng / {dx}) AS x, floor(lat / {dy}) AS y, count(*) AS count '
+            f'FROM ({objects}) objects GROUP BY 1, 2 ORDER BY 1, 2 LIMIT {_OVERVIEW_MAX + 1}')
+
+
+def _overview_collection(records, kind, grid):
+    if len(records) > _OVERVIEW_MAX:
+        raise ValueError("Incomplete overview")
+    dx, dy = grid
+    result = _collection([], _LATVIA, 500, kind)
+    seen = set()
+    total = 0
+    for row in records:
+        try:
+            x, y, count = (int(row[key]) for key in ("x", "y", "count"))
+            if any(isinstance(row[key], bool) or float(row[key]) != val for key, val in (("x", x), ("y", y), ("count", count))):
+                raise ValueError
+        except (ValueError, TypeError, KeyError, OverflowError):
+            raise ValueError("Invalid aggregate") from None
+        west, south = round(x * dx, 8), round(y * dy, 8)
+        east, north = round(west + dx, 8), round(south + dy, 8)
+        if count <= 0 or count > 100_000_000 or (x, y) in seen or east < 20.9 or west > 28.3 or north < 55.6 or south > 58.15:
+            raise ValueError("Invalid aggregate")
+        seen.add((x, y))
+        total += count
+        result["features"].append({"type": "Feature", "id": f"overview:{x}:{y}",
+            "geometry": {"type": "Point", "coordinates": [round(west + dx / 2, 8), round(south + dy / 2, 8)]},
+            "properties": {"cluster": True, "point_count": count, "count": count,
+                           "title": f"{count} objekti", "expansionZoom": 12,
+                           "cellWest": west, "cellSouth": south, "cellEast": east, "cellNorth": north}})
+    result.update(mode="overview", aggregates=True, total=total, countScope="objects", limit=_OVERVIEW_MAX)
+    result["source"]["note"] += " Pārskatā apkopoti objekti režģa šūnās visā Latvijā; punkts rāda šūnas centru, nevis objekta adresi."
+    return result
 
 
 def _collection(records, bounds, limit, kind="newBuildings"):
@@ -183,33 +246,66 @@ def _collection(records, bounds, limit, kind="newBuildings"):
                        "note": "Būvniecības lietas; dati neapliecina pašreiz notiekošus būvdarbus."}}
 
 
-@router.get("/api/v1/map/property-layers/{kind}")
-def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"], bbox: str = Query(max_length=120), limit: int = Query(default=500, ge=1, le=500)):
-    bounds = _bbox(bbox)
-    key = (kind, bounds, limit)
+def _cached_response(key):
     with _LOCK:
         cached = _CACHE.get(key)
         if cached and cached[0] > time.monotonic():
             _CACHE.move_to_end(key)
             return Response(cached[1], media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
-    west, south, east, north = bounds
-    if east < 20.9 or west > 28.3 or north < 55.6 or south > 58.15:
-        return JSONResponse(_collection([], bounds, limit, kind))
-    if not _FETCHES.acquire(timeout=0.1):
-        raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
-    try:
-        result = _collection(_fetch(bounds, limit, kind), bounds, limit, kind)
-    except Exception:
-        raise HTTPException(502, "Slāņa dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
-    finally:
-        _FETCHES.release()
+    return None
+
+
+def _save_response(key, result, ttl):
     encoded = json.dumps(result, ensure_ascii=False, allow_nan=False).encode("utf-8")
     with _LOCK:
-        _CACHE[key] = (time.monotonic() + _TTL, encoded)
+        _CACHE[key] = (time.monotonic() + ttl, encoded)
         _CACHE.move_to_end(key)
         while len(_CACHE) > 32 or sum(len(item[1]) for item in _CACHE.values()) > 8 * 1024 * 1024:
             _CACHE.popitem(last=False)
     return Response(encoded, media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
+
+
+@router.get("/api/v1/map/property-layers/{kind}")
+def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"], bbox: str = Query(max_length=120), limit: int = Query(default=500, ge=1, le=500), zoom: float = Query(default=14, ge=0, le=24)):
+    bounds = _bbox(bbox)
+    west, south, east, north = bounds
+    if east < 20.9 or west > 28.3 or north < 55.6 or south > 58.15:
+        return JSONResponse(_collection([], bounds, limit, kind))
+    overview = zoom < 12 or east - west > 0.5 or north - south > 0.35
+    grid = _overview_grid(zoom)
+    key = (kind, "overview", grid) if overview else (kind, bounds, limit)
+    cached = _cached_response(key)
+    if cached is not None:
+        return cached
+    # Coalesce expensive country aggregates; a second caller reuses the result.
+    overview_lock = _OVERVIEW_LOCKS[kind] if overview else None
+    if overview_lock and not overview_lock.acquire(timeout=25):
+        raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
+    acquired = False
+    try:
+        if overview:
+            cached = _cached_response(key)
+            if cached is not None:
+                return cached
+        acquired = _FETCHES.acquire(timeout=20 if overview else 0.1)
+        if not acquired:
+            raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
+        if overview:
+            records = _fetch_sql(_overview_query(kind, grid), _OVERVIEW_MAX + 1, timeout=20)
+            result = _overview_collection(records, kind, grid)
+        else:
+            result = _collection(_fetch(bounds, limit, kind), bounds, limit, kind)
+            result["mode"] = "detail"
+        return _save_response(key, result, _OVERVIEW_TTL if overview else _TTL)
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(502, "Slāņa dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
+    finally:
+        if acquired:
+            _FETCHES.release()
+        if overview_lock:
+            overview_lock.release()
 
 
 # Certificate CSV has no CKAN datastore. Fetch once lazily, retaining an index of

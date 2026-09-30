@@ -21,7 +21,7 @@ def record(**extra):
             "Buves_nosaukums": "Test ēka", "Buvniecibas_lietas_numurs": "BIS-1-1", **extra}
 
 
-@pytest.mark.parametrize("bbox", ["nan,56.9,24.2,57", "24,56,25,57", "24,57,24.1,56.9", "1,2,3", "24;DROP TABLE,56,24.1,56.1"])
+@pytest.mark.parametrize("bbox", ["nan,56.9,24.2,57", "24,57,24.1,56.9", "1,2,3", "24;DROP TABLE,56,24.1,56.1"])
 def test_invalid_bbox_never_fetch(client, monkeypatch, bbox):
     monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("unexpected fetch"))
     assert client.get("/api/v1/map/property-layers/newBuildings", params={"bbox": bbox}).status_code == 400
@@ -210,3 +210,71 @@ def test_energy_metadata_rejects_offsite_url(monkeypatch):
         def open(self, *args, **kwargs): return BytesIO(json.dumps(data).encode())
     monkeypatch.setattr(layer, "_HTTP", Reply())
     with pytest.raises(ValueError): layer._energy_download_url()
+
+
+@pytest.mark.parametrize("kind", ["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"])
+def test_national_overview_exact_counts_and_bounded_payload(client, monkeypatch, kind):
+    calls = []
+    def fetch(query, limit, timeout=8):
+        calls.append(query)
+        return [{"x": 96, "y": 379, "count": 1201}, {"x": 97, "y": 380, "count": 77}]
+    monkeypatch.setattr(layer, "_fetch_sql", fetch)
+    monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("detail query for national view"))
+    body = client.get(f"/api/v1/map/property-layers/{kind}", params={"bbox": "19,54,30,60", "zoom": 6}).json()
+    assert body["mode"] == "overview" and body["aggregates"] is True
+    assert body["countScope"] == "objects" and body["total"] == 1278
+    assert len(body["features"]) == 2 and body["limited"] is False
+    feature = body["features"][0]
+    assert feature["properties"]["point_count"] == 1201
+    assert feature["properties"]["expansionZoom"] == 12
+    assert feature["properties"]["cellWest"] == 24
+    assert feature["geometry"]["coordinates"] == [24.125, 56.925]
+    assert "address" not in feature["properties"]
+    assert "GROUP BY 1, 2" in calls[0] and "LIMIT 5001" in calls[0]
+    # Reuse national aggregates for a different viewport and requested detail limit.
+    again = client.get(f"/api/v1/map/property-layers/{kind}", params={"bbox": "23,56,25,57", "zoom": 7, "limit": 1})
+    assert again.json() == body and len(calls) == 1
+
+
+def test_overview_uses_exact_transaction_identity_and_category():
+    for kind in layer._TRANSACTIONS:
+        query = layer._overview_query(kind, (0.25, 0.15))
+        assert 'SELECT DISTINCT c."_id"' in query
+        assert 'ON c."DeaId" = d."DeaId"' in query
+        assert 'DeaAmount' not in query
+        if kind == "apartmentTransactions":
+            assert 'd."ObjType" = \'Dz\' ' in query
+        elif kind == "landTransactions":
+            assert 'ParCadNrList' in query
+        else:
+            assert 'LTRIM' in query
+
+
+def test_wide_bounds_auto_overview_and_resolutions_cached_separately(client, monkeypatch):
+    queries = []
+    monkeypatch.setattr(layer, "_fetch_sql", lambda query, *a, **kw: queries.append(query) or [])
+    for zoom in (6, 7, 8, 11, 14):
+        result = client.get("/api/v1/map/property-layers/newBuildings", params={"bbox": "20.9,55.6,28.3,58.15", "zoom": zoom})
+        assert result.status_code == 200 and result.json()["mode"] == "overview"
+    assert len(queries) == 2
+    assert "lng / 0.25" in queries[0] and "lng / 0.1" in queries[1]
+
+
+@pytest.mark.parametrize("rows", [[{"x": 96, "y": 379, "count": 0}], [{"x": 96, "y": 379, "count": 1.5}], [{"x": True, "y": 379, "count": 2}], [{"x": 1, "y": 1, "count": 2}], [{"x": 96, "y": 379, "count": 1}] * 2])
+def test_overview_never_silently_accepts_bad_aggregates(rows):
+    with pytest.raises(ValueError):
+        layer._overview_collection(rows, "newBuildings", (0.25, 0.15))
+
+
+def test_failed_overview_retries_and_releases_singleflight(client, monkeypatch):
+    calls = []
+    def fetch(*a, **kw):
+        calls.append(1)
+        if len(calls) == 1:
+            raise TimeoutError
+        return []
+    monkeypatch.setattr(layer, "_fetch_sql", fetch)
+    params = {"bbox": "20.9,55.6,28.3,58.15", "zoom": 6}
+    assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 502
+    assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 200
+    assert len(calls) == 2

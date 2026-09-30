@@ -6,7 +6,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "BIS jaunbūvju lietas ar avotā norādītām koordinātēm. Ietver arī senākas lietas; neapliecina pašreiz notiekošus būvdarbus.",
     dataUrl: "/api/v1/map/property-layers/newBuildings",
-    minzoom: 12,
+    minzoom: 4,
     color: "#2563a6",
     group: "Būvniecība",
     sourceUrl: "https://data.gov.lv/dati/dataset/bis_04lylzfvt9f25h4divvcfq",
@@ -18,7 +18,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "BIS objekti ar būvniecības veidu Pārbūve. Ietver arī senākas lietas; neapliecina pašreiz notiekošus būvdarbus.",
     dataUrl: "/api/v1/map/property-layers/reconstruction",
-    minzoom: 12,
+    minzoom: 4,
     color: "#087e80",
     group: "Būvniecība",
     sourceUrl: "https://data.gov.lv/dati/dataset/bis_tln9s3hrpjlnucmjip9r3g",
@@ -30,7 +30,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "BIS objekti ar būvniecības veidu Nojaukšana. Lietas esība neapliecina, ka ēka jau nojaukta.",
     dataUrl: "/api/v1/map/property-layers/demolition",
-    minzoom: 12,
+    minzoom: 4,
     color: "#bc4242",
     group: "Būvniecība",
     sourceUrl: "https://data.gov.lv/dati/dataset/bis_tln9s3hrpjlnucmjip9r3g",
@@ -42,7 +42,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "VZD reģistrēti dzīvokļu pirkuma darījumi; punkts norāda ēkas centroīdu. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
     dataUrl: "/api/v1/map/property-layers/apartmentTransactions",
-    minzoom: 12,
+    minzoom: 4,
     color: "#7d39a2",
     group: "Darījumi",
     sourceUrl: "https://data.gov.lv/dati/dataset/darijumi-ar-telpu-grupam",
@@ -54,7 +54,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "VZD reģistrēti zemes pirkuma darījumi; punkts norāda zemes vienības centru. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
     dataUrl: "/api/v1/map/property-layers/landTransactions",
-    minzoom: 12,
+    minzoom: 4,
     color: "#99600a",
     group: "Darījumi",
     sourceUrl: "https://data.gov.lv/dati/dataset/darijumi-ar-zemes-vienibam",
@@ -66,7 +66,7 @@ export const PROPERTY_OVERLAYS = {
     description:
       "VZD darījumi ar zemi un būvēm; ietver arī nedzīvojamās ēkas. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
     dataUrl: "/api/v1/map/property-layers/houseTransactions",
-    minzoom: 12,
+    minzoom: 4,
     color: "#bf551c",
     group: "Darījumi",
     sourceUrl:

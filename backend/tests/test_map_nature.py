@@ -18,6 +18,7 @@ from atlas import map_nature as nature
 def reset():
     nature._CACHE.clear()
     nature._FLIGHTS.clear()
+    nature._OVERVIEWS.clear()
 
 
 def client():
@@ -29,7 +30,7 @@ def client():
 def test_unlisted_layers_and_invalid_requests_never_fetch(monkeypatch):
     monkeypatch.setattr(nature, '_download', lambda _: pytest.fail('unexpected fetch'))
     c = client()
-    for path in ('species/inspect?lng=24&lat=57', 'habitats/16/1/1.png', 'protectedAreas/7/1/1.png', 'notableTrees/13/-1/1.png', 'notableTrees/19/1/1.png', 'notableTrees/13/8192/1.png'):
+    for path in ('species/inspect?lng=24&lat=57', 'habitats/16/1/1.png', 'protectedAreas/3/1/1.png', 'notableTrees/13/-1/1.png', 'notableTrees/19/1/1.png', 'notableTrees/13/8192/1.png'):
         assert c.get('/api/v1/map/nature/'+path).status_code in (400,404)
     for query in ('lng=NaN&lat=57', 'lng=24&lat=90', 'lng=0&lat=57'):
         assert c.get('/api/v1/map/nature/notableTrees/inspect?'+query).status_code == 422
@@ -111,3 +112,78 @@ def test_cache_byte_limit_and_expiry(monkeypatch):
 def test_redirects_are_rejected():
     with pytest.raises(ValueError):
         nature._NoRedirect().redirect_request(None,None,302,'',{},'https://untrusted.example')
+
+
+def test_national_overview_is_cached_paginated_and_geometry_only(monkeypatch):
+    urls = []
+    def download(url):
+        urls.append(url)
+        offset = int(parse_qs(urlparse(url).query)['resultOffset'][0])
+        features = [{'attributes': {'OBJECTID': offset + i + 1}, 'geometry': {'x': 2680000+i, 'y': 7760000}} for i in range(3000 if offset == 0 else 1)]
+        return json.dumps({'features': features, 'exceededTransferLimit': offset == 0}).encode()
+    monkeypatch.setattr(nature, '_download', download)
+    data = nature._tile('notableTrees', 6, 36, 19)
+    assert Image.open(BytesIO(data)).getchannel('A').getbbox()
+    assert len(nature._overview_points('notableTrees')) == 3001
+    assert len(urls) == 2
+    params = parse_qs(urlparse(urls[1]).query)
+    assert params['resultOffset'] == ['3000']
+    assert params['outFields'] == ['OBJECTID']
+    assert params['outSR'] == ['3857']
+    assert params['geometryPrecision'] == ['0']
+    assert '/7/query?' in urls[1]
+
+
+def test_overview_polygon_marker_uses_generalized_geometry():
+    assert nature._representative_point({'rings': [[[2600000,7600000],[2600020,7600000],[2600020,7600010],[2600000,7600000]]]}) == (2600010,7600005)
+    for geometry in ({'x': float('nan'), 'y': 7760000}, {'x': 0, 'y': 0}, {'rings': []}):
+        with pytest.raises(ValueError):
+            nature._representative_point(geometry)
+
+
+def test_incomplete_overview_does_not_cache_partial_points(monkeypatch):
+    monkeypatch.setattr(nature, '_download', lambda _: json.dumps({'features': [], 'exceededTransferLimit': True}).encode())
+    with pytest.raises(ValueError):
+        nature._overview_points('notableTrees')
+    assert not nature._OVERVIEWS
+
+
+def test_overview_invalid_duplicate_pagination_is_rejected(monkeypatch):
+    feature = {'attributes': {'OBJECTID': 1}, 'geometry': {'x': 2680000, 'y': 7760000}}
+    monkeypatch.setattr(nature, '_download', lambda _: json.dumps({'features': [feature], 'exceededTransferLimit': True}).encode())
+    with pytest.raises(ValueError, match='pagination'):
+        nature._overview_points('notableTrees')
+    assert not nature._OVERVIEWS
+
+
+def test_national_zoom_route_returns_overview_without_official_export(monkeypatch):
+    monkeypatch.setattr(nature, '_overview_points', lambda _: ((2680000,7760000),))
+    monkeypatch.setattr(nature, '_download', lambda _: pytest.fail('no suppressed export'))
+    response = client().get('/api/v1/map/nature/notableTrees/4/9/4.png')
+    assert response.status_code == 200
+    assert Image.open(BytesIO(response.content)).getchannel('A').getbbox()
+
+
+def test_neighbouring_overview_tiles_share_one_snapshot(monkeypatch):
+    calls = []
+    def download(url):
+        calls.append(url)
+        time.sleep(.02)
+        return json.dumps({'features': [{'attributes': {'OBJECTID': 1}, 'geometry': {'x': 2680000, 'y': 7760000}}]}).encode()
+    monkeypatch.setattr(nature, '_download', download)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda _: nature._overview_points('notableTrees'), range(8)))
+    assert all(result == ((2680000, 7760000),) for result in results)
+    assert len(calls) == 1
+
+
+def test_overview_does_not_compete_for_detail_export_slots(monkeypatch):
+    monkeypatch.setattr(nature, '_overview_points', lambda _: ((2680000, 7760000),))
+    for _ in range(6):
+        assert nature._SLOTS.acquire(blocking=False)
+    try:
+        response = client().get('/api/v1/map/nature/notableTrees/4/9/4.png')
+        assert response.status_code == 200
+    finally:
+        for _ in range(6):
+            nature._SLOTS.release()

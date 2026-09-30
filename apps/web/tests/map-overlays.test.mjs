@@ -77,7 +77,8 @@ test("clicks are bounded in the verified CRS and service failures remain errors"
     /koordinātas/,
   );
   assert.ok(
-    MAP_OVERLAYS.restrictions.tileUrl.includes("BBOX={bbox-epsg-3857}"),
+    MAP_OVERLAYS.restrictions.tileUrl ===
+      "/api/v1/map/planning/restrictions/{z}/{x}/{y}.png",
   );
 });
 
@@ -94,8 +95,8 @@ test("local and detailed plan tiles and inspections apply the same verified docu
     await inspectOverlay(kind, 24.12, 56.95, new AbortController().signal);
     assert.equal(urls.at(-1).searchParams.get("CQL_FILTER"), `kods='${code}'`);
     assert.equal(
-      new URL(MAP_OVERLAYS[kind].tileUrl).searchParams.get("CQL_FILTER"),
-      `kods='${code}'`,
+      MAP_OVERLAYS[kind].tileUrl,
+      `/api/v1/map/planning/${kind}/{z}/{x}/{y}.png`,
     );
   }
 });
@@ -123,4 +124,11 @@ test("planning document details preserve approval dates and construct only offic
       (f) => f.label === "Apstiprināts" && f.value === "12.02.2025.",
     ),
   );
+});
+
+test("national planning layers are visible and explain the overview symbols", () => {
+  for (const [kind, layer] of Object.entries(MAP_OVERLAYS)) {
+    assert.equal(layer.minzoom, 4);
+    if (kind !== "zoning") assert.match(layer.description, /vienā slāņa krāsā/);
+  }
 });

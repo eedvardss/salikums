@@ -175,3 +175,47 @@ test("cancelled requests cannot populate the cache", () => {
   rememberMapViewport(cache, "land", ready(), 15, {}, abort.signal, 1000);
   assert.equal(cache.size, 0);
 });
+
+test("whole Latvia selects bounded national aggregates instead of rejecting the view", async () => {
+  const { planPropertyViewport } = await import("../lib/map-viewport.ts");
+  const plan = planPropertyViewport([19, 54, 30, 60], 6);
+  assert.equal(plan.status, "ready");
+  assert.equal(plan.overview, true);
+  assert.deepEqual(plan.query, [20.9, 55.6, 28.3, 58.15]);
+  assert.equal(plan.queryZoom, 6);
+});
+
+test("national pans and fractional zooms reuse the same aggregate cache", async () => {
+  const { planPropertyViewport } = await import("../lib/map-viewport.ts");
+  const cache = new Map();
+  const plan = planPropertyViewport([21, 56, 27, 58], 6);
+  const data = { mode: "overview", total: 61053, features: [] };
+  rememberMapViewport(
+    cache,
+    "newBuildings",
+    plan,
+    plan.queryZoom,
+    data,
+    signal(),
+  );
+  for (const zoom of [6.1, 6.9, 7.9]) {
+    const moved = planPropertyViewport([22, 56, 28, 59], zoom);
+    assert.equal(
+      findMapViewport(cache, "newBuildings", moved.viewport, moved.queryZoom),
+      data,
+    );
+  }
+  const closer = planPropertyViewport(bounds, 8);
+  assert.equal(
+    findMapViewport(cache, "newBuildings", closer.viewport, closer.queryZoom),
+    undefined,
+  );
+});
+
+test("street zoom returns individual objects while large screens still receive overview", async () => {
+  const { planPropertyViewport } = await import("../lib/map-viewport.ts");
+  assert.equal(planPropertyViewport(bounds, 13).overview, false);
+  assert.equal(planPropertyViewport([21, 56, 27, 58], 12).overview, true);
+  assert.equal(planPropertyViewport([0, 0, 1, 1], 6).status, "outside");
+  assert.equal(planPropertyViewport(bounds, NaN).status, "invalid");
+});

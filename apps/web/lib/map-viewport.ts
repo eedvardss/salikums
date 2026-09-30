@@ -132,3 +132,30 @@ export function rememberMapViewport<T>(
   });
   while (cache.size > CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
 }
+
+/** National aggregates are reused across pans; detailed objects retain bounded queries. */
+export function planPropertyViewport(bounds: readonly number[], zoom: number) {
+  const detail = planMapViewport(bounds);
+  if (
+    detail.status === "invalid" ||
+    detail.status === "outside" ||
+    !Number.isFinite(zoom)
+  )
+    return {
+      status:
+        detail.status === "outside"
+          ? ("outside" as const)
+          : ("invalid" as const),
+    };
+  if (zoom < 12 || detail.status === "too-wide") {
+    const country: MapBounds = [20.9, 55.6, 28.3, 58.15];
+    return {
+      status: "ready" as const,
+      viewport: country,
+      query: country,
+      queryZoom: zoom < 8 ? 6 : 10,
+      overview: true,
+    };
+  }
+  return { ...detail, queryZoom: zoom, overview: false };
+}

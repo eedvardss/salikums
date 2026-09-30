@@ -11,7 +11,7 @@ function dap(
 ) {
   return {
     label,
-    description,
+    description: `${description} Attālinājumā — objektu aptuvenās atrašanās vietas, tuvplānā — avota ģeometrija.`,
     minzoom,
     maxzoom: 18,
     group: "Daba un mežs",
@@ -27,28 +27,28 @@ export const NATURE_OVERLAYS = {
     "protectedAreas",
     "Aizsargājamās teritorijas",
     "DAP īpaši aizsargājamo dabas teritoriju pamatrobežas. Robeža pati par sevi nenosaka visus izmantošanas ierobežojumus.",
-    8,
+    4,
     "ipasi-aizsargajamas-dabas-teritorijas",
   ),
   natureMonuments: dap(
     "natureMonuments",
     "Dabas pieminekļi",
     "DAP dabas pieminekļu teritorijas, tostarp aizsargājamie koki un ģeoloģiskie objekti. Klikšķiniet objektā, lai skatītu avota informāciju.",
-    12,
+    4,
     "ipasi-aizsargajamas-dabas-teritorijas",
   ),
   notableTrees: dap(
     "notableTrees",
     "Dižkoki un citi vērtīgie koki",
     "Ozola publiski pieejamie koku ieraksti. Ne katrs reģistrētais koks ir dižkoks; juridisko statusu pārbaudiet avotā.",
-    13,
+    4,
     "aizsargajamie-koki",
   ),
   forestStands: {
     label: "Meža nogabali",
     group: "Daba un mežs",
     inspectable: true,
-    minzoom: 12,
+    minzoom: 4,
     description:
       "VMD inventarizēto meža zemju nogabali (INSPIRE). Šis avots nesatur koku vecumu, sugu sastāvu vai visus ciršanas ierobežojumus.",
     sourceUrl: "https://data.gov.lv/dati/dataset/mea-zemes-inspire-wms",

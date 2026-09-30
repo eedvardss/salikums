@@ -6,6 +6,7 @@ const TAPIS_SOURCE =
 const LIMIT = 6;
 
 function overlay(
+  kind: string,
   layer: string,
   label: string,
   description: string,
@@ -15,13 +16,17 @@ function overlay(
   return {
     layer,
     label,
-    description,
+    description:
+      description +
+      (kind === "zoning"
+        ? ""
+        : " Latvijas pārskatā teritorijas parādītas vienā slāņa krāsā; tuvinot redzami avota detalizētie apzīmējumi."),
     group: "Teritorijas plānojums",
     filter,
     sourceUrl: TAPIS_SOURCE,
     attribution: "TAPIS / VDAA · CC0",
     // 900913 is the service's advertised Web Mercator alias.
-    tileUrl: `${TAPIS_ENDPOINT}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:900913&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}${filter ? `&CQL_FILTER=${encodeURIComponent(filter)}` : ""}`,
+    tileUrl: `/api/v1/map/planning/${kind}/{z}/{x}/{y}.png`,
     legendUrl: `${TAPIS_ENDPOINT}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=${layer}&FORMAT=image/png`,
     minzoom,
   };
@@ -29,41 +34,47 @@ function overlay(
 
 export const MAP_OVERLAYS = {
   zoning: overlay(
+    "zoning",
     "funkcionalais_zonejums",
     "Zonējums",
     "TAPIS funkcionālais zonējums. Klikšķiniet kartē, lai skatītu zonas kodu un plānošanas dokumentu.",
-    8,
+    4,
   ),
   restrictions: overlay(
+    "restrictions",
     "apgrutinatas_teritorijas",
     "Apgrūtinājumi",
     "TAPIS plānošanas dokumentu apgrūtinātās teritorijas. Slānis neatspoguļo visus ATIS vai Kadastra apgrūtinājumus.",
-    13,
+    4,
   ),
   specialConditions: overlay(
+    "specialConditions",
     "teritorijas_ar_ipasiem_noteikumiem",
     "Īpašie noteikumi",
     "TAPIS teritorijas ar īpašiem noteikumiem (TIN). Nosacījumus pārbaudiet norādītajā plānošanas dokumentā.",
-    12,
+    4,
   ),
   riskZones: overlay(
+    "riskZones",
     "riska_teritorijas",
     "Riska teritorijas",
     "TAPIS plānošanas dokumentos norādītās riska teritorijas. Slānis nav aktuālo negadījumu vai visu vides risku uzskaitījums.",
-    13,
+    4,
   ),
   localPlans: overlay(
+    "localPlans",
     "speka_esosu_planojumu_teritorijas",
     "Lokālplānojumi",
     "Spēkā esošo lokālplānojumu robežas pēc TAPIS dokumenta veida koda 40603. Klikšķini teritorijā, lai skatītu dokumentu un tā datumu.",
-    10,
+    4,
     "kods='40603'",
   ),
   detailedPlans: overlay(
+    "detailedPlans",
     "speka_esosu_planojumu_teritorijas",
     "Detālplānojumi",
     "Spēkā esošo detālplānojumu robežas pēc TAPIS dokumenta veida koda 40605. Robeža pati par sevi nenosaka atļauto apbūvi; pārbaudi dokumentu.",
-    10,
+    4,
     "kods='40605'",
   ),
 };

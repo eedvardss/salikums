@@ -35,7 +35,7 @@ def riga(z=17):
 
 def test_invalid_requests_never_download(client, monkeypatch):
     monkeypatch.setattr(cad,'_download',lambda _:pytest.fail('download'))
-    for path in ['unknown/17/1/1.png','parcels/5/1/1.png','parcels/21/1/1.png','buildings/17/-1/1.png','parcels/17/131072/1.png']:
+    for path in ['unknown/17/1/1.png','parcels/3/1/1.png','parcels/21/1/1.png','buildings/17/-1/1.png','parcels/17/131072/1.png']:
         assert client.get('/api/v1/map/cadastre/'+path).status_code in (400,404)
     assert client.get('/api/v1/map/cadastre/parcels/inspect?lng=nan&lat=57').status_code==422
     assert client.get('/api/v1/map/cadastre/parcels/inspect?lng=24&lat=90').status_code==422
@@ -173,3 +173,18 @@ def test_urllib_total_body_budget(monkeypatch):
     monkeypatch.setattr(cad,'_CLIENT',None);monkeypatch.setattr(cad,'_HTTP',Fake())
     monkeypatch.setattr(cad.time,'monotonic',lambda:next(clock))
     with pytest.raises(ValueError,match='budget'):cad._download('https://geo-dpps.viss.gov.lv/fixed')
+
+
+@pytest.mark.parametrize('kind', ['parcels', 'buildings'])
+def test_national_tiles_apply_fixed_overview_style_with_official_geometry(client, monkeypatch, kind):
+    requests=[]
+    monkeypatch.setattr(cad, '_download', lambda url, **options: requests.append((url,options)) or png())
+    response=client.get(f'/api/v1/map/cadastre/{kind}/4/9/4.png')
+    assert response.status_code == 200
+    params=parse_qs(urlparse(requests[0][0]).query)
+    assert params['LAYERS'] == [cad._SOURCES[kind][1]]
+    sld=params['SLD_BODY'][0]
+    assert '<ogc:PropertyName>geom</ogc:PropertyName>' in sld
+    assert 'ScaleDenominator' not in sld
+    assert 'TextSymbolizer' not in sld
+    assert requests[0][1] == {'overview': True}

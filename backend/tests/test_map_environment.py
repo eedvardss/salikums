@@ -84,3 +84,15 @@ def test_polygon_hole_remains_unselected():
 def test_unknown_pollution_category_is_not_relabelled_potential():
     with pytest.raises(ValueError):
         env.parse_records('pollutionHistorical', CSV.replace('Piesārņota vieta'.encode(), b'Unknown'))
+
+
+@pytest.mark.parametrize('kind', ['pollutionHistorical', 'degradedBuildings'])
+def test_national_overview_preserves_tiny_object_locations(kind):
+    points = [(24.12, 56.96)] if kind == 'pollutionHistorical' else [(24.12,56.96),(24.12001,56.96),(24.12001,56.96001),(24.12,56.96)]
+    record = env._record('example', 'Example', 'Piesārņota vieta', points, [])
+    with patch.object(env, 'records_for', return_value=(record,)):
+        response = env.environment_tile(kind, 4, 9, 4)
+    image = Image.open(BytesIO(response.body))
+    assert image.getchannel('A').getbbox()
+    with pytest.raises(HTTPException):
+        env.environment_tile(kind, 3, 4, 2)

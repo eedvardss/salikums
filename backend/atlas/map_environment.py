@@ -160,6 +160,14 @@ def render_tile(kind, z, x, y):
             color = '#b42318' if record.category == 'Piesārņota vieta' else '#bc7416'
             draw.ellipse((px-4, py-4, px+4, py+4), fill=color, outline='white', width=1)
         else:
+            # At national scale a building footprint is smaller than one pixel.
+            # Show its location rather than letting raster rounding erase it.
+            pixel_width = (record.bbox[2] - record.bbox[0]) / width * 256
+            pixel_height = (record.bbox[3] - record.bbox[1]) / width * 256
+            if max(pixel_width, pixel_height) < 4:
+                px, py = points[0]
+                draw.ellipse((px-3, py-3, px+3, py+3), fill=(172, 35, 35, 220), outline='white', width=1)
+                continue
             if not record.holes:
                 draw.polygon(points, fill=(172, 35, 35, 135), outline=(140, 20, 20, 255), width=2)
             else:
@@ -188,7 +196,7 @@ def _inside(point, ring):
 def environment_tile(kind: str, z: int, x: int, y: int):
     if kind not in SOURCES:
         raise HTTPException(404, 'Nezināms slānis')
-    if not 6 <= z <= 19 or not 0 <= x < (1 << z) or not 0 <= y < (1 << z):
+    if not 4 <= z <= 19 or not 0 <= x < (1 << z) or not 0 <= y < (1 << z):
         raise HTTPException(400, 'Nederīga kartes koordināta')
     key = (kind, z, x, y)
     with _TILE_LOCK:

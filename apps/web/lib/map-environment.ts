@@ -24,7 +24,7 @@ function wms(
     attribution: "LVĢMC / ĢEO Latvija · CC0",
     tileUrl: `${endpoint}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=${layer}&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:3857&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}`,
     legendUrl: `${endpoint}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=${layer}&FORMAT=image/png`,
-    minzoom: 9,
+    minzoom: 4,
   };
 }
 function snapshot(
@@ -46,7 +46,7 @@ function snapshot(
     tileUrl: `/api/v1/map/environment/${kind}/{z}/{x}/{y}.png`,
     legendUrl: undefined,
     maxzoom: 19,
-    minzoom: kind === "degradedBuildings" ? 14 : 10,
+    minzoom: 4,
   };
 }
 

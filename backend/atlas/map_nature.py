@@ -10,12 +10,12 @@ from urllib.parse import urlencode
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fastapi import APIRouter, HTTPException, Query, Response
-from PIL import Image
+from PIL import Image, ImageDraw
 
 router = APIRouter(prefix="/api/v1/map/nature", tags=["map"])
 _BASE = "https://ozols.gov.lv/arcgis/rest/services/OZOLS_DABASDATI_PUB_DATU_APMAINA/MapServer"
 # Explicitly exclude species observations, habitats and microreserve attributes.
-LAYERS = {"protectedAreas": (4, 8), "natureMonuments": (5, 12), "notableTrees": (7, 13)}
+LAYERS = {"protectedAreas": (4, 4), "natureMonuments": (5, 4), "notableTrees": (7, 4)}
 _FIELDS = {
     "protectedAreas": ("OBJECTID", "NAME", "CATEGORY", "SITE_CODE", "AREA_DOC", "ESTABLISH_DATE"),
     "natureMonuments": ("OBJECTID", "LOCALNAME", "CATEGORY", "SPECIES_LV", "HEIGHT", "VOLUME", "ATIS_DESCRIPTION"),
@@ -28,6 +28,12 @@ _FLIGHTS: dict[str, Future] = {}
 _LOCK = threading.Lock()
 _SLOTS = threading.BoundedSemaphore(6)
 _TTL = 3600
+# The official renderer suppresses small features at national scales. Keep a
+# bounded, geometry-only overview snapshot instead of issuing blank exports.
+_DETAIL_ZOOM = {"protectedAreas": 8, "natureMonuments": 12, "notableTrees": 13}
+_OVERVIEWS = {}
+_OVERVIEW_LOCKS = {kind: threading.Lock() for kind in LAYERS}
+_OVERVIEW_LIMIT = 60000
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -46,7 +52,7 @@ def _download(url: str) -> bytes:
     return data
 
 
-def _cached(key: str, load) -> bytes:
+def _cached(key: str, load, *, use_slots: bool = True) -> bytes:
     with _LOCK:
         item = _CACHE.get(key)
         if item and item[0] > time.monotonic():
@@ -55,8 +61,8 @@ def _cached(key: str, load) -> bytes:
         _CACHE.pop(key, None)
         flight = _FLIGHTS.get(key)
     if flight is not None:
-        return flight.result(timeout=9)
-    if not _SLOTS.acquire(timeout=1):
+        return flight.result(timeout=30)
+    if use_slots and not _SLOTS.acquire(timeout=1):
         raise HTTPException(503, "Dabas datu avots ir aizņemts; mēģiniet vēlreiz")
     owner = False
     try:
@@ -71,7 +77,7 @@ def _cached(key: str, load) -> bytes:
                 _FLIGHTS[key] = flight
                 owner = True
         if not owner:
-            return flight.result(timeout=9)
+            return flight.result(timeout=30)
         try:
             data = load()
             with _LOCK:
@@ -87,7 +93,8 @@ def _cached(key: str, load) -> bytes:
             with _LOCK:
                 _FLIGHTS.pop(key, None)
     finally:
-        _SLOTS.release()
+        if use_slots:
+            _SLOTS.release()
 
 
 def _kind(kind: str):
@@ -116,6 +123,8 @@ def _tile(kind: str, z: int, x: int, y: int):
     # Latvia's bounding box in Web Mercator, deliberately slightly generous.
     if east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000:
         return _blank()
+    if z < _DETAIL_ZOOM[kind]:
+        return _overview_tile(kind, bounds)
     params = {"f": "image", "bbox": ",".join(map(str, bounds)), "bboxSR": 3857,
               "imageSR": 3857, "size": "256,256", "format": "png32", "transparent": "true",
               "layers": f"show:{layer}"}
@@ -127,13 +136,103 @@ def _tile(kind: str, z: int, x: int, y: int):
     return data
 
 
+def _representative_point(geometry):
+    """Generalized polygon centre is for overview markers, never hit testing."""
+    if not isinstance(geometry, dict):
+        raise ValueError("Invalid overview geometry")
+    if "x" in geometry and "y" in geometry:
+        point = (geometry["x"], geometry["y"])
+    else:
+        rings = geometry.get("rings")
+        if not isinstance(rings, list) or not rings or not isinstance(rings[0], list) or not rings[0]:
+            raise ValueError("Invalid overview rings")
+        vertices = rings[0]
+        if len(vertices) > 10000:
+            raise ValueError("Overview geometry exceeds budget")
+        for vertex in vertices:
+            if not isinstance(vertex, list) or len(vertex) != 2 or any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in vertex):
+                raise ValueError("Invalid overview vertex")
+        # A bounding-box centre is stable for small, possibly simplified rings.
+        point = ((min(v[0] for v in vertices) + max(v[0] for v in vertices)) / 2,
+                 (min(v[1] for v in vertices) + max(v[1] for v in vertices)) / 2)
+    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in point):
+        raise ValueError("Invalid overview coordinates")
+    if not (2200000 <= point[0] <= 3300000 and 7300000 <= point[1] <= 8200000):
+        raise ValueError("Overview outside Latvia")
+    return point
+
+
+def _overview_points(kind):
+    lock = _OVERVIEW_LOCKS[kind]
+    if not lock.acquire(timeout=25):
+        raise HTTPException(503, "Dabas pārskats vēl tiek ielādēts")
+    try:
+        cached = _OVERVIEWS.get(kind)
+        if cached and cached[0] > time.monotonic():
+            return cached[1]
+        layer, _ = _kind(kind)
+        points, seen = [], set()
+        deadline = time.monotonic() + 20
+        for offset in range(0, _OVERVIEW_LIMIT, 3000):
+            if time.monotonic() > deadline:
+                raise ValueError("Overview source deadline exceeded")
+            params = {"f": "json", "where": "1=1", "outFields": "OBJECTID",
+                      "returnGeometry": "true", "outSR": 3857,
+                      "maxAllowableOffset": 2500, "geometryPrecision": 0,
+                      "resultRecordCount": 3000, "resultOffset": offset,
+                      "orderByFields": "OBJECTID ASC"}
+            raw = json.loads(_download(f"{_BASE}/{layer}/query?{urlencode(params)}"))
+            features = raw.get("features") if isinstance(raw, dict) else None
+            if not isinstance(features, list) or "error" in raw or len(features) > 3000:
+                raise ValueError("Invalid overview response")
+            for feature in features:
+                object_id = feature.get("attributes", {}).get("OBJECTID")
+                if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id in seen:
+                    raise ValueError("Unstable overview pagination")
+                seen.add(object_id)
+                geometry = feature.get("geometry")
+                if geometry is not None:
+                    points.append(_representative_point(geometry))
+            if not raw.get("exceededTransferLimit"):
+                result = tuple(points)
+                _OVERVIEWS[kind] = (time.monotonic() + _TTL, result)
+                return result
+            if not features:
+                raise ValueError("Incomplete overview response")
+        raise ValueError("Overview source exceeds feature budget")
+    finally:
+        lock.release()
+
+
+def _overview_tile(kind, bounds):
+    west, south, east, north = bounds
+    width = east - west
+    image = Image.new("RGBA", (256, 256))
+    draw = ImageDraw.Draw(image)
+    colors = {"protectedAreas": (38, 113, 67, 210), "natureMonuments": (70, 120, 43, 220), "notableTrees": (34, 121, 76, 210)}
+    # Rasterise each pixel location only once, keeping dense national views cheap.
+    pixels = set()
+    for x, y in _overview_points(kind):
+        px, py = round((x-west)/width*256), round((north-y)/width*256)
+        if -2 <= px <= 258 and -2 <= py <= 258:
+            pixels.add((px, py))
+    for px, py in pixels:
+        draw.ellipse((px-2, py-2, px+2, py+2), fill=colors[kind])
+    out = BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
 @router.get("/{kind}/{z}/{x}/{y}.png")
 def nature_tile(kind: str, z: int, x: int, y: int):
     _, minzoom = _kind(kind)
     if not minzoom <= z <= 18 or not 0 <= x < 2**z or not 0 <= y < 2**z:
         raise HTTPException(400, "Nederīga kartes flīze")
     try:
-        data = _cached(f"tile:{kind}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y))
+        # Overview downloads are already serialized per source. Do not occupy
+        # the detail-export slots while neighbouring tiles await that snapshot.
+        data = _cached(f"tile:{kind}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y),
+                       use_slots=z >= _DETAIL_ZOOM[kind])
     except HTTPException:
         raise
     except Exception as exc:

@@ -46,11 +46,14 @@ _CLIENT = httpx.Client(follow_redirects=False, timeout=httpx.Timeout(7, connect=
                        headers={"User-Agent": "Salikums-map/1.0"}) if httpx else None
 
 
-def _download(url: str) -> bytes:
+def _download(url: str, *, overview: bool = False) -> bytes:
+    # A country tile asks the official renderer to generalize much more geometry.
+    # Give only that fixed request a slightly larger first-response budget.
+    seconds, budget = (12, 15) if overview else (7, 10)
     if _CLIENT is None:
         chunks, length = [], 0
-        deadline = time.monotonic() + 10
-        with _HTTP.open(Request(url, headers={"User-Agent": "Salikums-map/1.0"}), timeout=7) as reply:
+        deadline = time.monotonic() + budget
+        with _HTTP.open(Request(url, headers={"User-Agent": "Salikums-map/1.0"}), timeout=seconds) as reply:
             # read1 returns available socket data instead of waiting to fill a
             # large buffer, so trickling bodies cannot evade the total budget.
             read = getattr(reply, "read1", reply.read)
@@ -65,8 +68,9 @@ def _download(url: str) -> bytes:
         data = b"".join(chunks)
     else:
         chunks, length = [], 0
-        deadline = time.monotonic() + 10
-        with _CLIENT.stream("GET", url) as reply:
+        deadline = time.monotonic() + budget
+        options = {"timeout": httpx.Timeout(seconds, connect=3, pool=1)} if overview else {}
+        with _CLIENT.stream("GET", url, **options) as reply:
             reply.raise_for_status()
             for chunk in reply.iter_bytes():
                 length += len(chunk)
@@ -88,7 +92,7 @@ def _cached(key: str, ttl: int, load) -> bytes:
         _CACHE.pop(key, None)
         flight = _FLIGHTS.get(key)
     if flight is not None:
-        return flight.result(timeout=15)
+        return flight.result(timeout=20)
     if not _WORKERS.acquire(timeout=1):
         raise HTTPException(503, "VZD avots ir aizņemts. Mēģiniet vēlreiz.")
     owner = False
@@ -104,7 +108,7 @@ def _cached(key: str, ttl: int, load) -> bytes:
                 _FLIGHTS[key] = flight
                 owner = True
         if not owner:
-            return flight.result(timeout=15)
+            return flight.result(timeout=20)
         try:
             data = load()
             with _LOCK:
@@ -153,7 +157,20 @@ def _tile(kind, z, x, y):
     params = {"SERVICE": "WMS", "VERSION": "1.1.1", "REQUEST": "GetMap", "LAYERS": layer,
               "STYLES": "", "FORMAT": "image/png", "TRANSPARENT": "true", "SRS": "EPSG:3857",
               "WIDTH": 256, "HEIGHT": 256, "BBOX": ",".join(map(str, bounds))}
-    data = _download(endpoint + "?" + urlencode(params))
+    overview = z < 13
+    if overview:
+        # The published default style suppresses geometry below neighbourhood
+        # scale. WMS UserStyle is supported; geom is the official property name.
+        color = "#426c5b" if kind == "parcels" else "#3d4d48"
+        params["SLD_BODY"] = (
+            '<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld" xmlns:ogc="http://www.opengis.net/ogc">'
+            f'<NamedLayer><Name>{layer}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer>'
+            '<Geometry><ogc:PropertyName>geom</ogc:PropertyName></Geometry>'
+            f'<Stroke><CssParameter name="stroke">{color}</CssParameter><CssParameter name="stroke-width">0.4</CssParameter></Stroke>'
+            '</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>'
+        )
+    url = endpoint + "?" + urlencode(params)
+    data = _download(url, overview=True) if overview else _download(url)
     with Image.open(BytesIO(data)) as image:
         if image.format != "PNG" or image.size != (256, 256):
             raise ValueError("Invalid VZD image")
@@ -164,7 +181,7 @@ def _tile(kind, z, x, y):
 @router.get("/{kind}/{z}/{x}/{y}.png")
 def cadastre_tile(kind: str, z: int, x: int, y: int):
     _kind(kind)
-    if not 6 <= z <= 20 or not 0 <= x < 2**z or not 0 <= y < 2**z:
+    if not 4 <= z <= 20 or not 0 <= x < 2**z or not 0 <= y < 2**z:
         raise HTTPException(400, "Nederīga kartes flīze")
     try:
         data = _cached(f"tile:{kind}:{z}:{x}:{y}", 86400, lambda: _tile(kind, z, x, y))
