@@ -8,7 +8,6 @@ import ScrollResults from "./scroll-results";
 import styles from "./universal-search.module.css";
 
 const kinds = {
-  all: "Viss",
   companies: "Uzņēmumi",
   people: "Cilvēki",
   projects: "Projekti",
@@ -16,18 +15,10 @@ const kinds = {
   addresses: "Adreses",
   industries: "Nozares",
 } as const;
-const labels = {
-  companies: "Uzņēmums",
-  people: "Persona",
-  projects: "Projekts",
-  procurement: "Līguma dokuments",
-  addresses: "Adrese",
-  industries: "Nozare",
-};
 type Kind = keyof typeof kinds;
 type Hit = {
   id: string;
-  kind: Exclude<Kind, "all">;
+  kind: Kind;
   title: string;
   description: string;
   href: string;
@@ -49,7 +40,7 @@ const empty: Results = {
   next_offset: null,
 };
 function parseKind(value: string | null): Kind {
-  return value && Object.hasOwn(kinds, value) ? (value as Kind) : "all";
+  return value && Object.hasOwn(kinds, value) ? (value as Kind) : "companies";
 }
 
 export default function UniversalSearch() {
@@ -123,7 +114,7 @@ export default function UniversalSearch() {
       const url = new URL(window.location.href);
       if (q) url.searchParams.set("q", q);
       else url.searchParams.delete("q");
-      if (kind !== "all") url.searchParams.set("kind", kind);
+      if (kind !== "companies") url.searchParams.set("kind", kind);
       else url.searchParams.delete("kind");
       if (url.href !== window.location.href)
         window.history.replaceState(null, "", url);
@@ -234,26 +225,6 @@ export default function UniversalSearch() {
           </button>
         ))}
       </div>
-      <nav className={styles.shortcuts} aria-label="Izpētīt datus">
-        <Link href="/companies">
-          <span>
-            Atlasīt uzņēmumus <ArrowRight size={14} aria-hidden="true" />
-          </span>
-          <small>Nozare, algas un izaugsme</small>
-        </Link>
-        <Link href="/funding">
-          <span>
-            Sekot publiskajai naudai <ArrowRight size={14} aria-hidden="true" />
-          </span>
-          <small>ES projekti, maksājumi un līgumi</small>
-        </Link>
-        <Link href="/opportunities">
-          <span>
-            Iepirkumu plāni <ArrowRight size={14} aria-hidden="true" />
-          </span>
-          <small>Plānotie projektu iepirkumi</small>
-        </Link>
-      </nav>
       {query.trim().length > 0 && (
         <div className={styles.results}>
           <div className={styles.meta} aria-live="polite">
@@ -318,12 +289,8 @@ export default function UniversalSearch() {
                         </strong>
                         <span>{item.description}</span>
                       </div>
-                      {(kind === "all" || item.status === "inactive") && (
-                        <span className={styles.type}>
-                          {item.status === "inactive"
-                            ? "Neaktīvs uzņēmums"
-                            : labels[item.kind]}
-                        </span>
+                      {item.status === "inactive" && (
+                        <span className={styles.type}>Neaktīvs uzņēmums</span>
                       )}
                       <ArrowRight size={15} aria-hidden="true" />
                     </Link>

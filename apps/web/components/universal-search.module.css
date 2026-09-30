@@ -31,34 +31,6 @@
   color: var(--green);
   background: #eef3f0;
 }
-.shortcuts {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 14px 28px;
-  margin: 21px 0 0;
-  font-size: 14px;
-}
-.shortcuts a {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-block: 4px;
-  color: var(--green);
-}
-.shortcuts a > span {
-  display: inline-flex;
-  gap: 7px;
-  align-items: center;
-}
-.shortcuts small {
-  color: var(--secondary);
-  font-size: 12px;
-}
-.shortcuts a:hover > span {
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
 .results {
   min-height: 110px;
   margin-top: 22px;
@@ -131,11 +103,6 @@
   }
   .kinds button {
     padding: 8px 10px;
-  }
-  .shortcuts {
-    gap: 16px;
-    font-size: 12px;
-    justify-content: flex-start;
   }
   .hit {
     gap: 8px;
