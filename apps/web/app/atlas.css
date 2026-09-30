@@ -42,6 +42,19 @@
 .centrs-sources {
   padding-bottom: 22px;
 }
+.network-list > summary {
+  display: inline-flex;
+  list-style: none;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: #bcc6bf;
+}
+.network-list > summary::-webkit-details-marker {
+  display: none;
+}
+.network-list > summary:hover {
+  color: var(--green);
+}
 .centrs-topics {
   position: sticky;
   top: 0;
@@ -502,6 +515,13 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .discovery-search:focus-within {
   box-shadow: none;
+  border-color: #8b958f;
+}
+.discovery-search input:focus-visible,
+.preview-search input:focus-visible {
+  outline: none;
+}
+.preview-search:focus-within {
   border-color: #8b958f;
 }
 @media (max-width: 760px) {

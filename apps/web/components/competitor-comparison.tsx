@@ -223,7 +223,10 @@ export default function CompetitorComparison({
               tabIndex={0}
               aria-label="Uzņēmumu salīdzinājuma tabula"
             >
-              <table className="competitor-table">
+              <table
+                className="competitor-table"
+                aria-label="Uzņēmumu salīdzinājums"
+              >
                 <thead>
                   <tr>
                     <th scope="col">Uzņēmums</th>
