@@ -24,6 +24,7 @@ export default function Search({ compact = false }: { compact?: boolean }) {
   const [error, setError] = useState("");
   const [searched, setSearched] = useState(false);
   const input = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLDivElement>(null);
   const latestQuery = useRef(query);
   latestQuery.current = query;
   const [loadingMore, setLoadingMore] = useState(false);
@@ -85,6 +86,7 @@ export default function Search({ compact = false }: { compact?: boolean }) {
           throw new Error("Meklēšana šobrīd nav pieejama. Mēģini vēlreiz.");
         const data = await response.json();
         setItems(data.items);
+        results.current?.scrollTo({ top: 0, behavior: "instant" });
         setTotal(data.total);
         setSearched(true);
       } catch (e) {
@@ -104,7 +106,9 @@ export default function Search({ compact = false }: { compact?: boolean }) {
     };
   }, [query, compact]);
   return (
-    <div className={`search-area ${compact ? "compact" : ""}`}>
+    <div
+      className={`search-area ${compact ? "compact" : ""} ${query ? "has-query" : ""}`}
+    >
       <form
         role="search"
         onSubmit={(e) => {
@@ -206,30 +210,38 @@ export default function Search({ compact = false }: { compact?: boolean }) {
             </div>
           ) : items.length > 0 ? (
             <div className={`search-results ${loading ? "is-loading" : ""}`}>
-              <ul>
-                {items.map((company) => (
-                  <li key={company.registration_number}>
-                    <Link href={`/company/${company.registration_number}`}>
-                      <div className="result-body">
-                        <h2>{company.name}</h2>
-                        <p>
-                          <span>{company.registration_number}</span>
-                          <span className="result-address">
-                            {company.address}
-                          </span>
-                        </p>
-                      </div>
-                      <span
-                        className={`status ${company.status === "active" ? "active" : "inactive"}`}
-                      >
-                        <i />
-                        {company.status === "active" ? "Aktīvs" : "Neaktīvs"}
-                      </span>
-                      <ArrowRight className="result-arrow" size={18} />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
+              <div
+                ref={results}
+                className="search-results-scroll"
+                role="region"
+                aria-label="Meklēšanas rezultāti"
+                tabIndex={0}
+              >
+                <ul>
+                  {items.map((company) => (
+                    <li key={company.registration_number}>
+                      <Link href={`/company/${company.registration_number}`}>
+                        <div className="result-body">
+                          <h2>{company.name}</h2>
+                          <p>
+                            <span>{company.registration_number}</span>
+                            <span className="result-address">
+                              {company.address}
+                            </span>
+                          </p>
+                        </div>
+                        <span
+                          className={`status ${company.status === "active" ? "active" : "inactive"}`}
+                        >
+                          <i />
+                          {company.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                        </span>
+                        <ArrowRight className="result-arrow" size={18} />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
               {total > items.length && items.length < 10000 && (
                 <button
                   className="table-more"

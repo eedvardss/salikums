@@ -2,31 +2,14 @@
 import { useEffect, useState } from "react";
 import type { Company, Financial } from "@/lib/types";
 import { date, number } from "@/lib/format";
+import {
+  industryDisplayRows,
+  type IndustryComparison,
+  type IndustrySort,
+} from "@/lib/industry-comparison";
 import Select from "@/components/select";
 
-type Sort = "turnover" | "profit_after_tax" | "margin" | "employees";
-type Peer = {
-  registration_number: string;
-  name: string;
-  industry: string | null;
-  industry_year: string | null;
-  turnover: number | null;
-  profit_after_tax: number | null;
-  margin: number | null;
-  employees: number | null;
-  report_id: string | null;
-};
-type Result = {
-  company: Peer;
-  items: Peer[];
-  year: number;
-  industry: string;
-  total: number;
-  snapshot_at: string;
-  has_more: boolean;
-  reason?: string;
-};
-const columns: { key: Sort; label: string }[] = [
+const columns: { key: IndustrySort; label: string }[] = [
   { key: "turnover", label: "Apgrozījums, EUR" },
   { key: "profit_after_tax", label: "Peļņa pēc nodokļa, EUR" },
   { key: "margin", label: "Peļņas marža" },
@@ -55,12 +38,12 @@ export default function CompetitorComparison({
   const [query, setQuery] = useState({
     year: years[0],
     scope: "class",
-    sort: "turnover" as Sort,
+    sort: "turnover" as IndustrySort,
     direction: "desc" as "asc" | "desc",
     similar: false,
     offset: 0,
   });
-  const [result, setResult] = useState<Result | null>(null);
+  const [result, setResult] = useState<IndustryComparison | null>(null);
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
@@ -88,7 +71,7 @@ export default function CompetitorComparison({
     })
       .then(async (r) => {
         if (!r.ok) throw Error("Neizdevās ielādēt uzņēmumus.");
-        return r.json() as Promise<Result>;
+        return r.json() as Promise<IndustryComparison>;
       })
       .then((data) => {
         if (!abort.signal.aborted)
@@ -119,7 +102,7 @@ export default function CompetitorComparison({
     setBusy(true);
     setQuery((previous) => ({ ...previous, ...patch, offset: 0 }));
   }
-  const rows = result ? [result.company, ...result.items] : [];
+  const rows = result ? industryDisplayRows(result) : [];
   const annual = reports.find(
     (r) =>
       r.year === year &&
@@ -229,7 +212,12 @@ export default function CompetitorComparison({
               >
                 <thead>
                   <tr>
-                    <th scope="col">Uzņēmums</th>
+                    <th scope="col" className="competitor-rank">
+                      Vieta
+                    </th>
+                    <th scope="col" className="competitor-company">
+                      Uzņēmums
+                    </th>
                     {columns.map((col) => (
                       <th
                         key={col.key}
@@ -272,15 +260,40 @@ export default function CompetitorComparison({
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => {
+                  {rows.map((row) => {
+                    if (row.kind === "gap") {
+                      return (
+                        <tr
+                          key={`gap-${row.from}-${row.to}`}
+                          className="competitor-gap"
+                        >
+                          <td colSpan={columns.length + 3}>
+                            {row.from === row.to
+                              ? `${number(row.from)}.`
+                              : `${number(row.from)}.–${number(row.to)}.`}{" "}
+                            vieta · vēl {number(row.to - row.from + 1)}{" "}
+                            {row.from === row.to ? "uzņēmums" : "uzņēmumi"}
+                          </td>
+                        </tr>
+                      );
+                    }
+                    const r = row.company;
                     const own = r.registration_number === id;
                     return (
                       <tr key={r.registration_number} data-current={own}>
-                        <th scope="row">
+                        <td className="competitor-rank">
+                          {r.rank != null ? `${number(r.rank)}.` : "—"}
+                        </td>
+                        <th scope="row" className="competitor-company">
                           <a href={`/company/${r.registration_number}`}>
                             {r.name}
                           </a>
-                          {own && <small>Šis uzņēmums</small>}
+                          {own && (
+                            <small>
+                              Šis uzņēmums
+                              {r.rank == null ? " · nav atlasē" : ""}
+                            </small>
+                          )}
                         </th>
                         <td>{number(r.turnover)}</td>
                         <td>{number(r.profit_after_tax)}</td>
@@ -348,10 +361,23 @@ export default function CompetitorComparison({
                 ? "ar tādu pašu NACE kodu"
                 : "tajā pašā NACE divīzijā"}{" "}
               ({result.industry}), kuriem ir izvēlētā gada individuālais EUR
-              pārskats par pilnu kalendāro gadu. Šis uzņēmums vienmēr ir pirmajā
-              rindā; kolonnas kārto pārējos uzņēmumus visā atlasē, ne tikai
-              redzamās rindas. Trūkstošas vērtības ir saraksta beigās.
+              pārskats par pilnu kalendāro gadu. Vietas aprēķina visā atlasē (
+              {number(result.ranked_total)} uzņēmumi), ieskaitot šo uzņēmumu, ja
+              tas atbilst atlasei. Kolonnas kārto visu atlasi, ne tikai redzamās
+              rindas. Vienādu vērtību gadījumā kārto pēc reģistrācijas numura;
+              trūkstošas vērtības ir saraksta beigās. Ja starp redzamajām rindām
+              ir izlaistas vietas, tās var ielādēt ar “Rādīt vēl 10”.
             </p>
+            {result.company_rank_reason && (
+              <p>
+                Šim uzņēmumam nav vietas atlasē:{" "}
+                {result.company_rank_reason === "inactive"
+                  ? "tas nav aktīvs."
+                  : result.company_rank_reason === "missing_report"
+                    ? "nav salīdzināma izvēlētā gada pārskata."
+                    : "apgrozījuma filtram nav pozitīva apgrozījuma."}
+              </p>
+            )}
             <p>
               “Līdzīgs apgrozījums” atlasa uzņēmumus ar 50–200% no šī uzņēmuma
               apgrozījuma. Vienāds NACE kods neapstiprina tiešu konkurenci;

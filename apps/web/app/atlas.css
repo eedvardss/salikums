@@ -249,12 +249,12 @@ input[type="number"]::-webkit-outer-spin-button {
 .procurement-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 185px 125px;
-  gap: 16px 24px;
-  padding: 16px 0;
+  gap: 8px 20px;
+  padding: 9px 0;
   border-bottom: 1px solid #edf0ed;
 }
 .procurement-title {
-  font-size: 15px;
+  font-size: 14px;
   line-height: 1.4;
   font-weight: 550;
 }
@@ -267,12 +267,12 @@ input[type="number"]::-webkit-outer-spin-button {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 14px;
-  margin-top: 5px;
+  margin-top: 2px;
   font-size: 12px;
   color: var(--secondary);
 }
 .procurement-counterpart {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 12px;
   color: var(--secondary);
 }
@@ -280,14 +280,14 @@ input[type="number"]::-webkit-outer-spin-button {
 .procurement-row-end {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
   align-items: flex-end;
   text-align: right;
   font-size: 12px;
   color: var(--secondary);
 }
 .procurement-amount strong {
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 550;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
@@ -299,7 +299,7 @@ input[type="number"]::-webkit-outer-spin-button {
 .procurement-details dl {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px 32px;
+  gap: 5px 24px;
   margin: 0;
   font-size: 12px;
 }
@@ -508,10 +508,17 @@ input[type="number"]::-webkit-outer-spin-button {
   padding: 34px 44px;
 }
 .discovery-table td {
-  padding: 12px 12px;
+  padding: 5px 10px;
 }
 .discovery-name {
-  font-size: 15px;
+  font-size: 14px;
+}
+.discovery-table td p {
+  margin-top: 2px;
+  line-height: 1.35;
+}
+.discovery-name {
+  line-height: 1.35;
 }
 .discovery-search:focus-within {
   box-shadow: none;
@@ -547,5 +554,150 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   .site-header .wordmark {
     width: auto;
+  }
+}
+
+/* Search stays in place while the result list grows. */
+.home:has(.search-area.has-query) {
+  padding-top: 32px;
+  padding-bottom: 28px;
+}
+.home:has(.search-area.has-query) h1 {
+  margin-top: 8px;
+}
+.home:has(.search-area.has-query) .home-description {
+  margin-top: 12px;
+}
+.home:has(.search-area.has-query) .search-area {
+  margin-top: 24px;
+}
+.home:has(.search-area.has-query) .home-discovery-link {
+  margin-top: 12px;
+}
+.search-meta {
+  min-height: 36px;
+  padding-block: 8px;
+}
+.search-box:focus-within {
+  border-color: #8b958f;
+  box-shadow: none;
+}
+.search-results-scroll {
+  max-height: min(420px, 44svh);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c7cec8 transparent;
+  scroll-padding-block: 4px;
+}
+.search-area .search-results a {
+  min-height: 50px;
+  padding: 6px 4px;
+  gap: 12px;
+}
+.search-results li {
+  border-color: #edf0ed;
+}
+.search-results .result-body h2 {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.search-results .result-body p {
+  font-size: 11.5px;
+  line-height: 1.35;
+  margin-top: 2px;
+  gap: 10px;
+}
+.search-results .status {
+  font-size: 11.5px;
+}
+.search-results .table-more {
+  padding-block: 8px;
+  min-height: 34px;
+  border-bottom: 0;
+}
+
+/* Compact secondary records without hiding values or wrapping long identifiers. */
+.centrs .statement-group dl > div {
+  padding-block: 4px;
+  border-color: #edf0ed;
+}
+.centrs .generic-table th,
+.centrs .generic-table td {
+  padding: 6px 10px;
+}
+.centrs .table-more {
+  padding-block: 7px;
+}
+.funding-list > li {
+  padding-block: 10px;
+  gap: 12px 22px;
+}
+.funding-project-name {
+  font-size: 14px;
+  line-height: 1.4;
+}
+.funding-row-meta {
+  margin-top: 3px;
+  gap: 3px 12px;
+}
+.funding-payments th,
+.funding-payments td {
+  padding-block: 6px;
+}
+.address-companies li {
+  padding-block: 6px;
+}
+
+/* Mouse focus is quiet; keyboard focus uses an underline instead of a halo. */
+:is(button, a, summary, [role="button"], [role="tab"]):focus:not(
+    :focus-visible
+  ) {
+  outline: none;
+}
+:is(button, [role="button"], [role="tab"]):focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px 0 currentColor;
+}
+:is(a, summary):focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+}
+.atlas-select-trigger:focus-visible {
+  outline: none;
+  box-shadow: inset 0 -2px 0 #68786d;
+}
+.header-search:focus-visible {
+  box-shadow: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 5px;
+}
+.search-results-scroll:focus-visible {
+  outline: none;
+  box-shadow: inset 2px 0 0 #68786d;
+}
+@media (max-width: 760px) {
+  .search-results-scroll {
+    max-height: min(420px, 48svh);
+  }
+  .search-results .result-body p {
+    display: block;
+  }
+  .search-results .result-address {
+    max-width: 100%;
+    margin-top: 1px;
+  }
+  .search-area .search-results a {
+    gap: 8px;
+  }
+  .centrs .people-entry {
+    padding-block: 8px;
+  }
+  .centrs .people-entry h3 {
+    font-size: 14px;
+    margin-bottom: 5px;
   }
 }

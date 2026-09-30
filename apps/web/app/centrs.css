@@ -354,7 +354,7 @@ a {
   flex-shrink: 0;
   border: 0;
   border-bottom: 2px solid transparent;
-  padding: 17px 0;
+  padding: 12px 0;
   background: none;
   font-size: 14px;
   color: var(--secondary);
@@ -364,20 +364,20 @@ a {
   border-bottom-color: var(--green);
 }
 .centrs-panel {
-  padding-top: 25px;
+  padding-top: 16px;
   min-width: 0;
 }
 .centrs-panel[hidden] {
   display: none;
 }
 .centrs .people-entry {
-  padding: 15px 0;
+  padding: 7px 0;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
-  gap: 25px;
+  gap: 18px;
 }
 .centrs .people-entry h3 {
-  font-size: 17px;
+  font-size: 14px;
   line-height: 1.45;
   margin: 0;
   overflow-wrap: anywhere;
@@ -386,8 +386,8 @@ a {
   margin: 0;
 }
 .centrs .people-roles li {
-  font-size: 13px;
-  padding: 5px 0;
+  font-size: 12px;
+  padding: 2px 0;
   gap: 10px;
 }
 .centrs .people-role-detail,
@@ -408,24 +408,24 @@ a {
   padding: 19px 0;
 }
 .centrs .contract-heading h3 {
-  font-size: 16px;
-  line-height: 1.5;
+  font-size: 14px;
+  line-height: 1.4;
 }
 .centrs .contract-heading p {
-  font-size: 13px;
+  font-size: 12px;
 }
 .centrs .compact-record-facts {
-  gap: 12px 24px;
-  margin-top: 13px;
+  gap: 3px 24px;
+  margin-top: 8px;
 }
 .centrs .compact-record-facts dt {
   font-size: 11px;
 }
 .centrs .compact-record-facts dd {
-  font-size: 13px;
+  font-size: 12px;
 }
 .centrs .contract-amount strong {
-  font-size: 20px;
+  font-size: 17px;
 }
 .centrs .contract-links {
   margin-top: 12px;
@@ -469,7 +469,7 @@ a {
 }
 .centrs .annual-table th,
 .centrs .annual-table td {
-  padding: 13px 10px;
+  padding: 6px 10px;
 }
 .centrs .annual-table small {
   display: block;
@@ -622,7 +622,7 @@ body:has(.centrs-dialog[open]) {
 .preview-results button {
   border: 0;
   border-bottom: 1px solid var(--line);
-  padding: 14px 10px;
+  padding: 7px 10px;
   text-align: left;
   background: none;
 }
@@ -639,7 +639,7 @@ body:has(.centrs-dialog[open]) {
   display: block;
   font-size: 12px;
   color: var(--secondary);
-  margin-top: 5px;
+  margin-top: 2px;
 }
 .preview-state {
   max-width: 700px;
@@ -1124,18 +1124,18 @@ body:has(.centrs-dialog[open]) {
   line-height: 1.55;
 }
 .registry-entry {
-  padding: 0 0 18px;
+  padding: 0 0 10px;
 }
 .registry-entry + .registry-entry {
   border-top: 1px solid var(--line);
-  padding-top: 18px;
+  padding-top: 10px;
 }
 .registry-entry header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 12px;
+  margin-bottom: 7px;
 }
 .registry-entry header h3 {
   margin: 0;
@@ -1153,7 +1153,7 @@ body:has(.centrs-dialog[open]) {
 .registry-facts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px 28px;
+  gap: 4px 24px;
   margin: 0;
 }
 .registry-facts > div {
@@ -1194,7 +1194,7 @@ body:has(.centrs-dialog[open]) {
   text-align: left;
 }
 .registry-history td {
-  padding: 10px 20px 10px 0;
+  padding: 5px 16px 5px 0;
   border: 0;
   vertical-align: top;
   overflow-wrap: anywhere;
@@ -1238,19 +1238,19 @@ body:has(.centrs-dialog[open]) {
 }
 /* Apply the same density to the remaining supplemental facts, including contracts. */
 .centrs .compact-record-facts {
-  gap: 6px 24px;
+  gap: 3px 24px;
 }
 .centrs .compact-record-facts > div {
   grid-template-columns: 110px minmax(0, 1fr);
-  padding: 3px 0;
+  padding: 1px 0;
   border: 0;
 }
 .centrs .contract-record {
-  padding: 12px 0;
+  padding: 8px 0;
 }
 .centrs .contract-record + .contract-record {
-  margin-top: 8px;
-  padding-top: 16px;
+  margin-top: 4px;
+  padding-top: 10px;
 }
 .centrs-sources {
   margin-top: 16px;
@@ -1306,7 +1306,7 @@ body:has(.centrs-dialog[open]) {
 .registry-overview {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px 36px;
+  gap: 16px 28px;
   align-items: start;
 }
 .registry-overview-section {
@@ -1338,8 +1338,8 @@ body:has(.centrs-dialog[open]) {
   margin-bottom: 0;
 }
 .registry-overview .registry-history td {
-  padding-top: 7px;
-  padding-bottom: 7px;
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 .registry-overview-sources {
   margin-top: 18px;
@@ -1451,25 +1451,53 @@ body:has(.centrs-dialog[open]) {
   text-align: right;
 }
 .competitor-table thead th:first-child {
-  text-align: left;
+  text-align: right;
 }
-.competitor-table th:first-child {
-  padding-left: 0;
+.competitor-table .competitor-company {
+  text-align: left;
+  width: 28%;
 }
 .competitor-table tbody th {
   text-align: left;
   font-weight: 500;
-  width: 28%;
+  width: auto;
 }
 .competitor-table tbody th,
 .competitor-table td {
-  height: 41px;
-  padding: 8px 12px;
+  height: 34px;
+  padding: 5px 10px;
   border-top: 1px solid var(--line);
   vertical-align: middle;
 }
 .competitor-table tbody th:first-child {
-  padding-left: 0;
+  padding-left: 4px;
+}
+@media (pointer: fine) {
+  .competitor-table tbody th,
+  .competitor-table td {
+    height: 30px;
+    padding-block: 4px;
+  }
+  .competitor-table .competitor-compare {
+    min-height: 20px;
+  }
+}
+.competitor-table .competitor-rank {
+  width: 38px;
+  min-width: 38px;
+  text-align: right;
+  padding-inline: 4px 10px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.competitor-table .competitor-gap td {
+  height: 24px;
+  padding-block: 2px;
+  text-align: left;
+  color: var(--secondary);
+  font-size: 11px;
+  border-top: 0;
+  background: #fff;
 }
 .competitor-table td {
   text-align: right;
@@ -1532,12 +1560,18 @@ body:has(.centrs-dialog[open]) {
   .competitor-scroll-hint {
     display: block;
   }
-  .competitor-table th:first-child {
+  .competitor-table .competitor-company {
     position: sticky;
-    left: 0;
+    left: 38px;
     background: #fff;
     z-index: 1;
     width: 170px;
     min-width: 170px;
+  }
+  .competitor-table .competitor-rank {
+    position: sticky;
+    left: 0;
+    background: #fff;
+    z-index: 2;
   }
 }

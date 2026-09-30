@@ -45,11 +45,25 @@ const fields = [
   "status",
   "sort",
 ] as const;
+// Older saved links may still request alphabetical sorting.
+const supportedQuery = (query: string) => {
+  const next = new URLSearchParams(query);
+  const sort = next.get("sort");
+  if (sort !== null && sort !== "turnover" && sort !== "employees") {
+    next.delete("sort");
+    next.delete("offset");
+  }
+  return next.toString();
+};
 const initial = (params: URLSearchParams) =>
   Object.fromEntries(
     fields.map((k) => [
       k,
-      params.get(k) ||
+      (k === "sort"
+        ? params.get(k) === "employees"
+          ? "employees"
+          : "turnover"
+        : params.get(k)) ||
         ({ status: "active", sort: "turnover" } as Record<string, string>)[k] ||
         "",
     ]),
@@ -79,7 +93,16 @@ export default function CompanyDiscovery() {
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
-  const query = params.toString();
+  const rawQuery = params.toString();
+  const query = supportedQuery(rawQuery);
+  useEffect(() => {
+    if (rawQuery !== query)
+      window.history.replaceState(
+        null,
+        "",
+        "/companies" + (query ? "?" + query : ""),
+      );
+  }, [rawQuery, query]);
   useEffect(() => {
     if (ownQuery.current === query) {
       ownQuery.current = null;
@@ -324,7 +347,6 @@ export default function CompanyDiscovery() {
             options={[
               { value: "turnover", label: "Pēc apgrozījuma" },
               { value: "employees", label: "Pēc darbinieku skaita" },
-              { value: "name", label: "Pēc nosaukuma" },
             ]}
             onValueChange={(v) => set("sort", v, 0)}
           />

@@ -26,6 +26,50 @@ class SortingTest(unittest.TestCase):
             self.assertEqual(module.present(row)['margin'],expected)
             self.assertEqual(module.present(row)['profit_after_tax'],-20000)
 
+    def test_selected_company_gets_its_global_position_in_both_directions(self):
+        company = dict(registration_number='own', turnover=25)
+        peers = [dict(registration_number=str(i).zfill(2), turnover=100-i) for i in range(20)]
+        for direction, expected_rank in [('desc', 21), ('asc', 1)]:
+            own, others, total = module.rank_population(company, peers, 'turnover', direction, False)
+            self.assertEqual(own['rank'], expected_rank)
+            self.assertEqual(total, 21)
+            self.assertEqual(len(others), 20)
+            self.assertEqual(sorted([own['rank'], *[r['rank'] for r in others]]), list(range(1, 22)))
+            self.assertNotIn('rank', company)
+            self.assertTrue(all('rank' not in r for r in peers))
+
+    def test_selected_ties_and_unknown_metric_share_everyones_ordering(self):
+        company = dict(registration_number='b', turnover=100, employees=None)
+        peers = [dict(registration_number=k, turnover=v, employees=e)
+                 for k, v, e in [('c',100,None),('a',100,0),('d',0,4),('e',None,None)]]
+        own, others, _ = module.rank_population(company, peers, 'turnover', 'desc', False)
+        self.assertEqual(own['rank'], 2)
+        self.assertEqual([(r['registration_number'],r['rank']) for r in others], [('a',1),('c',3),('d',4),('e',5)])
+        for direction in ('desc','asc'):
+            own, others, _ = module.rank_population(company, peers, 'employees', direction, False)
+            self.assertEqual(own['rank'], 3)
+            self.assertEqual([r['rank'] for r in others], [1,2,4,5])
+
+    def test_ineligible_company_is_context_not_a_ranked_row(self):
+        company = dict(registration_number='own', turnover=150)
+        peers = [dict(registration_number='p',turnover=100)]
+        own, others, total = module.rank_population(company, peers, 'turnover', 'desc', False, False)
+        self.assertIsNone(own['rank'])
+        self.assertEqual(total, 1)
+        self.assertEqual(others[0]['rank'], 1)
+
+    def test_size_filter_uses_same_population_for_selected_and_others(self):
+        company = dict(registration_number='own', turnover=100)
+        peers = [dict(registration_number=str(i),turnover=v) for i,v in enumerate([None,0,49,50,100,200,201])]
+        own, others, total = module.rank_population(company, peers, 'turnover', 'desc', True)
+        self.assertEqual(own['rank'], 3)  # Identical metric follows registration-number order.
+        self.assertEqual([r['turnover'] for r in others], [200,100,50])
+        self.assertEqual(total, 4)
+        own, others, total = module.rank_population(dict(company,turnover=None),peers,'turnover','desc',True)
+        self.assertIsNone(own['rank'])
+        self.assertEqual(others, [])
+        self.assertEqual(total, 0)
+
 @unittest.skipUnless(os.getenv('ATLAS_INTEGRATION') == '1', 'requires local snapshot')
 class IndustryTest(unittest.TestCase):
     def population(self, reg, year, industry):
@@ -45,21 +89,25 @@ class IndustryTest(unittest.TestCase):
             return [module.present(r) for r in raw]
 
     def test_global_column_sorting_pagination_and_exact_scope(self):
-        for reg,year in [('40003900010',2025),('40103900008',2024)]:
+        for reg,year in [('40003900010',2025),('40103900008',2024),('40003900012',2025)]:
             initial=module.load(reg,year)
             population=self.population(reg,year,initial['industry'])
             self.assertGreater(len(population),10)
             for sort in module.SORTS:
                 for direction in ('asc','desc'):
                     result=module.load(reg,year,sort=sort,direction=direction)
-                    known=[r for r in population if r[sort] is not None]
+                    full_population = [*population, {k:v for k,v in initial['company'].items() if k != 'rank'}]
+                    known=[r for r in full_population if r[sort] is not None]
                     known.sort(key=lambda r:r['registration_number'])
                     known.sort(key=lambda r:r[sort],reverse=direction=='desc')
-                    unknown=sorted([r for r in population if r[sort] is None],key=lambda r:r['registration_number'])
-                    expected=known+unknown
+                    unknown=sorted([r for r in full_population if r[sort] is None],key=lambda r:r['registration_number'])
+                    ranked = [dict(r,rank=i) for i,r in enumerate(known+unknown,start=1)]
+                    expected=[r for r in ranked if r['registration_number'] != reg]
                     self.assertEqual(result['items'],expected[:10])
                     self.assertEqual(result['total'],len(population))
+                    self.assertEqual(result['ranked_total'],len(population)+1)
                     self.assertEqual(result['company']['registration_number'],reg)
+                    self.assertEqual(result['company'],next(r for r in ranked if r['registration_number'] == reg))
                     second=module.load(reg,year,sort=sort,direction=direction,offset=10)
                     self.assertEqual(second['items'],expected[10:20])
                     self.assertTrue(result['has_more'])
@@ -77,10 +125,32 @@ class IndustryTest(unittest.TestCase):
         population=self.population(reg,2025,exact['industry'])
         revenue=exact['company']['turnover']
         self.assertEqual(similar['total'],sum(r['turnover'] is not None and revenue/2<=r['turnover']<=revenue*2 for r in population))
+        self.assertEqual(similar['ranked_total'],similar['total']+1)
+        for result in (exact,broad,similar):
+            ranks=[r['rank'] for r in result['items']]
+            self.assertEqual(ranks,sorted(ranks))
+            self.assertNotIn(result['company']['rank'],ranks)
         missing=module.load(reg,1900)
         self.assertIsNone(missing['company']['turnover'])
         self.assertEqual(missing['items'],[])
         self.assertEqual(missing['total'],0)
+        self.assertEqual(missing['ranked_total'],0)
+        self.assertIsNone(missing['company']['rank'])
+        self.assertEqual(missing['company_rank_reason'],'missing_report')
+
+    def test_inactive_selected_company_stays_out_of_active_ranking(self):
+        with module.engine().connect() as conn:
+            conn.execute(module.text('SET TRANSACTION READ ONLY'))
+            selected=conn.execute(module.text('''SELECT c.registration_number,f.year FROM discovery_companies c
+                JOIN discovery_financials f ON f.company_number=c.registration_number
+                WHERE c.status<>'active' AND replace(c.industry,'.','') ~ '^[0-9]{2,4}$'
+                ORDER BY f.year DESC,c.registration_number LIMIT 1''')).mappings().one()
+        result=module.load(selected['registration_number'],selected['year'])
+        self.assertIsNotNone(result['company']['report_id'])
+        self.assertIsNone(result['company']['rank'])
+        self.assertEqual(result['company_rank_reason'],'inactive')
+        self.assertEqual(result['ranked_total'],result['total'])
+        self.assertTrue(all(r['rank'] >= 1 for r in result['items']))
 
 if __name__ == '__main__':
     unittest.main()
