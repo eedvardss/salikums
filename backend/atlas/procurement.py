@@ -19,6 +19,12 @@ from .domain import clean, search_text
 from .publication import require_publication
 
 SOURCE_URL = "https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa"
+# IUB's PVS and e-form publication hosts, verified against its official system
+# guidance and published notices on 2026-09-30. Keep exact hosts, not *.iub.gov.lv.
+# https://www.iub.gov.lv/lv/informacijas-sistemas-pvs-eis-ecertis
+IUB_PUBLICATION_HOSTS = frozenset({
+    "iub.gov.lv", "www.iub.gov.lv", "pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv",
+})
 ROLES = {"buyer": "Pasūtītājs", "supplier": "Piegādātājs"}
 MAX_LIMIT = 50
 MAX_OFFSET = 100_000
@@ -128,7 +134,7 @@ def present(row):
         "source_id": source_id,
         "source_file": clean(data.get("source_file")),
         "source_url": official_url(data.get("Hipersaite_EIS_kura_pieejams_zinojums"), {"eis.gov.lv", "www.eis.gov.lv"}) or SOURCE_URL,
-        "iub_url": official_url(data.get("Hipersaite_uz_IUB_publikaciju"), {"iub.gov.lv", "www.iub.gov.lv"}),
+        "iub_url": official_url(data.get("Hipersaite_uz_IUB_publikaciju"), IUB_PUBLICATION_HOSTS),
     }
 
 

@@ -100,6 +100,29 @@ class ProcurementProjectionTest(unittest.TestCase):
         self.assertEqual(module.literal_pattern("GRĀMATVEDĪBA"), "%gramatvediba%")
         self.assertEqual(module.literal_pattern("100%_\\"), "%100\\%\\_\\\\%")
 
+    def test_official_iub_pvs_and_eform_links_retained_without_wildcard_hosts(self):
+        row = verified_row()
+        for host in ("pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv"):
+            url = f"https://{host}/show/123"
+            with self.subTest(host=host):
+                row["data"]["Hipersaite_uz_IUB_publikaciju"] = url
+                self.assertEqual(module.present(row)["iub_url"], url)
+        rejected = [
+            "https://pvs.iub.gov.lv.evil.invalid/show/123",
+            "https://eformsb.pvs.iub.gov.lv.evil.invalid/show/123",
+            "https://other.pvs.iub.gov.lv/show/123",
+            "https://pvs.iub.gov.lv@evil.invalid/show/123",
+            "https://eformsb.pvs.iub.gov.lv@evil.invalid/show/123",
+            "https://user@pvs.iub.gov.lv/show/123",
+            "https://user:password@eformsb.pvs.iub.gov.lv/show/123",
+            "https://pvs.iub.gov.lv:8443/show/123",
+            "http://eformsb.pvs.iub.gov.lv/show/123",
+        ]
+        for url in rejected:
+            with self.subTest(url=url):
+                row["data"]["Hipersaite_uz_IUB_publikaciju"] = url
+                self.assertIsNone(module.present(row)["iub_url"])
+
     def test_publication_gate_runs_before_validation_or_database_access(self):
         with patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "true", "ATLAS_PERSON_PUBLICATION_APPROVED": "false"}), patch.object(module, "engine") as database:
             with self.assertRaises(PublicationUnavailable):
@@ -207,6 +230,24 @@ class ProcurementIntegrationTest(unittest.TestCase):
         empty = module.search(company="00000000000")
         self.assertEqual(empty["total"], 0)
         self.assertEqual(empty["items"], [])
+
+    def test_actual_recent_iub_publication_hosts_are_not_silently_dropped(self):
+        with module.engine().connect() as conn:
+            conn.execute(text("SET TRANSACTION READ ONLY"))
+            conn.execute(text("SET LOCAL statement_timeout='8s'"))
+            for host in ("pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv"):
+                with self.subTest(host=host):
+                    urls = conn.execute(text("""
+                        SELECT data->>'Hipersaite_uz_IUB_publikaciju'
+                        FROM source_records WHERE table_name='eis_contracts'
+                          AND data->>'source_file' IN ('eis_e_iepirkumi_rezultati_2025.csv', 'eis_e_iepirkumi_rezultati_2026.csv')
+                          AND data->>'Hipersaite_uz_IUB_publikaciju' LIKE :prefix
+                        LIMIT 20
+                    """), {"prefix": f"https://{host}/%"}).scalars().all()
+                    self.assertGreater(len(urls), 0)
+                    # Compare counts so failures do not print source documents.
+                    retained = sum(module.official_url(url, module.IUB_PUBLICATION_HOSTS) == url for url in urls)
+                    self.assertEqual(retained, len(urls))
 
 
 if __name__ == "__main__":
