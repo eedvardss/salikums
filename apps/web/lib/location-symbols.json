@@ -1,5 +1,6 @@
 {
-  "retrieved_at": "2026-09-28T21:42:16.280427+00:00",
+  "generated_at": "2026-09-30T17:20:13.671096+00:00",
+  "catalogue_input": "cached_snapshot",
   "catalogue_url": "https://gerboni.kulturaskarte.lv/emblem",
   "sources": [
     {
@@ -11,7 +12,8 @@
       "usage_status": "permitted_under_section_22",
       "districts_source": "https://www.riga.lv/lv/par-rigu",
       "file": "dcc8a67adf5843e5.jpg",
-      "sha256": "dcc8a67adf5843e5bb98d077c1d0f7021166925e866bec3ef1593bed715b89b8"
+      "sha256": "dcc8a67adf5843e5bb98d077c1d0f7021166925e866bec3ef1593bed715b89b8",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "name": "Jūrmala",
@@ -22,7 +24,8 @@
       "public_use": false,
       "usage_status": "municipal_coordination_required",
       "file": "667ddb32434ab1d1.jpg",
-      "sha256": "667ddb32434ab1d184ef803d44ff8815f4949c2b1bf3b946e05692247aaa0359"
+      "sha256": "667ddb32434ab1d184ef803d44ff8815f4949c2b1bf3b946e05692247aaa0359",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "name": "Cēsis",
@@ -32,7 +35,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "09c6c936584245fa.png",
-      "sha256": "09c6c936584245faf53d41066410b52d1cae9da70896013b633f08d58346743f"
+      "sha256": "09c6c936584245faf53d41066410b52d1cae9da70896013b633f08d58346743f",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "name": "Valmiera",
@@ -43,17 +47,530 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "ecc36a6cbabe5233.png",
-      "sha256": "ecc36a6cbabe5233b20ff889222ff3ba6e56ac62d7300eeb9cb9b9228aba0663"
+      "sha256": "ecc36a6cbabe5233b20ff889222ff3ba6e56ac62d7300eeb9cb9b9228aba0663",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Raunas pag.",
+      "title": "Raunas pagasta ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2023/026/BILDES/SMILTENE1_FILES/IMAGE006.PNG",
+      "source_url": "https://www.vestnesis.lv/op/2023/26.21",
+      "terms_url": "https://likumi.lv/ta/id/339215-par-smiltenes-novada-simboliku",
+      "public_use": false,
+      "usage_status": "informative_use_scope_review_required",
+      "usage_note": "Sections 3 and 4.2 describe informative use, with parish use tied to its territory. Commercial use requires permission under section 8; other cases need a council decision under section 12. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "0fd023712691e001.png",
+      "sha256": "0fd023712691e00135983d3ec5f2b7280b495d3f50c533b5bc2b33fd3e604bb8",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Smiltene",
+      "title": "Smiltenes pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2023/026/BILDES/SMILTENE1_FILES/IMAGE010.PNG",
+      "source_url": "https://www.vestnesis.lv/op/2023/26.21",
+      "terms_url": "https://likumi.lv/ta/id/339215-par-smiltenes-novada-simboliku",
+      "public_use": false,
+      "usage_status": "informative_use_scope_review_required",
+      "usage_note": "Sections 3 and 4.2 describe informative use, with parish use tied to its territory. Commercial use requires permission under section 8; other cases need a council decision under section 12. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "f654b6e4d51aa7aa.png",
+      "sha256": "f654b6e4d51aa7aadfd0f0dbf71c0919b0c3df61ab67a6c51a2009a976eadf35",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Salacgrīva",
+      "title": "Salacgrīvas pilsētas ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2024/043/BILDES/LIMBAZI_06/IMAGE009.JPG",
+      "source_url": "https://likumi.lv/ta/id/350142-par-limbazu-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/350142-par-limbazu-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Section 10 requires municipal permission for commercial use. Section 11.2 exempts limited nonprofit informative use; section 12 covers other uses. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "d448d8cab1db7e1a.jpg",
+      "sha256": "d448d8cab1db7e1a32fbf0f614d6b40fbaf770ca2ca456adb780f6f83e84d220",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Limbažu pag.",
+      "title": "Limbažu pagasta ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2024/043/BILDES/LIMBAZI_06/IMAGE019.PNG",
+      "source_url": "https://likumi.lv/ta/id/350142-par-limbazu-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/350142-par-limbazu-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Section 10 requires municipal permission for commercial use. Section 11.2 exempts limited nonprofit informative use; section 12 covers other uses. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "a5aacad7927bec05.png",
+      "sha256": "a5aacad7927bec050325c6af780fa276a3103070069f7b92ec8f4b3d37e60287",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Kandava",
+      "title": "Kandavas pilsētas ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2026/044/BILDES/TUKUMS_02/IMAGE005.JPG",
+      "source_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "2026 regulation: sections 65–68 require permission or coordination outside limited nonprofit uses; section 77 forbids altered artwork. Production permission has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "e3c8c2dac245d255.jpg",
+      "sha256": "e3c8c2dac245d2551e56ce4740f1baa59953825ca6c2c107ccb09e77193e7ed8",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Engures pag.",
+      "title": "Engures pagasta ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2026/044/BILDES/TUKUMS_02/IMAGE013.PNG",
+      "source_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "2026 regulation: sections 65–68 require permission or coordination outside limited nonprofit uses; section 77 forbids altered artwork. Production permission has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "5fb2e5d53e5ba927.png",
+      "sha256": "5fb2e5d53e5ba9275358c93a29b6e4c880be2c0da4f52d07705163e69fea202f",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Lapmežciema pag.",
+      "title": "Lapmežciema pagasta ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2026/044/BILDES/TUKUMS_02/IMAGE023.JPG",
+      "source_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "2026 regulation: sections 65–68 require permission or coordination outside limited nonprofit uses; section 77 forbids altered artwork. Production permission has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "492e1c939edb966e.jpg",
+      "sha256": "492e1c939edb966e7a27c429f2a972df75b7e883323d207f020f74f573f4a945",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Smārdes pag.",
+      "title": "Smārdes pagasta ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2026/044/BILDES/TUKUMS_02/IMAGE035.PNG",
+      "source_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "2026 regulation: sections 65–68 require permission or coordination outside limited nonprofit uses; section 77 forbids altered artwork. Production permission has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "8a439fc3fa76b44f.png",
+      "sha256": "8a439fc3fa76b44fac23de8d82bd047a597c7e020986b1c9b69b0c3f0833605c",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Tumes pag.",
+      "title": "Tumes pagasta ģerbonis",
+      "image_url": "https://www.likumi.lv/wwwraksti/2026/044/BILDES/TUKUMS_02/IMAGE037.PNG",
+      "source_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/366758-par-tukuma-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "2026 regulation: sections 65–68 require permission or coordination outside limited nonprofit uses; section 77 forbids altered artwork. Production permission has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "53cdc54ee6bfe469.png",
+      "sha256": "53cdc54ee6bfe4691a320c4485d888005cc0f6f51eb8a4d7e20706b09d57d386",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Grobiņa",
+      "title": "Grobiņas pilsētas ģerbonis",
+      "image_url": "https://likumi.lv/wwwraksti/2023/073/BILDES/DIENVIDK_10/IMAGE002.PNG",
+      "source_url": "https://likumi.lv/ta/id/341089-par-dienvidkurzemes-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/341089-par-dienvidkurzemes-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Section 11 requires municipal permission for commercial use; section 12.2 exempts limited nonprofit informative use, and section 13 covers other uses. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "369700f5c6eb288f.png",
+      "sha256": "369700f5c6eb288f859f28344bb003cc41a1fc6f43264b3fbdce5c432f8c47a1",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Aizpute",
+      "title": "Aizputes pilsētas ģerbonis",
+      "image_url": "https://likumi.lv/wwwraksti/2023/073/BILDES/DIENVIDK_10/IMAGE003.PNG",
+      "source_url": "https://likumi.lv/ta/id/341089-par-dienvidkurzemes-novada-simboliku",
+      "terms_url": "https://likumi.lv/ta/id/341089-par-dienvidkurzemes-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Section 11 requires municipal permission for commercial use; section 12.2 exempts limited nonprofit informative use, and section 13 covers other uses. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "file": "5e692b7feec434b8.png",
+      "sha256": "5e692b7feec434b8ce6ce4bdd1d0fd30cf14daf5c62c5cfc1ae09b794974ee6c",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
+    },
+    {
+      "name": "Dobele",
+      "title": "Dobeles pilsētas ģerbonis",
+      "image_url": "https://likumi.lv/wwwraksti/2024/069/BILDES/DOBELE_11/IMAGE004.PNG",
+      "source_url": "https://likumi.lv/ta/id/351065-par-dobeles-novada-simboliku",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Sections 21–24 require permission for commercial use; section 32 requires unaltered artwork. Production permission for this directory has not been established.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "terms_url": "https://likumi.lv/ta/id/351065-par-dobeles-novada-simboliku",
+      "file": "0fea6d1ae259a03d.png",
+      "sha256": "0fea6d1ae259a03d8e72afb89d990ff0bc360d4f83959693fd95d94fd65943eb",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.315432+00:00"
+    },
+    {
+      "name": "Kuldīga",
+      "title": "Kuldīgas pilsētas ģerbonis",
+      "image_url": "https://www.kuldigasnovads.lv/wp-content/uploads/2025/10/kuldigas_pilsetas_gerbonis.png",
+      "source_url": "https://www.kuldigasnovads.lv/novads/simbolika/gerboni/",
+      "public_use": false,
+      "usage_status": "municipal_coordination_required",
+      "usage_note": "The current municipal downloads page distinguishes city and municipality artwork and asks users to coordinate use. Its linked earlier regulation is not treated as current legal clearance.",
+      "identity_basis": "exact_typed_title_on_current_municipal_page",
+      "reviewed_at": "2026-09-30",
+      "terms_url": "https://www.kuldigasnovads.lv/novads/simbolika/gerboni/",
+      "file": "15a054cb7ff55d08.png",
+      "sha256": "15a054cb7ff55d085e82a558c3dded0758e304670768f12b775071381a798384",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.468456+00:00"
+    },
+    {
+      "name": "Talsi",
+      "title": "Talsu pilsētas ģerbonis",
+      "image_url": "https://likumi.lv/wwwraksti/2023/140/BILDES/P_TALSI_14/IMAGE008.JPG",
+      "source_url": "https://likumi.lv/ta/id/343955-par-pasvaldibas-simboliku",
+      "public_use": false,
+      "usage_status": "private_use_scope_review_pending",
+      "usage_note": "Section 5 permits private use that does not mislead about legal status; sections 3–4 require correct proportions and respectful presentation. Exact artwork is a preview pending confirmation of the applicable basis for this directory; no municipal approval is claimed.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "terms_url": "https://likumi.lv/ta/id/343955-par-pasvaldibas-simboliku",
+      "file": "13eaf0247c08d7d1.jpg",
+      "sha256": "13eaf0247c08d7d142f4b22f7035b7ba9889eaac1314c0566a672d80da11d844",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.315071+00:00"
+    },
+    {
+      "name": "Ģibuļu pag.",
+      "title": "Ģibuļu pagasta ģerbonis",
+      "image_url": "https://likumi.lv/wwwraksti/2023/140/BILDES/P_TALSI_14/IMAGE024.JPG",
+      "source_url": "https://likumi.lv/ta/id/343955-par-pasvaldibas-simboliku",
+      "public_use": false,
+      "usage_status": "private_use_scope_review_pending",
+      "usage_note": "Section 5 permits private use that does not mislead about legal status; sections 3–4 require correct proportions and respectful presentation. Exact artwork is a preview pending confirmation of the applicable basis for this directory; no municipal approval is claimed.",
+      "identity_basis": "exact_typed_title_in_current_municipal_regulation",
+      "reviewed_at": "2026-09-30",
+      "terms_url": "https://likumi.lv/ta/id/343955-par-pasvaldibas-simboliku",
+      "file": "5cf5a9ddce3df150.jpg",
+      "sha256": "5cf5a9ddce3df15039f8c5a359e766d19d2b0532a8115d187a861454fa466db9",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.314905+00:00"
+    },
+    {
+      "name": "Līvāni",
+      "title": "Līvānu pilsētas ģerbonis",
+      "image_url": "https://enciklopedija.lv/api/image/original?name=c3cc74e7ac38-14592b74-d144-41c8-b4eb-f7904b7ee3f7.png",
+      "source_url": "https://enciklopedija.lv/skirklis/255319",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Authoritative institutional artwork establishes exact city identity, not municipal approval or production reuse permission. This source replaces only the unavailable municipal image host; public use remains unreviewed.",
+      "identity_basis": "exact_city_field_and_blazon_in_current_national_encyclopedia",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.livani.lv/lv/simbolika",
+      "municipal_artwork_url": "https://www.livani.lv/files/livani-s3/s3fs-public/styles/33_style/public/gallery_images/livanu_pilsetas_gerbonis.jpg?itok=tKFGmq_b",
+      "source_institution": "Latvijas Nacionālā bibliotēka",
+      "source_caption": "Ģerbonis — Līvāni",
+      "identity_note": "The current National Encyclopedia city passport labels this image as Ģerbonis and its city description identifies the 1938 blue/silver pale and hawk. The municipal city symbolism page independently labels the city artwork; that asset host later timed out.",
+      "file": "45ec65d1005fb7d4.png",
+      "sha256": "45ec65d1005fb7d44c27b1f3386051d02caeda748a886d4e2f96bfb18259dc5b",
+      "artwork_retrieved_at": "2026-09-30T17:04:53.643986+00:00"
+    },
+    {
+      "name": "Preiļi",
+      "title": "Preiļu pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/128.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "The unmodified official-gazette city reference establishes artwork identity, not current production reuse permission. Municipal image hosts were intermittently unavailable during final import; this accessible original is used instead.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.preili.lv/lv/simbolika",
+      "municipal_artwork_url": "https://www.preili.lv/files/preili-s3/s3fs-public/gallery_images/preilju_gerbonis1.png",
+      "identity_note": "The exact captioned city reference original agrees with the separately labelled city artwork on the current municipal symbolism page. Municipality artwork is not substituted.",
+      "source_caption": "Preiļi (1938)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "9a3c58371705e515.jpg",
+      "sha256": "9a3c58371705e515b5cfb6446b3d079ab75fb6838457eabd7134235c1ca4f8a4",
+      "artwork_retrieved_at": "2026-09-30T17:20:11.473617+00:00"
+    },
+    {
+      "name": "Krāslava",
+      "title": "Krāslavas pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/113.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "The unmodified official-gazette city reference establishes artwork identity, not current production reuse permission. Municipal image hosts were intermittently unavailable during final import; this accessible original is used instead.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.kraslava.lv/lv/simbolika",
+      "municipal_artwork_url": "https://www.kraslava.lv/files/kraslava-s3/s3fs-public/gallery_images/kraslava-pilsetas-gerbonis.png",
+      "identity_note": "The exact captioned city reference original agrees with the separately labelled city artwork on the current municipal symbolism page. Municipality artwork is not substituted.",
+      "source_caption": "Krāslava (1925)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "581b78007dd2d14a.jpg",
+      "sha256": "581b78007dd2d14a3b949836989e220ecb7a1315a756da0f3b2106aa9af9225b",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.422808+00:00"
+    },
+    {
+      "name": "Ludza",
+      "title": "Ludzas pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/122.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "The unmodified official-gazette city reference establishes artwork identity, not current production reuse permission. Municipal image hosts were intermittently unavailable during final import; this accessible original is used instead.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.ludzasnovads.lv/lv/simbolika",
+      "municipal_artwork_url": "https://www.ludzasnovads.lv/files/ludzasnovads-s3/s3fs-public/styles/25_style/public/gallery_images/ludza_coa.svg_-260x300-1.png?itok=Q7K-UwHn",
+      "identity_note": "The exact captioned city reference original agrees with the separately labelled city artwork on the current municipal symbolism page. Municipality artwork is not substituted.",
+      "source_caption": "Ludza (1925)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "2d2a793779c7df25.jpg",
+      "sha256": "2d2a793779c7df25f658d49dca0aafe657ac4fd80fb1e71a472bd6cdc343e78a",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.433557+00:00"
+    },
+    {
+      "name": "Ķegums",
+      "title": "Ķeguma pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2002/021/B021/GERBONI/KEGUMS%20COPY.GIF",
+      "source_url": "https://www.vestnesis.lv/ta/id/58575",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Official Heraldry Commission reference artwork from 2002 establishes exact city identity, not current production reuse permission. The current municipal city page independently describes the 1997 city crest; its old image link is unavailable. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.ogresnovads.lv/lv/kegums",
+      "identity_note": "The current municipal page identifies the 1997 city crest and its golden angular sun on blue; the 2002 collection labels the same city artwork.",
+      "source_caption": "Ķeguma ģerbonis",
+      "source_collection": "Latvijas jauno pilsētu ģerboņi",
+      "source_published_at": "2002-02-08",
+      "file": "b42219e13de5a919.gif",
+      "sha256": "b42219e13de5a919e8120ef2c44f16b0f2e425feb20b751bf94d6949aeaa132a",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.524090+00:00"
+    },
+    {
+      "name": "Lielvārde",
+      "title": "Lielvārdes pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2002/021/B021/GERBONI/LIELVARDE%20COPY.GIF",
+      "source_url": "https://www.vestnesis.lv/ta/id/58575",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "The exact unmodified official-gazette city reference establishes identity, not current production permission. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "identity_source_url": "https://www.ogresnovads.lv/lv/strukturvieniba/lielvardes-pilsetas-un-pagasta-parvalde",
+      "municipal_artwork_url": "https://www.ogresnovads.lv/files/ogresnovads-s3/s3fs-public/styles/25_style/public/gallery_images/lielvardes-pilsetas_gerbonis.png?itok=dS8VZSIC",
+      "identity_note": "The current municipal city/parish administration page independently labels the city artwork. The reference collection explicitly names Lielvārdes ģerbonis among new city crests.",
+      "source_caption": "Lielvārdes ģerbonis",
+      "source_collection": "Latvijas jauno pilsētu ģerboņi",
+      "source_published_at": "2002-02-08",
+      "file": "13ea03b1eefb2b57.gif",
+      "sha256": "13ea03b1eefb2b5710c977847d7e6b55ccaff91f4d742d4dab371913e3faf5fd",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.589891+00:00"
+    },
+    {
+      "name": "Ikšķile",
+      "title": "Ikšķiles pilsētas ģerbonis",
+      "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=57&maxWidth=150&maxHeight=150",
+      "source_url": "https://www.ogresnovads.lv/lv/ikskile",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Exact artwork identified by the current official source; production reuse has not been confirmed.",
+      "identity_basis": "current_city_blazon_matches_registered_2010_artwork",
+      "reviewed_at": "2026-09-30",
+      "artwork_source_url": "https://gerboni.kulturaskarte.lv/emblem/details/98",
+      "artwork_catalogue_title": "Ikšķiles novada ģerbonis",
+      "identity_note": "The current municipal city page explicitly assigns the 2010 registered red/silver quartered cross and golden wall to Ikšķiles pilsēta. The registered image bears the earlier novads title. The older 1996 city image was not substituted and this verified reuse of the same blazon is not a general city/municipality matching rule.",
+      "file": "bb0988275bc06fe1.jpg",
+      "sha256": "bb0988275bc06fe102eff2e990c65e4c5c761661a47118228a1d72fca10c2dee",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.098322+00:00"
+    },
+    {
+      "name": "Madona",
+      "title": "Madonas pilsētas ģerbonis",
+      "image_url": "https://www.madona.lv/lat/box/images/par_pilsetu/madonas_gerbonis2.png",
+      "source_url": "https://www.madona.lv/lat/madonas-novada-gerbonis",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Exact artwork identified by the current official source; production reuse has not been confirmed.",
+      "identity_basis": "exact_typed_title_on_current_municipal_page",
+      "reviewed_at": "2026-09-30",
+      "file": "c57926f05dc68229.png",
+      "sha256": "c57926f05dc68229ca8e8ff3a4db9512dd37929aa6bc6a01b23deb960be438f3",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.814127+00:00"
+    },
+    {
+      "name": "Saulkrasti",
+      "title": "Saulkrastu pilsētas ģerbonis",
+      "image_url": "https://enciklopedija.lv/api/image/original?name=5a14c18ff4a8-d9dcb7ed-294c-432d-b00d-a3c73b1690af.png",
+      "source_url": "https://enciklopedija.lv/skirklis/193130",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "The Latvian National Library’s National Encyclopedia city article identifies the exact 1998 city crest in its city passport. This institutional reference establishes artwork identity, not municipal approval or production reuse permission.",
+      "identity_basis": "exact_city_caption_in_current_national_encyclopedia",
+      "reviewed_at": "2026-09-30",
+      "source_institution": "Latvijas Nacionālā bibliotēka",
+      "source_caption": "Saulkrastu pilsētas ģerbonis",
+      "file": "c844a54ddcfde6e7.png",
+      "sha256": "c844a54ddcfde6e78764ede264f36c12b7d5fe660c467497fb076d382027899c",
+      "artwork_retrieved_at": "2026-09-30T16:45:22.781763+00:00"
+    },
+    {
+      "name": "Liepāja",
+      "title": "Liepājas pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/119.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "The original unmodified city JPG in the official gazette’s 1998 city collection matches the current municipal heraldic description. Section 13 of the current municipal regulation requires permission for commercial use and cases not covered by the rule. Production permission has not been established.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "reviewed_at": "2026-09-30",
+      "terms_url": "https://likumi.lv/ta/id/352838-par-liepajas-pasvaldibas-simboliku",
+      "identity_source_url": "https://www.liepaja.lv/pilsetas-simbolika/",
+      "identity_note": "The current city page and regulation describe a red lion with split tail against a green lime tree on silver, on a green base; this matches the labelled 1925 city artwork published in 1998.",
+      "source_caption": "Liepāja (1925)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "8178db67f7c2e8cb.jpg",
+      "sha256": "8178db67f7c2e8cb2759fde5aa9b2f3571395cb9b8076d95ae2868c47ad95b59",
+      "artwork_retrieved_at": "2026-09-30T17:20:09.928350+00:00"
+    },
+    {
+      "name": "Aizkraukle",
+      "title": "Aizkraukles pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2002/021/B021/GERBONI/AIZKRAUKLE%20COPY.GIF",
+      "source_url": "https://www.vestnesis.lv/ta/id/58575",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Official Heraldry Commission reference artwork from 2002 establishes exact city identity, not current production reuse permission. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "identity_source_url": "https://likumi.lv/ta/id/370513-par-aizkraukles-novada-pasvaldibas-simboliku",
+      "identity_note": "The current regulation lists Aizkraukles ģerbonis separately from Aizkraukles novada ģerbonis in sections 2.1–2.2. The image is the explicitly labelled city artwork in the 2002 Heraldry Commission collection.",
+      "source_caption": "Aizkraukles ģerbonis",
+      "source_collection": "Latvijas jauno pilsētu ģerboņi",
+      "source_published_at": "2002-02-08",
+      "reviewed_at": "2026-09-30",
+      "file": "4937a1185e01cbd0.gif",
+      "sha256": "4937a1185e01cbd0f6982c0cffda9ffeacee097fe3b2375d9a5c9230c3bfb5f2",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.047924+00:00"
+    },
+    {
+      "name": "Brocēni",
+      "title": "Brocēnu pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2002/021/B021/GERBONI/BROCENI%20COPY.GIF",
+      "source_url": "https://www.vestnesis.lv/ta/id/58575",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Official Heraldry Commission reference artwork from 2002 establishes exact city identity, not current production reuse permission. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "identity_source_url": "https://www.saldus.lv/wp-content/uploads/2022/05/7_Saldus_novada_Pasreizejas_situacijas_raksturojums_compressed.pdf",
+      "identity_note": "Printed page 82, figure 23, of the current municipality’s situation report explicitly distinguishes former Brocēnu novada and Brocēnu pilsētas crests. The image is the labelled city artwork in the 2002 Heraldry Commission collection.",
+      "source_caption": "Brocēnu ģerbonis",
+      "source_collection": "Latvijas jauno pilsētu ģerboņi",
+      "source_published_at": "2002-02-08",
+      "reviewed_at": "2026-09-30",
+      "file": "6183407c3b502fc4.gif",
+      "sha256": "6183407c3b502fc4c54650dc371429a883f8b512b66f1ffadb390b5b50e635e8",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.161076+00:00"
+    },
+    {
+      "name": "Salaspils",
+      "title": "Salaspils pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//2002/021/B021/GERBONI/SALASPILS%20COPY.GIF",
+      "source_url": "https://www.vestnesis.lv/ta/id/58575",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Official Heraldry Commission reference artwork from 2002 establishes exact city identity, not current production reuse permission. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "identity_source_url": "https://salaspils.lv/lv/salaspils-novada-vesture",
+      "identity_note": "The current municipal history identifies approval of Salaspils pilsētas ģerbonis in its 1995 timeline. The image is the labelled city artwork in the 2002 Heraldry Commission collection.",
+      "source_caption": "Salaspils ģerbonis",
+      "source_collection": "Latvijas jauno pilsētu ģerboņi",
+      "source_published_at": "2002-02-08",
+      "reviewed_at": "2026-09-30",
+      "file": "c5829efeb6e11998.gif",
+      "sha256": "c5829efeb6e11998ab7ff57bdbd4247f7573c366c2775af6ba9310cbf8b3e175",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.200887+00:00"
+    },
+    {
+      "name": "Ogre",
+      "title": "Ogres pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/125.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Exact captioned city reference artwork from the official gazette’s 1998 collection establishes identity, not current permission for production reuse. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "identity_source_url": "https://www.ogresnovads.lv/lv/media/73474/download",
+      "identity_note": "The official municipal 2013 city-symbol rule, printed page 4 sections 15–16, identifies blue field, three black pines and a silver wavy bar. It corroborates the identity of the labelled Ogre (1938) city artwork, but is not treated as current permission clearance.",
+      "source_caption": "Ogre (1938)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "reviewed_at": "2026-09-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "95e3319852c6de05.jpg",
+      "sha256": "95e3319852c6de05f80fd0b2cb81ca9f9152f396901475ba7645344a677896cf",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.270980+00:00"
+    },
+    {
+      "name": "Saldus",
+      "title": "Saldus pilsētas ģerbonis",
+      "image_url": "https://www.vestnesis.lv/wwwraksti//1998/322325/B322325/GERB/135.JPG",
+      "source_url": "https://www.vestnesis.lv/ta/id/51565",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Exact captioned city reference artwork from the official gazette’s 1998 collection establishes identity, not current permission for production reuse. No municipal approval is claimed.",
+      "identity_basis": "explicit_city_collection_heading_and_labelled_asset",
+      "identity_source_url": "https://saldus.lv/par-mums/simbolika/",
+      "identity_note": "The current municipal symbolism page states that local crests continue to exist and can be used in Saldus city and the parishes. It illustrates the separate municipality rosette, which was not substituted for this explicitly labelled Saldus (1925) city artwork.",
+      "source_caption": "Saldus (1925)",
+      "source_collection": "Latvijas pilsētu ģerboņi",
+      "source_published_at": "1998-10-30",
+      "reviewed_at": "2026-09-30",
+      "artwork_variant": "monochrome_reference_original",
+      "file": "58a8fbcfa21884ce.jpg",
+      "sha256": "58a8fbcfa21884ce58d638c677cdd984715b16c07146cb10269f2a0c68962056",
+      "artwork_retrieved_at": "2026-09-30T17:20:10.311569+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/203",
-      "title": "Jelgavas pilsētas ģerbonis",
+      "title": "Jelgavas pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1236&maxWidth=150&maxHeight=150",
       "name": "Jelgava",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "fcc7c5c1f2ce3263.jpg",
-      "sha256": "fcc7c5c1f2ce3263533931d1890ddfd64cfb6c5de3c195da64d6756d4f0b052a"
+      "sha256": "fcc7c5c1f2ce3263533931d1890ddfd64cfb6c5de3c195da64d6756d4f0b052a",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/12",
@@ -63,7 +580,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "6b6105c8faa29cb2.jpg",
-      "sha256": "6b6105c8faa29cb21b2c044ec980ed1bca5d243938337b2d0b0d236b65404dd9"
+      "sha256": "6b6105c8faa29cb21b2c044ec980ed1bca5d243938337b2d0b0d236b65404dd9",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1439",
@@ -73,27 +591,30 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "e5ab20e55581615c.jpg",
-      "sha256": "e5ab20e55581615c3665e63b77acc58d427bd3ee705087ce86b27f97ef8774a2"
+      "sha256": "e5ab20e55581615c3665e63b77acc58d427bd3ee705087ce86b27f97ef8774a2",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/160",
-      "title": "Ventspils pilsētas ģerbonis",
+      "title": "Ventspils pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1248&maxWidth=150&maxHeight=150",
       "name": "Ventspils",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "d9424d5b957c33ea.jpg",
-      "sha256": "d9424d5b957c33ea43b472d38df044c6f4fba39f8c0ef5dc6f439df62ecfe7a6"
+      "sha256": "d9424d5b957c33ea43b472d38df044c6f4fba39f8c0ef5dc6f439df62ecfe7a6",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/72",
-      "title": "Rēzeknes pilsētas ģerbonis",
+      "title": "Rēzeknes pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1244&maxWidth=150&maxHeight=150",
       "name": "Rēzekne",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "475408ba91695249.png",
-      "sha256": "475408ba91695249aa45ed06c7f57200c4a4c14ce4312755933a7b1cf788300e"
+      "sha256": "475408ba91695249aa45ed06c7f57200c4a4c14ce4312755933a7b1cf788300e",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1447",
@@ -103,7 +624,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "c42cd1f53b56bcd7.jpg",
-      "sha256": "c42cd1f53b56bcd7e451e727b488e12b9535c80aed04e6918d59c96e7fcfb76c"
+      "sha256": "c42cd1f53b56bcd7e451e727b488e12b9535c80aed04e6918d59c96e7fcfb76c",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1415",
@@ -113,7 +635,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "3b8c269e18dc104a.jpg",
-      "sha256": "3b8c269e18dc104ad75bc81023440d6aaf4dc643433999714655cb04cc28f5af"
+      "sha256": "3b8c269e18dc104ad75bc81023440d6aaf4dc643433999714655cb04cc28f5af",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1387",
@@ -123,7 +646,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "649e4000f3f52c96.jpg",
-      "sha256": "649e4000f3f52c96f93d5dc9206d002e049e4dd04783f223943a5f7032dc01d4"
+      "sha256": "649e4000f3f52c96f93d5dc9206d002e049e4dd04783f223943a5f7032dc01d4",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/77",
@@ -133,17 +657,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "7411ca1a8e904569.jpg",
-      "sha256": "7411ca1a8e904569d30ad70f0e4eebfbdf8c88909c197a3b2a7aadea4082a11f"
+      "sha256": "7411ca1a8e904569d30ad70f0e4eebfbdf8c88909c197a3b2a7aadea4082a11f",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/73",
-      "title": "Jēkabpils pilsētas ģerbonis",
+      "title": "Jēkabpils pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1235&maxWidth=150&maxHeight=150",
       "name": "Jēkabpils",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "9e9d5d775f29373a.jpg",
-      "sha256": "9e9d5d775f29373abbc40a220dd05fa194f55efdbab21f2bd51dff990e397b35"
+      "sha256": "9e9d5d775f29373abbc40a220dd05fa194f55efdbab21f2bd51dff990e397b35",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1386",
@@ -153,7 +679,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "839f94204b6e8d62.jpg",
-      "sha256": "839f94204b6e8d6211406446b926069b208bdb84bb4fcfc607bea592de1825aa"
+      "sha256": "839f94204b6e8d6211406446b926069b208bdb84bb4fcfc607bea592de1825aa",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1414",
@@ -163,7 +690,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "fcb99580ae1a796b.jpg",
-      "sha256": "fcb99580ae1a796bfb3dbbc5478390dccfb8bb33fc77a9ea05bc980b907082cf"
+      "sha256": "fcb99580ae1a796bfb3dbbc5478390dccfb8bb33fc77a9ea05bc980b907082cf",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/20",
@@ -173,7 +701,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "4cd8940fbb4ca5d1.jpg",
-      "sha256": "4cd8940fbb4ca5d15b7f15046161aaa7c6933d61c85f289c003e864f60ea88ef"
+      "sha256": "4cd8940fbb4ca5d15b7f15046161aaa7c6933d61c85f289c003e864f60ea88ef",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1374",
@@ -183,17 +712,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "f02c8433b3e88d97.jpg",
-      "sha256": "f02c8433b3e88d97d4c09910e2ec294c7f0b91d24011fdc2a22ce69402db42c0"
+      "sha256": "f02c8433b3e88d97d4c09910e2ec294c7f0b91d24011fdc2a22ce69402db42c0",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/82",
-      "title": "Baložu pilsētas ģerbonis",
+      "title": "Baložu pilsētas ģerbonis ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1231&maxWidth=150&maxHeight=150",
       "name": "Baloži",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "cafd3e33c1b2a805.jpg",
-      "sha256": "cafd3e33c1b2a80526dc79acb85c3e1e145900f74383e91ae5c9da9ae189aaf2"
+      "sha256": "cafd3e33c1b2a80526dc79acb85c3e1e145900f74383e91ae5c9da9ae189aaf2",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/21",
@@ -203,7 +734,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "558b529b810b7bd5.jpg",
-      "sha256": "558b529b810b7bd5e3a88a4a1eaf785b80990183ac03c80862033d9d7aea109a"
+      "sha256": "558b529b810b7bd5e3a88a4a1eaf785b80990183ac03c80862033d9d7aea109a",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1512",
@@ -213,7 +745,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "40ddbff8c2309fe4.jpg",
-      "sha256": "40ddbff8c2309fe42863b480e9734b1f72d9b9691da7a77e2230362b30312e2e"
+      "sha256": "40ddbff8c2309fe42863b480e9734b1f72d9b9691da7a77e2230362b30312e2e",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1373",
@@ -223,7 +756,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "5c3ecfc267ce67e6.jpg",
-      "sha256": "5c3ecfc267ce67e6ae1a60d94aae4d0198a891f5324cf410784666a26271db4f"
+      "sha256": "5c3ecfc267ce67e6ae1a60d94aae4d0198a891f5324cf410784666a26271db4f",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1388",
@@ -233,7 +767,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "60ddde8e592d81a4.jpg",
-      "sha256": "60ddde8e592d81a40eb9dd170b82b8cd50887ab8e1d76964f1bf44e4e302a419"
+      "sha256": "60ddde8e592d81a40eb9dd170b82b8cd50887ab8e1d76964f1bf44e4e302a419",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1443",
@@ -243,17 +778,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "066c485efb80412b.jpg",
-      "sha256": "066c485efb80412bd59818a15efb9b9a91199970e9a101cd8271500eacbdac20"
+      "sha256": "066c485efb80412bd59818a15efb9b9a91199970e9a101cd8271500eacbdac20",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/25",
-      "title": "Limbažu pilsētas ģerbonis",
+      "title": "Limbažu pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1237&maxWidth=150&maxHeight=150",
       "name": "Limbaži",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "83c4f422f70359af.png",
-      "sha256": "83c4f422f70359af1a712bdc81774c75ce2f5eb9f59fcd18534efaaec7e17a18"
+      "sha256": "83c4f422f70359af1a712bdc81774c75ce2f5eb9f59fcd18534efaaec7e17a18",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1287",
@@ -263,7 +800,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "6a8df955dfcdfe61.png",
-      "sha256": "6a8df955dfcdfe618daa0ac6c02c15cb92eb3f452afa82f4d0a394d58a62dbc1"
+      "sha256": "6a8df955dfcdfe618daa0ac6c02c15cb92eb3f452afa82f4d0a394d58a62dbc1",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1442",
@@ -273,7 +811,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "0a7104a6aa7dc422.jpg",
-      "sha256": "0a7104a6aa7dc422dfd433ddda9fe8ad43f15e56246c1d00f08940068ca26f04"
+      "sha256": "0a7104a6aa7dc422dfd433ddda9fe8ad43f15e56246c1d00f08940068ca26f04",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1397",
@@ -283,17 +822,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "2a54341ceb81ccd9.jpg",
-      "sha256": "2a54341ceb81ccd9728d26ead2e890558f1d9dca1e86ff482ae378d9db0a7b28"
+      "sha256": "2a54341ceb81ccd9728d26ead2e890558f1d9dca1e86ff482ae378d9db0a7b28",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/140",
-      "title": "Inčukalna pagasta ģerbonis",
+      "title": "Inčukalna pagasta ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1221&maxWidth=150&maxHeight=150",
       "name": "Inčukalna pag.",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "8edb067ced3d0016.jpg",
-      "sha256": "8edb067ced3d0016e5291b0e58c36dc8d9af0d68beee0a9b2ca20407e6d04e90"
+      "sha256": "8edb067ced3d0016e5291b0e58c36dc8d9af0d68beee0a9b2ca20407e6d04e90",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1451",
@@ -303,7 +844,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "e7459fff5abb55a3.png",
-      "sha256": "e7459fff5abb55a35f81982d41f59ca03c48e83a935bae0341188659b031bffe"
+      "sha256": "e7459fff5abb55a35f81982d41f59ca03c48e83a935bae0341188659b031bffe",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1460",
@@ -313,17 +855,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "375538a53c47dd37.jpg",
-      "sha256": "375538a53c47dd373f299587c5ad6185f8e42f09cdb77f8048dedf00912cb7b0"
+      "sha256": "375538a53c47dd373f299587c5ad6185f8e42f09cdb77f8048dedf00912cb7b0",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1508",
-      "title": "Tīnūžu pagasta ģerbonis",
+      "title": "Tīnūžu pagasta ģerbonis ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1525&maxWidth=150&maxHeight=150",
       "name": "Tīnūžu pag.",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "89538f73ec050255.jpg",
-      "sha256": "89538f73ec0502557a22c02de2d579261841d8772826b34a9fbab574e4c1d85b"
+      "sha256": "89538f73ec0502557a22c02de2d579261841d8772826b34a9fbab574e4c1d85b",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1417",
@@ -333,7 +877,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "d56cfcadd5f5ae39.jpg",
-      "sha256": "d56cfcadd5f5ae3912ffdb9d033d7e6d3f259f9f8943b58e3689cd7a2acad352"
+      "sha256": "d56cfcadd5f5ae3912ffdb9d033d7e6d3f259f9f8943b58e3689cd7a2acad352",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1509",
@@ -343,7 +888,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "551700ddd98da6b0.jpg",
-      "sha256": "551700ddd98da6b01dbf8b24e00964a845c05090fa42d0a52d531493c0a404a2"
+      "sha256": "551700ddd98da6b01dbf8b24e00964a845c05090fa42d0a52d531493c0a404a2",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1",
@@ -353,7 +899,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "f2657da216c4f130.jpg",
-      "sha256": "f2657da216c4f1309247713aa9916621ac9d63ba8d983baf54364e3aa3a8075d"
+      "sha256": "f2657da216c4f1309247713aa9916621ac9d63ba8d983baf54364e3aa3a8075d",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1402",
@@ -363,7 +910,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "726ad3ef45d59693.jpg",
-      "sha256": "726ad3ef45d5969390d2aad397487d7f8153af6f0c1ba44cd0ed17b7491fdaae"
+      "sha256": "726ad3ef45d5969390d2aad397487d7f8153af6f0c1ba44cd0ed17b7491fdaae",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1453",
@@ -373,7 +921,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "3ba4c7a4308f1232.jpg",
-      "sha256": "3ba4c7a4308f123282ff1b2b399dcd04b9c9763a9f8f83a3509c158d2a6b01aa"
+      "sha256": "3ba4c7a4308f123282ff1b2b399dcd04b9c9763a9f8f83a3509c158d2a6b01aa",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/15",
@@ -383,7 +932,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "d16dab4c686196ed.jpg",
-      "sha256": "d16dab4c686196edbab4554a33eb57df7c81d397f1d50e69924c93e5837a3d2d"
+      "sha256": "d16dab4c686196edbab4554a33eb57df7c81d397f1d50e69924c93e5837a3d2d",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1516",
@@ -393,7 +943,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "ef64dc978ad08c3c.jpg",
-      "sha256": "ef64dc978ad08c3ca53e987a58d0302c603d621cd3ec4ad22149f03ddec86ac6"
+      "sha256": "ef64dc978ad08c3ca53e987a58d0302c603d621cd3ec4ad22149f03ddec86ac6",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1367",
@@ -403,17 +954,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "b5face18134e287f.jpg",
-      "sha256": "b5face18134e287f8f4463d8d0143198dbdafdbe079ea84fdbed0a2ef03f1ba2"
+      "sha256": "b5face18134e287f8f4463d8d0143198dbdafdbe079ea84fdbed0a2ef03f1ba2",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/139",
-      "title": "Vangažu pilsētas ģerbonis",
+      "title": "Vangažu pilsētas ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1247&maxWidth=150&maxHeight=150",
       "name": "Vangaži",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "1048abdc006b7125.png",
-      "sha256": "1048abdc006b71252d2d8500bf0ea325d05cd514d20a41c4df58dc5f5dacdacd"
+      "sha256": "1048abdc006b71252d2d8500bf0ea325d05cd514d20a41c4df58dc5f5dacdacd",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1467",
@@ -423,7 +976,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "b1ad08ab8c36f737.jpg",
-      "sha256": "b1ad08ab8c36f73710c41cdde7b5c87e69498160863c62898a994f659486ed6a"
+      "sha256": "b1ad08ab8c36f73710c41cdde7b5c87e69498160863c62898a994f659486ed6a",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1376",
@@ -433,17 +987,19 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "a50e6f655106d72a.jpg",
-      "sha256": "a50e6f655106d72a613d65da5f1dd90cba46a8fbac581f3dde8c55d5e4228e14"
+      "sha256": "a50e6f655106d72a613d65da5f1dd90cba46a8fbac581f3dde8c55d5e4228e14",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/28",
-      "title": "Īslīces pagasta ģerbonis",
+      "title": "Īslīces pagasta ģerbonis  ",
       "image_url": "https://gerboni.kulturaskarte.lv/image.axd?fileId=1234&maxWidth=150&maxHeight=150",
       "name": "Īslīces pag.",
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "333ab0e7319fbd2a.jpg",
-      "sha256": "333ab0e7319fbd2a8d8c7d7d5d0878b7848c42d9a44875dfb759a7cccb4b0b88"
+      "sha256": "333ab0e7319fbd2a8d8c7d7d5d0878b7848c42d9a44875dfb759a7cccb4b0b88",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1448",
@@ -453,7 +1009,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "3ab300e68d4ac53d.jpg",
-      "sha256": "3ab300e68d4ac53d1f485b5079fae3a33d967b3606b975eaf1d7ebea6e99c314"
+      "sha256": "3ab300e68d4ac53d1f485b5079fae3a33d967b3606b975eaf1d7ebea6e99c314",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/1464",
@@ -463,7 +1020,8 @@
       "public_use": false,
       "usage_status": "unreviewed",
       "file": "c616deb64bc356b3.jpg",
-      "sha256": "c616deb64bc356b34480d88129817b109f135d9542490cd2b534c4672588accb"
+      "sha256": "c616deb64bc356b34480d88129817b109f135d9542490cd2b534c4672588accb",
+      "artwork_retrieved_at": "2026-09-30T16:09:03.134890+00:00"
     }
   ],
   "places": {
@@ -515,6 +1073,156 @@
     "Valmiera": {
       "label": "Valmiera",
       "symbol": "/location-symbols/ecc36a6cbabe5233.png",
+      "public_use": false
+    },
+    "Raunas pag.": {
+      "label": "Raunas pag.",
+      "symbol": "/location-symbols/0fd023712691e001.png",
+      "public_use": false
+    },
+    "Smiltene": {
+      "label": "Smiltene",
+      "symbol": "/location-symbols/f654b6e4d51aa7aa.png",
+      "public_use": false
+    },
+    "Salacgrīva": {
+      "label": "Salacgrīva",
+      "symbol": "/location-symbols/d448d8cab1db7e1a.jpg",
+      "public_use": false
+    },
+    "Limbažu pag.": {
+      "label": "Limbažu pag.",
+      "symbol": "/location-symbols/a5aacad7927bec05.png",
+      "public_use": false
+    },
+    "Kandava": {
+      "label": "Kandava",
+      "symbol": "/location-symbols/e3c8c2dac245d255.jpg",
+      "public_use": false
+    },
+    "Engures pag.": {
+      "label": "Engures pag.",
+      "symbol": "/location-symbols/5fb2e5d53e5ba927.png",
+      "public_use": false
+    },
+    "Lapmežciema pag.": {
+      "label": "Lapmežciema pag.",
+      "symbol": "/location-symbols/492e1c939edb966e.jpg",
+      "public_use": false
+    },
+    "Smārdes pag.": {
+      "label": "Smārdes pag.",
+      "symbol": "/location-symbols/8a439fc3fa76b44f.png",
+      "public_use": false
+    },
+    "Tumes pag.": {
+      "label": "Tumes pag.",
+      "symbol": "/location-symbols/53cdc54ee6bfe469.png",
+      "public_use": false
+    },
+    "Grobiņa": {
+      "label": "Grobiņa",
+      "symbol": "/location-symbols/369700f5c6eb288f.png",
+      "public_use": false
+    },
+    "Aizpute": {
+      "label": "Aizpute",
+      "symbol": "/location-symbols/5e692b7feec434b8.png",
+      "public_use": false
+    },
+    "Dobele": {
+      "label": "Dobele",
+      "symbol": "/location-symbols/0fea6d1ae259a03d.png",
+      "public_use": false
+    },
+    "Kuldīga": {
+      "label": "Kuldīga",
+      "symbol": "/location-symbols/15a054cb7ff55d08.png",
+      "public_use": false
+    },
+    "Talsi": {
+      "label": "Talsi",
+      "symbol": "/location-symbols/13eaf0247c08d7d1.jpg",
+      "public_use": false
+    },
+    "Ģibuļu pag.": {
+      "label": "Ģibuļu pag.",
+      "symbol": "/location-symbols/5cf5a9ddce3df150.jpg",
+      "public_use": false
+    },
+    "Līvāni": {
+      "label": "Līvāni",
+      "symbol": "/location-symbols/45ec65d1005fb7d4.png",
+      "public_use": false
+    },
+    "Preiļi": {
+      "label": "Preiļi",
+      "symbol": "/location-symbols/9a3c58371705e515.jpg",
+      "public_use": false
+    },
+    "Krāslava": {
+      "label": "Krāslava",
+      "symbol": "/location-symbols/581b78007dd2d14a.jpg",
+      "public_use": false
+    },
+    "Ludza": {
+      "label": "Ludza",
+      "symbol": "/location-symbols/2d2a793779c7df25.jpg",
+      "public_use": false
+    },
+    "Ķegums": {
+      "label": "Ķegums",
+      "symbol": "/location-symbols/b42219e13de5a919.gif",
+      "public_use": false
+    },
+    "Lielvārde": {
+      "label": "Lielvārde",
+      "symbol": "/location-symbols/13ea03b1eefb2b57.gif",
+      "public_use": false
+    },
+    "Ikšķile": {
+      "label": "Ikšķile",
+      "symbol": "/location-symbols/bb0988275bc06fe1.jpg",
+      "public_use": false
+    },
+    "Madona": {
+      "label": "Madona",
+      "symbol": "/location-symbols/c57926f05dc68229.png",
+      "public_use": false
+    },
+    "Saulkrasti": {
+      "label": "Saulkrasti",
+      "symbol": "/location-symbols/c844a54ddcfde6e7.png",
+      "public_use": false
+    },
+    "Liepāja": {
+      "label": "Liepāja",
+      "symbol": "/location-symbols/8178db67f7c2e8cb.jpg",
+      "public_use": false
+    },
+    "Aizkraukle": {
+      "label": "Aizkraukle",
+      "symbol": "/location-symbols/4937a1185e01cbd0.gif",
+      "public_use": false
+    },
+    "Brocēni": {
+      "label": "Brocēni",
+      "symbol": "/location-symbols/6183407c3b502fc4.gif",
+      "public_use": false
+    },
+    "Salaspils": {
+      "label": "Salaspils",
+      "symbol": "/location-symbols/c5829efeb6e11998.gif",
+      "public_use": false
+    },
+    "Ogre": {
+      "label": "Ogre",
+      "symbol": "/location-symbols/95e3319852c6de05.jpg",
+      "public_use": false
+    },
+    "Saldus": {
+      "label": "Saldus",
+      "symbol": "/location-symbols/58a8fbcfa21884ce.jpg",
       "public_use": false
     },
     "Jelgava": {
@@ -728,59 +1436,48 @@
       "public_use": false
     }
   },
+  "pending_sources": [
+    {
+      "name": "Naujenes pag.",
+      "title": "Naujenes pagasta ģerbonis",
+      "image_url": "https://www.augsdaugavasnovads.lv/files/augsdaugavasnovads-s3/s3fs-public/styles/50_style/public/gallery_images/Naujenes_pagasts.jpg?itok=CmsEVEpR",
+      "source_url": "https://www.augsdaugavasnovads.lv/lv/simbolika",
+      "public_use": false,
+      "usage_status": "unreviewed",
+      "usage_note": "Exact artwork identified by the current official source; production reuse has not been confirmed.",
+      "identity_basis": "exact_typed_title_on_current_municipal_page",
+      "reviewed_at": "2026-09-30",
+      "import_enabled": false,
+      "download_status": "exact_artwork_verified_host_unavailable",
+      "download_note": "The exact named parish artwork was identified and downloaded successfully during source verification, but the official host later repeatedly timed out under Python and certificate-verifying curl. No image bytes were retained from the initial read. Keep the source as a candidate and the location pin until a verified original can be imported; do not treat this as absence of a parish crest.",
+      "download_checked_at": "2026-09-30"
+    }
+  ],
   "coverage": {
     "options": 100,
-    "matched": 51,
+    "matched": 81,
+    "public_use_matched": 6,
+    "preview_only_matched": 75,
     "unmatched": [
-      "Liepāja",
-      "Ogre",
-      "Salaspils",
       "Olaines pag.",
-      "Ikšķile",
-      "Kuldīga",
-      "Saldus",
       "Ādaži",
-      "Talsi",
       "Salaspils pag.",
-      "Dobele",
-      "Saulkrasti",
-      "Madona",
-      "Lielvārde",
-      "Aizkraukle",
       "Ozolnieku pag.",
-      "Ludza",
-      "Krāslava",
       "Salas pag.",
-      "Smiltene",
-      "Līvāni",
       "Cenu pag.",
       "Priekuļu pag.",
-      "Preiļi",
       "Valmieras pag.",
-      "Grobiņa",
-      "Aizpute",
-      "Engures pag.",
-      "Salacgrīva",
       "Drabešu pag.",
       "Kocēnu pag.",
-      "Lapmežciema pag.",
       "Līgatnes pag.",
       "Sējas pag.",
-      "Kandava",
-      "Smārdes pag.",
       "Baldones pag.",
-      "Ķegums",
-      "Ģibuļu pag.",
-      "Limbažu pag.",
       "Saulkrastu pag.",
       "Naujenes pag.",
       "Saldus pag.",
       "Valgundes pag.",
       "Salacgrīvas pag.",
-      "Jaunsvirlaukas pag.",
-      "Raunas pag.",
-      "Brocēni",
-      "Tumes pag."
+      "Jaunsvirlaukas pag."
     ],
     "ambiguous": {
       "Salas pag.": [

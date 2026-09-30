@@ -1,6 +1,8 @@
 # Location symbols
 
-The location picker shows small, unmodified official artwork beside source-derived place labels. Unknown or ambiguous locations keep a neutral map pin. The current import covers 51 of the 100 discovery options with 46 distinct location symbols (Rīga's six districts share its city crest).
+The location picker shows small, unmodified official artwork beside source-derived place labels. Unknown or ambiguous locations keep a neutral map pin. The current import covers 81 of the 100 discovery options with 76 distinct location symbols (Rīga's six districts share its city crest). Six options are cleared for production; 75 have verified artwork available only in the development preview.
+
+The [30 September 2026 source audit](research/location-symbol-audit-2026-09-30.md) adds 30 imported exact city/parish symbols and records one further verified artwork candidate, including Raunas pagasts. Four other screenshot gaps still lack verified exact artwork in the reviewed sources; they keep pins rather than borrowing another place's crest.
 
 ## Refresh
 
@@ -11,9 +13,13 @@ PYTHONPATH=backend backend/.venv/bin/python scripts/update_location_symbols.py
 backend/.venv/bin/python -m unittest discover -s scripts -p 'test_location_symbols.py'
 ```
 
-The updater reads the Ministry of Culture's [heraldry catalogue](https://gerboni.kulturaskarte.lv/emblem), the current discovery options and source ATVK identifiers. It selects exact city/parish titles; it never substitutes a municipality crest or chooses among multiple catalogue versions. Verified municipal sources supplement the catalogue in `scripts/location-symbol-sources.json`. This is sourced presentation metadata, not hardcoded company/person records.
+The updater reads the Ministry of Culture's [heraldry catalogue](https://gerboni.kulturaskarte.lv/emblem), the current discovery options and source ATVK identifiers. It selects exact city/parish titles and does not infer a city or parish identity from a municipality title or choose among multiple catalogue versions. Verified municipal and institutional sources supplement the catalogue in `scripts/location-symbol-sources.json`. This is sourced presentation metadata, not hardcoded company/person records.
 
-The generated `apps/web/lib/location-symbols.json` records source URLs, retrieval time, image hashes, usage status and matched/unmatched coverage. Images are local files, so opening the dropdown sends no requests to external image hosts. All downloads validate before the manifest is atomically replaced. `--catalogue-cache PATH` can reuse a previously fetched official catalogue during development.
+The generated `apps/web/lib/location-symbols.json` records source URLs, image hashes, usage status and matched/unmatched coverage. `generated_at` is the manifest creation time; each source’s `artwork_retrieved_at` is the actual asset retrieval time. `catalogue_input` distinguishes a remote catalogue read from a cached snapshot. Coverage distinguishes production-cleared artwork from preview-only artwork. Images are local files, so opening the dropdown sends no requests to external image hosts. All downloads validate before the manifest is atomically replaced. `--catalogue-cache PATH` can reuse a previously fetched official catalogue during development. `--reuse-existing-assets` reuses an original only when its source name and exact image URL match the earlier manifest and its local hash, filename and file signature still agree. The original retrieval date is retained; this mode does not claim a fresh remote image verification. Normal refreshes download all originals. An optional `--artwork-cache PATH` accepts additional previously verified originals whose metadata names the exact source URL, hashed local filename and original `artwork_retrieved_at`; those files pass the same checks. No permission flags come from the cache. This run reused the previously downloaded LNB PNGs after their host temporarily stopped responding.
+
+JPEG, PNG and GIF originals keep their original encoding. Ogre, Saldus, Liepāja, Preiļi, Krāslava and Ludza currently use explicitly captioned monochrome reference originals from the official gazette. No crest is recoloured or redrawn. Ikšķile is a documented identity exception: its current municipal city page explicitly assigns the 2010 registered blazon whose catalogue title still names the former municipality. This does not enable broad municipality-to-city matching.
+
+If the local Python trust store cannot verify an issuer or a TLS handshake stalls, the downloader can use system `curl` with certificate verification still enabled. HTTP errors and invalid image responses fail the import; all changes wait until every selected asset has validated.
 
 Rīga district names are extracted from the official district list. Filtering still submits original municipality values; the `Rīga ·` prefix is presentation only. Searching `Rīga` also finds its districts.
 
@@ -23,6 +29,10 @@ The source currently contains two distinct ATVK codes for `Salas pag.`. The impo
 
 - Rīga: section 22 of https://www.vestnesis.lv/op/2025/3.4 allows private use provided it does not misrepresent legal status. The image identifies a location, not Company Atlas or a municipal affiliation.
 - Jūrmala: section 7.4 of https://likumi.lv/ta/id/352485-par-jurmalas-valstspilsetas-simboliku requires municipal coordination. Its new colour artwork comes from the official heraldry catalogue.
-- Other newly imported symbols: registration verifies identity of the artwork; it does not establish unrestricted public reuse. Their usage status is `unreviewed`.
+- The 30 imported additions reviewed on 30 September 2026 use exact municipal or institutional reference artwork. Current permission clauses are recorded where reviewed; reference publications from 1998 and 2002 establish identity rather than current permission. All additions remain preview-only.
+- Talsi and Ģibuļu pagasts: current section 5 permits private use that does not mislead about legal status, but the directory’s applicable production basis has not been marked as confirmed. Kuldīga asks for coordination; Dobele and Liepāja have commercial permission requirements. These conditions are retained in the source records.
+- Other catalogue symbols: registration verifies identity of the artwork; it does not establish unrestricted public reuse. Their usage status is `unreviewed`.
 
 Only entries with `public_use: true` render crests in production. Other artwork is a local development design preview; production retains the map pin. Document permission or an applicable confirmed reuse basis before enabling an entry. No claims of municipal endorsement or blanket licence are made.
+
+Naujenes pagasts has an exact named parish image on the municipal page, but its asset host became unavailable during the final import. Its provenance remains in `pending_sources` and the source supplement with `import_enabled: false`; the dropdown keeps its pin. This represents a download limitation, not a claim that the parish has no crest.

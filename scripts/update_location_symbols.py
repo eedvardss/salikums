@@ -8,9 +8,13 @@ import hashlib
 import html
 import json
 import re
+import shutil
+import ssl
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,8 +23,17 @@ SUPPLEMENT_FILE = ROOT / "scripts/location-symbol-sources.json"
 
 
 def fetch(url):
-    with urlopen(url, timeout=30) as response:
-        return response.read()
+    try:
+        with urlopen(url, timeout=30) as response:
+            return response.read()
+    except URLError as error:
+        # System TLS can handle missing Python issuers or a stalled handshake.
+        # Curl still verifies the certificate; never bypass TLS verification.
+        if not isinstance(error.reason, (ssl.SSLCertVerificationError, TimeoutError)) or not shutil.which("curl"):
+            raise
+        return subprocess.run([shutil.which("curl"), "--fail", "--location", "--silent",
+                               "--show-error", "--max-time", "30", "--url", url],
+                              check=True, capture_output=True, timeout=35).stdout
 
 
 def catalogue_cards(content):
@@ -104,25 +117,62 @@ def image_extension(payload):
     raise ValueError("Expected an official JPEG, PNG or GIF image")
 
 
+def download_artwork(source, cached_sources, assets, cached_at):
+    cached = cached_sources.get(source["name"])
+    if cached and cached["image_url"] == source["image_url"]:
+        filename = cached["file"]
+        if Path(filename).name != filename:
+            raise ValueError("Invalid cached asset path")
+        payload = (assets / filename).read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != cached["sha256"] or filename != digest[:16] + "." + image_extension(payload):
+            raise ValueError(f'Cached artwork failed integrity check: {source["name"]}')
+        return payload, cached.get("artwork_retrieved_at", cached_at)
+    try:
+        payload = fetch(source["image_url"])
+        image_extension(payload)
+        return payload, datetime.now(timezone.utc).isoformat()
+    except Exception as error:
+        raise RuntimeError(f'Artwork download failed for {source["name"]} '
+                           f'({source["image_url"]}): {error}') from error
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalogue-cache", type=Path, help="Previously retrieved official catalogue JSON")
+    parser.add_argument("--reuse-existing-assets", action="store_true",
+                        help="Reuse matching local originals after hash/signature verification; preserve their retrieval dates")
+    parser.add_argument("--artwork-cache", type=Path,
+                        help="Additional verified artwork metadata; referenced hashed files must exist in the local asset folder")
     parser.add_argument("--api", default="http://127.0.0.1:8100")
     args = parser.parse_args()
     records = json.loads(args.catalogue_cache.read_text()) if args.catalogue_cache else load_catalogue()
     options = json.loads(fetch(args.api.rstrip("/") + "/api/v1/discovery/options"))
     names = [place["municipality"] for place in options["places"]]
     ambiguous = ambiguous_locations()
-    selected = {source["name"]: source for source in json.loads(SUPPLEMENT_FILE.read_text())}
+    supplements = json.loads(SUPPLEMENT_FILE.read_text())
+    selected = {source["name"]: source for source in supplements if source.get("import_enabled", True)}
+    pending = [source for source in supplements if not source.get("import_enabled", True)]
     for name in names:
         if name not in selected and (record := match_record(name, records, ambiguous)):
             selected[name] = {**record, "name": name, "public_use": False, "usage_status": "unreviewed"}
     # Ambiguous source geography always wins over presentation metadata.
     selected = {name: source for name, source in selected.items() if name not in ambiguous}
+    assets = ROOT / "apps/web/public/location-symbols"
+    manifest = ROOT / "apps/web/lib/location-symbols.json"
+    cached = json.loads(manifest.read_text()) if args.reuse_existing_assets and manifest.exists() else {}
+    cached_sources = {source["name"]: source for source in cached.get("sources", [])}
+    if args.artwork_cache:
+        additional = json.loads(args.artwork_cache.read_text())
+        for source in additional["sources"]:
+            if not source.get("artwork_retrieved_at"):
+                raise ValueError("Additional artwork cache requires its original retrieval timestamp")
+            cached_sources[source["name"]] = source
     places, sources, files = {}, [], {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        payloads = list(pool.map(lambda source: fetch(source["image_url"]), selected.values()))
-    for source, payload in zip(selected.values(), payloads):
+        payloads = list(pool.map(lambda source: download_artwork(source, cached_sources, assets,
+                                                                cached.get("retrieved_at")), selected.values()))
+    for source, (payload, artwork_retrieved_at) in zip(selected.values(), payloads):
         digest = hashlib.sha256(payload).hexdigest()
         filename = digest[:16] + "." + image_extension(payload)
         entry = {"label": source["name"], "symbol": "/location-symbols/" + filename,
@@ -139,24 +189,28 @@ def main():
             for district in districts:
                 places[district] = {**entry, "label": f'{source["name"]} · {district}'}
         files[filename] = payload
-        sources.append({**source, "file": filename, "sha256": digest})
+        sources.append({**source, "file": filename, "sha256": digest,
+                        "artwork_retrieved_at": artwork_retrieved_at})
     result = {
-        "retrieved_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "catalogue_input": "cached_snapshot" if args.catalogue_cache else "remote",
         "catalogue_url": CATALOGUE + "/emblem", "sources": sources, "places": places,
+        "pending_sources": pending,
         "coverage": {"options": len(names), "matched": sum(name in places for name in names),
+                     "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
+                     "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
                      "unmatched": [name for name in names if name not in places],
                      "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names}},
     }
     # Stage all network reads and validation before replacing the manifest.
-    assets = ROOT / "apps/web/public/location-symbols"
     assets.mkdir(parents=True, exist_ok=True)
     for filename, payload in files.items():
         (assets / filename).write_bytes(payload)
-    manifest = ROOT / "apps/web/lib/location-symbols.json"
     staged = manifest.with_suffix(".json.tmp")
     staged.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     staged.replace(manifest)
     print(f'Imported {len(sources)} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered')
+    print(f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}')
     print("Unmatched: " + ", ".join(result["coverage"]["unmatched"]))
 
 
