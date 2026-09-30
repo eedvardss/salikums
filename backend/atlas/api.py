@@ -18,6 +18,8 @@ from .opportunity_api import router as opportunity_router
 app.include_router(opportunity_router)
 from .map_api import router as map_router
 app.include_router(map_router)
+from .map_imagery import router as imagery_router
+app.include_router(imagery_router)
 
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches

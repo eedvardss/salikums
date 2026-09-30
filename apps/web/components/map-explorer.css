@@ -395,3 +395,68 @@ body:has(.map-page) .site-content {
   margin: 0;
   font-variant-numeric: tabular-nums;
 }
+
+.map-layer-panel h3 {
+  margin: 18px 0 7px;
+  font-size: 12px;
+  color: #748078;
+  font-weight: 500;
+}
+.map-base-options {
+  display: flex;
+  gap: 4px;
+}
+.map-base-options button {
+  flex: 1;
+  border: 0;
+  padding: 9px 10px;
+  border-radius: 6px;
+  background: #f4f6f3;
+  color: #637068;
+}
+.map-base-options button[aria-pressed="true"] {
+  background: #e8f0ea;
+  color: #186952;
+}
+.map-layer-panel label {
+  padding: 7px 0;
+}
+.map-layer-explanation {
+  margin: 0 0 8px 24px;
+  font-size: 12px;
+  color: #637068;
+}
+.map-layer-explanation summary {
+  cursor: pointer;
+}
+.map-layer-explanation img {
+  display: block;
+  max-width: none;
+  height: auto;
+  margin: 8px 0;
+}
+.map-object-section {
+  margin-top: 20px;
+}
+.map-object-section h2 {
+  font-size: 16px;
+  margin: 0 0 10px;
+}
+.map-planning-record h3 {
+  font-size: 13px;
+  margin: 12px 0 6px;
+}
+.map-object-facts {
+  grid-template-columns: minmax(85px, 0.7fr) minmax(0, 1.3fr);
+  gap: 6px 14px;
+}
+.map-object-facts dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.map-layer-legend {
+  max-height: 240px;
+  overflow: auto;
+  margin-bottom: 8px;
+}

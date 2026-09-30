@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
@@ -16,7 +16,14 @@ import {
 import ScrollResults from "./scroll-results";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
 import { cadastralTile, inspectCadastre } from "@/lib/map-layers";
+import { MAP_OVERLAYS, inspectOverlay } from "@/lib/map-overlays";
+import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
+import { buildingFacts } from "@/lib/map-property";
 import "maplibre-gl/dist/maplibre-gl.css";
+
+type OverlayKind = keyof typeof MAP_OVERLAYS;
+type OverlayResult = Awaited<ReturnType<typeof inspectOverlay>>;
+const overlayKinds = Object.keys(MAP_OVERLAYS) as OverlayKind[];
 
 type Point = { longitude: number; latitude: number; precision?: string };
 type Company = { registration_number: string; name: string; status: string };
@@ -56,6 +63,7 @@ export default function MapExplorer() {
   const preserveView = useRef(false);
   const marker = useRef<maplibregl.Marker | null>(null);
   const [ready, setReady] = useState(false);
+  const [zoom, setZoom] = useState(6.5);
   const [mapError, setMapError] = useState("");
   const [kind, setKind] = useState<"address" | "company">("address");
   const [query, setQuery] = useState("");
@@ -69,8 +77,19 @@ export default function MapExplorer() {
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [layers, setLayers] = useState(false);
+  const [photo, setPhoto] = useState(false);
+  const photoRef = useRef(photo);
+  photoRef.current = photo;
   const [parcels, setParcels] = useState(false);
   const [buildings, setBuildings] = useState(false);
+  const [overlays, setOverlays] = useState<
+    Partial<Record<OverlayKind, boolean>>
+  >({});
+  const overlaysRef = useRef(overlays);
+  overlaysRef.current = overlays;
+  const [overlayDetails, setOverlayDetails] = useState<
+    Partial<Record<OverlayKind, OverlayResult>>
+  >({});
   const [buildings3d, setBuildings3d] = useState(true);
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
@@ -102,6 +121,7 @@ export default function MapExplorer() {
     const m = map.current;
     if (!m) return;
     const center = m.getCenter();
+    setZoom(m.getZoom());
     const params = new URLSearchParams({
       lat: center.lat.toFixed(5),
       lng: center.lng.toFixed(5),
@@ -111,9 +131,12 @@ export default function MapExplorer() {
     });
     const chosen = selectionRef.current;
     if (chosen) params.set(chosen.kind, chosen.id);
+    if (photoRef.current) params.set("base", "photo");
     if (parcelsRef.current) params.set("parcels", "1");
     if (buildingsRef.current) params.set("buildings", "1");
     params.set("3d", buildings3dRef.current ? "1" : "0");
+    for (const kind of overlayKinds)
+      if (overlaysRef.current[kind]) params.set(kind, "1");
     window.history.replaceState(null, "", `/map?${params}`);
   };
 
@@ -137,9 +160,15 @@ export default function MapExplorer() {
       setSelection({ kind: "company", id: company });
     else if (address && /^\d{9}$/.test(address))
       setSelection({ kind: "address", id: address });
+    setPhoto(params.get("base") === "photo");
     setParcels(params.get("parcels") === "1");
     setBuildings(params.get("buildings") === "1");
     setBuildings3d(params.get("3d") !== "0");
+    setOverlays(
+      Object.fromEntries(
+        overlayKinds.map((kind) => [kind, params.get(kind) === "1"]),
+      ),
+    );
     maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
     let m: maplibregl.Map;
     try {
@@ -201,6 +230,16 @@ export default function MapExplorer() {
         },
         firstLabel,
       );
+      m.addSource("photo-map", photoMapSource());
+      m.addLayer(
+        {
+          id: "photo-map",
+          type: "raster",
+          source: "photo-map",
+          layout: { visibility: "none" },
+        },
+        "building-3d",
+      );
       for (const name of ["parcels", "buildings"] as const) {
         m.addSource(name, {
           type: "raster",
@@ -224,6 +263,26 @@ export default function MapExplorer() {
                 }
               : { "raster-opacity": 0.38 },
         });
+      }
+      for (const kind of overlayKinds) {
+        const layer = MAP_OVERLAYS[kind];
+        m.addSource(kind, {
+          type: "raster",
+          tiles: [layer.tileUrl],
+          tileSize: 256,
+          attribution: layer.attribution,
+        });
+        m.addLayer(
+          {
+            id: kind,
+            type: "raster",
+            source: kind,
+            minzoom: layer.minzoom,
+            layout: { visibility: "none" },
+            paint: { "raster-opacity": 0.65 },
+          },
+          "parcels",
+        );
       }
       m.addSource("selected-object", { type: "geojson", data: empty });
       m.addLayer({
@@ -282,7 +341,15 @@ export default function MapExplorer() {
     });
     m.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
-      if (sourceId === "parcels" || sourceId === "buildings")
+      if (sourceId === "photo-map")
+        setLayerError(
+          "Foto karti neizdevās pilnībā ielādēt. Pārslēdzies uz ielu karti vai mēģini vēlreiz.",
+        );
+      else if (sourceId && overlayKinds.includes(sourceId as OverlayKind))
+        setLayerError(
+          `${MAP_OVERLAYS[sourceId as OverlayKind].label}: slāni neizdevās pilnībā ielādēt.`,
+        );
+      else if (sourceId === "parcels" || sourceId === "buildings")
         setLayerError("VZD slāni neizdevās pilnībā ielādēt.");
       else if (!sourceId)
         setMapError(
@@ -305,7 +372,14 @@ export default function MapExplorer() {
         ]);
         return;
       }
-      if ((!parcelsRef.current && !buildingsRef.current) || m.getZoom() < 13)
+      const activeOverlays = overlayKinds.filter(
+        (kind) =>
+          overlaysRef.current[kind] &&
+          m.getZoom() >= MAP_OVERLAYS[kind].minzoom,
+      );
+      const inspectParcels = parcelsRef.current && m.getZoom() >= 13;
+      const inspectBuildings = buildingsRef.current && m.getZoom() >= 13;
+      if (!inspectParcels && !inspectBuildings && !activeOverlays.length)
         return;
       inspectRequest.current?.abort();
       const abort = new AbortController();
@@ -313,14 +387,15 @@ export default function MapExplorer() {
       setObjectBusy(true);
       setObjectError("");
       setObject(null);
+      setOverlayDetails({});
       setSelection(null);
       selectionRef.current = null;
       setDetail(null);
       marker.current?.remove();
       const timer = setTimeout(() => abort.abort(), 12000);
       try {
-        const [parcel, building] = await Promise.all([
-          parcelsRef.current
+        const results = await Promise.allSettled([
+          inspectParcels
             ? inspectCadastre(
                 "parcels",
                 event.lngLat.lng,
@@ -328,7 +403,7 @@ export default function MapExplorer() {
                 abort.signal,
               )
             : Promise.resolve(null),
-          buildingsRef.current
+          inspectBuildings
             ? inspectCadastre(
                 "buildings",
                 event.lngLat.lng,
@@ -336,14 +411,48 @@ export default function MapExplorer() {
                 abort.signal,
               )
             : Promise.resolve(null),
+          ...activeOverlays.map((kind) =>
+            inspectOverlay(
+              kind,
+              event.lngLat.lng,
+              event.lngLat.lat,
+              abort.signal,
+            ),
+          ),
         ]);
-        if (inspectRequest.current === abort && !abort.signal.aborted)
-          setObject({ parcel, building });
-      } catch {
-        if (inspectRequest.current === abort)
-          setObjectError(
-            "VZD objekta datus pašlaik neizdevās iegūt. Mēģini klikšķināt vēlreiz.",
-          );
+        if (inspectRequest.current !== abort) return;
+        const parcel = results[0];
+        const building = results[1];
+        setObject({
+          parcel:
+            parcel.status === "fulfilled"
+              ? (parcel.value as Record<string, unknown> | null)
+              : null,
+          building:
+            building.status === "fulfilled"
+              ? (building.value as Record<string, unknown> | null)
+              : null,
+        });
+        const found: Partial<Record<OverlayKind, OverlayResult>> = {};
+        activeOverlays.forEach((kind, i) => {
+          const result = results[i + 2];
+          if (result.status === "fulfilled")
+            found[kind] = result.value as OverlayResult;
+        });
+        setOverlayDetails(found);
+        const failed = results.flatMap((result, i) =>
+          result.status === "rejected"
+            ? [
+                i === 0
+                  ? "Zemes vienības"
+                  : i === 1
+                    ? "Ēkas"
+                    : MAP_OVERLAYS[activeOverlays[i - 2]].label,
+              ]
+            : [],
+        );
+        if (failed.length)
+          setObjectError(`Neizdevās iegūt datus: ${failed.join(", ")}.`);
       } finally {
         clearTimeout(timer);
         if (inspectRequest.current === abort) setObjectBusy(false);
@@ -389,6 +498,27 @@ export default function MapExplorer() {
       );
     saveView();
   }, [buildings3d, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    for (const kind of overlayKinds)
+      map.current.setLayoutProperty(
+        kind,
+        "visibility",
+        overlays[kind] ? "visible" : "none",
+      );
+    saveView();
+  }, [overlays, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    m.setLayoutProperty("photo-map", "visibility", photo ? "visible" : "none");
+    m.setPaintProperty("parcels", "raster-brightness-min", photo ? 0.8 : 0);
+    m.setPaintProperty("parcels", "raster-brightness-max", photo ? 1 : 0.3);
+    m.setPaintProperty("buildings", "raster-opacity", photo ? 0.15 : 0.38);
+    saveView();
+  }, [photo, ready]);
 
   useEffect(() => {
     if (ready) saveView();
@@ -631,9 +761,9 @@ export default function MapExplorer() {
           Ielādē karti…
         </div>
       )}
-      {mapError && (
+      {(mapError || (layerError && !layers)) && (
         <div className="map-notice" role="alert">
-          {mapError}
+          {mapError || layerError}
         </div>
       )}
       <div className="map-search-panel">
@@ -753,8 +883,32 @@ export default function MapExplorer() {
         <section className="map-layer-panel">
           <h2>Kartes slāņi</h2>
           {layerError && <p role="alert">{layerError}</p>}
-          <p>Ielas, vietvārdi un ēku kontūras</p>
-          <small>OpenFreeMap · OpenStreetMap</small>
+          <h3>Kartes skats</h3>
+          <div className="map-base-options" aria-label="Kartes fons">
+            <button
+              aria-pressed={!photo}
+              onClick={() => {
+                setPhoto(false);
+                setLayerError("");
+              }}
+            >
+              Ielu karte
+            </button>
+            <button
+              aria-pressed={photo}
+              onClick={() => {
+                setPhoto(true);
+                setLayerError("");
+              }}
+            >
+              Foto karte
+            </button>
+          </div>
+          <p className="map-caption">
+            {photo
+              ? PHOTO_MAP.description
+              : "Ielas un vietvārdi · OpenStreetMap"}
+          </p>
           <label>
             <input
               type="checkbox"
@@ -763,6 +917,7 @@ export default function MapExplorer() {
             />
             3D ēkas
           </label>
+          <h3>Kadastrs</h3>
           <label>
             <input
               type="checkbox"
@@ -785,6 +940,54 @@ export default function MapExplorer() {
             />{" "}
             Ēkas
           </label>
+          <h3>Plānojums un ierobežojumi</h3>
+          {overlayKinds.map((kind) => (
+            <div key={kind} className="map-layer-option">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!!overlays[kind]}
+                  onChange={(event) => {
+                    setLayerError("");
+                    setOverlays((previous) => ({
+                      ...previous,
+                      [kind]: event.target.checked,
+                    }));
+                  }}
+                />
+                {MAP_OVERLAYS[kind].label}
+              </label>
+              {overlays[kind] && zoom < MAP_OVERLAYS[kind].minzoom && (
+                <p className="map-caption">
+                  Pietuvini karti, lai redzētu šo slāni.
+                </p>
+              )}
+              {overlays[kind] && (
+                <details className="map-layer-explanation">
+                  <summary>Apzīmējumi un avots</summary>
+                  <p>{MAP_OVERLAYS[kind].description}</p>
+                  <div className="map-layer-legend">
+                    <img
+                      src={MAP_OVERLAYS[kind].legendUrl}
+                      alt={`${MAP_OVERLAYS[kind].label}: apzīmējumi`}
+                      loading="lazy"
+                    />
+                  </div>
+                  <a
+                    href={MAP_OVERLAYS[kind].sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    TAPIS · avots ↗
+                  </a>
+                </details>
+              )}
+            </div>
+          ))}
+          <p className="map-caption">
+            TAPIS plānojuma slāņi nav visu ATIS vai zemesgrāmatas apgrūtinājumu
+            saraksts.
+          </p>
           <p className="map-caption">
             VZD · CC BY 4.0. Pietuvini līdz ielu līmenim un klikšķini uz
             objekta.
@@ -846,7 +1049,10 @@ export default function MapExplorer() {
         </section>
       )}
       {(object || objectBusy || objectError) && !selection && (
-        <section className="map-detail-panel" aria-label="Kadastra objekts">
+        <section
+          className="map-detail-panel"
+          aria-label="Informācija par vietu"
+        >
           <button
             className="map-panel-close"
             aria-label="Aizvērt kadastra objektu"
@@ -854,13 +1060,14 @@ export default function MapExplorer() {
               inspectRequest.current?.abort();
               inspectRequest.current = null;
               setObject(null);
+              setOverlayDetails({});
               setObjectBusy(false);
               setObjectError("");
             }}
           >
             <X size={18} />
           </button>
-          <span className="map-eyebrow">VZD · Kadastrs</span>
+          <span className="map-eyebrow">Informācija par vietu</span>
           {objectBusy && <p role="status">Ielādē objekta datus…</p>}
           {objectError && <p role="alert">{objectError}</p>}
           {object?.parcel && (
@@ -892,19 +1099,12 @@ export default function MapExplorer() {
               <dl className="map-object-facts">
                 <dt>Apzīmējums</dt>
                 <dd>{String(object.building.inspireid || "—")}</dd>
-                <dt>Stāvi</dt>
-                <dd>
-                  {String(object.building.numberoffloorsaboveground ?? "—")}
-                </dd>
-                <dt>Dzīvokļi</dt>
-                <dd>{String(object.building.numberofdwellings ?? "—")}</dd>
-                <dt>Būvniecības gads</dt>
-                <dd>
-                  {String(object.building.dateofconstruction || "—").slice(
-                    0,
-                    4,
-                  )}
-                </dd>
+                {buildingFacts(object.building).map((fact) => (
+                  <Fragment key={fact.label}>
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </Fragment>
+                ))}
               </dl>
               <p className="map-caption">
                 Ieraksta versija:{" "}
@@ -914,21 +1114,69 @@ export default function MapExplorer() {
               </p>
             </>
           )}
-          {object && !object.parcel && !object.building && (
-            <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
-          )}
+          {overlayKinds
+            .filter((kind) => overlayDetails[kind])
+            .map((kind) => {
+              const result = overlayDetails[kind]!;
+              return (
+                <section className="map-object-section" key={kind}>
+                  <h2>{MAP_OVERLAYS[kind].label}</h2>
+                  {result.items.length ? (
+                    result.items.map((item) => (
+                      <div key={item.id} className="map-planning-record">
+                        <h3>{item.title}</h3>
+                        <dl className="map-object-facts">
+                          {item.facts.map((fact) => (
+                            <Fragment key={fact.label}>
+                              <dt>{fact.label}</dt>
+                              <dd>{fact.value}</dd>
+                            </Fragment>
+                          ))}
+                        </dl>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="map-caption">
+                      Šajā kartes punktā avots ierakstus neatgrieza.
+                    </p>
+                  )}
+                  {result.limited && (
+                    <p className="map-caption">
+                      Parādīta daļa ierakstu. Pilnu informāciju pārbaudi avotā.
+                    </p>
+                  )}
+                  <a
+                    className="map-source-link"
+                    href={MAP_OVERLAYS[kind].sourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    TAPIS · plānojuma dati ↗
+                  </a>
+                </section>
+              );
+            })}
+          {object &&
+            !object.parcel &&
+            !object.building &&
+            !Object.keys(overlayDetails).length &&
+            !objectError && (
+              <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
+            )}
           <p className="map-caption">
             Avota dati var būt senāki par aktuālo situāciju. Kontūras neaizstāj
             robežu plānu.
           </p>
-          <a
-            className="map-source-link"
-            href="https://www.vzd.gov.lv/lv/inspire"
-            target="_blank"
-            rel="noreferrer"
-          >
-            VZD INSPIRE · CC BY 4.0 ↗
-          </a>
+          {(object?.parcel || object?.building) && (
+            <a
+              className="map-source-link"
+              href="https://www.vzd.gov.lv/lv/inspire"
+              target="_blank"
+              rel="noreferrer"
+            >
+              VZD INSPIRE · CC BY 4.0 ↗
+            </a>
+          )}
         </section>
       )}
       {selection && (
@@ -1059,6 +1307,25 @@ export default function MapExplorer() {
       {sources && (
         <section className="map-sources-panel">
           <h2>Dati un avoti</h2>
+          <p>
+            <a href={PHOTO_MAP.sourceUrl} target="_blank" rel="noreferrer">
+              LĢIA foto karte
+            </a>{" "}
+            — vēsturiskais 2007–2008 pārklājums, CC BY 4.0; pārprojicēts kartes
+            attēlošanai. Jaunāka LĢIA pakalpe prasa atsevišķu piekļuvi.
+          </p>
+          <p>
+            <a
+              href={MAP_OVERLAYS.zoning.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              TAPIS
+            </a>{" "}
+            — zonējums, plānojuma apgrūtinājumi un teritorijas ar īpašiem
+            noteikumiem. Pārbaudi konkrētā dokumenta statusu un noteikumus.
+            Slāņa tukšums neapliecina ierobežojumu neesamību.
+          </p>
           <p>
             <a href="https://openfreemap.org/" target="_blank" rel="noreferrer">
               OpenFreeMap

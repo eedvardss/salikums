@@ -70,6 +70,24 @@ export default async function SourcesPage() {
           robežu plānu. Adreses kods un kadastra apzīmējums ir atšķirīgi
           identifikatori.
         </p>
+        <p>
+          Foto karte:{" "}
+          <a href="https://www.lgia.gov.lv/lv/atvertie-dati">
+            LĢIA atvērtie dati
+          </a>
+          , 2007–2008 ortofoto, CC BY 4.0. Vēsturiskie attēli pārprojicēti no
+          LKS-92 TM; tie neatspoguļo jaunākās apbūves izmaiņas.
+        </p>
+        <p>
+          <a href="https://data.gov.lv/dati/dataset/teritorijas-attstbas-plnoanas-informcijas-sistmas-tapis-eotelpiskie-dati-wms">
+            TAPIS plānojuma dati
+          </a>
+          : funkcionālais zonējums, apgrūtinātās teritorijas un teritorijas ar
+          īpašiem noteikumiem. Pieejamais dokumenta nosaukums un datumi redzami
+          punkta informācijā. Plānojuma slānis nav pilns ATIS vai zemesgrāmatas
+          apgrūtinājumu saraksts. Neatrasts ieraksts nenozīmē, ka teritorijai
+          nav ierobežojumu.
+        </p>
         {data ? (
           <DataSources sources={data.sources} snapshot={data.snapshot_at} />
         ) : (
