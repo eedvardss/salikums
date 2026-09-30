@@ -1,0 +1,55 @@
+import Link from "next/link";
+import { DataSources } from "@/components/supplemental-sections";
+import type { Profile } from "@/lib/types";
+export const dynamic = "force-dynamic";
+export const metadata = { title: "Datu avoti un aktualitāte" };
+export default async function SourcesPage() {
+  const response = await fetch(
+    `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/sources`,
+    { cache: "no-store" },
+  ).catch(() => null);
+  const data = response?.ok
+    ? ((await response.json()) as {
+        sources: Profile["sources"];
+        snapshot_at: string;
+      })
+    : null;
+  return (
+    <main id="main" className="legal-page">
+      <header>
+        <h1>Datu avoti un aktualitāte</h1>
+        <p>Katram avotam savs tvērums, datums un izmantošanas nosacījumi.</p>
+      </header>
+      <div className="legal-body">
+        <p>
+          Finanšu salīdzinājumos izmantojam vienu pārskata gadu, valūtu un
+          pārskata veidu. VID ceturkšņu dati ir parādīti atsevišķi. Trūkstoša
+          vērtība paliek tukša; publicēta nulle tiek saglabāta.
+        </p>
+        <p>
+          Faila iegūšanas datums nav apliecinājums aktuālajam stāvoklim.
+          Neatrasts maksātnespējas, sankciju vai cita reģistra ieraksts
+          neapliecina risku neesamību.
+        </p>
+        <p>
+          Adrešu kontekstu iegūstam no VZD Valsts adrešu reģistra pēc UR
+          norādītā adreses koda. Reģistrācija adresē neapliecina īpašumtiesības.{" "}
+          <a href="https://data.gov.lv/dati/dataset/varis-atvertie-dati">
+            VZD adrešu dati
+          </a>{" "}
+          · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          .
+        </p>
+        {data ? (
+          <DataSources sources={data.sources} snapshot={data.snapshot_at} />
+        ) : (
+          <p role="status">Avotu saraksts īslaicīgi nav pieejams.</p>
+        )}
+        <nav className="legal-nav">
+          <Link href="/data-corrections">Ziņot par kļūdu</Link>
+          <Link href="/privacy">Privātuma politika</Link>
+        </nav>
+      </div>
+    </main>
+  );
+}

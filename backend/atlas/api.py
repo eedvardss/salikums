@@ -1,5 +1,6 @@
 import csv
 import io
+import re
 from typing import Literal
 from . import discovery, funding
 from fastapi import FastAPI, Query, Response
@@ -51,6 +52,13 @@ def health(): return services.health()
 @app.get("/health",include_in_schema=False)
 def health_alias(): return services.health()
 
+@app.get("/api/v1/sources")
+def source_status():
+    from .db import engine
+    with engine().connect() as conn:
+        data=services.snapshot(conn)
+    return {"snapshot_at":data['observed_at'].isoformat(),"sources":data['sources'],"counts":data['counts']}
+
 @app.get("/api/v1/companies",response_model=SearchResult)
 def search(q:str=Query(default="",max_length=200),limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):
     return services.search_companies(q,limit,offset)
@@ -69,6 +77,24 @@ def financial_export(registration_number:str):
     filename=detail["company"]["registration_number"]
     if not filename.isalnum(): filename="company"
     return Response("\ufeff"+output.getvalue(),media_type="text/csv; charset=utf-8",headers={"Content-Disposition":f'attachment; filename="{filename}-financials.csv"'})
+
+@app.get("/api/v1/companies/{registration_number}/competitors")
+def industry_comparison(registration_number:str, year:int=Query(ge=1900,le=2200),
+    scope:Literal['class','division']='class', sort:Literal['turnover','profit_after_tax','margin','employees']='turnover',
+    direction:Literal['asc','desc']='desc', similar:bool=False, offset:int=Query(default=0,ge=0,le=10000)):
+    from .competitors import load
+    if not re.fullmatch(r'\d{11}', registration_number):
+        from fastapi import HTTPException
+        raise HTTPException(422,'Nederīgs reģistrācijas numurs.')
+    result=load(registration_number,year,scope,sort,direction,similar,offset)
+    if result is None: raise services.CompanyNotFound(registration_number)
+    return result
+
+@app.get("/api/v1/companies/{registration_number}/address")
+def company_address(registration_number:str, limit:int=Query(default=10,ge=1,le=50),
+    offset:int=Query(default=0,ge=0,le=100000)):
+    from .address_context import get_company_address
+    return get_company_address(registration_number,limit,offset)
 
 @app.get("/api/v1/companies/{registration_number}",response_model=CompanyOverview)
 def overview(registration_number:str): return services.get_company(registration_number)

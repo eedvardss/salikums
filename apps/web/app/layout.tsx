@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
 import SiteNav from "@/components/site-nav";
+import SiteSearch from "@/components/site-search";
 import "./globals.css";
+import "./centrs.css";
+import "./atlas.css";
 export const metadata: Metadata = {
   title: {
     default: "Company Atlas — Latvijas uzņēmumu dati",
@@ -14,7 +16,17 @@ export const metadata: Metadata = {
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="lv" data-scroll-behavior="smooth">
-      <body>
+      <body
+        style={
+          {
+            "--atlas-font":
+              process.env.NODE_ENV === "production" &&
+              process.env.ATLAS_FONT_LICENSED !== "true"
+                ? "Arial, sans-serif"
+                : '"ABC Areal", Arial, sans-serif',
+          } as React.CSSProperties
+        }
+      >
         <a className="skip-link" href="#main">
           Pāriet uz saturu
         </a>
@@ -27,20 +39,18 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             >
               Company Atlas
             </Link>
-            <span className="header-divider" />
             <SiteNav />
+            <SiteSearch />
           </div>
         </header>
         <div className="site-content">{children}</div>
         <footer className="site-footer">
           <span>Company Atlas</span>
-          <nav className="footer-links" aria-label="Datu avoti">
-            <a href="https://data.gov.lv" target="_blank" rel="noreferrer">
-              Atvērtie dati <ArrowUpRight size={13} />
-            </a>
-            <a href="https://info.ur.gov.lv" target="_blank" rel="noreferrer">
-              Uzņēmumu reģistrs <ArrowUpRight size={13} />
-            </a>
+          <nav className="footer-links" aria-label="Vietnes informācija">
+            <Link href="/sources">Datu avoti</Link>
+            <Link href="/privacy">Privātums</Link>
+            <Link href="/terms">Noteikumi</Link>
+            <Link href="/data-corrections">Labot datus</Link>
           </nav>
         </footer>
       </body>

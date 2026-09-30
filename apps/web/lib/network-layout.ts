@@ -1,5 +1,5 @@
 import type { ElkNode } from "elkjs/lib/elk-api";
-import type { Network } from "./types";
+import type { Network } from "@/lib/types";
 
 type Node = Network["nodes"][number];
 type Edge = Network["edges"][number];
@@ -21,6 +21,14 @@ export function isOwnership(edge: Edge, nodes: Map<string, Node>) {
 }
 
 export function expandedCardHeight(network: Network, id: string) {
+  if (network.nodes.find((n) => n.id === id)?.type === "person") {
+    const companies = new Set(
+      network.edges
+        .filter((e) => e.source === id || e.target === id)
+        .map((e) => (e.source === id ? e.target : e.source)),
+    );
+    return Math.min(340, CARD_HEIGHT + 58 + companies.size * 52);
+  }
   const people = companyPeople(network, id).length;
   const nodes = new Map(network.nodes.map((n) => [n.id, n]));
   const relations = network.edges.filter(
@@ -44,23 +52,108 @@ export async function ownershipLayout(
   root: string,
   availableWidth = Infinity,
   expanded: string | null = null,
+  showPeople = false,
 ) {
   const { default: ELK } = await import("elkjs/lib/elk.bundled.js");
   const elk = new ELK();
   const nodes = new Map(network.nodes.map((n) => [n.id, n]));
   const companies = network.nodes
-    .filter((n) => n.type === "company")
+    .filter((n) => showPeople || n.type === "company")
     .sort((a, b) => a.id.localeCompare(b.id));
   const pairs = new Map<string, Edge[]>();
   const adjacent = new Map(companies.map((n) => [n.id, new Set<string>()]));
   for (const edge of [...network.edges].sort((a, b) =>
     a.id.localeCompare(b.id),
   )) {
-    if (!isOwnership(edge, nodes)) continue;
+    if (
+      !isOwnership(edge, nodes) &&
+      !(
+        showPeople &&
+        (nodes.get(edge.source)?.type === "person" ||
+          nodes.get(edge.target)?.type === "person")
+      )
+    )
+      continue;
     const key = `${edge.source}|${edge.target}`;
     pairs.set(key, [...(pairs.get(key) || []), edge]);
     adjacent.get(edge.source)!.add(edge.target);
     adjacent.get(edge.target)!.add(edge.source);
+  }
+  // Large experimental networks use hop columns, avoiding an expensive global
+  // crossing-minimization pass. Edges retain their actual direction and roles.
+  if (companies.length > 500) {
+    const depths = new Map<string, number>();
+    const layers: string[][] = [];
+    const starts = [root, ...companies.map((n) => n.id)];
+    for (const start of starts) {
+      if (depths.has(start) || !adjacent.has(start)) continue;
+      depths.set(start, 0);
+      const queue = [start];
+      for (let index = 0; index < queue.length; index++) {
+        const id = queue[index],
+          depth = depths.get(id)!;
+        (layers[depth] ||= []).push(id);
+        for (const next of adjacent.get(id)!) {
+          if (!depths.has(next)) {
+            depths.set(next, depth + 1);
+            queue.push(next);
+          }
+        }
+      }
+    }
+    const coords = new Map<string, { x: number; y: number }>();
+    let height = 180,
+      left = 28;
+    for (const layer of layers) {
+      const columns = Math.max(1, Math.ceil(Math.sqrt(layer.length / 2)));
+      const rowHeight =
+        (expanded && layer.includes(expanded)
+          ? expandedCardHeight(network, expanded)
+          : CARD_HEIGHT) + 28;
+      for (const [index, id] of layer.entries()) {
+        coords.set(id, {
+          x: left + (index % columns) * (CARD_WIDTH + 32),
+          y: 28 + Math.floor(index / columns) * rowHeight,
+        });
+      }
+      height = Math.max(
+        height,
+        56 + Math.ceil(layer.length / columns) * rowHeight,
+      );
+      left += columns * (CARD_WIDTH + 32) + 120;
+    }
+    const paths = [...pairs.entries()].map(([key, records]) => {
+      const source = records[0].source,
+        target = records[0].target;
+      const a = coords.get(source)!,
+        b = coords.get(target)!;
+      const right = a.x <= b.x;
+      const start = {
+        x: a.x + (right ? CARD_WIDTH : 0),
+        y: a.y + CARD_HEIGHT / 2,
+      };
+      const end = {
+        x: b.x + (right ? 0 : CARD_WIDTH),
+        y: b.y + CARD_HEIGHT / 2,
+      };
+      const middle =
+        a.x === b.x ? a.x + CARD_WIDTH + 24 : (start.x + end.x) / 2;
+      const points = [
+        start,
+        { x: middle, y: start.y },
+        { x: middle, y: end.y },
+        end,
+      ];
+      return {
+        key,
+        source,
+        target,
+        records,
+        points,
+        d: points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" "),
+      };
+    });
+    return { coords, paths, sections: [], width: left, height, companies };
   }
   const remaining = new Set(companies.map((n) => n.id));
   const components: string[][] = [];

@@ -11,6 +11,11 @@ export default function SiteNav() {
     pathname.startsWith("/person/") ||
     pathname.startsWith("/professional/");
   const funding = pathname === "/funding" || pathname.startsWith("/funding/");
+  const companies =
+    pathname === "/" ||
+    pathname === "/companies" ||
+    pathname === "/compare" ||
+    pathname.startsWith("/company/");
   const nav = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{
     left: number;
@@ -23,7 +28,10 @@ export default function SiteNav() {
       const active = element.querySelector<HTMLElement>(
         '[aria-current="page"]',
       );
-      if (!active) return;
+      if (!active) {
+        setIndicator(null);
+        return;
+      }
       const next = { left: active.offsetLeft, width: active.offsetWidth };
       setIndicator((current) =>
         current?.left === next.left && current.width === next.width
@@ -36,7 +44,7 @@ export default function SiteNav() {
     observer.observe(element);
     element.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [people, funding]);
+  }, [people, funding, companies]);
   return (
     <nav
       ref={nav}
@@ -45,9 +53,9 @@ export default function SiteNav() {
       aria-label="Galvenā navigācija"
     >
       <Link
-        href="/"
+        href="/companies"
         className="header-section"
-        aria-current={!people && !funding ? "page" : undefined}
+        aria-current={companies ? "page" : undefined}
       >
         Uzņēmumi
       </Link>

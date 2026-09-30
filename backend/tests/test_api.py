@@ -12,6 +12,15 @@ def test_query_validation():
 def test_empty_search_does_not_require_database():
     assert client.get('/api/v1/companies?q=').json()=={"items":[],"total":0,"limit":20,"offset":0}
 
+def test_industry_and_address_routes_validate_before_data_access():
+    assert client.get('/api/v1/companies/40003900010/competitors?year=2025&scope=anything').status_code == 422
+    assert client.get('/api/v1/companies/40003900010/competitors?year=2025&sort=anything').status_code == 422
+    assert client.get('/api/v1/companies/40003900010/competitors?year=2025&offset=-1').status_code == 422
+    assert client.get('/api/v1/companies/invalid/competitors?year=2025').status_code == 422
+    assert client.get('/api/v1/companies/invalid/address').status_code == 422
+    assert client.get('/api/v1/companies/40003900010/address?limit=51').status_code == 422
+    assert client.get('/api/v1/companies/40003900010/address?offset=-1').status_code == 422
+
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Requires imported local PostgreSQL snapshot')
 def test_real_search_detail_graph_and_export():
     response=client.get('/api/v1/companies?q=paraugfirma'); assert response.status_code==200

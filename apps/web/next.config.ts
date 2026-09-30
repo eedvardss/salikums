@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   agentRules: false,
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
+  outputFileTracingIncludes: {
+    "/fonts/ABCArealVariable.woff2": ["./assets/fonts/ABCArealVariable.woff2"],
+  },
   async rewrites() {
     return [
       {
