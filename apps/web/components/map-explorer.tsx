@@ -142,7 +142,7 @@ export default function MapExplorer() {
     try {
       m = new maplibregl.Map({
         container: canvas.current,
-        style: "https://tiles.openfreemap.org/styles/liberty",
+        style: "https://tiles.openfreemap.org/styles/positron",
         center: valid ? [lng, lat] : [24.6, 56.9],
         zoom: valid && z >= 4 && z <= 20 ? z : 6.5,
         bearing: Number.isFinite(Number(params.get("b")))
@@ -169,6 +169,35 @@ export default function MapExplorer() {
       "bottom-left",
     );
     m.on("load", () => {
+      // A quiet base keeps addresses and cadastral boundaries readable.
+      m.setPaintProperty("water", "fill-color", "#dce7e8");
+      m.setPaintProperty("park", "fill-color", "#e5ebe2");
+      m.setPaintProperty("building", "fill-color", "#e1e5df");
+      m.setPaintProperty("building", "fill-outline-color", "#bfc8c0");
+      const firstLabel = m
+        .getStyle()
+        .layers.find((layer) => layer.type === "symbol")?.id;
+      m.addLayer(
+        {
+          id: "building-3d",
+          type: "fill-extrusion",
+          source: "openmaptiles",
+          "source-layer": "building",
+          minzoom: 14,
+          layout: { visibility: buildings3dRef.current ? "visible" : "none" },
+          paint: {
+            "fill-extrusion-base": [
+              "coalesce",
+              ["get", "render_min_height"],
+              0,
+            ],
+            "fill-extrusion-height": ["coalesce", ["get", "render_height"], 0],
+            "fill-extrusion-color": "#dce2da",
+            "fill-extrusion-opacity": 0.85,
+          },
+        },
+        firstLabel,
+      );
       for (const name of ["parcels", "buildings"] as const) {
         m.addSource(name, {
           type: "raster",
@@ -327,10 +356,9 @@ export default function MapExplorer() {
   useEffect(() => {
     if (!ready || !map.current) return;
     const m = map.current;
-    // Liberty switches to extruded buildings at z14. Extend its flat layer
-    // above that zoom when 3D is off, preserving all building footprints.
+    // Keep the flat footprints at all detailed zooms when 3D is off.
     if (m.getLayer("building"))
-      m.setLayerZoomRange("building", 13, buildings3d ? 14 : 24);
+      m.setLayerZoomRange("building", 12, buildings3d ? 14 : 24);
     if (m.getLayer("building-3d"))
       m.setLayoutProperty(
         "building-3d",
