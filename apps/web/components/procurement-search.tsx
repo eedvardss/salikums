@@ -7,35 +7,8 @@ import { Search } from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { date, money, number } from "@/lib/format";
+import type { ProcurementOccurrence as Occurrence } from "@/lib/procurement";
 
-type Company = { registration_number: string; name: string };
-type Occurrence = {
-  id: string;
-  role: "buyer" | "supplier";
-  company: Company;
-  buyer: Company | null;
-  supplier: Company | null;
-  title: string | null;
-  procurement_identifier: string | null;
-  procurement_id: string | null;
-  lot_number: string | null;
-  lot_title: string | null;
-  document_id: string | null;
-  related_document_id: string | null;
-  document_kind: string | null;
-  signed_on: string | null;
-  published_on: string | null;
-  starts_on: string | null;
-  ends_on: string | null;
-  amount: number | null;
-  currency: string | null;
-  initial_amount: number | null;
-  initial_currency: string | null;
-  source_id: string;
-  source_file: string | null;
-  source_url: string;
-  iub_url: string | null;
-};
 type Results = {
   items: Occurrence[];
   total: number;
@@ -152,6 +125,12 @@ function ContractRow({ item }: { item: Occurrence }) {
         <span>
           {item.published_on ? date(item.published_on) : "Datums nav norādīts"}
         </span>
+        <Link
+          href={`/procurement/contracts/${encodeURIComponent(item.history_reference || item.id)}`}
+          className="quiet-toggle"
+        >
+          Dokumentu vēsture
+        </Link>
         <button
           className="quiet-toggle"
           aria-expanded={expanded}
@@ -316,6 +295,11 @@ export default function ProcurementSearch() {
           Importētie EIS līgumu dokumenti
         </span>
       </div>
+      <p className="procurement-caption">
+        <Link href={`/opportunities${company ? `?company=${company}` : ""}`}>
+          Plānotie iepirkumi →
+        </Link>
+      </p>
       <div className="procurement-controls" role="search">
         <div className="discovery-search">
           <Search size={19} />

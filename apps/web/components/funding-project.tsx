@@ -5,6 +5,8 @@ import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { FundingDetail } from "@/lib/funding";
 import { money, date, number } from "@/lib/format";
 import ScrollResults from "./scroll-results";
+import PublicMoneyTrail from "./public-money-trail";
+import ProjectIndicators from "./project-indicators";
 
 type RecordsTab = "payments" | "contracts";
 type PageRequest = { projectId: string; tab: RecordsTab; offset: number };
@@ -103,29 +105,6 @@ export default function FundingProject({
         {initial.status ? ` · ${initial.status}` : ""}
       </p>
       <h1>{initial.name}</h1>
-      {initial.recipient && (
-        <Link
-          className="funding-recipient"
-          href={`/company/${initial.recipient.registration_number}`}
-        >
-          {initial.recipient.name}
-          <ArrowUpRight size={16} />
-        </Link>
-      )}
-      <div className="funding-measures">
-        <div>
-          <span>ES līdzfinansējums</span>
-          <strong>{money(initial.eu_funding, "EUR")}</strong>
-        </div>
-        <div>
-          <span>Kopējās izmaksas</span>
-          <strong>{money(initial.total_cost, "EUR")}</strong>
-        </div>
-        <div>
-          <span>Projekta maksājumi</span>
-          <strong>{money(initial.payments_total, "EUR")}</strong>
-        </div>
-      </div>
       <div className="funding-dates">
         <span>{initial.number}</span>
         {(initial.start || initial.end) && (
@@ -134,29 +113,18 @@ export default function FundingProject({
           </span>
         )}
       </div>
+      <PublicMoneyTrail
+        key={`money:${initial.id}`}
+        project={initial}
+        onSelectRecords={switchTab}
+      />
       {initial.description && (
         <details className="project-description">
           <summary>Par projektu</summary>
           <p>{initial.description}</p>
         </details>
       )}
-      {initial.participants.some((p) => p.role === "partner") && (
-        <details className="project-description">
-          <summary>Projekta partneri</summary>
-          <ul>
-            {initial.participants
-              .filter((p) => p.role === "partner")
-              .map((p) => (
-                <li key={p.registration_number}>
-                  <Link href={`/company/${p.registration_number}`}>
-                    {p.name}
-                    <ArrowUpRight size={14} />
-                  </Link>
-                </li>
-              ))}
-          </ul>
-        </details>
-      )}
+      <ProjectIndicators key={`indicators:${initial.id}`} project={initial.id} />
       <div
         className="comparison-view"
         role="group"
@@ -173,13 +141,13 @@ export default function FundingProject({
           aria-pressed={tab === "contracts"}
           onClick={() => switchTab("contracts")}
         >
-          Līgumi
+          Līgumu ieraksti
           {initial.contracts.total
             ? ` · ${number(initial.contracts.total)}`
             : ""}
         </button>
       </div>
-      <div className="project-records" aria-busy={loading}>
+      <div id="project-records" className="project-records" aria-busy={loading}>
         {!records.total ? (
           <p className="browse-empty">
             Šajā avota kopijā {tab === "payments" ? "maksājumu" : "līgumu"} nav.
@@ -247,7 +215,9 @@ export default function FundingProject({
                         </span>
                       )}
                       <p>
-                        {date(c.date)}
+                        {c.date
+                          ? `Lēmums publicēts ${date(c.date)}`
+                          : "Lēmuma datums nav norādīts"}
                         {c.procedure ? ` · ${c.procedure}` : ""}
                       </p>
                     </div>

@@ -4,6 +4,7 @@ from sqlalchemy import text
 from .db import engine
 from .discovery import ready
 from .domain import financial_view
+from .peer_benchmarks import peer_benchmarks
 
 SORTS = ('turnover', 'profit_after_tax', 'margin', 'employees')
 PAGE_SIZE = 10
@@ -66,7 +67,7 @@ def load(reg, year, scope='class', sort='turnover', direction='desc', similar=Fa
         columns = 'c.registration_number,c.name,c.industry,c.industry_year,c.status,r.metadata,r.income'
         joins = '''FROM discovery_companies c
           LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
-          LEFT JOIN financial_reports r ON r.company_number=f.company_number AND r.source_id=f.source_id'''
+          LEFT JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id'''
         own = conn.execute(text(f'SELECT {columns} {joins} WHERE c.registration_number=:reg'), {'reg': reg, 'year': year}).mappings().first()
         if own is None:
             return None
@@ -76,6 +77,7 @@ def load(reg, year, scope='class', sort='turnover', direction='desc', similar=Fa
         response = dict(company=company, items=[], total=0, ranked_total=0, year=year, industry=prefix,
                         snapshot_at=snapshot.isoformat(), offset=offset, has_more=False,
                         sort=sort, direction=direction, similar=similar)
+        response['benchmarks'] = peer_benchmarks([], company)
         if not re.fullmatch(r'\d{2,4}', industry):
             return dict(response, reason='missing_industry')
         params = {'reg': reg, 'year': year, 'industry': prefix + '%' if scope == 'division' else prefix}
@@ -86,7 +88,8 @@ def load(reg, year, scope='class', sort='turnover', direction='desc', similar=Fa
         company, rows, ranked_total = rank_population(
             company, [present(r) for r in raw], sort, direction, similar, eligible)
         response.update(company=company, ranked_total=ranked_total, total=len(rows),
-                        items=rows[offset:offset + PAGE_SIZE], has_more=offset + PAGE_SIZE < len(rows))
+                        items=rows[offset:offset + PAGE_SIZE], has_more=offset + PAGE_SIZE < len(rows),
+                        benchmarks=peer_benchmarks(rows, company))
         if company['rank'] is None:
             response['company_rank_reason'] = (
                 'inactive' if own['status'] != 'active' else

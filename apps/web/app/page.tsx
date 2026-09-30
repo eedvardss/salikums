@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import Search from "@/components/search";
+import UniversalSearch from "@/components/universal-search";
 export default function Home() {
   return (
     <main id="main" className="home">
@@ -8,11 +8,11 @@ export default function Home() {
           Latvijas uzņēmumu dati<span>.</span>
         </h1>
         <p className="home-description">
-          Rekvizīti, finanšu pārskati un uzņēmumu saistības.
+          Uzņēmumi, cilvēki un publiskā nauda vienuviet.
         </p>
       </div>
       <Suspense fallback={<div className="search-skeleton" />}>
-        <Search />
+        <UniversalSearch />
       </Suspense>
     </main>
   );

@@ -11,7 +11,10 @@ export default function SiteNav() {
     pathname.startsWith("/person/") ||
     pathname.startsWith("/professional/");
   const funding = pathname === "/funding" || pathname.startsWith("/funding/");
-  const procurement = pathname === "/procurement";
+  const procurement =
+    pathname === "/procurement" ||
+    pathname.startsWith("/procurement/") ||
+    pathname === "/opportunities";
   const companies =
     pathname === "/" ||
     pathname === "/companies" ||

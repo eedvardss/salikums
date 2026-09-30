@@ -16,6 +16,13 @@ import {
   wageUnavailable,
 } from "@/lib/wages";
 import styles from "./company-discovery-wages.module.css";
+import signalsStyle from "./discovery-signals.module.css";
+import {
+  discoverySignals,
+  signalValue,
+  signalLabels,
+  signalDescription,
+} from "@/lib/discovery-signals";
 
 function WageSnapshot({
   point,
@@ -94,6 +101,7 @@ const fields = [
   "employees_max",
   "status",
   "sort",
+  ...discoverySignals,
 ] as const;
 // Older saved links may still request alphabetical sorting.
 const supportedQuery = (query: string) => {
@@ -113,7 +121,9 @@ const initial = (params: URLSearchParams) =>
         ? params.get(k) === "employees"
           ? "employees"
           : "turnover"
-        : params.get(k)) ||
+        : discoverySignals.includes(k as (typeof discoverySignals)[number])
+          ? signalValue(params.get(k))
+          : params.get(k)) ||
         ({ status: "active", sort: "turnover" } as Record<string, string>)[k] ||
         "",
     ]),
@@ -446,6 +456,27 @@ export default function CompanyDiscovery() {
             </button>
           )}
         </div>
+        <fieldset className={signalsStyle.signals}>
+          <legend>Izmaiņas pārskatos</legend>
+          {discoverySignals.map((key) => (
+            <label
+              key={key}
+              title={signalDescription(
+                key,
+                Number(draft.year || options?.default_year) || null,
+              )}
+            >
+              <input
+                type="checkbox"
+                checked={draft[key] === "1"}
+                onChange={(event) =>
+                  set(key, event.target.checked ? "1" : "", 0)
+                }
+              />
+              {signalLabels[key]}
+            </label>
+          ))}
+        </fieldset>
         {invalid && (
           <p className="browse-error" role="alert">
             Diapazona sākums pārsniedz beigas.
@@ -587,6 +618,15 @@ export default function CompanyDiscovery() {
           Finanšu atlase izmanto izvēlētā kalendārā gada individuālos pārskatus
           EUR. Trūkstoši rādītāji netiek aizstāti ar nulli. Atrašanās vieta
           meklē juridiskajā adresē un VID norādītajā teritorijā.
+        </p>
+        <p>
+          Izmaiņu filtri salīdzina izvēlēto gadu ar tieši iepriekšējo kalendāro
+          gadu. “Peļņa 3 gadus” prasa pozitīvu peļņu pēc nodokļa izvēlētajā un
+          divos iepriekšējos gados. “Apgrozījums ↑, marža ↓” prasa augošu
+          apgrozījumu un zemāku peļņas pēc nodokļa / apgrozījuma attiecību; abu
+          gadu apgrozījumam jābūt pozitīvam. Darbinieku izmaiņas ir no UR
+          pārskatiem. Visi ieslēgtie filtri jāizpilda vienlaikus; trūkstošs
+          salīdzināmais pārskats vai rādītājs uzņēmumu izslēdz no atlases.
         </p>
         <p>
           Vidējā mēneša bruto alga ir aplēse pēc katra uzņēmuma jaunākā VID

@@ -6,6 +6,7 @@ from .db import engine, psycopg_url
 from .domain import search_text
 from .industry_catalogue import industry_options, SOURCE_URL, CLASSIFICATION
 from .wages import latest_for_companies
+from .discovery_signals import growth_predicates
 
 TAX = 'pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata'
 
@@ -88,7 +89,8 @@ def literal(value):
     return search_text(value).replace('\\','\\\\').replace('%','\\%').replace('_','\\_')
 
 def discover(q='', location='', industry='', year=None, turnover_min=None,turnover_max=None,
-             employees_min=None,employees_max=None,status='active',sort='turnover',limit=25,offset=0):
+             employees_min=None,employees_max=None,status='active',sort='turnover',limit=25,offset=0,
+             profitable_3y=False,turnover_growing=False,employees_growing=False,margin_falling=False):
     if (turnover_min is not None and turnover_max is not None and turnover_min>turnover_max) or (employees_min is not None and employees_max is not None and employees_min>employees_max):
         raise HTTPException(422,'Diapazona sākums pārsniedz beigas.')
     if year is None:
@@ -105,9 +107,11 @@ def discover(q='', location='', industry='', year=None, turnover_min=None,turnov
         params['industry']=industry.replace('.','')+'%'
     for key,value,op in [('turnover_min',turnover_min,'>='),('turnover_max',turnover_max,'<='),('employees_min',employees_min,'>='),('employees_max',employees_max,'<=')]:
         if value is not None: conditions.append(f"f.{key.split('_')[0]} {op} :{key}");params[key]=value
-    where=' AND '.join(conditions) or 'TRUE'
+    growth_joins,growth_conditions=growth_predicates(profitable_3y,turnover_growing,employees_growing,margin_falling)
+    conditions.extend(growth_conditions)
+    where=' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
     ordering={'turnover':'f.turnover DESC NULLS LAST','employees':'f.employees DESC NULLS LAST','name':'c.name ASC'}.get(sort,'f.turnover DESC NULLS LAST')
-    join='FROM discovery_companies c LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'
+    join='FROM discovery_companies c LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'+growth_joins
     with engine().connect() as c:
         at=ready(c)
         total=c.execute(text(f'SELECT count(*) {join} WHERE {where}'),params).scalar_one()
@@ -116,7 +120,12 @@ def discover(q='', location='', industry='', year=None, turnover_min=None,turnov
         wages=latest_for_companies(c,[item['registration_number'] for item in items],at.isoformat())
         for item in items:
             item['wage_estimate']=wages[item['registration_number']]
-        return {'items':items,'total':total,'year':year,'limit':limit,'offset':offset,'snapshot_at':at.isoformat()}
+        return {'items':items,'total':total,'year':year,'limit':limit,'offset':offset,'snapshot_at':at.isoformat(),
+                'growth_filters':{'profitable_3y':profitable_3y,'turnover_growing':turnover_growing,
+                                  'employees_growing':employees_growing,'margin_falling':margin_falling},
+                'growth_basis':{'report_type':'individual','currency':'EUR','period':'calendar_year',
+                                'year':year,'previous_year':year-1 if year else None,
+                                'profit_years':list(range(year-2,year+1)) if year else [],'profit_measure':'profit_after_tax'}}
 
 if __name__=='__main__':
     import psycopg

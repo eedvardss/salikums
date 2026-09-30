@@ -40,6 +40,23 @@ export default async function SourcesPage() {
           · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
           .
         </p>
+        <p>
+          <a href="https://data.gov.lv/dati/dataset/eiropas-savienibas-fondu-21-27-perioda-lidzfinansetie-projekti">
+            CFLA projektu dati
+          </a>{" "}
+          papildina projektu saņēmēju, partneru, izpildītāju, maksājumu un
+          rādītāju skatījumu. Iepirkumu plāni nav atvērtu konkursu saraksts;
+          plānotais izsludināšanas datums nav pieteikšanās termiņš. Projektu
+          maksājumu avots neidentificē katra izpildītāja saņemto summu. Konkrētā
+          datne, licence un kopijas datums norādīti attiecīgajā skatā.
+        </p>
+        <p>
+          Nozares etaloni ir mūsu aprēķini no salīdzināmiem UR pārskatiem.
+          “Pirms un pēc” salīdzina pilnus pārskatu periodus ap norādīto datumu;
+          tas nenosaka izmaiņu cēloni. Līgumu vēsture savieno tikai avotā
+          identificētus saistītus dokumentus, saglabājot atšķirīgus publicētos
+          stāvokļus.
+        </p>
         {data ? (
           <DataSources sources={data.sources} snapshot={data.snapshot_at} />
         ) : (

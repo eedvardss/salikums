@@ -111,6 +111,7 @@ def present(row):
     source_id = str(row["source_id"])
     return {
         "id": f"{company['registration_number']}:{source_id}",
+        "history_reference": f"{company['registration_number']}:{source_id}",
         "role": role,
         "company": company,
         "buyer": _company_reference(row, "buyer"),

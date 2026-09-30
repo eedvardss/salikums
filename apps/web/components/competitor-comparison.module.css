@@ -1,0 +1,9 @@
+.panel {
+  min-height: min(var(--reserved-result-height, 0px), 520px, 62svh);
+  overflow-anchor: none;
+}
+@media (max-width: 600px) {
+  .panel {
+    min-height: min(var(--reserved-result-height, 0px), 60svh);
+  }
+}

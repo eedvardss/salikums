@@ -198,12 +198,20 @@ export default function SiteSearch() {
                 ))}
               </div>
             </div>
-            <a
-              className="text-action"
-              href={`/companies?q=${encodeURIComponent(query.trim())}`}
-            >
-              Paplašinātā atlase
-            </a>
+            <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+              <a
+                className="text-action"
+                href={`/?q=${encodeURIComponent(query.trim())}`}
+              >
+                Meklēt visos datos
+              </a>
+              <a
+                className="text-action"
+                href={`/companies?q=${encodeURIComponent(query.trim())}`}
+              >
+                Paplašinātā atlase
+              </a>
+            </div>
           </>
         )}
       </dialog>

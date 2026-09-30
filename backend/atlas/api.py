@@ -10,6 +10,13 @@ from .publication import PublicationUnavailable, require_publication
 
 app=FastAPI(title="Company Atlas API",version="0.1.0",description="Public-source Latvian company research. Source-aware figures; missing values remain null.")
 
+from .universal_search import router as search_router
+app.include_router(search_router)
+from .insights_api import router as insights_router
+app.include_router(insights_router)
+from .opportunity_api import router as opportunity_router
+app.include_router(opportunity_router)
+
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches
 
@@ -132,9 +139,11 @@ def company_discovery(q:str=Query(default="",max_length=200),location:str=Query(
     turnover_min:float|None=Query(default=None,ge=0,le=1e15,allow_inf_nan=False),turnover_max:float|None=Query(default=None,ge=0,le=1e15,allow_inf_nan=False),
     employees_min:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),employees_max:float|None=Query(default=None,ge=0,le=1e8,allow_inf_nan=False),
     status:Literal['active','inactive','all']='active',sort:Literal['turnover','employees','name']='turnover',
-    limit:int=Query(default=25,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):
+    limit:int=Query(default=25,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000),
+    profitable_3y:bool=False,turnover_growing:bool=False,employees_growing:bool=False,margin_falling:bool=False):
     require_publication()
-    return discovery.discover(q,location,industry,year,turnover_min,turnover_max,employees_min,employees_max,status,sort,limit,offset)
+    return discovery.discover(q,location,industry,year,turnover_min,turnover_max,employees_min,employees_max,status,sort,limit,offset,
+                             profitable_3y,turnover_growing,employees_growing,margin_falling)
 
 @app.get("/api/v1/funding")
 def funding_search(q:str=Query(default="",max_length=200),program:Literal['','1420','2127','af']='',

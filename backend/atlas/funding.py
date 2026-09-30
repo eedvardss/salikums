@@ -20,6 +20,19 @@ PROGRAMS = {
  'af': ('Atveseļošanas fonds','588f2204-ad9a-4576-bdf0-23cf5ca0bed0'),
 }
 
+# Official CFLA child resources, verified in the CC0 catalogue on 2026-09-30.
+# The payment feed identifies projects, not individual payees.
+EVIDENCE_RESOURCES = {
+ '1420': {'payments':'8ce38e54-41ee-4532-972d-ddb5df190323','contracts':'3eb18493-11bf-495c-b609-40fea4a27244'},
+ '2127': {'payments':'b4a9c3e9-4202-417f-b825-a2824e9f471b','contracts':'ce976d97-e701-42a0-8cb5-b2569c640186'},
+ 'af': {'payments':'69b685a4-9b44-4664-b1ba-0ffed7addfbd','contracts':'9fd9a783-325f-46e0-b699-26eea3f85fe4'},
+}
+
+def evidence_source(program,kind):
+    base=f'https://data.gov.lv/dati/dataset/{PROGRAMS[program][1]}'
+    resource=EVIDENCE_RESOURCES.get(program,{}).get(kind)
+    return f'{base}/resource/{resource}' if resource else base
+
 def amount(value):
     if value is None or not str(value).strip(): return None
     try:
@@ -58,6 +71,7 @@ def project_record(program,row,observed):
       'status':clean(row.get('ProjektaStatuss')),
       'start':source_date(first(row,'ProjektaIeviesanasSakumaDatums','SakumaDatums')),
       'end':source_date(first(row,'ProjektaIeviesanasBeiguDatums','BeiguDatums')),
+      'agreement_signed_on':source_date(row.get('LigumaNoslegsanasDatums')),
       'updated_at':updated,'source_updated_at':source_updated,
       'total_cost':public_amount(first(row,'ProjektaKopejasIzmaksas','KopejaisFinansejums')),
       'eu_funding':public_amount(first(row,'ProjektamPieskirtaisESFonduLidzfinansejums','EsFonduLidzfinansejums')),
@@ -187,6 +201,46 @@ def detail(reference,kind='payments',limit=20,offset=0):
         contract_total=c.execute(text('SELECT count(*) FROM funding_contracts WHERE project_id=:id'),params).scalar_one()
         return {**project,'participants':[dict(r) for r in participants], 'payments':{'items':[dict(r) for r in payments],'total':project['payment_count']},
                 'contracts':{'items':list(contracts),'total':contract_total}, 'limit':limit,'offset':offset}
+
+
+def trail(reference,limit=10,offset=0):
+    """Exact-ID evidence links; no inferred transfers between participants."""
+    with engine().connect() as c:
+        c.execute(text('SET TRANSACTION READ ONLY'))
+        c.execute(text("SET LOCAL statement_timeout = '8s'"))
+        ready(c)
+        project=c.execute(text('SELECT data FROM funding_projects WHERE id=:id'),{'id':reference}).scalar()
+        if not project:raise HTTPException(404,'Projekts nav atrasts.')
+        params={'id':reference,'limit':limit,'offset':offset}
+        participant_total=c.execute(text('SELECT count(DISTINCT f.company_number) FROM funding_participants f JOIN companies c ON c.registration_number=f.company_number WHERE f.project_id=:id'),params).scalar_one()
+        participants=c.execute(text("""
+            SELECT f.company_number AS registration_number,
+              coalesce(nullif(c.data->>'name_in_quotes',''),c.name) AS name,
+              array_agg(DISTINCT f.role ORDER BY f.role) AS roles
+            FROM funding_participants f JOIN companies c ON c.registration_number=f.company_number
+            WHERE f.project_id=:id GROUP BY f.company_number,c.name,c.data
+            ORDER BY bool_or(f.role='recipient') DESC,bool_or(f.role='partner') DESC,name,f.company_number
+            LIMIT :limit OFFSET :offset
+        """),params).mappings().all()
+        contract_total=c.execute(text('SELECT count(*) FROM funding_contracts WHERE project_id=:id'),params).scalar_one()
+        payment_dates=c.execute(text('SELECT min(paid_on) AS first,max(paid_on) AS last,count(*) AS count FROM funding_payments WHERE project_id=:id'),params).mappings().one()
+    return {
+        'project_id':reference,'project_number':project['number'],'program_label':project['program_label'],
+        'fund':project.get('fund'),'start':project.get('start'),'end':project.get('end'),
+        'agreement_signed_on':project.get('agreement_signed_on'),
+        'budget':{'total_cost':project.get('total_cost'),'eu_funding':project.get('eu_funding'),'currency':'EUR'},
+        'payments':{'total':payment_dates['count'],'amount':project.get('payments_total'),
+                    'first':payment_dates['first'],'last':payment_dates['last'],'payee_identified':False},
+        'contracts':{'total':contract_total,'amounts_are_payments':False},
+        'participants':{'items':[dict(row) for row in participants],'total':participant_total,'limit':limit,'offset':offset},
+        'sources':{'project':project['source_url'],'participants':project['source_url'],
+                   'payments':evidence_source(project['program'],'payments'),
+                   'contracts':evidence_source(project['program'],'contracts')},
+        'snapshot_at':project['snapshot_at'],
+        'note':'Projekta budžets, ES līdzfinansējums, līgumu summas un projekta maksājumi nav saskaitāmi. '
+               'CFLA maksājumu ieraksti neidentificē katra partnera vai izpildītāja saņemto summu. '
+               'Uzņēmumu lomas sasaistītas tikai pēc avota reģistrācijas numura.',
+    }
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('source_dir')

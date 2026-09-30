@@ -30,6 +30,7 @@ import { wageForYear } from "@/lib/wages";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
+import CompanyBeforeAfter from "@/components/company-before-after";
 import {
   Taxes,
   SupplementalSection,
@@ -704,6 +705,12 @@ export default function Centrs({
               )}
               {key === "reports" && (
                 <>
+                  <CompanyBeforeAfter
+                    key={id}
+                    company={id}
+                    reportType={type}
+                    currency={currency}
+                  />
                   <ReportTable key={type} reports={reports} company={id} />
                   <div className="centrs-full-report">
                     <h2>Finanšu pārskats</h2>

@@ -1,14 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import type { Company, Financial } from "@/lib/types";
 import { date, number } from "@/lib/format";
 import {
   industryDisplayRows,
-  type IndustryComparison,
   type IndustrySort,
 } from "@/lib/industry-comparison";
+import type { BenchmarkedIndustryComparison } from "@/lib/peer-benchmarks";
 import Select from "@/components/select";
 import ScrollResults from "./scroll-results";
+import PeerBenchmarks from "./peer-benchmarks";
+import layout from "./competitor-comparison.module.css";
 
 const columns: { key: IndustrySort; label: string }[] = [
   { key: "turnover", label: "Apgrozījums, EUR" },
@@ -44,13 +46,17 @@ export default function CompetitorComparison({
     similar: false,
     offset: 0,
   });
-  const [result, setResult] = useState<IndustryComparison | null>(null);
+  const [result, setResult] = useState<BenchmarkedIndustryComparison | null>(
+    null,
+  );
   const [resultKey, setResultKey] = useState("");
   const [resultScope, setResultScope] = useState("class");
   const [busy, setBusy] = useState(true),
     [error, setError] = useState(""),
     [retry, setRetry] = useState(0);
   const id = company.registration_number;
+  const panel = useRef<HTMLDivElement>(null);
+  const [reservedPanel, setReservedPanel] = useState({ id, height: 0 });
   const industry = (company.industry || "").replaceAll(".", "");
   const { year, scope, sort, direction, similar, offset } = query;
   const queryKey = JSON.stringify([id, year, scope, sort, direction, similar]);
@@ -78,7 +84,7 @@ export default function CompetitorComparison({
     })
       .then(async (r) => {
         if (!r.ok) throw Error("Neizdevās ielādēt uzņēmumus.");
-        return r.json() as Promise<IndustryComparison>;
+        return r.json() as Promise<BenchmarkedIndustryComparison>;
       })
       .then((data) => {
         if (offset > 0 && data.has_more && data.items.length === 0)
@@ -110,6 +116,10 @@ export default function CompetitorComparison({
       )
     )
       return;
+    // A smaller result must not shorten the document underneath the reader.
+    // Reserve only the measured bounded panel; a new company starts naturally.
+    const height = panel.current?.getBoundingClientRect().height || 0;
+    if (height > 0) setReservedPanel({ id, height: Math.ceil(height) });
     setBusy(true);
     setQuery((previous) => ({ ...previous, ...patch, offset: 0 }));
   }
@@ -190,171 +200,186 @@ export default function CompetitorComparison({
               : ""}
         </span>
       </div>
-      <ScrollResults
-        label="Uzņēmumu salīdzinājuma tabula"
-        className="competitor-results-scroll"
-        hasMore={!stale && !!result?.has_more && result.items.length <= 10000}
-        loading={busy}
-        error={error}
-        resetKey={queryKey}
-        onLoadMore={() => {
-          if (busy) return;
-          setBusy(true);
-          if (error) setRetry((value) => value + 1);
-          else if (result?.has_more && result.items.length <= 10000)
-            setQuery((previous) => ({
-              ...previous,
-              offset: result.items.length,
-            }));
-        }}
+      <div
+        ref={panel}
+        className={layout.panel}
+        style={
+          {
+            "--reserved-result-height": `${reservedPanel.id === id ? reservedPanel.height : 0}px`,
+          } as CSSProperties
+        }
       >
-        <div
-          className="competitor-result-content"
-          style={{ visibility: stale ? "hidden" : undefined }}
-          aria-hidden={stale || undefined}
-          inert={stale || undefined}
+        <ScrollResults
+          label="Uzņēmumu salīdzinājuma tabula"
+          className="competitor-results-scroll"
+          hasMore={!stale && !!result?.has_more && result.items.length <= 10000}
+          loading={busy}
+          error={error}
+          resetKey={queryKey}
+          onLoadMore={() => {
+            if (busy) return;
+            setBusy(true);
+            if (error) setRetry((value) => value + 1);
+            else if (result?.has_more && result.items.length <= 10000)
+              setQuery((previous) => ({
+                ...previous,
+                offset: result.items.length,
+              }));
+          }}
         >
-          {!year ? (
-            <p className="empty-inline">
-              Nav salīdzināmu individuālo gada pārskatu.
-            </p>
-          ) : result?.reason === "missing_industry" ? (
-            <p className="empty-inline">
-              Nav nozares koda automātiskai atlasei. Uzņēmumu vari izvēlēties
-              pats.
-            </p>
-          ) : (
-            <>
-              <div className="competitor-table-scroll">
-                <table
-                  className="competitor-table"
-                  aria-label="Uzņēmumu salīdzinājums"
-                >
-                  <thead>
-                    <tr>
-                      <th scope="col" className="competitor-rank">
-                        Vieta
-                      </th>
-                      <th scope="col" className="competitor-company">
-                        Uzņēmums
-                      </th>
-                      {columns.map((col) => (
-                        <th
-                          key={col.key}
-                          scope="col"
-                          aria-sort={
-                            sort === col.key
-                              ? direction === "desc"
-                                ? "descending"
-                                : "ascending"
-                              : "none"
-                          }
-                        >
-                          <button
-                            className="competitor-sort"
-                            disabled={busy}
-                            onClick={() =>
-                              change({
-                                sort: col.key,
-                                direction:
-                                  sort === col.key && direction === "desc"
-                                    ? "asc"
-                                    : "desc",
-                              })
+          <div
+            className="competitor-result-content"
+            style={{ visibility: stale ? "hidden" : undefined }}
+            aria-hidden={stale || undefined}
+            inert={stale || undefined}
+          >
+            {!year ? (
+              <p className="empty-inline">
+                Nav salīdzināmu individuālo gada pārskatu.
+              </p>
+            ) : result?.reason === "missing_industry" ? (
+              <p className="empty-inline">
+                Nav nozares koda automātiskai atlasei. Uzņēmumu vari izvēlēties
+                pats.
+              </p>
+            ) : (
+              <>
+                {result?.benchmarks && (
+                  <PeerBenchmarks data={result.benchmarks} />
+                )}
+                <div className="competitor-table-scroll">
+                  <table
+                    className="competitor-table"
+                    aria-label="Uzņēmumu salīdzinājums"
+                  >
+                    <thead>
+                      <tr>
+                        <th scope="col" className="competitor-rank">
+                          Vieta
+                        </th>
+                        <th scope="col" className="competitor-company">
+                          Uzņēmums
+                        </th>
+                        {columns.map((col) => (
+                          <th
+                            key={col.key}
+                            scope="col"
+                            aria-sort={
+                              sort === col.key
+                                ? direction === "desc"
+                                  ? "descending"
+                                  : "ascending"
+                                : "none"
                             }
                           >
-                            {col.label}
-                            <span aria-hidden="true">
-                              {sort === col.key
-                                ? direction === "desc"
-                                  ? "↓"
-                                  : "↑"
-                                : "↕"}
-                            </span>
-                          </button>
+                            <button
+                              className="competitor-sort"
+                              disabled={busy}
+                              onClick={() =>
+                                change({
+                                  sort: col.key,
+                                  direction:
+                                    sort === col.key && direction === "desc"
+                                      ? "asc"
+                                      : "desc",
+                                })
+                              }
+                            >
+                              {col.label}
+                              <span aria-hidden="true">
+                                {sort === col.key
+                                  ? direction === "desc"
+                                    ? "↓"
+                                    : "↑"
+                                  : "↕"}
+                              </span>
+                            </button>
+                          </th>
+                        ))}
+                        <th scope="col">
+                          <span className="sr-only">Salīdzināt</span>
                         </th>
-                      ))}
-                      <th scope="col">
-                        <span className="sr-only">Salīdzināt</span>
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {rows.map((row) => {
-                      if (row.kind === "gap") {
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((row) => {
+                        if (row.kind === "gap") {
+                          return (
+                            <tr
+                              key={`gap-${row.from}-${row.to}`}
+                              className="competitor-gap"
+                            >
+                              <td colSpan={columns.length + 3}>
+                                {row.from === row.to
+                                  ? `${number(row.from)}.`
+                                  : `${number(row.from)}.–${number(row.to)}.`}{" "}
+                                vieta · vēl {number(row.to - row.from + 1)}{" "}
+                                {row.from === row.to ? "uzņēmums" : "uzņēmumi"}
+                              </td>
+                            </tr>
+                          );
+                        }
+                        const r = row.company;
+                        const own = r.registration_number === id;
                         return (
-                          <tr
-                            key={`gap-${row.from}-${row.to}`}
-                            className="competitor-gap"
-                          >
-                            <td colSpan={columns.length + 3}>
-                              {row.from === row.to
-                                ? `${number(row.from)}.`
-                                : `${number(row.from)}.–${number(row.to)}.`}{" "}
-                              vieta · vēl {number(row.to - row.from + 1)}{" "}
-                              {row.from === row.to ? "uzņēmums" : "uzņēmumi"}
+                          <tr key={r.registration_number} data-current={own}>
+                            <td className="competitor-rank">
+                              {r.rank != null ? `${number(r.rank)}.` : "—"}
+                            </td>
+                            <th scope="row" className="competitor-company">
+                              <a href={`/company/${r.registration_number}`}>
+                                {r.name}
+                              </a>
+                              {own && (
+                                <small>
+                                  Šis uzņēmums
+                                  {r.rank == null ? " · nav atlasē" : ""}
+                                </small>
+                              )}
+                            </th>
+                            <td>{number(r.turnover)}</td>
+                            <td>{number(r.profit_after_tax)}</td>
+                            <td>
+                              {r.margin != null
+                                ? `${number(r.margin, 1)}%`
+                                : "—"}
+                            </td>
+                            <td>{number(r.employees)}</td>
+                            <td>
+                              {!own && (
+                                <a
+                                  className="competitor-compare"
+                                  href={compare(r.registration_number)}
+                                  aria-label={`Salīdzināt ar ${r.name}`}
+                                >
+                                  Salīdzināt ↗
+                                </a>
+                              )}
                             </td>
                           </tr>
                         );
-                      }
-                      const r = row.company;
-                      const own = r.registration_number === id;
-                      return (
-                        <tr key={r.registration_number} data-current={own}>
-                          <td className="competitor-rank">
-                            {r.rank != null ? `${number(r.rank)}.` : "—"}
-                          </td>
-                          <th scope="row" className="competitor-company">
-                            <a href={`/company/${r.registration_number}`}>
-                              {r.name}
-                            </a>
-                            {own && (
-                              <small>
-                                Šis uzņēmums
-                                {r.rank == null ? " · nav atlasē" : ""}
-                              </small>
-                            )}
-                          </th>
-                          <td>{number(r.turnover)}</td>
-                          <td>{number(r.profit_after_tax)}</td>
-                          <td>
-                            {r.margin != null ? `${number(r.margin, 1)}%` : "—"}
-                          </td>
-                          <td>{number(r.employees)}</td>
-                          <td>
-                            {!own && (
-                              <a
-                                className="competitor-compare"
-                                href={compare(r.registration_number)}
-                                aria-label={`Salīdzināt ar ${r.name}`}
-                              >
-                                Salīdzināt ↗
-                              </a>
-                            )}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-              {!result && busy && (
-                <div className="competitor-loading" aria-hidden="true" />
-              )}
-              <span className="competitor-scroll-hint" aria-hidden="true">
-                Ritini horizontāli ↔
-              </span>
-              {result && !result.items.length && (
-                <p className="empty-inline">
-                  {similar
-                    ? "Šajā apgrozījuma diapazonā nav citu uzņēmumu."
-                    : "Šajā nozarē un gadā nav citu uzņēmumu ar salīdzināmiem pārskatiem."}
-                </p>
-              )}
-            </>
-          )}
-        </div>
-      </ScrollResults>
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {!result && busy && (
+                  <div className="competitor-loading" aria-hidden="true" />
+                )}
+                <span className="competitor-scroll-hint" aria-hidden="true">
+                  Ritini horizontāli ↔
+                </span>
+                {result && !result.items.length && (
+                  <p className="empty-inline">
+                    {similar
+                      ? "Šajā apgrozījuma diapazonā nav citu uzņēmumu."
+                      : "Šajā nozarē un gadā nav citu uzņēmumu ar salīdzināmiem pārskatiem."}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+        </ScrollResults>
+      </div>
       {!stale && result?.has_more && result.items.length > 10000 && (
         <p className="empty-inline">
           Lai skatītu pārējos uzņēmumus, precizē nozari vai apgrozījuma filtru.
@@ -399,6 +424,19 @@ export default function CompetitorComparison({
               “Līdzīgs apgrozījums” atlasa uzņēmumus ar 50–200% no šī uzņēmuma
               apgrozījuma. Vienāds NACE kods neapstiprina tiešu konkurenci;
               saistīti uzņēmumi netiek izslēgti.
+            </p>
+            <p>
+              Etalons izmanto visus pārējos atlasītos uzņēmumus, ne tikai
+              ielādētās rindas. Šo uzņēmumu aprēķinā neiekļauj. Katram rādītājam
+              atsevišķi norādīts uzņēmumu skaits ar zināmu vērtību; trūkstošus
+              rādītājus neuzskata par nulli. Mediāna ir vidējā sakārtotā
+              vērtība, bet “vidējie 50%” ir 25.–75. procentiles diapazons,
+              aprēķināts ar lineāru interpolāciju pozīcijā (n−1) × p. Šī
+              uzņēmuma procentile P = 100 × (zemākas vērtības + puse vienādo
+              vērtību) / uzņēmumu skaits ar zināmu vērtību. Tā raksturo rādītāja
+              vietu atlasē, nevis uzņēmuma kvalitāti; mazās izlasēs etalons ir
+              mazāk raksturojošs. Vidējo 50% diapazonu rāda tikai tad, ja
+              rādītājs zināms vismaz četriem citiem uzņēmumiem.
             </p>
             <p>
               Peļņas marža = peļņa pēc nodokļa / pozitīvs apgrozījums.
