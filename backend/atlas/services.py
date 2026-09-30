@@ -4,12 +4,19 @@ from sqlalchemy import text
 from .person_enrichment import ownership_percentages, role_dates
 from .db import engine
 from .people import present_people, name_aliases, display_name, person_reference
-from .person_service import get_person
-from .person_search import search_people
-from .person_discovery import search_person_directory
+from .person_service import get_person as _get_person
+from .person_search import search_people as _search_people
+from .person_discovery import search_person_directory as _search_person_directory
 from .person_lookup import PersonNotFound
 from .identity_store import company_resolutions
 from .domain import clean, number, search_text, latest_reports, financial_view, person_node_id
+from .professional_service import (
+    ProfessionalNotFound,
+    search_professionals as _search_professionals,
+    get_professional as _get_professional,
+    get_professional_matches as _get_professional_matches,
+)
+from .publication import require_publication
 
 ANNUAL_TAX="pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata"
 TITLES={
@@ -57,6 +64,7 @@ def company_summary(row):
     return {k:row[k] for k in ("registration_number","name","status","address","registered_on")}
 
 def search_companies(q,limit=20,offset=0):
+    require_publication()
     q=(q or "").strip()[:200];limit=max(1,min(int(limit),50));offset=max(0,min(int(offset),10000))
     if not q: return {"items":[],"total":0,"limit":limit,"offset":offset}
     # Escape LIKE metacharacters: queries are literal user input, never SQL patterns.
@@ -69,6 +77,9 @@ def search_companies(q,limit=20,offset=0):
         return {"items":[company_summary(r) for r in rows],"total":total,"limit":limit,"offset":offset}
 
 def get_company(registration_number):
+    # Both role groups and supplemental registry rows can identify people.
+    # Deny the whole response instead of incompletely redacting selected fields.
+    require_publication(person=True)
     with engine().connect() as conn:
         row=conn.execute(text("SELECT * FROM companies WHERE registration_number=:reg"),{"reg":registration_number}).mappings().first()
         if row is None: raise CompanyNotFound(registration_number)
@@ -125,6 +136,7 @@ def get_company(registration_number):
         ]}}
 
 def get_relationships(registration_number, depth=1):
+    require_publication(person=True)
     from .relationship_network import GraphSource, expand_network
     with engine().connect() as conn:
         company = conn.execute(text("SELECT name FROM companies WHERE registration_number=:reg"),
@@ -139,4 +151,35 @@ def health():
     with engine().connect() as conn:
         s=snapshot(conn)
     return {"status":"ok","companies":s["counts"]["companies"],"snapshot_at":s["observed_at"].isoformat()}
-from .professional_service import search_professionals, get_professional, get_professional_matches, ProfessionalNotFound
+
+
+def search_people(q, limit=20, offset=0):
+    require_publication(person=True)
+    return _search_people(q, limit, offset)
+
+
+def get_person(reference, limit=20, offset=0, candidate_offset=0):
+    # This response includes professional_matches even for a UR role profile.
+    require_publication(person=True, professional=True)
+    return _get_person(reference, limit, offset, candidate_offset)
+
+
+def search_person_directory(q, limit=20, offset=0):
+    # Directory results combine UR roles with professional profiles and matches.
+    require_publication(person=True, professional=True)
+    return _search_person_directory(q, limit, offset)
+
+
+def search_professionals(q, limit=20, offset=0):
+    require_publication(person=True, professional=True)
+    return _search_professionals(q, limit, offset)
+
+
+def get_professional(reference, limit=50, affiliation_offset=0, credential_offset=0, history_offset=0):
+    require_publication(person=True, professional=True)
+    return _get_professional(reference, limit, affiliation_offset, credential_offset, history_offset)
+
+
+def get_professional_matches(reference, limit=20, offset=0):
+    require_publication(person=True, professional=True)
+    return _get_professional_matches(reference, limit, offset)
