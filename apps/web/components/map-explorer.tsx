@@ -89,6 +89,9 @@ export default function MapExplorer() {
   const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
   const measureMode = useRef(measure);
   const [points, setPoints] = useState<[number, number][]>([]);
+  const [previewPoint, setPreviewPoint] = useState<[number, number] | null>(
+    null,
+  );
   const selectionRef = useRef(selection);
   const parcelsRef = useRef(parcels);
   selectionRef.current = selection;
@@ -247,8 +250,20 @@ export default function MapExplorer() {
         id: "measure-line",
         type: "line",
         source: "measurement",
-        filter: ["!=", "$type", "Point"],
+        filter: ["all", ["==", "$type", "LineString"], ["!=", "preview", true]],
         paint: { "line-color": "#186952", "line-width": 3 },
+      });
+      m.addLayer({
+        id: "measure-preview",
+        type: "line",
+        source: "measurement",
+        filter: ["==", "preview", true],
+        layout: { "line-cap": "round" },
+        paint: {
+          "line-color": "#186952",
+          "line-width": 3,
+          "line-dasharray": [1, 2],
+        },
       });
       m.addLayer({
         id: "measure-points",
@@ -275,8 +290,15 @@ export default function MapExplorer() {
         );
     });
     m.on("moveend", saveView);
+    m.on("mousemove", (event) => {
+      if (measureMode.current && !m.isMoving())
+        setPreviewPoint([event.lngLat.lng, event.lngLat.lat]);
+    });
+    m.on("mouseout", () => setPreviewPoint(null));
+    m.on("dragstart", () => setPreviewPoint(null));
     m.on("click", async (event) => {
       if (measureMode.current) {
+        setPreviewPoint(null);
         setPoints((previous) => [
           ...previous,
           [event.lngLat.lng, event.lngLat.lat],
@@ -500,20 +522,49 @@ export default function MapExplorer() {
       properties: {},
       geometry: { type: "Point", coordinates: point },
     }));
+    const livePoints =
+      points.length && previewPoint ? [...points, previewPoint] : points;
+    if (measure === "area" && livePoints.length > 2)
+      features.push({
+        type: "Feature",
+        properties: {},
+        geometry: {
+          type: "Polygon",
+          coordinates: [[...livePoints, livePoints[0]]],
+        },
+      });
     if (points.length > 1)
       features.push({
         type: "Feature",
         properties: {},
-        geometry:
-          measure === "area" && points.length > 2
-            ? { type: "Polygon", coordinates: [[...points, points[0]]] }
-            : { type: "LineString", coordinates: points },
+        geometry: { type: "LineString", coordinates: points },
+      });
+    if (points.length && previewPoint)
+      features.push({
+        type: "Feature",
+        properties: { preview: true },
+        geometry: {
+          type: "LineString",
+          coordinates:
+            measure === "area" && points.length > 1
+              ? [points[points.length - 1], previewPoint, points[0]]
+              : [points[points.length - 1], previewPoint],
+        },
+      });
+    else if (measure === "area" && points.length > 2)
+      features.push({
+        type: "Feature",
+        properties: { preview: true },
+        geometry: {
+          type: "LineString",
+          coordinates: [points[points.length - 1], points[0]],
+        },
       });
     (m.getSource("measurement") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features,
     });
-  }, [points, measure, ready]);
+  }, [points, previewPoint, measure, ready]);
 
   useEffect(() => {
     if (!ready || !map.current) return;
@@ -563,8 +614,10 @@ export default function MapExplorer() {
     marker.current?.remove();
     saveView();
   };
-  const distance = pathDistance(points);
-  const area = polygonArea(points);
+  const livePoints =
+    points.length && previewPoint ? [...points, previewPoint] : points;
+  const distance = pathDistance(livePoints);
+  const area = polygonArea(livePoints);
   return (
     <main
       id="main"
