@@ -1,0 +1,253 @@
+"""Resolve a company's official UR address code against bounded VZD lookups.
+
+Address equality establishes registered co-location only. No ownership facts or
+coordinates are inferred from company names, address text or nearby objects.
+"""
+from collections import OrderedDict
+from copy import deepcopy
+from datetime import date, datetime, timezone
+import json
+import math
+import re
+from threading import Lock
+import time
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+
+from fastapi import HTTPException
+from sqlalchemy import text
+
+from .db import engine
+
+
+DATASET_ID = "6b06a7e8-dedf-4705-a47b-2a7c51177473"
+BUILDING_RESOURCE = "a510737a-18ce-400f-ad4b-04fce5228272"
+PREMISES_RESOURCE = "b83be373-f444-4f50-9b98-28741845325e"
+DATASET_URL = "https://data.gov.lv/dati/dataset/varis-atvertie-dati"
+API_URL = "https://data.gov.lv/dati/api/3/action/"
+MAX_CACHE_ENTRIES = 512
+CACHE_SECONDS = 600
+FAILURE_CACHE_SECONDS = 30
+_cache = OrderedDict()
+_cache_lock = Lock()
+_source_cache = None
+_source_lock = Lock()
+
+
+class AddressSourceUnavailable(Exception):
+    """A transport, licence or schema failure; never a negative address fact."""
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat()
+
+
+def _source(observed_at=None):
+    return {
+        "publisher": "Valsts zemes dienests",
+        "url": DATASET_URL,
+        "licence": "CC BY 4.0",
+        "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+        "observed_at": observed_at,
+    }
+
+
+def _read_json(url):
+    request = Request(url, headers={"User-Agent": "CompanyAtlas/0.1 source-address-lookup"})
+    with urlopen(request, timeout=4) as response:
+        payload = response.read(512_001)
+    if len(payload) > 512_000:
+        raise AddressSourceUnavailable("Oversized source response")
+    return json.loads(payload)
+
+
+def _action(action, params, reader):
+    payload = reader(API_URL + action + "?" + urlencode(params))
+    if not isinstance(payload, dict) or payload.get("success") is not True:
+        raise AddressSourceUnavailable("Source action failed")
+    result = payload.get("result")
+    if not isinstance(result, dict):
+        raise AddressSourceUnavailable("Changed source schema")
+    return result
+
+
+def _verify_source(reader, use_cache):
+    global _source_cache
+    now = time.monotonic()
+    if use_cache:
+        with _source_lock:
+            if _source_cache and _source_cache[0] > now:
+                return
+    metadata = _action("package_show", {"id": DATASET_ID}, reader)
+    if metadata.get("license_id") != "CC-BY-4.0":
+        raise AddressSourceUnavailable("Unverified source licence")
+    resources = metadata.get("resources")
+    if not isinstance(resources, list):
+        raise AddressSourceUnavailable("Changed source catalogue")
+    ids = {r.get("id") for r in resources if isinstance(r, dict)}
+    if not {BUILDING_RESOURCE, PREMISES_RESOURCE} <= ids:
+        raise AddressSourceUnavailable("Source resources changed")
+    if use_cache:
+        with _source_lock:
+            _source_cache = (now + 3600, True)
+
+
+def _code(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        return None
+    value = str(value)
+    return value if re.fullmatch(r"[0-9]{9}", value) else None
+
+
+def _record(resource, code, reader):
+    result = _action("datastore_search", {
+        "resource_id": resource, "filters": json.dumps({"KODS": code}), "limit": 2,
+    }, reader)
+    rows, total = result.get("records"), result.get("total")
+    if (not isinstance(rows, list) or isinstance(total, bool)
+            or not isinstance(total, int) or total < 0 or len(rows) != min(total, 2)
+            or any(not isinstance(row, dict) for row in rows)):
+        raise AddressSourceUnavailable("Changed lookup schema")
+    if total == 0:
+        return None, "not_found"
+    if total != 1:
+        return None, "ambiguous"
+    row = rows[0]
+    if not {"KODS", "TIPS_CD", "STATUSS", "STD"} <= row.keys():
+        raise AddressSourceUnavailable("Changed address schema")
+    if _code(row["KODS"]) != code:
+        return None, "different_code"
+    expected_type = "108" if resource == BUILDING_RESOURCE else "109"
+    if str(row["TIPS_CD"]) != expected_type:
+        return None, "different_type"
+    if row["STATUSS"] != "EKS" or row.get("DAT_BEIG") not in (None, ""):
+        return None, "inactive"
+    if not isinstance(row["STD"], str) or not row["STD"].strip():
+        return None, "missing_label"
+    return row, None
+
+
+def _public_address(row):
+    updated = row.get("DAT_MOD")
+    try:
+        updated = date.fromisoformat(str(updated)[:10]).isoformat() if updated else None
+    except ValueError:
+        updated = None
+    return {
+        "code": _code(row["KODS"]), "label": row["STD"].strip(),
+        "type": "premises" if str(row["TIPS_CD"]) == "109" else "building_or_land_address",
+        "status": row["STATUSS"], "updated_at": updated,
+    }
+
+
+def _point(row, precision):
+    try:
+        latitude, longitude = float(row["DD_N"]), float(row["DD_E"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return None
+    # The publisher's register covers Latvia. This broad envelope also catches
+    # swapped projected coordinates and longitude/latitude ordering mistakes.
+    if not (math.isfinite(latitude) and math.isfinite(longitude)
+            and 55 <= latitude <= 59 and 20 <= longitude <= 29):
+        return None
+    return {"latitude": latitude, "longitude": longitude,
+            "address_code": _code(row["KODS"]), "precision": precision}
+
+
+def resolve_address(address_code, *, read_json=None):
+    """Resolve an exact address code, optionally following its explicit parent.
+
+    An injected reader keeps tests independent of upstream availability. The
+    production reader checks the current licence and limits every response.
+    """
+    result = {"status": "unresolved", "address": None, "map_point": None,
+              "source": _source(), "reason": "missing_address_code", "notes": []}
+    code = _code(address_code)
+    if code is None:
+        result["notes"] = ["UR avotā nav derīga Valsts adrešu reģistra koda."]
+        return result
+    reader = read_json or _read_json
+    result["source"] = _source(_now())
+    try:
+        _verify_source(reader, use_cache=read_json is None)
+        row, reason = _record(BUILDING_RESOURCE, code, reader)
+        precision = "address"
+        if row is None and reason == "not_found":
+            premises, reason = _record(PREMISES_RESOURCE, code, reader)
+            if premises is not None:
+                result["address"] = _public_address(premises)
+                parent = _code(premises.get("VKUR_CD"))
+                if not parent or parent == code or str(premises.get("VKUR_TIPS")) != "108":
+                    result["reason"] = "invalid_parent"
+                    return result
+                result["address"]["parent_code"] = parent
+                row, reason = _record(BUILDING_RESOURCE, parent, reader)
+                precision = "parent_building_address"
+        if row is None:
+            result["reason"] = reason
+            return result
+        if result["address"] is None:
+            result["address"] = _public_address(row)
+        point = _point(row, precision)
+        if point is None:
+            result["reason"] = "missing_or_invalid_coordinates"
+            return result
+        result.update(status="resolved", map_point=point, reason=None)
+        if precision == "parent_building_address":
+            result["notes"].append("Kartes punkts rāda ēkas adresi, nevis atsevišķas telpas atrašanās vietu.")
+        return result
+    except (AddressSourceUnavailable, OSError, ValueError, TypeError, TimeoutError):
+        result.update(status="unavailable", map_point=None, reason="source_unavailable")
+        result["notes"] = ["VZD adreses datus šobrīd nevar apstiprināt."]
+        return result
+
+
+def _cached_address(code):
+    now = time.monotonic()
+    with _cache_lock:
+        cached = _cache.get(code)
+        if cached and cached[0] > now:
+            _cache.move_to_end(code)
+            return deepcopy(cached[1])
+        if cached:
+            del _cache[code]
+    result = resolve_address(code)
+    ttl = FAILURE_CACHE_SECONDS if result["status"] == "unavailable" else CACHE_SECONDS
+    with _cache_lock:
+        _cache[code] = (time.monotonic() + ttl, deepcopy(result))
+        _cache.move_to_end(code)
+        while len(_cache) > MAX_CACHE_ENTRIES:
+            _cache.popitem(last=False)
+    return result
+
+
+def get_company_address(registration_number, limit=10, offset=0):
+    if not re.fullmatch(r"[0-9]{11}", str(registration_number)):
+        raise HTTPException(422, "Nederīgs uzņēmuma reģistrācijas numurs.")
+    registration_number = str(registration_number)
+    if (isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50
+            or isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 100_000):
+        raise HTTPException(422, "Nederīga lapošanas izvēle.")
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET LOCAL statement_timeout='4s'"))
+        row = conn.execute(text("""SELECT registration_number,
+            coalesce(nullif(data->>'name_in_quotes',''), name) AS name,
+            address, data->>'addressid' AS address_code
+            FROM companies WHERE registration_number=:reg"""), {"reg": registration_number}).mappings().first()
+        if row is None:
+            raise HTTPException(404, "Uzņēmums nav atrasts.")
+        company = dict(row)
+        code = _code(company["address_code"])
+        company["address_code"] = code
+        params = {"code": code, "reg": registration_number, "limit": limit, "offset": offset}
+        condition = "data->>'addressid'=:code AND registration_number<>:reg"
+        total = conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"), params).scalar_one() if code else 0
+        rows = conn.execute(text(f"""SELECT registration_number,
+            coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
+            FROM companies WHERE {condition}
+            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""), params).mappings() if code else []
+        registered = {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+    resolved = _cached_address(code) if code else resolve_address(None)
+    return {**resolved, "company": company, "registered_companies": registered,
+            "notes": [*resolved["notes"], "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības."]}
