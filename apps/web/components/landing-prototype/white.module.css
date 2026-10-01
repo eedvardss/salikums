@@ -275,7 +275,8 @@
   }
   .quick {
     display: grid;
-    margin: 28px 16px 0;
+    align-self: stretch;
+    margin: 28px 0 0;
     padding: 6px;
     border-radius: 24px;
     background: #fff;

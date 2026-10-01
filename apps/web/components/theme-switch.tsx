@@ -31,7 +31,7 @@ export default function ThemeSwitch() {
       aria-label="Pārslēgt dizainu"
       style={{
         position: "fixed",
-        right: 16,
+        left: 16,
         bottom: 16,
         zIndex: 200,
         minHeight: 36,

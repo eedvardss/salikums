@@ -836,7 +836,10 @@
       border-radius: 24px;
     }
   }
+}
 
+/* Second pass: rules for every viewport, scoped to the theme. */
+:root[data-theme="balts"] {
   /* compare */
   .compare-slots {
     gap: 16px;
@@ -900,5 +903,71 @@
   }
   .procurement-amount strong {
     font-weight: 600;
+  }
+
+  /* Charts and in-card switches follow the system blue */
+  svg [stroke="#1d6653"] {
+    stroke: #0071e3;
+  }
+  svg [fill="#1d6653"] {
+    fill: #0071e3;
+  }
+  svg stop[stop-color="#1d6653"] {
+    stop-color: #0071e3;
+  }
+  .centrs-chart-switch {
+    display: inline-flex;
+    gap: 2px;
+    padding: 3px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+  }
+  .centrs-chart-switch button {
+    min-height: 30px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 999px;
+    color: #515154;
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background 240ms var(--ap-spring),
+      box-shadow 240ms var(--ap-spring);
+  }
+  .centrs-chart-switch button[aria-pressed="true"] {
+    background: #fff;
+    color: var(--ink);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+  }
+
+  /* forms: corrections and free text */
+  .correction-fields input,
+  .correction-fields textarea,
+  .correction-fields select,
+  textarea {
+    border: 0;
+    border-radius: 14px;
+    background: #7676801f;
+    padding: 12px 14px;
+    font-size: 14px;
+    transition:
+      background 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .correction-fields input:focus,
+  .correction-fields textarea:focus,
+  textarea:focus {
+    outline: 0;
+    background: #fff;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .legal-nav a[aria-current="page"],
+  .legal-nav a.active {
+    color: var(--ap-blue-text);
   }
 }

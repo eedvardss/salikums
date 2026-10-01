@@ -35,32 +35,32 @@ export default function White({ header, footer, mapHref }: LandingDesignProps) {
             )}
           </div>
         </div>
+        {!mounted && (
+          <nav className={styles.quick} aria-label="Citas sadaļas">
+            <Link href={mapHref}>
+              <span>
+                <strong>Karte</strong>
+                <small>Zemes vienības, ēkas un plānojums</small>
+              </span>
+              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+            </Link>
+            <Link href="/funding">
+              <span>
+                <strong>Publiskā nauda</strong>
+                <small>Finansējums un projekti</small>
+              </span>
+              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+            </Link>
+            <Link href="/procurement">
+              <span>
+                <strong>Iepirkumi</strong>
+                <small>Līgumi, pasūtītāji, piegādātāji</small>
+              </span>
+              <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+            </Link>
+          </nav>
+        )}
       </main>
-      {!mounted && (
-        <nav className={styles.quick} aria-label="Citas sadaļas">
-          <Link href={mapHref}>
-            <span>
-              <strong>Karte</strong>
-              <small>Zemes vienības, ēkas un plānojums</small>
-            </span>
-            <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-          </Link>
-          <Link href="/funding">
-            <span>
-              <strong>Publiskā nauda</strong>
-              <small>Finansējums un projekti</small>
-            </span>
-            <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-          </Link>
-          <Link href="/procurement">
-            <span>
-              <strong>Iepirkumi</strong>
-              <small>Līgumi, pasūtītāji, piegādātāji</small>
-            </span>
-            <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
-          </Link>
-        </nav>
-      )}
       <div className={styles.footer}>{footer}</div>
     </div>
   );
