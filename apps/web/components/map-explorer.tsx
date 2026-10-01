@@ -12,6 +12,7 @@ import {
   Ruler,
   ArrowUpRight,
   Undo2,
+  Info,
 } from "lucide-react";
 import ScrollResults from "./scroll-results";
 import MapBuildingEnergy from "./map-building-energy";
@@ -99,6 +100,7 @@ const empty = { type: "FeatureCollection" as const, features: [] };
 export default function MapExplorer({
   previewVariant,
 }: { previewVariant?: string } = {}) {
+  const framed = !previewVariant || previewVariant === "focus";
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
@@ -149,10 +151,7 @@ export default function MapExplorer({
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [layers, setLayers] = useState(
-    () =>
-      previewVariant === "focus" &&
-      typeof window !== "undefined" &&
-      window.innerWidth > 800,
+    () => framed && typeof window !== "undefined" && window.innerWidth > 800,
   );
   const [layerQuery, setLayerQuery] = useState("");
   const [viewRevision, setViewRevision] = useState(0);
@@ -213,10 +212,31 @@ export default function MapExplorer({
   parcelsRef.current = parcels;
   measureMode.current = measure;
 
-  const hasPreviewSelection = !!selection || !!object;
   useEffect(() => {
-    if (previewVariant === "focus" && hasPreviewSelection) setLayers(false);
-  }, [previewVariant, hasPreviewSelection]);
+    if (framed && selection) {
+      setLayers(false);
+      setSources(false);
+    }
+  }, [framed, selection]);
+
+  useEffect(() => {
+    if (previewVariant) return;
+    const header = document.querySelector<HTMLElement>(".site-header");
+    if (!header) return;
+    const update = () => {
+      const fullscreen = root.current?.matches(
+        ":fullscreen, .maplibregl-pseudo-fullscreen",
+      );
+      root.current?.style.setProperty(
+        "--map-header",
+        `${fullscreen ? 0 : header.getBoundingClientRect().height}px`,
+      );
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, [previewVariant]);
 
   const saveView = () => {
     const m = map.current;
@@ -317,6 +337,10 @@ export default function MapExplorer({
         fadeDuration: 100,
         collectResourceTiming: process.env.NODE_ENV === "development",
         attributionControl: { compact: true },
+        locale: {
+          "FullscreenControl.Enter": "Atvērt pilnekrānā",
+          "FullscreenControl.Exit": "Iziet no pilnekrāna",
+        },
       });
     } catch {
       setMapError(
@@ -349,6 +373,44 @@ export default function MapExplorer({
       new maplibregl.NavigationControl({ showCompass: true }),
       "bottom-right",
     );
+    const exitFallbackFullscreen = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        document.fullscreenElement === root.current
+      ) {
+        event.preventDefault();
+        void document.exitFullscreen().catch(() => {});
+        return;
+      }
+      if (
+        event.key !== "Escape" ||
+        !root.current?.classList.contains("maplibregl-pseudo-fullscreen")
+      )
+        return;
+      const exitButton = m
+        .getContainer()
+        .querySelector<HTMLButtonElement>(".maplibregl-ctrl-shrink");
+      if (!exitButton) return;
+      event.preventDefault();
+      // Use the control's own action so its title, events and map resize stay in sync.
+      exitButton.click();
+    };
+    if (!previewVariant && root.current) {
+      const fullscreen = new maplibregl.FullscreenControl({
+        container: root.current,
+      });
+      fullscreen.on("fullscreenstart", () => {
+        root.current?.style.setProperty("--map-header", "0px");
+      });
+      fullscreen.on("fullscreenend", () => {
+        const height = document
+          .querySelector<HTMLElement>(".site-header")
+          ?.getBoundingClientRect().height;
+        root.current?.style.setProperty("--map-header", `${height ?? 64}px`);
+      });
+      m.addControl(fullscreen, "bottom-right");
+      document.addEventListener("keydown", exitFallbackFullscreen);
+    }
     m.addControl(
       new maplibregl.ScaleControl({ unit: "metric" }),
       "bottom-left",
@@ -711,6 +773,10 @@ export default function MapExplorer({
       const abort = new AbortController();
       inspectRequest.current = abort;
       setObjectBusy(true);
+      if (framed) {
+        setLayers(false);
+        setSources(false);
+      }
       setObjectError("");
       setObject(clickedPoints.length ? { parcel: null, building: null } : null);
       setOverlayDetails(pointResults);
@@ -892,6 +958,7 @@ export default function MapExplorer({
       pointRetry.dispose();
       retryPoints.current = null;
       window.removeEventListener("online", reconnect);
+      document.removeEventListener("keydown", exitFallbackFullscreen);
       retryCadastre.current = null;
       retryVectors.current = null;
       cancelAnimationFrame(previewFrame);
@@ -1712,10 +1779,16 @@ export default function MapExplorer({
     points.length && previewPoint ? [...points, previewPoint] : points;
   const distance = pathDistance(livePoints);
   const area = polygonArea(livePoints);
+  const toggleSources = () => {
+    setSources(!sources);
+    setLayers(false);
+    setMeasure(null);
+    setPoints([]);
+  };
   return (
     <main
       id="main"
-      className="map-page"
+      className={`map-page${framed ? " map-page--framed" : ""}`}
       ref={root}
       aria-label="Latvijas adreses un uzņēmumi kartē"
     >
@@ -1842,6 +1915,17 @@ export default function MapExplorer({
           <Share2 size={17} />
           <span>{shared ? "Nokopēts" : "Dalīties"}</span>
         </button>
+        {framed && (
+          <button
+            className="map-mobile-sources"
+            aria-label="Dati un avoti"
+            aria-expanded={sources}
+            onClick={toggleSources}
+          >
+            <Info size={17} />
+            <span>Avoti</span>
+          </button>
+        )}
       </div>
       {layers && (
         <section className="map-layer-panel">
@@ -2064,6 +2148,7 @@ export default function MapExplorer({
       {(object || objectBusy || objectError) && !selection && (
         <section
           className="map-detail-panel"
+          hidden={framed && (layers || sources || !!measure)}
           aria-label="Informācija par vietu"
         >
           <button
@@ -2236,6 +2321,7 @@ export default function MapExplorer({
       {selection && (
         <section
           className="map-detail-panel"
+          hidden={framed && (layers || sources || !!measure)}
           aria-label="Izvēlētā adrese"
           aria-busy={loading}
         >
@@ -2356,12 +2442,7 @@ export default function MapExplorer({
       <button
         className="map-about"
         aria-expanded={sources}
-        onClick={() => {
-          setSources(!sources);
-          setLayers(false);
-          setMeasure(null);
-          setPoints([]);
-        }}
+        onClick={toggleSources}
       >
         Dati un avoti
       </button>

@@ -9,6 +9,7 @@ import {
   Maximize,
   Minimize,
   Menu,
+  ChevronUp,
   X,
 } from "lucide-react";
 import MapView from "../map-view";
@@ -22,7 +23,7 @@ import "./landing-prototype.css";
 
 const variants = [
   { key: "editorial", name: "Redakcija", Component: Editorial },
-  { key: "focus", name: "Fokuss", Component: Focus },
+  { key: "focus", name: "Fokuss 02", Component: Focus },
   { key: "territory", name: "Teritorija", Component: Territory },
 ] as const;
 
@@ -38,6 +39,7 @@ export default function LandingPrototype() {
   const { key: variant, Component } = variants[index];
   const isMap = params.get("view") === "map";
   const [menu, setMenu] = useState(false);
+  const [designControls, setDesignControls] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const homeParams = new URLSearchParams(params);
@@ -99,8 +101,35 @@ export default function LandingPrototype() {
     setMenu(false);
   }, [isMap, variant]);
 
+  useEffect(() => {
+    if (!menu) return;
+    const outside = (event: PointerEvent) => {
+      if (
+        event.target instanceof Element &&
+        !event.target.closest(".lp-navigation, .lp-menu-button")
+      )
+        setMenu(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setMenu(false);
+      root.current
+        ?.querySelector<HTMLButtonElement>(".lp-menu-button")
+        ?.focus({ preventScroll: true });
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [menu]);
+
   const header = (
-    <header className="lp-header">
+    <header
+      className="lp-header"
+      data-compact={(variant === "focus" && !isMap) || undefined}
+    >
       <Link
         href={homeHref}
         className="lp-brand"
@@ -109,6 +138,11 @@ export default function LandingPrototype() {
         <img src="/brand/salikums.svg" alt="" width={29} height={29} />
         Salikums
       </Link>
+      {variant === "focus" && !isMap && (
+        <Link className="lp-header-map" href={mapHref}>
+          Karte <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      )}
       <button
         className="lp-menu-button"
         aria-label={menu ? "Aizvērt izvēlni" : "Atvērt izvēlni"}
@@ -193,45 +227,63 @@ export default function LandingPrototype() {
           hasQuery={!!params.get("q")}
         />
       )}
-      <aside
-        className="lp-design-switcher"
-        aria-label="Dizaina priekšskatījumi"
-      >
-        <span className="lp-design-label">Dizaini</span>
+      {!designControls && (
         <button
-          className="lp-previous"
-          aria-label="Iepriekšējais dizains"
-          onClick={() => choose(variants[(index + 2) % 3].key)}
+          className="lp-preview-toggle"
+          aria-label="Atvērt dizainu salīdzinājumu"
+          onClick={() => setDesignControls(true)}
         >
-          <ArrowLeft size={16} />
+          Dizaini <span>{variants[index].name}</span>
+          <ChevronUp size={14} aria-hidden="true" />
         </button>
-        <div className="lp-variants">
-          {variants.map((item, i) => (
-            <button
-              key={item.key}
-              aria-pressed={variant === item.key}
-              onClick={() => choose(item.key)}
-            >
-              <span>{i + 1}</span> {item.name}
-            </button>
-          ))}
-        </div>
-        <button
-          className="lp-next"
-          aria-label="Nākamais dizains"
-          onClick={() => choose(variants[(index + 1) % 3].key)}
+      )}
+      {designControls && (
+        <aside
+          className="lp-design-switcher"
+          aria-label="Dizaina priekšskatījumi"
         >
-          <ArrowRight size={16} />
-        </button>
-        <div className="lp-views">
-          <Link href={homeHref} aria-current={!isMap ? "page" : undefined}>
-            Sākums
-          </Link>
-          <Link href={mapHref} aria-current={isMap ? "page" : undefined}>
-            Karte
-          </Link>
-        </div>
-      </aside>
+          <span className="lp-design-label">Dizaini</span>
+          <button
+            className="lp-previous"
+            aria-label="Iepriekšējais dizains"
+            onClick={() => choose(variants[(index + 2) % 3].key)}
+          >
+            <ArrowLeft size={16} />
+          </button>
+          <div className="lp-variants">
+            {variants.map((item, i) => (
+              <button
+                key={item.key}
+                aria-pressed={variant === item.key}
+                onClick={() => choose(item.key)}
+              >
+                <span>{i + 1}</span> {item.name}
+              </button>
+            ))}
+          </div>
+          <button
+            className="lp-next"
+            aria-label="Nākamais dizains"
+            onClick={() => choose(variants[(index + 1) % 3].key)}
+          >
+            <ArrowRight size={16} />
+          </button>
+          <div className="lp-views">
+            <Link href={homeHref} aria-current={!isMap ? "page" : undefined}>
+              Sākums
+            </Link>
+            <Link href={mapHref} aria-current={isMap ? "page" : undefined}>
+              Karte
+            </Link>
+          </div>
+          <button
+            aria-label="Aizvērt dizainu salīdzinājumu"
+            onClick={() => setDesignControls(false)}
+          >
+            <X size={15} />
+          </button>
+        </aside>
+      )}
     </div>
   );
 }

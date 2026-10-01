@@ -1,0 +1,213 @@
+/* Shared by the live map and the accepted Focus map preview. */
+.map-page.map-page--framed {
+  --map-rail: 346px;
+  --map-inset: 12px;
+  background: #f9faf6;
+  min-height: 360px;
+}
+
+.map-page.map-page--framed:is(:fullscreen, .maplibregl-pseudo-fullscreen) {
+  width: 100%;
+  height: 100dvh;
+  min-height: 0;
+}
+
+.map-page--framed .map-canvas {
+  inset: var(--map-inset) var(--map-inset) var(--map-inset) var(--map-rail);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.map-page--framed .map-search-panel {
+  top: 18px;
+  left: 20px;
+  width: 306px;
+  z-index: 5;
+}
+
+.map-page--framed .map-search-box {
+  border-radius: 7px;
+  border-color: #d6ded0;
+  box-shadow: none;
+}
+
+.map-page--framed .map-search-types button {
+  min-height: 30px;
+}
+
+.map-page--framed .map-search-results {
+  max-height: calc(100dvh - var(--map-header) - 160px);
+  border-radius: 8px;
+}
+
+.map-page--framed .map-tools {
+  top: 122px;
+  left: 20px;
+  right: auto;
+  width: 306px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: #fff;
+  border: 1px solid #e1e6dd;
+  border-radius: 9px;
+  box-shadow: none;
+}
+
+.map-page--framed .map-tools > button {
+  flex: 1;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 7px 5px;
+  font-size: 12px;
+  border: 0;
+  box-shadow: none;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+
+.map-page--framed .map-tools > .map-mobile-sources {
+  display: none;
+}
+
+.map-page--framed
+  :is(
+    .map-layer-panel,
+    .map-measure-panel,
+    .map-sources-panel,
+    .map-detail-panel
+  ) {
+  top: 184px;
+  bottom: auto;
+  left: 20px;
+  right: auto;
+  width: 306px;
+  max-height: calc(100% - 206px);
+  padding: 0 3px 12px 0;
+  background: #f9faf6;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  scrollbar-width: thin;
+  scrollbar-color: #c3ccc1 transparent;
+  scrollbar-gutter: stable;
+  overscroll-behavior: contain;
+}
+
+.map-page--framed .map-detail-panel[hidden] {
+  display: none;
+}
+
+.map-page--framed .map-panel-close {
+  right: 4px;
+  top: 0;
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.map-page--framed .map-detail-panel h1 {
+  margin-right: 30px;
+  font-size: 19px;
+}
+
+.map-page--framed .map-layer-panel h2 {
+  font-weight: 550;
+}
+
+.map-page--framed .map-about {
+  right: 66px;
+  bottom: 46px;
+}
+
+.map-page--framed .map-loading {
+  left: var(--map-rail);
+  inset-block: var(--map-inset);
+  right: var(--map-inset);
+  border-radius: 16px;
+}
+
+.map-page--framed .map-notice {
+  left: calc(var(--map-rail) + (100% - var(--map-rail)) / 2);
+  max-width: min(420px, calc(100% - var(--map-rail) - 44px));
+}
+
+@media (max-width: 800px) {
+  .map-page.map-page--framed {
+    --map-inset: 8px;
+    --map-rail: 8px;
+  }
+
+  .map-page--framed .map-canvas {
+    border-radius: 12px;
+  }
+
+  .map-page--framed .map-search-panel {
+    top: 20px;
+    left: 20px;
+    width: min(340px, calc(100% - 40px));
+  }
+
+  .map-page--framed .map-tools {
+    top: 124px;
+    left: 20px;
+    width: min(340px, calc(100% - 40px));
+  }
+
+  .map-page--framed .map-tools > .map-mobile-sources {
+    display: flex;
+  }
+
+  .map-page--framed .map-tools > button {
+    font-size: 11px;
+    gap: 4px;
+    padding-inline: 3px;
+  }
+
+  .map-page--framed .map-tools > button svg {
+    width: 15px;
+    flex: none;
+  }
+
+  .map-page--framed
+    :is(.map-layer-panel, .map-measure-panel, .map-sources-panel) {
+    top: 180px;
+    left: 20px;
+    width: min(340px, calc(100% - 40px));
+    max-height: calc(100% - 232px);
+    padding: 14px;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 3px 18px #14282016;
+  }
+
+  .map-page--framed .map-detail-panel {
+    top: auto;
+    bottom: 44px;
+    left: 20px;
+    width: calc(100% - 76px);
+    max-height: min(40%, calc(100% - 220px));
+    padding: 14px;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 3px 18px #14282016;
+  }
+
+  .map-page--framed .map-panel-close {
+    top: 8px;
+    right: 8px;
+  }
+
+  .map-page--framed .map-detail-panel h1 {
+    font-size: 17px;
+  }
+
+  .map-page--framed .map-about {
+    display: none;
+  }
+
+  .map-page--framed .map-notice {
+    left: 50%;
+    max-width: calc(100% - 40px);
+  }
+}

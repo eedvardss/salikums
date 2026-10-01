@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import "./map-explorer.css";
+import "./map-framed.css";
 const MapExplorer = dynamic(() => import("./map-explorer"), {
   ssr: false,
   loading: () => (
