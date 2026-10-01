@@ -12,7 +12,8 @@ from atlas import map_planning as planning
 
 
 @pytest.fixture(autouse=True)
-def clear_cache():
+def clear_cache(monkeypatch, tmp_path):
+    monkeypatch.setattr(planning, "_PREPARED_DIR", tmp_path)
     planning._CACHE.clear()
     planning._FLIGHTS.clear()
 
@@ -109,3 +110,98 @@ def test_response_size_and_redirect_bounds(monkeypatch):
     monkeypatch.setattr(planning, '_HTTP', Source())
     with pytest.raises(ValueError): planning._download(planning._ENDPOINT)
     with pytest.raises(ValueError): planning._NoRedirect().redirect_request(None, None, 302, '', {}, 'https://unexpected.example')
+
+
+def test_prepared_country_tiles_preserve_native_resolution_and_survive_restart(client, monkeypatch):
+    calls = []
+    def download(url, **kwargs):
+        calls.append((url, kwargs))
+        query = parse_qs(urlparse(url).query)
+        size = (int(query['WIDTH'][0]), int(query['HEIGHT'][0]))
+        image = Image.new('RGBA', size)
+        for x in range(size[0]):
+            for y in range(size[1]): image.putpixel((x,y), (x % 256, y % 256, x//256, 255))
+        out = BytesIO(); image.save(out, 'PNG'); return out.getvalue()
+    monkeypatch.setattr(planning, '_download', download)
+    prepared = planning.prepare_overview('restrictions', 4)
+    assert prepared['tiles'] == 4 and len(calls) == 1
+    query = parse_qs(urlparse(calls[0][0]).query)
+    assert query['WIDTH'] == query['HEIGHT'] == ['512']
+    assert query['SRS'] == ['EPSG:900913'] and 'SLD_BODY' in query
+    assert calls[0][1] == {'prepared': True}
+    planning._CACHE.clear()
+    monkeypatch.setattr(planning, '_download', lambda _: pytest.fail('no remote dependency after restart'))
+    x0,y0,x1,y1 = planning._grid(4)
+    for x in range(x0,x1+1):
+        for y in range(y0,y1+1):
+            response = client.get(f'/api/v1/map/planning/restrictions/4/{x}/{y}.png')
+            assert response.status_code == 200
+            assert Image.open(BytesIO(response.content)).getpixel((80,90)) == (80,90,x-x0,255)
+
+
+def test_prepared_stale_generation_served_while_refreshing(client, monkeypatch):
+    import json
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
+    planning.prepare_overview('localPlans', 4)
+    root = planning._PREPARED_DIR / 'localPlans' / '4'
+    path = root / 'current.json'
+    manifest = json.loads(path.read_text()); manifest['fetched_at'] -= planning._PREPARED_TTL+1
+    path.write_text(json.dumps(manifest))
+    refreshes = []
+    monkeypatch.setattr(planning, '_refresh', lambda *args: refreshes.append(args))
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: pytest.fail('stale complete tiles must not block'))
+    x,y,_,_ = planning._grid(4)
+    response = client.get(f'/api/v1/map/planning/localPlans/4/{x}/{y}.png')
+    assert response.status_code == 200
+    assert refreshes == [('localPlans',4)]
+    assert response.headers['x-map-snapshot-state'] == 'stale-refreshing'
+    assert '+00:00' in response.headers['x-map-snapshot-generated']
+
+
+def test_failed_preparation_keeps_last_complete_generation(monkeypatch):
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
+    planning.prepare_overview('riskZones', 4)
+    path = planning._PREPARED_DIR / 'riskZones' / '4' / 'current.json'
+    before = path.read_bytes()
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: b'upstream failed')
+    with pytest.raises(Exception): planning.prepare_overview('riskZones', 4)
+    assert path.read_bytes() == before
+    x,y,_,_ = planning._grid(4)
+    assert planning._prepared_tile('riskZones',4,x,y)
+
+
+def test_prepared_tiles_do_not_wait_for_live_provider_slots(client, monkeypatch):
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
+    planning.prepare_overview('zoning', 4)
+    for _ in range(6): assert planning._WORKERS.acquire(blocking=False)
+    try:
+        x,y,_,_ = planning._grid(4)
+        assert client.get(f'/api/v1/map/planning/zoning/4/{x}/{y}.png').status_code == 200
+    finally:
+        for _ in range(6): planning._WORKERS.release()
+
+
+def test_readiness_requires_every_tile_without_network_or_refresh(monkeypatch):
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
+    planning.prepare_overview('restrictions',4)
+    monkeypatch.setattr(planning, '_download', lambda *a, **kw: pytest.fail('readiness must be offline'))
+    monkeypatch.setattr(planning, '_refresh', lambda *a: pytest.fail('readiness must be read only'))
+    status = planning.prepared_status()
+    assert status['ready'] is False
+    ready = [item for item in status['sources'] if item['ready']]
+    assert len(ready) == 1 and ready[0]['kind'] == 'restrictions' and ready[0]['tiles'] == 4
+    import json
+    root = planning._PREPARED_DIR / 'restrictions' / '4'
+    manifest = json.loads((root / 'current.json').read_text())
+    x,y,_,_ = planning._grid(4)
+    (root / manifest['generation'] / f'{x}-{y}.png').unlink()
+    assert not any(item['ready'] for item in planning.prepared_status()['sources'])
+
+
+def test_generation_path_traversal_rejected(monkeypatch):
+    import json
+    root = planning._PREPARED_DIR / 'restrictions' / '4'
+    root.mkdir(parents=True)
+    (root / 'current.json').write_text(json.dumps({'version':1,'generation':'../../outside','grid':list(planning._grid(4)), 'fetched_at':time.time()}))
+    assert planning._prepared_tile('restrictions',4,8,4) is None
+    assert not planning.prepared_status()['ready']

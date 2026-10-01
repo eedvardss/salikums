@@ -929,7 +929,8 @@ export default function MapExplorer() {
     if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     const abort = new AbortController();
-    const timer = setTimeout(() => {
+    // Effects run after moveend or a toggle, so no additional debounce is needed.
+    const load = () => {
       const bounds = m.getBounds();
       const plan = planPropertyViewport(
         [
@@ -1023,11 +1024,9 @@ export default function MapExplorer() {
         );
       }
       void loadMapViewports(jobs, abort.signal);
-    }, 180);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
     };
+    load();
+    return () => abort.abort();
   }, [overlays, ready, viewRevision]);
 
   useEffect(() => {

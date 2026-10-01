@@ -11,8 +11,10 @@ CSV = ('Vietas reģistrācijas numurs;Vietas nosaukums;Pilna adrese;Kategorija;P
 KML = '''<kml xmlns="http://www.opengis.net/kml/2.2"><Document><Placemark><ExtendedData><SimpleData name="id">1</SimpleData><SimpleData name="statuss">Vidi degradējošs objekts</SimpleData><SimpleData name="adrese">Test</SimpleData><SimpleData name="klasifikacija">A</SimpleData><SimpleData name="piederiba">Secret owner</SimpleData></ExtendedData><Polygon><outerBoundaryIs><LinearRing><coordinates>24.1,56.9 24.2,56.9 24.2,57.0 24.1,57.0 24.1,56.9</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark></Document></kml>'''.encode()
 
 @pytest.fixture(autouse=True)
-def clear():
+def clear(monkeypatch,tmp_path):
+    monkeypatch.setattr(env,'_SNAPSHOT_DIR',tmp_path)
     env._DATA.clear(); env._FAILURES.clear(); env._TILES.clear()
+    env._FETCHED.clear();env._REFRESHING.clear()
 
 
 def test_pollution_keeps_coordinates_and_explicit_history():
@@ -42,6 +44,7 @@ def test_source_download_is_cached_and_size_bounded():
         assert env.records_for('pollutionHistorical') is env.records_for('pollutionHistorical')
         assert fetch.call_count == 1
     env._DATA.clear()
+    (env._SNAPSHOT_DIR/'pollutionHistorical-v1.json').unlink()
     with patch.object(env._HTTP, 'open', return_value=Reply(b'x' * (env.MAX_BYTES+1))):
         with pytest.raises(HTTPException) as error: env.records_for('pollutionHistorical')
         assert error.value.status_code == 502
@@ -96,3 +99,50 @@ def test_national_overview_preserves_tiny_object_locations(kind):
     assert image.getchannel('A').getbbox()
     with pytest.raises(HTTPException):
         env.environment_tile(kind, 3, 4, 2)
+
+
+@pytest.mark.parametrize('kind,raw',[('pollutionHistorical',CSV),('degradedBuildings',KML)])
+def test_parsed_snapshot_survives_restart_without_csv_xml_parse(kind,raw,monkeypatch):
+    records=env.parse_records(kind,raw)
+    env._write_snapshot(kind,records,__import__('time').time())
+    monkeypatch.setattr(env,'parse_records',lambda *a:pytest.fail('restart reparsed source'))
+    monkeypatch.setattr(env._HTTP,'open',lambda *a,**k:pytest.fail('restart redownloaded source'))
+    assert env.records_for(kind)==records
+    assert not env.snapshot_status(kind)['stale']
+
+
+def test_expired_environment_snapshot_returns_while_refresh_is_running(monkeypatch):
+    import threading,time
+    records=env.parse_records('pollutionHistorical',CSV)
+    env._write_snapshot('pollutionHistorical',records,time.time()-7200)
+    entered=threading.Event();release=threading.Event();calls=[]
+    def fetch(*a,**k):
+        calls.append(1);entered.set();release.wait(2);return BytesIO(CSV)
+    monkeypatch.setattr(env._HTTP,'open',fetch)
+    start=time.perf_counter();assert env.records_for('pollutionHistorical')==records
+    assert time.perf_counter()-start<.15 and entered.wait(1)
+    for _ in range(5):assert env.records_for('pollutionHistorical')==records
+    assert len(calls)==1 and env.snapshot_status('pollutionHistorical')['stale']
+    assert env.snapshot_status('pollutionHistorical')['sourcePeriod']=='2024-10'
+    release.set()
+    for _ in range(100):
+        if 'pollutionHistorical' not in env._REFRESHING:break
+        time.sleep(.005)
+    assert not env.snapshot_status('pollutionHistorical')['stale']
+
+
+def test_failed_environment_refresh_preserves_old_data_and_date(monkeypatch):
+    import time
+    records=env.parse_records('degradedBuildings',KML)
+    fetched=time.time()-7200
+    env._write_snapshot('degradedBuildings',records,fetched)
+    before=(env._SNAPSHOT_DIR/'degradedBuildings-v1.json').read_bytes()
+    monkeypatch.setattr(env._HTTP,'open',lambda *a,**k:(_ for _ in ()).throw(OSError('offline')))
+    assert env.records_for('degradedBuildings')==records
+    for _ in range(100):
+        if 'degradedBuildings' not in env._REFRESHING:break
+        time.sleep(.005)
+    assert env.records_for('degradedBuildings')==records
+    assert env.snapshot_status('degradedBuildings')['fetchedAt']==fetched
+    assert env.snapshot_status('degradedBuildings')['stale']
+    assert (env._SNAPSHOT_DIR/'degradedBuildings-v1.json').read_bytes()==before

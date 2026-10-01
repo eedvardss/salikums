@@ -21,6 +21,12 @@ def reset(monkeypatch, tmp_path):
     nature._CACHE.clear()
     nature._FLIGHTS.clear()
     nature._OVERVIEWS.clear()
+    nature._OVERVIEW_FETCHED.clear()
+    nature._OVERVIEW_REFRESHING.clear()
+    nature._OVERVIEW_RETRY_AFTER.clear()
+    nature._RASTER_SNAPSHOTS.clear()
+    nature._RASTER_REFRESHING.clear()
+    nature._RASTER_RETRY_AFTER.clear()
 
 
 def client():
@@ -209,11 +215,10 @@ def test_exact_tree_snapshot_serves_detail_and_survives_memory_clear(monkeypatch
     assert len(urls) == 1 and '/7/query?' in urls[0]
 
 
-def test_expired_or_invalid_disk_snapshot_is_not_used():
+def test_invalid_disk_snapshot_is_not_used():
     nature._SNAPSHOT_DIR.mkdir(exist_ok=True)
     path = nature._SNAPSHOT_DIR / 'notableTrees-v2.json'
-    for raw in ({'fetched_at': time.time()-nature._TTL-1, 'points': [[2680000, 7760000]]},
-                {'fetched_at': time.time(), 'points': [[float('nan'), 7760000]]},
+    for raw in ({'fetched_at': time.time(), 'points': [[float('nan'), 7760000]]},
                 {'fetched_at': time.time(), 'points': [[0, 0]]}):
         path.write_text(json.dumps(raw))
         assert nature._read_point_snapshot('notableTrees') is None
@@ -235,3 +240,90 @@ def test_tree_detail_never_substitutes_polygon_centres(monkeypatch):
     with pytest.raises(ValueError, match='exact point'):
         nature._overview_points('notableTrees')
     assert not nature._OVERVIEWS
+
+
+@pytest.mark.parametrize('kind',nature.LAYERS)
+def test_each_nature_snapshot_survives_restart_and_preserves_representation(kind,monkeypatch):
+    point=(2680000.1,7760000.2)
+    nature._write_point_snapshot(kind,(point,))
+    monkeypatch.setattr(nature,'_download',lambda _:pytest.fail('restart must not download'))
+    assert nature._overview_points(kind)==(point,)
+    assert nature.overview_status(kind)['representation']==('exact-points' if kind=='notableTrees' else 'overview-centres')
+
+
+def test_expired_nature_snapshot_returns_immediately_while_one_refresh_runs(monkeypatch):
+    old=(2680000,7760000);new=(2680001,7760001)
+    nature._write_point_snapshot('notableTrees',(old,),time.time()-7200)
+    entered=threading.Event();release=threading.Event()
+    calls=[]
+    def fetch(url):
+        calls.append(url);entered.set();release.wait(2)
+        return json.dumps({'features':[{'attributes':{'OBJECTID':1},'geometry':{'x':new[0],'y':new[1]}}]}).encode()
+    monkeypatch.setattr(nature,'_download',fetch)
+    start=time.perf_counter()
+    assert nature._overview_points('notableTrees')==(old,)
+    assert time.perf_counter()-start<.15
+    assert entered.wait(1)
+    for _ in range(5):assert nature._overview_points('notableTrees')==(old,)
+    assert len(calls)==1 and nature.overview_status('notableTrees')['stale']
+    release.set()
+    for _ in range(100):
+        if 'notableTrees' not in nature._OVERVIEW_REFRESHING:break
+        time.sleep(.005)
+    assert nature._overview_points('notableTrees')==(new,)
+    assert not nature.overview_status('notableTrees')['stale']
+
+
+def test_failed_nature_refresh_keeps_old_complete_disk(monkeypatch):
+    old=(2680000,7760000)
+    nature._write_point_snapshot('protectedAreas',(old,),time.time()-7200)
+    before=(nature._SNAPSHOT_DIR/'protectedAreas-v3.json').read_bytes()
+    monkeypatch.setattr(nature,'_download',lambda _:b'{"error":{"message":"offline"}}')
+    assert nature._overview_points('protectedAreas')==(old,)
+    for _ in range(100):
+        if 'protectedAreas' not in nature._OVERVIEW_REFRESHING:break
+        time.sleep(.005)
+    assert nature._overview_points('protectedAreas')==(old,)
+    assert nature.overview_status('protectedAreas')['stale']
+    assert (nature._SNAPSHOT_DIR/'protectedAreas-v3.json').read_bytes()==before
+
+
+def test_polygon_snapshot_cannot_claim_exact_tree_coordinates(monkeypatch):
+    nature._write_point_snapshot('notableTrees',((2680000,7760000),))
+    path=nature._SNAPSHOT_DIR/'notableTrees-v3.json'
+    raw=json.loads(path.read_text());raw['representation']='overview-centres';path.write_text(json.dumps(raw))
+    assert nature._read_point_snapshot('notableTrees') is None
+
+
+def test_protected_boundaries_prebuilt_exact_grid_not_overview_centres(monkeypatch):
+    calls=[]
+    def atlas(url):
+        calls.append(url);params=parse_qs(urlparse(url).query)
+        width,height=map(int,params['size'][0].split(','))
+        image=Image.new('RGBA',(width,height),(12,60,30,123))
+        image.putpixel((256,256),(255,1,2,200))
+        buffer=BytesIO();image.save(buffer,'PNG');return buffer.getvalue()
+    monkeypatch.setattr(nature,'_download',atlas)
+    meta=nature.prepare_protected_raster()
+    assert meta['tileCount']==35 and len(calls)==1
+    params=parse_qs(urlparse(calls[0]).query)
+    assert params['layers']==['show:4'] and params['bboxSR']==params['imageSR']==['3857']
+    monkeypatch.setattr(nature,'_download',lambda _:pytest.fail('prepared boundaries must not fetch'))
+    monkeypatch.setattr(nature,'_overview_points',lambda _:pytest.fail('must use boundaries, not centres'))
+    nature._RASTER_SNAPSHOTS.clear()
+    data=nature._tile('protectedAreas',8,meta['minX']+1,meta['minY']+1)
+    tile=Image.open(BytesIO(data))
+    assert tile.size==(256,256) and tile.getpixel((0,0))==(255,1,2,200)
+
+
+def test_failed_boundary_refresh_preserves_last_complete_atlas(monkeypatch):
+    def atlas(url):
+        width,height=map(int,parse_qs(urlparse(url).query)['size'][0].split(','))
+        out=BytesIO();Image.new('RGBA',(width,height),(0,100,0,100)).save(out,'PNG');return out.getvalue()
+    monkeypatch.setattr(nature,'_download',atlas)
+    meta=nature.prepare_protected_raster()
+    before=(nature._SNAPSHOT_DIR/'protectedAreas-z8-v1.json').read_bytes()
+    monkeypatch.setattr(nature,'_download',lambda _:b'{"error":"offline"}')
+    with pytest.raises(Exception):nature.prepare_protected_raster()
+    assert (nature._SNAPSHOT_DIR/'protectedAreas-z8-v1.json').read_bytes()==before
+    assert nature._local_raster_tile('protectedAreas',8,meta['minX'],meta['minY'])

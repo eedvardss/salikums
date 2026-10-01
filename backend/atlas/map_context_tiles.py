@@ -1,0 +1,358 @@
+"""Prepared official flood/noise/forest tiles, with durable stale-while-refresh.
+
+Only these eight fixed public WMS layers can be requested. Country tiles can be
+prepared before traffic, so enabling them does not wait for a remote renderer.
+Blank provider tiles stay blank; no inferred risk or invented coverage is added.
+"""
+from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
+from io import BytesIO
+import math
+import os
+from pathlib import Path
+import tempfile
+import threading
+import time
+from urllib.parse import urlencode
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from fastapi import APIRouter, HTTPException, Response
+from PIL import Image
+
+router = APIRouter(prefix='/api/v1/map/context', tags=['map'])
+_GATEWAY = 'https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/'
+LAYERS = {
+    'floodSea': ('3._cikla_L_556_karVbb/cc6f2ed3-dbfb-42d0-98e1-4d9f10f57fea', '1', 'EPSG:3857'),
+    'floodSpring': ('3._cikla_L_557_7iFPTq/b7ad025f-833a-4b4f-a845-d5cec9d24092', '1', 'EPSG:3857'),
+    'floodIce': ('3._cikla_L_558_jIS73E/3322e012-8cb3-4a4c-8acf-a467e25a17b3', '1', 'EPSG:3857'),
+    'noiseRiga': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '9', 'EPSG:3857'),
+    'noiseRigaNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '8', 'EPSG:3857'),
+    'noiseRail': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '0', 'EPSG:3857'),
+    'noiseAirport': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '1', 'EPSG:3857'),
+    'forestStands': ('Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f', 'vmd_lc_values', 'EPSG:900913'),
+}
+ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-context-v1'
+HALF = 20037508.342789244
+TTL = 86400
+MAX_BYTES = 2 * 1024 * 1024
+MAX_MEMORY = 32 * 1024 * 1024
+MAX_DISK = 512 * 1024 * 1024
+MAX_FILES = 8192
+_CACHE = OrderedDict()
+_LOCK = threading.Lock()
+_FLIGHTS = {}
+_RETRY = {}
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='context-map')
+_SLOTS = threading.BoundedSemaphore(256)
+_PRUNE_LOCK = threading.Lock()
+_LAST_PRUNE = 0.0
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise ValueError('Unexpected provider redirect')
+
+
+_HTTP = build_opener(_NoRedirect())
+
+
+def _blank():
+    out = BytesIO()
+    Image.new('RGBA', (256, 256)).save(out, 'PNG')
+    return out.getvalue()
+
+
+_EMPTY = _blank()
+
+
+def tile_bounds(z, x, y):
+    if not 4 <= z <= 19 or not 0 <= x < 2**z or not 0 <= y < 2**z:
+        raise HTTPException(400, 'Nederīga kartes koordināta.')
+    width = HALF * 2 / 2**z
+    west, north = -HALF + x * width, HALF - y * width
+    return west, north - width, west + width, north
+
+
+def _in_latvia(bounds):
+    west, south, east, north = bounds
+    return not (east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000)
+
+
+def _url(kind, bounds, width=256, height=256):
+    endpoint, layer, crs = LAYERS[kind]
+    params = {'SERVICE': 'WMS', 'VERSION': '1.1.1', 'REQUEST': 'GetMap',
+              'LAYERS': layer, 'STYLES': '', 'FORMAT': 'image/png', 'TRANSPARENT': 'true',
+              'SRS': crs, 'WIDTH': width, 'HEIGHT': height, 'BBOX': ','.join(map(str, bounds))}
+    return _GATEWAY + endpoint + '?' + urlencode(params)
+
+
+def _validate_png(data, size=(256, 256)):
+    if len(data) > (MAX_BYTES if size == (256, 256) else 16 * MAX_BYTES):
+        raise ValueError('Provider image exceeds budget')
+    with Image.open(BytesIO(data)) as image:
+        if image.format != 'PNG' or image.size != size:
+            raise ValueError('Invalid provider image')
+        image.verify()
+    return data
+
+
+def _fetch(kind, bounds):
+    request = Request(_url(kind, bounds), headers={'User-Agent': 'Salikums/1.0 public-map', 'Accept': 'image/png'})
+    with _HTTP.open(request, timeout=15) as response:
+        data = response.read(MAX_BYTES + 1)
+    return _validate_png(data)
+
+
+def _path(key):
+    kind, z, x, y = key
+    return ROOT / kind / str(z) / str(x) / f'{y}.png'
+
+
+def _remember(key, data, fetched):
+    with _LOCK:
+        _CACHE[key] = (data, fetched)
+        _CACHE.move_to_end(key)
+        while len(_CACHE) > 1024 or sum(len(v[0]) for v in _CACHE.values()) > MAX_MEMORY:
+            _CACHE.popitem(last=False)
+
+
+def _prune():
+    global _LAST_PRUNE
+    if time.monotonic() - _LAST_PRUNE < 60 or not _PRUNE_LOCK.acquire(blocking=False):
+        return
+    try:
+        _LAST_PRUNE = time.monotonic()
+        files = []
+        for path in ROOT.glob('*/*/*/*.png'):
+            try:
+                stat = path.stat()
+                files.append((path, stat.st_size, stat.st_mtime))
+            except OSError:
+                continue
+        total = sum(item[1] for item in files)
+        count = len(files)
+        # Preserve the prepared national views ahead of incidental closeups.
+        files.sort(key=lambda item: (int(item[0].parts[-3]) <= 8, item[2]))
+        for path, size, _ in files:
+            if count <= MAX_FILES and total <= MAX_DISK:
+                break
+            try:
+                path.unlink()
+                total -= size
+                count -= 1
+            except OSError:
+                pass
+    finally:
+        _PRUNE_LOCK.release()
+
+
+def _save(key, data, fetched):
+    path = _path(key)
+    temp = None
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
+            handle.write(data)
+            temp = Path(handle.name)
+        os.replace(temp, path)
+        _prune()
+    except OSError:
+        # Read-only cache disks must not discard a valid official response.
+        pass
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+    _remember(key, data, fetched)
+    return data, fetched
+
+
+def _load(key):
+    return _save(key, _fetch(key[0], tile_bounds(*key[1:])), time.time())
+
+
+def _schedule(key):
+    with _LOCK:
+        if key in _FLIGHTS:
+            return _FLIGHTS[key]
+        if _RETRY.get(key, 0) > time.monotonic() or not _SLOTS.acquire(blocking=False):
+            return None
+        future = Future()
+        _FLIGHTS[key] = future
+    def work():
+        try:
+            result = _load(key)
+            future.set_result(result)
+        except Exception as exc:
+            with _LOCK:
+                _RETRY[key] = time.monotonic() + 30
+                if len(_RETRY) > 2048:
+                    _RETRY.clear()
+            future.set_exception(exc)
+        finally:
+            with _LOCK:
+                _FLIGHTS.pop(key, None)
+            _SLOTS.release()
+    _POOL.submit(work)
+    return future
+
+
+def tile(kind, z, x, y):
+    if kind not in LAYERS:
+        raise HTTPException(404, 'Nezināms kartes slānis.')
+    bounds = tile_bounds(z, x, y)
+    if not _in_latvia(bounds):
+        return _EMPTY, time.time()
+    key = (kind, z, x, y)
+    with _LOCK:
+        cached = _CACHE.get(key)
+        if cached:
+            _CACHE.move_to_end(key)
+    if cached is None:
+        path = _path(key)
+        try:
+            stat = path.stat()
+            if stat.st_size <= MAX_BYTES:
+                cached = (_validate_png(path.read_bytes()), stat.st_mtime)
+                _remember(key, *cached)
+        except (OSError, ValueError):
+            pass
+    if cached is not None:
+        if time.time() - cached[1] > TTL:
+            _schedule(key)
+        return cached
+    future = _schedule(key)
+    if future is None:
+        raise HTTPException(503, 'Kartes datu avots šobrīd ir aizņemts.')
+    try:
+        return future.result(timeout=120)
+    except Exception:
+        raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
+
+
+@router.get('/{kind}/{z}/{x}/{y}.png')
+def get_tile(kind: str, z: int, x: int, y: int):
+    data, fetched = tile(kind, z, x, y)
+    headers = {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
+               'X-Source-Fetched-At': str(int(fetched)), 'Age': str(int(max(0, time.time() - fetched)))}
+    if time.time() - fetched > TTL:
+        headers['Warning'] = '110 - "Response is stale"'
+    return Response(data, media_type='image/png', headers=headers)
+
+
+def national_tiles(minzoom=4, maxzoom=8):
+    for z in range(minzoom, maxzoom + 1):
+        tx = lambda lng: int((lng + 180) / 360 * 2**z)
+        ty = lambda lat: int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2**z)
+        for x in range(tx(20.9), tx(28.3) + 1):
+            for y in range(ty(58.15), ty(55.6) + 1):
+                yield z, x, y
+
+
+def _atlas_request(kind, bounds, width, height):
+    if kind not in LAYERS or not 1 <= width <= 4096 or not 1 <= height <= 4096:
+        raise ValueError('Invalid overview atlas')
+    request = Request(_url(kind, bounds, width, height), headers={'User-Agent': 'Salikums/1.0 public-map', 'Accept': 'image/png'})
+    # This runs only in the preparation command, never on a user tile request.
+    with _HTTP.open(request, timeout=120) as response:
+        data = response.read(16 * MAX_BYTES + 1)
+    return _validate_png(data, (width, height))
+
+
+def prepare_atlas(kind, z, attempts=3):
+    keys = [(kind, *xyz) for xyz in national_tiles(z, z)]
+    west_x, east_x = min(k[2] for k in keys), max(k[2] for k in keys)
+    north_y, south_y = min(k[3] for k in keys), max(k[3] for k in keys)
+    # The forest gateway times out large national requests at z8. Split on
+    # native tile boundaries; never lower resolution or interpolate pixels.
+    block = 4 if kind == 'forestStands' else 16
+    painted = requests = 0
+    for block_y in range(north_y, south_y + 1, block):
+        for block_x in range(west_x, east_x + 1, block):
+            end_x, end_y = min(east_x, block_x + block - 1), min(south_y, block_y + block - 1)
+            nw, se = tile_bounds(z, block_x, block_y), tile_bounds(z, end_x, end_y)
+            bounds = nw[0], se[1], se[2], nw[3]
+            width, height = (end_x - block_x + 1) * 256, (end_y - block_y + 1) * 256
+            for attempt in range(attempts):
+                try:
+                    data = _atlas_request(kind, bounds, width, height)
+                    requests += 1
+                    break
+                except Exception:
+                    if attempt + 1 == attempts:
+                        raise
+                    time.sleep(.5 * 2**attempt)
+            fetched = time.time()
+            with Image.open(BytesIO(data)) as atlas:
+                atlas.load()
+                for y in range(block_y, end_y + 1):
+                    for x in range(block_x, end_x + 1):
+                        key = (kind, z, x, y)
+                        left, top = (x - block_x) * 256, (y - block_y) * 256
+                        image = atlas.crop((left, top, left + 256, top + 256))
+                        output = BytesIO()
+                        image.save(output, 'PNG')
+                        tile_data = output.getvalue()
+                        _validate_png(tile_data)
+                        _save(key, tile_data, fetched)
+                        painted += sum(image.convert('RGBA').getchannel('A').histogram()[1:])
+    return {'kind': kind, 'zoom': z, 'tiles': len(keys), 'paintedPixels': painted,
+            'size': [(east_x - west_x + 1) * 256, (south_y - north_y + 1) * 256], 'requests': requests}
+
+
+def readiness(kinds=None, maxzoom=8):
+    """No network: verify that every country tile is present and decodable."""
+    report = {'complete': True, 'freshComplete': True, 'missing': 0, 'tiles': 0, 'coverage': {}}
+    for kind in (kinds or sorted(LAYERS)):
+        for z, x, y in national_tiles(maxzoom=maxzoom):
+            bucket = report['coverage'].setdefault(f'{kind}:z{z}', {'tiles': 0, 'missing': 0, 'stale': 0, 'paintedPixels': 0})
+            bucket['tiles'] += 1
+            report['tiles'] += 1
+            if not _in_latvia(tile_bounds(z, x, y)):
+                continue
+            try:
+                path = _path((kind, z, x, y))
+                stat = path.stat()
+                if stat.st_size > MAX_BYTES:
+                    raise ValueError('Invalid tile size')
+                data = _validate_png(path.read_bytes())
+                if time.time() - stat.st_mtime > TTL:
+                    bucket['stale'] += 1
+                    report['freshComplete'] = False
+                with Image.open(BytesIO(data)) as image:
+                    bucket['paintedPixels'] += sum(image.convert('RGBA').getchannel('A').histogram()[1:])
+            except (OSError, ValueError):
+                bucket['missing'] += 1
+                report['missing'] += 1
+                report['complete'] = report['freshComplete'] = False
+    return report
+
+
+if __name__ == '__main__':
+    import argparse
+    import json
+    parser = argparse.ArgumentParser(description='Prepare native-resolution official country atlases, split losslessly into tiles.')
+    parser.add_argument('--maxzoom', type=int, default=8, choices=range(4, 10))
+    parser.add_argument('--minzoom', type=int, default=4, choices=range(4, 10))
+    parser.add_argument('--kinds', nargs='+', choices=sorted(LAYERS), default=sorted(LAYERS))
+    parser.add_argument('--status', action='store_true', help='Verify country readiness without making network requests.')
+    args = parser.parse_args()
+    if args.minzoom > args.maxzoom:
+        parser.error('minzoom must not exceed maxzoom')
+    failures = []
+    if not args.status:
+        work = [(kind, z) for z in range(args.minzoom, args.maxzoom + 1) for kind in args.kinds]
+        def prepare(key):
+            try:
+                result = prepare_atlas(*key)
+                print(json.dumps(result), flush=True)
+                return None
+            except Exception as exc:
+                failure = {'kind': key[0], 'zoom': key[1], 'error': str(exc)}
+                print(json.dumps(failure), flush=True)
+                return failure
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            failures = [failure for failure in pool.map(prepare, work) if failure]
+    report = readiness(args.kinds, args.maxzoom)
+    report['failedRequests'] = failures
+    print(json.dumps(report, sort_keys=True), flush=True)
+    raise SystemExit(0 if report['complete'] and not failures else 1)

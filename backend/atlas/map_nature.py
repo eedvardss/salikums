@@ -8,6 +8,9 @@ import os
 import tempfile
 import json
 import math
+import hashlib
+import re
+import shutil
 import threading
 import time
 from urllib.parse import urlencode
@@ -39,42 +42,58 @@ _OVERVIEWS = {}
 _OVERVIEW_LOCKS = {kind: threading.Lock() for kind in LAYERS}
 _OVERVIEW_LIMIT = 60000
 _POINT_INDEXES = {}
+_OVERVIEW_FETCHED = {}
+_OVERVIEW_REFRESHING = set()
+_OVERVIEW_RETRY_AFTER = {}
+_REFRESH_LOCK = threading.Lock()
+_RASTER_SNAPSHOTS = {}
+_RASTER_REFRESHING = set()
+_RASTER_RETRY_AFTER = {}
+_RASTER_LOCK = threading.Lock()
 # Only public, exact point geometries are persisted. Polygon overview centres
 # remain overview-only and can never become detailed boundary representations.
 _SNAPSHOT_DIR = Path(__file__).resolve().parents[2] / ".runtime" / "map-nature"
 
 
 def _read_point_snapshot(kind):
-    if kind != "notableTrees":
-        return None
     try:
-        path = _SNAPSHOT_DIR / (kind + "-v2.json")
+        path = _SNAPSHOT_DIR / (kind + "-v3.json")
+        # Existing exact tree snapshots can be reused; never interpret polygon
+        # centres as exact point sources.
+        if not path.exists() and kind == "notableTrees":
+            path = _SNAPSHOT_DIR / (kind + "-v2.json")
         if path.stat().st_size > 4 * 1024 * 1024:
             return None
         raw = json.loads(path.read_bytes())
-        age = time.time() - raw["fetched_at"]
-        if not 0 <= age < _TTL or not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
+        fetched = raw["fetched_at"]
+        if isinstance(fetched, bool) or not isinstance(fetched, (int,float)) or not math.isfinite(fetched):
+            return None
+        age = time.time() - fetched
+        if age < 0 or not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
+            return None
+        if path.name.endswith('-v3.json') and (raw.get('source') != f"{_BASE}/{LAYERS[kind][0]}" or raw.get('representation') != ('exact-points' if kind == 'notableTrees' else 'overview-centres')):
             return None
         points = tuple(_representative_point({"x": point[0], "y": point[1]}) for point in raw["points"] if len(point) == 2)
         if len(points) != len(raw["points"]):
             return None
+        _OVERVIEW_FETCHED[kind] = fetched
         return time.monotonic() + _TTL - age, points
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
 
 
-def _write_point_snapshot(kind, points):
-    if kind != "notableTrees":
-        return
+def _write_point_snapshot(kind, points, fetched_at=None):
     temp = None
     try:
         _SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(dir=_SNAPSHOT_DIR, mode="w", delete=False) as file:
             temp = file.name
-            json.dump({"fetched_at": time.time(), "points": points}, file, separators=(",", ":"))
-        os.replace(temp, _SNAPSHOT_DIR / (kind + "-v2.json"))
+            json.dump({"fetched_at": time.time() if fetched_at is None else fetched_at, "points": points,
+                       "source": f"{_BASE}/{LAYERS[kind][0]}",
+                       "representation": "exact-points" if kind == "notableTrees" else "overview-centres"},
+                      file, separators=(",", ":"), allow_nan=False)
+        os.replace(temp, _SNAPSHOT_DIR / (kind + "-v3.json"))
     except OSError:
-        # Read-only disks must not turn a successful official response into an error.
         pass
     finally:
         if temp:
@@ -82,6 +101,53 @@ def _write_point_snapshot(kind, points):
                 os.unlink(temp)
             except OSError:
                 pass
+
+
+def _schedule_overview_refresh(kind):
+    with _REFRESH_LOCK:
+        if kind in _OVERVIEW_REFRESHING or _OVERVIEW_RETRY_AFTER.get(kind,0) > time.monotonic():
+            return
+        _OVERVIEW_REFRESHING.add(kind)
+    def refresh():
+        try:
+            _load_overview_points(kind)
+        except Exception:
+            # A failed/incomplete refresh never evicts the previous complete set.
+            with _REFRESH_LOCK:
+                _OVERVIEW_RETRY_AFTER[kind] = time.monotonic() + 60
+        finally:
+            with _REFRESH_LOCK:
+                _OVERVIEW_REFRESHING.discard(kind)
+    threading.Thread(target=refresh, name=f"nature-refresh-{kind}", daemon=True).start()
+
+
+def _overview_points(kind):
+    _kind(kind)
+    cached = _OVERVIEWS.get(kind)
+    if cached is None:
+        # File parsing is cheap, but ensure simultaneous first tiles don't all
+        # parse the same country snapshot independently.
+        with _OVERVIEW_LOCKS[kind]:
+            cached = _OVERVIEWS.get(kind)
+            if cached is None:
+                cached = _read_point_snapshot(kind)
+                if cached:
+                    _OVERVIEWS[kind] = cached
+    if cached:
+        if cached[0] <= time.monotonic():
+            _schedule_overview_refresh(kind)
+        return cached[1]
+    # First bootstrap only. Normal serving and restarts load persistent data.
+    return _load_overview_points(kind, only_if_missing=True)
+
+
+def overview_status(kind):
+    _kind(kind)
+    fetched = _OVERVIEW_FETCHED.get(kind)
+    return {"available": kind in _OVERVIEWS, "fetchedAt": fetched,
+            "stale": fetched is not None and time.time()-fetched >= _TTL,
+            "refreshing": kind in _OVERVIEW_REFRESHING,
+            "representation": "exact-points" if kind == "notableTrees" else "overview-centres"}
 
 
 
@@ -174,6 +240,9 @@ def _tile(kind: str, z: int, x: int, y: int):
         return _blank()
     if kind == "notableTrees" or z < _DETAIL_ZOOM[kind]:
         return _overview_tile(kind, bounds)
+    local = _local_raster_tile(kind,z,x,y)
+    if local is not None:
+        return local
     params = {"f": "image", "bbox": ",".join(map(str, bounds)), "bboxSR": 3857,
               "imageSR": 3857, "size": "256,256", "format": "png32", "transparent": "true",
               "layers": f"show:{layer}"}
@@ -211,18 +280,14 @@ def _representative_point(geometry):
     return point
 
 
-def _overview_points(kind):
+def _load_overview_points(kind, *, only_if_missing=False):
     lock = _OVERVIEW_LOCKS[kind]
     if not lock.acquire(timeout=25):
         raise HTTPException(503, "Dabas pārskats vēl tiek ielādēts")
     try:
         cached = _OVERVIEWS.get(kind)
-        if cached and cached[0] > time.monotonic():
+        if only_if_missing and cached:
             return cached[1]
-        disk = _read_point_snapshot(kind)
-        if disk:
-            _OVERVIEWS[kind] = disk
-            return disk[1]
         layer, _ = _kind(kind)
         points, seen = [], set()
         deadline = time.monotonic() + 20
@@ -255,14 +320,118 @@ def _overview_points(kind):
                     points.append(_representative_point(geometry))
             if not raw.get("exceededTransferLimit"):
                 result = tuple(points)
+                fetched = time.time()
+                _write_point_snapshot(kind, result, fetched)
                 _OVERVIEWS[kind] = (time.monotonic() + _TTL, result)
-                _write_point_snapshot(kind, result)
+                _OVERVIEW_FETCHED[kind] = fetched
+                _OVERVIEW_RETRY_AFTER.pop(kind,None)
+                _POINT_INDEXES.pop(kind,None)
                 return result
             if not features:
                 raise ValueError("Incomplete overview response")
         raise ValueError("Overview source exceeds feature budget")
     finally:
         lock.release()
+
+
+def _raster_snapshot(kind, z):
+    key = (kind,z)
+    if key in _RASTER_SNAPSHOTS:
+        return _RASTER_SNAPSHOTS[key]
+    if key != ("protectedAreas",8):
+        return None
+    try:
+        path = _SNAPSHOT_DIR / "protectedAreas-z8-v1.json"
+        if path.stat().st_size > 4096:
+            return None
+        meta = json.loads(path.read_bytes())
+        if meta.get("source") != _BASE + "/export" or meta.get("kind") != kind or meta.get("z") != z or not re.fullmatch(r"[a-f0-9]{16}",meta.get("generation","")):
+            return None
+        if not isinstance(meta.get("fetched_at"),(int,float)) or not math.isfinite(meta["fetched_at"]) or not 0<=meta["fetched_at"]<=time.time():
+            return None
+        for name in ("minX","maxX","minY","maxY"):
+            if isinstance(meta.get(name),bool) or not isinstance(meta.get(name),int) or not 0<=meta[name]<2**z:
+                return None
+        if not 0<=meta['maxX']-meta['minX']<12 or not 0<=meta['maxY']-meta['minY']<12:
+            return None
+        _RASTER_SNAPSHOTS[key] = meta
+        return meta
+    except (OSError,ValueError,KeyError,TypeError):
+        return None
+
+
+def prepare_protected_raster():
+    """One exact-grid official export, split into z8 tiles without resampling."""
+    z=8
+    tx=lambda lng:int((lng+180)/360*2**z)
+    ty=lambda lat:int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2*2**z)
+    minx,maxx,miny,maxy=tx(20.8),tx(28.4),ty(58.2),ty(55.5)
+    northwest=_bounds(z,minx,miny)
+    southeast=_bounds(z,maxx,maxy)
+    bbox=(northwest[0],southeast[1],southeast[2],northwest[3])
+    width,height=(maxx-minx+1)*256,(maxy-miny+1)*256
+    params={"f":"image","bbox":",".join(map(str,bbox)),"bboxSR":3857,"imageSR":3857,
+            "size":f"{width},{height}","format":"png32","transparent":"true","layers":"show:4"}
+    raw=_download(f"{_BASE}/export?{urlencode(params)}")
+    generation=hashlib.sha256(raw).hexdigest()[:16]
+    with Image.open(BytesIO(raw)) as image:
+        if image.format!="PNG" or image.size!=(width,height):
+            raise ValueError("Invalid national protected-area export")
+        atlas=image.convert("RGBA")
+    _SNAPSHOT_DIR.mkdir(parents=True,exist_ok=True)
+    stage=Path(tempfile.mkdtemp(prefix="raster-stage-",dir=_SNAPSHOT_DIR))
+    try:
+        for x in range(minx,maxx+1):
+            for y in range(miny,maxy+1):
+                left,top=(x-minx)*256,(y-miny)*256
+                atlas.crop((left,top,left+256,top+256)).save(stage/f"{x}-{y}.png","PNG")
+        destination=_SNAPSHOT_DIR/f"protectedAreas-z8-{generation}"
+        if destination.exists():
+            shutil.rmtree(stage)
+        else:
+            os.replace(stage,destination)
+        meta={"source":_BASE+"/export","kind":"protectedAreas","z":8,"generation":generation,
+              "fetched_at":time.time(),"minX":minx,"maxX":maxx,"minY":miny,"maxY":maxy,
+              "tileCount":(maxx-minx+1)*(maxy-miny+1)}
+        with tempfile.NamedTemporaryFile(dir=_SNAPSHOT_DIR,mode="w",delete=False) as file:
+            json.dump(meta,file,separators=(",",":"))
+            path=file.name
+        os.replace(path,_SNAPSHOT_DIR/"protectedAreas-z8-v1.json")
+        _RASTER_SNAPSHOTS[("protectedAreas",8)]=meta
+        return meta
+    finally:
+        if stage.exists():
+            shutil.rmtree(stage)
+
+
+def _schedule_raster_refresh():
+    key=("protectedAreas",8)
+    with _RASTER_LOCK:
+        if key in _RASTER_REFRESHING or _RASTER_RETRY_AFTER.get(key,0)>time.monotonic():
+            return
+        _RASTER_REFRESHING.add(key)
+    def refresh():
+        try: prepare_protected_raster()
+        except Exception:
+            _RASTER_RETRY_AFTER[key]=time.monotonic()+60
+        finally:
+            with _RASTER_LOCK:
+                _RASTER_REFRESHING.discard(key)
+    threading.Thread(target=refresh,name="nature-raster-refresh",daemon=True).start()
+
+
+def _local_raster_tile(kind,z,x,y):
+    meta=_raster_snapshot(kind,z)
+    if not meta or not (meta['minX']<=x<=meta['maxX'] and meta['minY']<=y<=meta['maxY']):
+        return None
+    path=_SNAPSHOT_DIR/f"protectedAreas-z8-{meta['generation']}"/f"{x}-{y}.png"
+    try:
+        data=path.read_bytes()
+    except OSError:
+        return None
+    if time.time()-meta['fetched_at']>=_TTL:
+        _schedule_raster_refresh()
+    return data
 
 
 def _overview_tile(kind, bounds):
@@ -305,13 +474,32 @@ def nature_tile(kind: str, z: int, x: int, y: int):
     try:
         # Overview downloads are already serialized per source. Do not occupy
         # the detail-export slots while neighbouring tiles await that snapshot.
-        data = _cached(f"tile:{kind}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y),
+        is_overview = kind == "notableTrees" or z < _DETAIL_ZOOM[kind]
+        west,south,east,north = _bounds(z,x,y)
+        if is_overview and not (east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000):
+            _overview_points(kind)
+        raster = _raster_snapshot(kind,z) if not is_overview else None
+        if raster and time.time()-raster['fetched_at']>=_TTL:
+            _schedule_raster_refresh()
+        version = _OVERVIEW_FETCHED.get(kind) if is_overview else (raster['generation'] if raster else "live")
+        data = _cached(f"tile:{kind}:{version}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y),
                        use_slots=kind != "notableTrees" and z >= _DETAIL_ZOOM[kind])
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(502, "DAP kartes avots pašlaik nav pieejams") from exc
-    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+    status = overview_status(kind)
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if kind == "notableTrees" or z < _DETAIL_ZOOM[kind]:
+        headers["X-Data-Stale"] = str(status["stale"]).lower()
+        if status["fetchedAt"] is not None:
+            headers["X-Data-Fetched-At"] = str(status["fetchedAt"])
+    elif raster:
+        headers["X-Data-Fetched-At"] = str(raster['fetched_at'])
+        headers["X-Data-Stale"] = str(time.time()-raster['fetched_at']>=_TTL).lower()
+    if headers.get("X-Data-Stale") == "true":
+        headers["Cache-Control"] = "public, max-age=60"
+    return Response(data, media_type="image/png", headers=headers)
 
 
 def _text(value):
@@ -363,3 +551,13 @@ def nature_inspect(kind: str, lng: float = Query(..., ge=20.8, le=28.4), lat: fl
     except Exception as exc:
         raise HTTPException(502, "DAP dati pašlaik nav pieejami") from exc
     return Response(data, media_type="application/json", headers={"Cache-Control": "public, max-age=3600"})
+
+
+@router.get("/{kind}/status")
+def nature_snapshot_status(kind: str):
+    _kind(kind)
+    if kind not in _OVERVIEWS:
+        disk = _read_point_snapshot(kind)
+        if disk:
+            _OVERVIEWS[kind] = disk
+    return overview_status(kind)

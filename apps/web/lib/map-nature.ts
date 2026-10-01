@@ -46,6 +46,7 @@ export const NATURE_OVERLAYS = {
   ),
   forestStands: {
     label: "Meža nogabali",
+    maxzoom: 19,
     group: "Daba un mežs",
     inspectable: true,
     minzoom: 4,
@@ -53,7 +54,7 @@ export const NATURE_OVERLAYS = {
       "VMD inventarizēto meža zemju nogabali (INSPIRE). Šis avots nesatur koku vecumu, sugu sastāvu vai visus ciršanas ierobežojumus.",
     sourceUrl: "https://data.gov.lv/dati/dataset/mea-zemes-inspire-wms",
     attribution: "VMD / INSPIRE · CC0",
-    tileUrl: `${FOREST}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS=vmd_lc_values&STYLES=&FORMAT=image/png&TRANSPARENT=true&SRS=EPSG:900913&WIDTH=256&HEIGHT=256&BBOX={bbox-epsg-3857}`,
+    tileUrl: "/api/v1/map/context/forestStands/{z}/{x}/{y}.png?v=1",
     legendUrl: `${FOREST}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=vmd_lc_values&FORMAT=image/png`,
   },
 };

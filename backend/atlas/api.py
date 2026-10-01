@@ -181,3 +181,6 @@ def procurement_search(q:str=Query(default="",max_length=200),
 
 from .map_vector_cadastre import router as map_vector_cadastre_router
 app.include_router(map_vector_cadastre_router)
+
+from .map_context_tiles import router as map_context_tiles_router
+app.include_router(map_context_tiles_router)

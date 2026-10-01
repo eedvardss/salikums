@@ -4,10 +4,14 @@ Riga building polygons are municipal classifications, not national BVKB coverage
 Pollution is the explicitly historical October 2024 official coordinate export.
 """
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from io import BytesIO, StringIO
 import csv
 import math
+import json
+import os
+from pathlib import Path
+import tempfile
 import threading
 import time
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -31,6 +35,10 @@ _FAILURES = {}
 _TILES = OrderedDict()
 _TILE_LOCK = threading.Lock()
 _WORK = threading.BoundedSemaphore(6)
+_SNAPSHOT_DIR = Path(__file__).resolve().parents[2] / ".runtime/map-environment"
+_FETCHED = {}
+_REFRESHING = set()
+_REFRESH_LOCK = threading.Lock()
 
 class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -114,30 +122,134 @@ def parse_records(kind, raw):
     return tuple(records)
 
 
-def records_for(kind):
-    if kind not in SOURCES:
-        raise HTTPException(404, 'Nezināms slānis')
-    if not _LOCKS[kind].acquire(timeout=10):
-        raise HTTPException(503, 'Avots vēl tiek ielādēts')
+def _read_snapshot(kind):
     try:
-        now = time.monotonic()
-        if kind in _DATA and _DATA[kind][0] > now:
+        path = _SNAPSHOT_DIR / f"{kind}-v1.json"
+        if path.stat().st_size > 16_000_000:
+            return None
+        payload = json.loads(path.read_bytes())
+        fetched = payload["fetched_at"]
+        if payload.get("source") != SOURCES[kind] or isinstance(fetched,bool) or not isinstance(fetched,(int,float)) or not math.isfinite(fetched) or fetched > time.time():
+            return None
+        rows = payload["records"]
+        if not isinstance(rows,list) or not 1 <= len(rows) <= 10000:
+            return None
+        records = []
+        for row in rows:
+            coordinates = tuple(tuple(point) for point in row["coordinates"])
+            holes = tuple(tuple(tuple(point) for point in ring) for ring in row.get("holes",[]))
+            if not 1 <= len(coordinates) <= 5000 or len(holes) > 1000:
+                return None
+            for ring in (coordinates,*holes):
+                if not 1 <= len(ring) <= 5000:
+                    return None
+                for point in ring:
+                    if len(point)!=2 or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) for v in point) or not (2200000<=point[0]<=3300000 and 7300000<=point[1]<=8300000):
+                        return None
+            if any(not isinstance(row.get(key),str) or len(row[key])>500 for key in ("id","title","category")):
+                return None
+            facts = tuple(tuple(fact) for fact in row["facts"])
+            if len(facts)>12 or any(len(fact)!=2 or any(not isinstance(v,str) or len(v)>500 for v in fact) for fact in facts):
+                return None
+            bbox = (min(x for x,y in coordinates),min(y for x,y in coordinates),max(x for x,y in coordinates),max(y for x,y in coordinates))
+            records.append(Record(row["id"],row["title"],row["category"],coordinates,facts,bbox,holes))
+        _FETCHED[kind] = fetched
+        return time.monotonic()+TTL-(time.time()-fetched),tuple(records)
+    except (OSError,ValueError,KeyError,TypeError,IndexError):
+        return None
+
+
+def _write_snapshot(kind,records,fetched):
+    temp = None
+    try:
+        _SNAPSHOT_DIR.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=_SNAPSHOT_DIR,mode="w",delete=False) as file:
+            temp = file.name
+            json.dump({"source":SOURCES[kind],"fetched_at":fetched,"records":[asdict(record) for record in records]},file,separators=(",",":"),allow_nan=False)
+        os.replace(temp,_SNAPSHOT_DIR/f"{kind}-v1.json")
+    except OSError:
+        pass
+    finally:
+        if temp:
+            try: os.unlink(temp)
+            except OSError: pass
+
+
+def _refresh_records(kind, *, only_if_missing=False):
+    if not _LOCKS[kind].acquire(timeout=10):
+        raise HTTPException(503,'Avots vēl tiek ielādēts')
+    try:
+        if only_if_missing and kind in _DATA:
             return _DATA[kind][1]
-        if _FAILURES.get(kind, 0) > now:
-            raise HTTPException(502, 'Avots pašlaik nav pieejams')
+        now=time.monotonic()
+        if _FAILURES.get(kind,0)>now:
+            raise HTTPException(502,'Avots pašlaik nav pieejams')
         try:
-            with _HTTP.open(Request(SOURCES[kind], headers={'User-Agent': 'Salikums/1.0 official-open-data-map'}), timeout=8) as response:
-                raw = response.read(MAX_BYTES + 1)
-            if len(raw) > MAX_BYTES:
+            with _HTTP.open(Request(SOURCES[kind],headers={'User-Agent':'Salikums/1.0 official-open-data-map'}),timeout=8) as response:
+                raw=response.read(MAX_BYTES+1)
+            if len(raw)>MAX_BYTES:
                 raise ValueError('Source exceeds size limit')
-            data = parse_records(kind, raw)
+            data=parse_records(kind,raw)
         except Exception as exc:
-            _FAILURES[kind] = now + 15
-            raise HTTPException(502, 'Vides datu avotu neizdevās ielādēt') from exc
-        _DATA[kind] = (now + TTL, data)
+            _FAILURES[kind]=time.monotonic()+60
+            raise HTTPException(502,'Vides datu avotu neizdevās ielādēt') from exc
+        fetched=time.time()
+        _write_snapshot(kind,data,fetched)
+        _DATA[kind]=(time.monotonic()+TTL,data)
+        _FETCHED[kind]=fetched
+        _FAILURES.pop(kind,None)
         return data
     finally:
         _LOCKS[kind].release()
+
+
+def _schedule_refresh(kind):
+    with _REFRESH_LOCK:
+        if kind in _REFRESHING or _FAILURES.get(kind,0)>time.monotonic():
+            return
+        _REFRESHING.add(kind)
+    def refresh():
+        try: _refresh_records(kind)
+        except Exception: pass  # Retain the complete old snapshot on any failure.
+        finally:
+            with _REFRESH_LOCK:
+                _REFRESHING.discard(kind)
+    threading.Thread(target=refresh,name=f"environment-refresh-{kind}",daemon=True).start()
+
+
+def records_for(kind):
+    if kind not in SOURCES:
+        raise HTTPException(404,'Nezināms slānis')
+    cached=_DATA.get(kind)
+    if cached is None:
+        with _LOCKS[kind]:
+            cached=_DATA.get(kind)
+            if cached is None:
+                cached=_read_snapshot(kind)
+                if cached:
+                    _DATA[kind]=cached
+    if cached:
+        if cached[0]<=time.monotonic():
+            _schedule_refresh(kind)
+        return cached[1]
+    return _refresh_records(kind,only_if_missing=True)
+
+
+def snapshot_status(kind):
+    fetched=_FETCHED.get(kind)
+    return {"available":kind in _DATA,"fetchedAt":fetched,
+            "stale":fetched is not None and time.time()-fetched>=TTL,
+            "refreshing":kind in _REFRESHING,
+            "sourcePeriod":"2024-10" if kind=="pollutionHistorical" else None,
+            "coverage":"Latvia" if kind=="pollutionHistorical" else "Riga"}
+
+
+def _headers(kind):
+    status=snapshot_status(kind)
+    result={"Cache-Control":"public, max-age=60" if status['stale'] else "public, max-age=3600","X-Data-Stale":str(status['stale']).lower()}
+    if status['fetchedAt'] is not None:
+        result['X-Data-Fetched-At']=str(status['fetchedAt'])
+    return result
 
 
 def _intersects(a, b):
@@ -198,12 +310,13 @@ def environment_tile(kind: str, z: int, x: int, y: int):
         raise HTTPException(404, 'Nezināms slānis')
     if not 4 <= z <= 19 or not 0 <= x < (1 << z) or not 0 <= y < (1 << z):
         raise HTTPException(400, 'Nederīga kartes koordināta')
-    key = (kind, z, x, y)
+    records_for(kind)
+    key = (kind, _FETCHED.get(kind), z, x, y)
     with _TILE_LOCK:
         found = _TILES.get(key)
         if found and found[0] > time.monotonic():
             _TILES.move_to_end(key)
-            return Response(found[1], media_type='image/png', headers={'Cache-Control': 'public, max-age=3600'})
+            return Response(found[1], media_type='image/png', headers=_headers(kind))
     if not _WORK.acquire(timeout=2):
         raise HTTPException(503, 'Karte ir noslogota')
     try:
@@ -215,7 +328,7 @@ def environment_tile(kind: str, z: int, x: int, y: int):
         _TILES.move_to_end(key)
         while len(_TILES) > 256 or sum(len(item[1]) for item in _TILES.values()) > 16_000_000:
             _TILES.popitem(last=False)
-    return Response(png, media_type='image/png', headers={'Cache-Control': 'public, max-age=3600'})
+    return Response(png, media_type='image/png', headers=_headers(kind))
 
 
 @router.get('/api/v1/map/environment/{kind}/inspect')
@@ -245,3 +358,14 @@ def _inspect(kind: str, lng: float, lat: float):
         if hit:
             matches.setdefault(record.id, {'id': record.id, 'title': record.title, 'facts': [{'label': a, 'value': b} for a, b in record.facts]})
     return {'items': list(matches.values())[:6], 'limited': len(matches) > 6}
+
+
+@router.get('/api/v1/map/environment/{kind}/status')
+def environment_snapshot_status(kind: str):
+    if kind not in SOURCES:
+        raise HTTPException(404,'Nezināms slānis')
+    if kind not in _DATA:
+        disk=_read_snapshot(kind)
+        if disk:
+            _DATA[kind]=disk
+    return snapshot_status(kind)
