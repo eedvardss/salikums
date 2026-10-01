@@ -15,7 +15,9 @@ from atlas import map_nature as nature
 
 
 @pytest.fixture(autouse=True)
-def reset():
+def reset(monkeypatch, tmp_path):
+    monkeypatch.setattr(nature, "_SNAPSHOT_DIR", tmp_path)
+    nature._POINT_INDEXES.clear()
     nature._CACHE.clear()
     nature._FLIGHTS.clear()
     nature._OVERVIEWS.clear()
@@ -47,10 +49,10 @@ def test_fixed_tile_provider_requests_explicit_mercator_and_only_selected_layer(
     requests=[]
     monkeypatch.setattr(nature, '_download', lambda url: requests.append(url) or out.getvalue())
     z=16; x=int((24.1+180)/360*2**z); y=int((1-math.asinh(math.tan(math.radians(57)))/math.pi)/2*2**z)
-    assert nature._tile('notableTrees',z,x,y) == out.getvalue()
+    assert nature._tile('natureMonuments',z,x,y) == out.getvalue()
     url=urlparse(requests[0]); params=parse_qs(url.query)
     assert url.netloc == 'ozols.gov.lv'
-    assert params['layers'] == ['show:7']
+    assert params['layers'] == ['show:5']
     assert params['bboxSR'] == params['imageSR'] == ['3857']
     assert params['size'] == ['256,256']
 
@@ -130,7 +132,8 @@ def test_national_overview_is_cached_paginated_and_geometry_only(monkeypatch):
     assert params['resultOffset'] == ['3000']
     assert params['outFields'] == ['OBJECTID']
     assert params['outSR'] == ['3857']
-    assert params['geometryPrecision'] == ['0']
+    assert 'geometryPrecision' not in params
+    assert 'maxAllowableOffset' not in params
     assert '/7/query?' in urls[1]
 
 
@@ -187,3 +190,48 @@ def test_overview_does_not_compete_for_detail_export_slots(monkeypatch):
     finally:
         for _ in range(6):
             nature._SLOTS.release()
+
+
+def test_exact_tree_snapshot_serves_detail_and_survives_memory_clear(monkeypatch):
+    point = (2680000.123456, 7760000.654321)
+    urls = []
+    monkeypatch.setattr(nature, '_download', lambda url: urls.append(url) or json.dumps({'features': [{'attributes': {'OBJECTID': 1}, 'geometry': {'x': point[0], 'y': point[1]}}]}).encode())
+    assert nature._overview_points('notableTrees') == (point,)
+    nature._OVERVIEWS.clear()
+    monkeypatch.setattr(nature, '_download', lambda _: pytest.fail('cached snapshot must not refetch'))
+    z = 17
+    x = int((point[0] + 20037508.342789244) / 40075016.68557849 * 2**z)
+    y = int((20037508.342789244 - point[1]) / 40075016.68557849 * 2**z)
+    response = client().get(f'/api/v1/map/nature/notableTrees/{z}/{x}/{y}.png')
+    assert response.status_code == 200
+    assert Image.open(BytesIO(response.content)).getchannel('A').getbbox()
+    assert nature._overview_points('notableTrees') == (point,)
+    assert len(urls) == 1 and '/7/query?' in urls[0]
+
+
+def test_expired_or_invalid_disk_snapshot_is_not_used():
+    nature._SNAPSHOT_DIR.mkdir(exist_ok=True)
+    path = nature._SNAPSHOT_DIR / 'notableTrees-v2.json'
+    for raw in ({'fetched_at': time.time()-nature._TTL-1, 'points': [[2680000, 7760000]]},
+                {'fetched_at': time.time(), 'points': [[float('nan'), 7760000]]},
+                {'fetched_at': time.time(), 'points': [[0, 0]]}):
+        path.write_text(json.dumps(raw))
+        assert nature._read_point_snapshot('notableTrees') is None
+
+
+def test_tree_detail_does_not_compete_for_official_export_slots(monkeypatch):
+    monkeypatch.setattr(nature, '_overview_points', lambda _: ((2680000, 7760000),))
+    for _ in range(6):
+        assert nature._SLOTS.acquire(blocking=False)
+    try:
+        assert client().get('/api/v1/map/nature/notableTrees/16/37155/20220.png').status_code == 200
+    finally:
+        for _ in range(6): nature._SLOTS.release()
+
+
+def test_tree_detail_never_substitutes_polygon_centres(monkeypatch):
+    feature = {'attributes': {'OBJECTID': 1}, 'geometry': {'rings': [[[2600000,7600000],[2600020,7600000],[2600020,7600010],[2600000,7600000]]]}}
+    monkeypatch.setattr(nature, '_download', lambda _: json.dumps({'features': [feature]}).encode())
+    with pytest.raises(ValueError, match='exact point'):
+        nature._overview_points('notableTrees')
+    assert not nature._OVERVIEWS

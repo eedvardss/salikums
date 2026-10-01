@@ -178,3 +178,6 @@ def procurement_search(q:str=Query(default="",max_length=200),
     limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=100000)):
     from .procurement import search
     return search(q,company,role,limit,offset)
+
+from .map_vector_cadastre import router as map_vector_cadastre_router
+app.include_router(map_vector_cadastre_router)

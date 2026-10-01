@@ -246,6 +246,59 @@ def _collection(records, bounds, limit, kind="newBuildings"):
                        "note": "Būvniecības lietas; dati neapliecina pašreiz notiekošus būvdarbus."}}
 
 
+def _snapshot_pages(kind):
+    """Keyset pages preserve all rows sharing a source-coordinate identity."""
+    after = 0
+    page_size = 2000
+    deadline = time.monotonic() + 1200
+    for _ in range(1500):
+        if time.monotonic() > deadline:
+            raise TimeoutError("Snapshot import deadline exceeded")
+        query = _query(_LATVIA, page_size - 1, kind)
+        identity = 'c."_id"' if kind in _TRANSACTIONS else '"_id"'
+        query = query.replace('WHERE ', f'WHERE {identity} > {after} AND ', 1)
+        query = query.replace('ORDER BY d."DeaDate" DESC, c."_id"', 'ORDER BY c."_id"')
+        records = _fetch_sql(query, page_size, timeout=20)
+        if not records:
+            return
+        last = max(int(row['_id']) for row in records)
+        if len(records) == page_size:
+            # A joined coordinate can occur more than once. Re-read the final
+            # identity in the next page rather than cutting through its matches.
+            records = [row for row in records if int(row['_id']) < last]
+            if not records:
+                raise ValueError("Too many matches for one source identity")
+        yield _collection(records, _LATVIA, len(records), kind)['features']
+        if len(records) < page_size and last == max(int(row['_id']) for row in records):
+            return
+        cursor = max(int(row['_id']) for row in records)
+        if cursor <= after:
+            raise ValueError("Non-advancing source cursor")
+        after = cursor
+    raise ValueError("Snapshot page budget exceeded")
+
+
+def build_property_snapshot(kind):
+    from . import map_property_index
+    return map_property_index.publish(kind, _snapshot_pages(kind), _collection([], _LATVIA, 500, kind)['source'])
+
+
+def _snapshot_result(kind, bounds, limit, overview, grid):
+    from . import map_property_index
+    snapshot = map_property_index.read(kind, bounds, limit, grid if overview else None)
+    map_property_index.refresh(kind, build_property_snapshot)
+    if snapshot is None:
+        return None
+    records, source = snapshot
+    if overview:
+        result = _overview_collection(records, kind, grid)
+    else:
+        result = _collection([], bounds, limit, kind)
+        result.update(features=records[:limit], limited=len(records) > limit, mode="detail")
+    result['source'].update({key: value for key, value in source.items() if key != 'note'})
+    return result
+
+
 def _cached_response(key):
     with _LOCK:
         cached = _CACHE.get(key)
@@ -273,6 +326,9 @@ def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", 
         return JSONResponse(_collection([], bounds, limit, kind))
     overview = zoom < 12 or east - west > 0.5 or north - south > 0.35
     grid = _overview_grid(zoom)
+    snapshot = _snapshot_result(kind, bounds, limit, overview, grid)
+    if snapshot is not None:
+        return JSONResponse(snapshot, headers={"Cache-Control": "public, max-age=300"})
     key = (kind, "overview", grid) if overview else (kind, bounds, limit)
     cached = _cached_response(key)
     if cached is not None:

@@ -62,3 +62,18 @@ export function mercatorGeometry(geometry: unknown): GeoJSON.Geometry | null {
     return null;
   }
 }
+
+/** Local official snapshot: geometry is already WGS84, not the WMS CRS. */
+export async function inspectVectorCadastre(
+  kind: "parcels" | "buildings",
+  reference: string,
+  signal: AbortSignal,
+): Promise<Record<string, unknown> | null> {
+  const response = await fetch(
+    `/api/v1/map/cadastre/vector/object/${kind}/${encodeURIComponent(reference)}`,
+    { signal },
+  );
+  if (!response.ok) throw new Error("VZD snapshot unavailable");
+  const feature = await response.json();
+  return { ...feature.properties, _geometry: feature.geometry };
+}

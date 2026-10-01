@@ -11,6 +11,7 @@ from atlas import map_property_layers as layer
 @pytest.fixture
 def client(monkeypatch):
     layer._CACHE.clear()
+    monkeypatch.setattr(layer, "_snapshot_result", lambda *a: None)
     app = FastAPI()
     app.include_router(layer.router)
     return TestClient(app)

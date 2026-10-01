@@ -16,7 +16,7 @@ function dap(
     maxzoom: 18,
     group: "Daba un mežs",
     inspectable: true,
-    tileUrl: `/api/v1/map/nature/${key}/{z}/{x}/{y}.png`,
+    tileUrl: `/api/v1/map/nature/${key}/{z}/{x}/{y}.png?v=local-points-2`,
     sourceUrl: `https://data.gov.lv/dati/dataset/${dataset}`,
     attribution: "DAP / Ozols · CC0",
     legendUrl: undefined as string | undefined,

@@ -2,6 +2,10 @@
 from collections import OrderedDict
 from concurrent.futures import Future
 from io import BytesIO
+from bisect import bisect_left, bisect_right
+from pathlib import Path
+import os
+import tempfile
 import json
 import math
 import threading
@@ -34,6 +38,51 @@ _DETAIL_ZOOM = {"protectedAreas": 8, "natureMonuments": 12, "notableTrees": 13}
 _OVERVIEWS = {}
 _OVERVIEW_LOCKS = {kind: threading.Lock() for kind in LAYERS}
 _OVERVIEW_LIMIT = 60000
+_POINT_INDEXES = {}
+# Only public, exact point geometries are persisted. Polygon overview centres
+# remain overview-only and can never become detailed boundary representations.
+_SNAPSHOT_DIR = Path(__file__).resolve().parents[2] / ".runtime" / "map-nature"
+
+
+def _read_point_snapshot(kind):
+    if kind != "notableTrees":
+        return None
+    try:
+        path = _SNAPSHOT_DIR / (kind + "-v2.json")
+        if path.stat().st_size > 4 * 1024 * 1024:
+            return None
+        raw = json.loads(path.read_bytes())
+        age = time.time() - raw["fetched_at"]
+        if not 0 <= age < _TTL or not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
+            return None
+        points = tuple(_representative_point({"x": point[0], "y": point[1]}) for point in raw["points"] if len(point) == 2)
+        if len(points) != len(raw["points"]):
+            return None
+        return time.monotonic() + _TTL - age, points
+    except (OSError, ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+def _write_point_snapshot(kind, points):
+    if kind != "notableTrees":
+        return
+    temp = None
+    try:
+        _SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=_SNAPSHOT_DIR, mode="w", delete=False) as file:
+            temp = file.name
+            json.dump({"fetched_at": time.time(), "points": points}, file, separators=(",", ":"))
+        os.replace(temp, _SNAPSHOT_DIR / (kind + "-v2.json"))
+    except OSError:
+        # Read-only disks must not turn a successful official response into an error.
+        pass
+    finally:
+        if temp:
+            try:
+                os.unlink(temp)
+            except OSError:
+                pass
+
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -123,7 +172,7 @@ def _tile(kind: str, z: int, x: int, y: int):
     # Latvia's bounding box in Web Mercator, deliberately slightly generous.
     if east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000:
         return _blank()
-    if z < _DETAIL_ZOOM[kind]:
+    if kind == "notableTrees" or z < _DETAIL_ZOOM[kind]:
         return _overview_tile(kind, bounds)
     params = {"f": "image", "bbox": ",".join(map(str, bounds)), "bboxSR": 3857,
               "imageSR": 3857, "size": "256,256", "format": "png32", "transparent": "true",
@@ -170,6 +219,10 @@ def _overview_points(kind):
         cached = _OVERVIEWS.get(kind)
         if cached and cached[0] > time.monotonic():
             return cached[1]
+        disk = _read_point_snapshot(kind)
+        if disk:
+            _OVERVIEWS[kind] = disk
+            return disk[1]
         layer, _ = _kind(kind)
         points, seen = [], set()
         deadline = time.monotonic() + 20
@@ -181,6 +234,11 @@ def _overview_points(kind):
                       "maxAllowableOffset": 2500, "geometryPrecision": 0,
                       "resultRecordCount": 3000, "resultOffset": offset,
                       "orderByFields": "OBJECTID ASC"}
+            if kind == "notableTrees":
+                # Point geometry is already cheap. Preserve exact source positions
+                # at building zoom rather than rounding them for an overview.
+                params.pop("maxAllowableOffset")
+                params.pop("geometryPrecision")
             raw = json.loads(_download(f"{_BASE}/{layer}/query?{urlencode(params)}"))
             features = raw.get("features") if isinstance(raw, dict) else None
             if not isinstance(features, list) or "error" in raw or len(features) > 3000:
@@ -192,10 +250,13 @@ def _overview_points(kind):
                 seen.add(object_id)
                 geometry = feature.get("geometry")
                 if geometry is not None:
+                    if kind == "notableTrees" and (not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry):
+                        raise ValueError("Tree source must contain exact point geometry")
                     points.append(_representative_point(geometry))
             if not raw.get("exceededTransferLimit"):
                 result = tuple(points)
                 _OVERVIEWS[kind] = (time.monotonic() + _TTL, result)
+                _write_point_snapshot(kind, result)
                 return result
             if not features:
                 raise ValueError("Incomplete overview response")
@@ -212,12 +273,25 @@ def _overview_tile(kind, bounds):
     colors = {"protectedAreas": (38, 113, 67, 210), "natureMonuments": (70, 120, 43, 220), "notableTrees": (34, 121, 76, 210)}
     # Rasterise each pixel location only once, keeping dense national views cheap.
     pixels = set()
-    for x, y in _overview_points(kind):
+    points = _overview_points(kind)
+    index = _POINT_INDEXES.get(kind)
+    if index is None or index[0] is not points:
+        ordered = tuple(sorted(points))
+        index = (points, ordered, tuple(point[0] for point in ordered))
+        _POINT_INDEXES[kind] = index
+    # Binary-search the tile's longitude strip instead of scanning 27k trees
+    # for every tile on every zoom. Include a symbol-sized tile-edge buffer.
+    pad = width * 4 / 256
+    candidates = index[1][bisect_left(index[2], west-pad):bisect_right(index[2], east+pad)]
+    radius = 3 if width < 20000 else 1
+    for x, y in candidates:
         px, py = round((x-west)/width*256), round((north-y)/width*256)
-        if -2 <= px <= 258 and -2 <= py <= 258:
+        if -4 <= px <= 260 and -4 <= py <= 260:
             pixels.add((px, py))
     for px, py in pixels:
-        draw.ellipse((px-2, py-2, px+2, py+2), fill=colors[kind])
+        color = colors[kind] if radius == 3 else (*colors[kind][:3], 135)
+        draw.ellipse((px-radius, py-radius, px+radius, py+radius), fill=color,
+                     outline=(255, 255, 255, 210) if radius == 3 else None)
     out = BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
@@ -232,7 +306,7 @@ def nature_tile(kind: str, z: int, x: int, y: int):
         # Overview downloads are already serialized per source. Do not occupy
         # the detail-export slots while neighbouring tiles await that snapshot.
         data = _cached(f"tile:{kind}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y),
-                       use_slots=z >= _DETAIL_ZOOM[kind])
+                       use_slots=kind != "notableTrees" and z >= _DETAIL_ZOOM[kind])
     except HTTPException:
         raise
     except Exception as exc:

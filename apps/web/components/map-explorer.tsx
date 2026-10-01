@@ -16,7 +16,11 @@ import {
 import ScrollResults from "./scroll-results";
 import MapBuildingEnergy from "./map-building-energy";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
-import { cadastralTile, inspectCadastre } from "@/lib/map-layers";
+import {
+  cadastralTile,
+  inspectCadastre,
+  inspectVectorCadastre,
+} from "@/lib/map-layers";
 import type { OverlayInspection } from "@/lib/map-overlays";
 import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
 import { propertyFeatureInspection } from "@/lib/map-property-layers";
@@ -79,6 +83,11 @@ export default function MapExplorer() {
   const preserveView = useRef(false);
   const marker = useRef<maplibregl.Marker | null>(null);
   const [ready, setReady] = useState(false);
+  const [vectorCadastre, setVectorCadastre] = useState(false);
+  const [cadastreChecked, setCadastreChecked] = useState(false);
+  const vectorCadastreRef = useRef(false);
+  const [cadastreRevision, setCadastreRevision] = useState(0);
+  const cadastreRetryAt = useRef(0);
   const [zoom, setZoom] = useState(6.5);
   const [mapError, setMapError] = useState("");
   const [kind, setKind] = useState<"address" | "company">("address");
@@ -218,6 +227,7 @@ export default function MapExplorer() {
         pitch: Math.max(0, Math.min(60, Number(params.get("p")) || 0)),
         maxZoom: 20,
         minZoom: 4,
+        fadeDuration: 100,
         attributionControl: { compact: true },
       });
     } catch {
@@ -321,13 +331,55 @@ export default function MapExplorer() {
           m.addSource(kind, {
             type: "geojson",
             data: empty,
-            cluster: true,
-            clusterRadius: 36,
-            clusterMaxZoom: 11,
-            clusterProperties: {
-              object_count: ["+", ["coalesce", ["get", "count"], 1]],
-            },
             attribution: layer.attribution,
+          });
+          m.addLayer({
+            id: `${kind}-density`,
+            type: "heatmap",
+            source: kind,
+            filter: ["has", "count"],
+            layout: { visibility: "none" },
+            paint: {
+              "heatmap-weight": [
+                "interpolate",
+                ["linear"],
+                ["get", "count"],
+                1,
+                0.12,
+                100,
+                0.3,
+                1000,
+                0.65,
+                10000,
+                1,
+              ],
+              "heatmap-radius": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                4,
+                12,
+                7,
+                20,
+                11,
+                28,
+              ],
+              "heatmap-intensity": 0.65,
+              "heatmap-opacity": 0.55,
+              "heatmap-color": [
+                "interpolate",
+                ["linear"],
+                ["heatmap-density"],
+                0,
+                "rgba(33,105,88,0)",
+                0.25,
+                "rgba(86,143,127,0.16)",
+                0.6,
+                "rgba(52,113,96,0.45)",
+                1,
+                layer.color ?? "#216958",
+              ],
+            },
           });
           m.addLayer({
             id: kind,
@@ -336,54 +388,12 @@ export default function MapExplorer() {
             minzoom: layer.minzoom,
             layout: { visibility: "none" },
             paint: {
-              "circle-radius": [
-                "case",
-                ["has", "point_count"],
-                [
-                  "step",
-                  ["coalesce", ["get", "object_count"], ["get", "point_count"]],
-                  13,
-                  1000,
-                  17,
-                  10000,
-                  21,
-                ],
-                4,
-              ],
-              "circle-color": layer.color ?? "#186952",
-              "circle-stroke-width": 1.5,
+              "circle-radius": ["case", ["has", "count"], 7, 3.5],
+              "circle-opacity": ["case", ["has", "count"], 0, 0.9],
+              "circle-color": layer.color ?? "#216958",
+              "circle-stroke-width": ["case", ["has", "count"], 0, 1],
               "circle-stroke-color": "#fff",
             },
-          });
-          m.addLayer({
-            id: `${kind}-counts`,
-            type: "symbol",
-            source: kind,
-            filter: ["has", "point_count"],
-            layout: {
-              visibility: "none",
-              "text-field": [
-                "let",
-                "count",
-                ["coalesce", ["get", "object_count"], ["get", "point_count"]],
-                [
-                  "case",
-                  [">=", ["var", "count"], 1000],
-                  [
-                    "concat",
-                    [
-                      "to-string",
-                      ["/", ["round", ["/", ["var", "count"], 100]], 10],
-                    ],
-                    "k",
-                  ],
-                  ["to-string", ["var", "count"]],
-                ],
-              ],
-              "text-size": 10,
-              "text-font": ["Noto Sans Regular"],
-            },
-            paint: { "text-color": "#fff" },
           });
           continue;
         }
@@ -403,7 +413,20 @@ export default function MapExplorer() {
             source: kind,
             minzoom: layer.minzoom,
             layout: { visibility: "none" },
-            paint: { "raster-opacity": 0.65 },
+            paint: {
+              "raster-opacity": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                4,
+                0.13,
+                8,
+                0.2,
+                13,
+                0.55,
+              ],
+              "raster-fade-duration": 100,
+            },
           },
           "parcels",
         );
@@ -465,6 +488,13 @@ export default function MapExplorer() {
     });
     m.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
+      if (sourceId === "cadastre-vector") {
+        if (Date.now() > cadastreRetryAt.current) {
+          cadastreRetryAt.current = Date.now() + 30000;
+          setCadastreRevision((value) => value + 1);
+        }
+        return;
+      }
       if (sourceId === "photo-map")
         setLayerError(
           "Foto karti neizdevās pilnībā ielādēt. Pārslēdzies uz ielu karti vai mēģini vēlreiz.",
@@ -533,9 +563,31 @@ export default function MapExplorer() {
             { layers: visiblePointLayers },
           )
         : [];
-      const cluster = clickedPoints.find(
-        (feature) => feature.properties?.cluster,
-      );
+      const aggregateCandidates = visiblePointLayers.length
+        ? m
+            .queryRenderedFeatures(
+              [
+                [event.point.x - 28, event.point.y - 28],
+                [event.point.x + 28, event.point.y + 28],
+              ],
+              { layers: visiblePointLayers },
+            )
+            .filter(
+              (feature) =>
+                feature.properties?.cluster &&
+                feature.geometry.type === "Point",
+            )
+        : [];
+      aggregateCandidates.sort((a, b) => {
+        const distance = (feature: typeof a) => {
+          const point = m.project(
+            (feature.geometry as GeoJSON.Point).coordinates as [number, number],
+          );
+          return Math.hypot(point.x - event.point.x, point.y - event.point.y);
+        };
+        return distance(a) - distance(b);
+      });
+      const cluster = aggregateCandidates[0];
       if (cluster && cluster.geometry.type === "Point") {
         const clusterSource = m.getSource(cluster.layer.id) as GeoJSONSource;
         const expansionZoom =
@@ -588,14 +640,60 @@ export default function MapExplorer() {
       try {
         type Inspection = Record<string, unknown> | OverlayResult | null;
         const requests: Record<string, Promise<Inspection>> = {};
-        if (inspectParcels)
+        const localInspection = (kind: "parcels" | "buildings") => {
+          const feature = m.queryRenderedFeatures(event.point, {
+            layers: [
+              kind === "parcels" ? "cadastre-parcel-hit" : "cadastre-buildings",
+            ],
+          })[0];
+          const reference = feature?.properties.cadastral_reference;
+          if (!reference) return Promise.resolve(null);
+          return inspectVectorCadastre(
+            kind,
+            String(reference),
+            abort.signal,
+          ).then(async (local) => {
+            if (
+              kind !== "buildings" ||
+              !local ||
+              inspectRequest.current !== abort
+            )
+              return local;
+            // Show exact local geometry immediately; keep the richer official
+            // building facts as independent click-time enrichment, never a tile dependency.
+            setObject((previous) => ({
+              parcel: previous?.parcel ?? null,
+              building: local,
+            }));
+            try {
+              const facts = await inspectCadastre(
+                kind,
+                event.lngLat.lng,
+                event.lngLat.lat,
+                abort.signal,
+              );
+              const codes: string[] =
+                String(facts?.inspireid ?? "").match(/\d{14}/g) ?? [];
+              return facts && codes.includes(String(reference))
+                ? { ...facts, ...local }
+                : local;
+            } catch {
+              return local;
+            }
+          });
+        };
+        if (inspectParcels && vectorCadastreRef.current)
+          requests.parcels = localInspection("parcels");
+        else if (inspectParcels)
           requests.parcels = inspectCadastre(
             "parcels",
             event.lngLat.lng,
             event.lngLat.lat,
             abort.signal,
           );
-        if (inspectBuildings)
+        if (inspectBuildings && vectorCadastreRef.current)
+          requests.buildings = localInspection("buildings");
+        else if (inspectBuildings)
           requests.buildings = inspectCadastre(
             "buildings",
             event.lngLat.lng,
@@ -662,19 +760,140 @@ export default function MapExplorer() {
   }, []);
 
   useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    const abort = new AbortController();
+    fetch("/api/v1/map/cadastre/vector/manifest", { signal: abort.signal })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((manifest) => {
+        if (
+          abort.signal.aborted ||
+          !manifest?.complete ||
+          !manifest.tiles?.length
+        )
+          return;
+        const existing = m.getSource("cadastre-vector") as
+          maplibregl.VectorTileSource | undefined;
+        if (existing) {
+          existing.setTiles(manifest.tiles);
+          return;
+        }
+        m.addSource("cadastre-vector", {
+          type: "vector",
+          tiles: manifest.tiles,
+          minzoom: manifest.minzoom,
+          maxzoom: manifest.maxzoom,
+          bounds: manifest.bounds,
+          attribution:
+            '© <a href="https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati">Valsts zemes dienests</a> · CC BY 4.0',
+        });
+        m.addLayer(
+          {
+            id: "cadastre-parcel-hit",
+            type: "fill",
+            source: "cadastre-vector",
+            "source-layer": "parcels",
+            minzoom: 13,
+            layout: { visibility: parcelsRef.current ? "visible" : "none" },
+            paint: { "fill-opacity": 0 },
+          },
+          "parcels",
+        );
+        m.addLayer(
+          {
+            id: "cadastre-parcels",
+            type: "line",
+            source: "cadastre-vector",
+            "source-layer": "parcels",
+            minzoom: 4,
+            layout: { visibility: parcelsRef.current ? "visible" : "none" },
+            paint: {
+              "line-color": "#3f7167",
+              "line-width": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                4,
+                0.35,
+                12,
+                0.65,
+                16,
+                1.3,
+              ],
+              "line-opacity": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                4,
+                0.12,
+                9,
+                0.25,
+                13,
+                0.75,
+                16,
+                0.95,
+              ],
+            },
+          },
+          "parcels",
+        );
+        m.addLayer(
+          {
+            id: "cadastre-buildings",
+            type: "fill",
+            source: "cadastre-vector",
+            "source-layer": "buildings",
+            minzoom: 12,
+            layout: { visibility: buildingsRef.current ? "visible" : "none" },
+            paint: {
+              "fill-color": "#526e68",
+              "fill-opacity": 0.24,
+              "fill-outline-color": "#34564e",
+            },
+          },
+          "parcels",
+        );
+        vectorCadastreRef.current = true;
+        m.setLayoutProperty("parcels", "visibility", "none");
+        m.setLayoutProperty("buildings", "visibility", "none");
+        setVectorCadastre(true);
+      })
+      .catch(() => {
+        /* The official raster adapter remains available. */
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setCadastreChecked(true);
+      });
+    return () => abort.abort();
+  }, [ready, cadastreRevision]);
+
+  useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
-    map.current.setLayoutProperty(
-      "parcels",
-      "visibility",
-      parcels ? "visible" : "none",
-    );
-    map.current.setLayoutProperty(
-      "buildings",
-      "visibility",
-      buildings ? "visible" : "none",
-    );
+    const m = map.current;
+    for (const [kind, visible] of [
+      ["parcels", parcels],
+      ["buildings", buildings],
+    ] as const) {
+      m.setLayoutProperty(
+        kind,
+        "visibility",
+        visible && cadastreChecked && !vectorCadastre ? "visible" : "none",
+      );
+      if (m.getLayer(`cadastre-${kind}`))
+        m.setLayoutProperty(
+          `cadastre-${kind}`,
+          "visibility",
+          visible ? "visible" : "none",
+        );
+    }
+    if (m.getLayer("cadastre-parcel-hit"))
+      m.setLayoutProperty(
+        "cadastre-parcel-hit",
+        "visibility",
+        parcels ? "visible" : "none",
+      );
     saveView();
-  }, [parcels, buildings, ready]);
+  }, [parcels, buildings, ready, vectorCadastre, cadastreChecked]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -694,7 +913,7 @@ export default function MapExplorer() {
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     for (const kind of overlayKinds) {
-      for (const id of [kind, `${kind}-counts`]) {
+      for (const id of [kind, `${kind}-density`]) {
         if (map.current.getLayer(id))
           map.current.setLayoutProperty(
             id,
@@ -1431,9 +1650,13 @@ export default function MapExplorer() {
                 </dd>
               </dl>
               <p className="map-caption">
-                Ieraksta versija:{" "}
+                {object.parcel.source_geometry_date
+                  ? "Ģeometrijas aktualizācija: "
+                  : "Ieraksta versija: "}
                 {String(
-                  object.parcel.beginlifespanversion || "nav norādīta",
+                  object.parcel.source_geometry_date ||
+                    object.parcel.beginlifespanversion ||
+                    "nav norādīta",
                 ).slice(0, 10)}
               </p>
             </>
@@ -1443,7 +1666,13 @@ export default function MapExplorer() {
               <h1>{String(object.building.name || "Ēka")}</h1>
               <dl className="map-object-facts">
                 <dt>Apzīmējums</dt>
-                <dd>{String(object.building.inspireid || "—")}</dd>
+                <dd>
+                  {String(
+                    object.building.cadastral_reference ||
+                      object.building.inspireid ||
+                      "—",
+                  )}
+                </dd>
                 {buildingFacts(object.building).map((fact) => (
                   <Fragment key={fact.label}>
                     <dt>{fact.label}</dt>
@@ -1452,16 +1681,24 @@ export default function MapExplorer() {
                 ))}
               </dl>
               <p className="map-caption">
-                Ieraksta versija:{" "}
+                {object.building.source_geometry_date
+                  ? "Ģeometrijas aktualizācija: "
+                  : "Ieraksta versija: "}
                 {String(
-                  object.building.beginlifespanversion || "nav norādīta",
+                  object.building.source_geometry_date ||
+                    object.building.beginlifespanversion ||
+                    "nav norādīta",
                 ).slice(0, 10)}
               </p>
             </>
           )}
           {object?.building && (
             <MapBuildingEnergy
-              designation={String(object.building.inspireid || "")}
+              designation={String(
+                object.building.cadastral_reference ||
+                  object.building.inspireid ||
+                  "",
+              )}
             />
           )}
           {overlayKinds
@@ -1531,11 +1768,15 @@ export default function MapExplorer() {
           {(object?.parcel || object?.building) && (
             <a
               className="map-source-link"
-              href="https://www.vzd.gov.lv/lv/inspire"
+              href={
+                vectorCadastre
+                  ? "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+                  : "https://www.vzd.gov.lv/lv/inspire"
+              }
               target="_blank"
               rel="noreferrer"
             >
-              VZD INSPIRE · CC BY 4.0 ↗
+              VZD · CC BY 4.0 ↗
             </a>
           )}
         </section>
@@ -1714,7 +1955,11 @@ export default function MapExplorer() {
           </p>
           <p>
             <a
-              href="https://www.vzd.gov.lv/lv/inspire"
+              href={
+                vectorCadastre
+                  ? "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+                  : "https://www.vzd.gov.lv/lv/inspire"
+              }
               target="_blank"
               rel="noreferrer"
             >
