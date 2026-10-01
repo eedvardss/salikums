@@ -16,6 +16,9 @@ def clear_cache(monkeypatch, tmp_path):
     monkeypatch.setattr(planning, "_PREPARED_DIR", tmp_path)
     planning._CACHE.clear()
     planning._FLIGHTS.clear()
+    planning._DETAIL_CACHE.clear()
+    planning._DETAIL_FLIGHTS.clear()
+    planning._DETAIL_RETRY.clear()
 
 
 @pytest.fixture
@@ -205,3 +208,115 @@ def test_generation_path_traversal_rejected(monkeypatch):
     (root / 'current.json').write_text(json.dumps({'version':1,'generation':'../../outside','grid':list(planning._grid(4)), 'fetched_at':time.time()}))
     assert planning._prepared_tile('restrictions',4,8,4) is None
     assert not planning.prepared_status()['ready']
+
+
+def test_detail_singleflight_native_pixels_and_disk_restart(client, monkeypatch):
+    import threading
+    calls=[]
+    image=Image.new('RGBA',(256,256))
+    for x in range(256):
+        for y in range(256): image.putpixel((x,y),(x,y,(x+y)%256,255))
+    out=BytesIO();image.save(out,'PNG');native=out.getvalue()
+    barrier=threading.Barrier(4)
+    def download(url):
+        calls.append(url);time.sleep(.05);return native
+    monkeypatch.setattr(planning,'_download',download)
+    z,x,y=riga(16)
+    def get(_):
+        barrier.wait()
+        return planning.planning_tile('restrictions',z,x,y).body
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        tiles=list(executor.map(get,range(4)))
+    assert len(calls)==1 and tiles==[native]*4
+    query=parse_qs(urlparse(calls[0]).query)
+    assert query['WIDTH']==query['HEIGHT']==['256'] and 'SLD_BODY' not in query
+    assert list(map(float,query['BBOX'][0].split(',')))==list(planning._bounds(z,x,y))
+    planning._DETAIL_CACHE.clear()
+    monkeypatch.setattr(planning,'_download',lambda _:pytest.fail('disk restart must not refetch'))
+    assert planning.planning_tile('restrictions',z,x,y).body==native
+
+
+def test_stale_detail_returns_before_slow_failed_refresh(monkeypatch):
+    import os,threading
+    z,x,y=riga(16);key=('restrictions',z,x,y)
+    path=planning._detail_path(key);path.parent.mkdir(parents=True)
+    old=png();path.write_bytes(old)
+    past=time.time()-planning._DETAIL_TTL-100;os.utime(path,(past,past))
+    started=threading.Event();release=threading.Event();done=threading.Event()
+    def slow(url):
+        started.set();release.wait(3);done.set();raise ValueError('provider unavailable')
+    monkeypatch.setattr(planning,'_download',slow)
+    t=time.perf_counter();response=planning.planning_tile('restrictions',z,x,y)
+    assert time.perf_counter()-t<.5 and response.status_code==200
+    assert response.headers['x-map-snapshot-state']=='stale-refreshing'
+    assert started.wait(1)
+    future=planning._DETAIL_FLIGHTS[key]
+    release.set()
+    with pytest.raises(ValueError): future.result(timeout=2)
+    assert path.read_bytes()==old
+    assert planning.planning_tile('restrictions',z,x,y).status_code==200
+
+
+def test_detail_wrong_resolution_never_persisted(client,monkeypatch):
+    monkeypatch.setattr(planning,'_download',lambda _:png((512,512)))
+    z,x,y=riga(16)
+    response=client.get(f'/api/v1/map/planning/restrictions/{z}/{x}/{y}.png')
+    assert response.status_code==502
+    assert not planning._DETAIL_CACHE
+    assert not list(planning._PREPARED_DIR.rglob('*.png'))
+
+
+def test_detail_cache_does_not_replace_country_snapshots(monkeypatch):
+    monkeypatch.setattr(planning,'_download',lambda *a,**kw:png((512,512)))
+    planning.prepare_overview('restrictions',4)
+    manifest=(planning._PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()
+    monkeypatch.setattr(planning,'_download',lambda _:png())
+    planning.planning_tile('restrictions',*riga(16))
+    assert (planning._PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()==manifest
+
+
+def test_detail_outside_latvia_never_fetches(monkeypatch):
+    monkeypatch.setattr(planning,'_download',lambda _:pytest.fail('no source coverage'))
+    response=planning.planning_tile('restrictions',16,0,0)
+    assert Image.open(BytesIO(response.body)).getchannel('A').getbbox() is None
+
+
+def test_detail_async_wait_does_not_occupy_executor_and_cancel_sibling(monkeypatch):
+    import asyncio,threading
+    started=threading.Event();release=threading.Event();calls=[]
+    def slow(url):
+        calls.append(url);started.set();release.wait(3);return png()
+    monkeypatch.setattr(planning,'_download',slow)
+    z,x,y=riga(16);x-=x%2;y-=y%2
+    async def scenario():
+        # Only one worker for short disk work. Waiting upstream must not
+        # occupy it, even with many subscribers to the same pending tile.
+        loop=asyncio.get_running_loop()
+        loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+        requests=[asyncio.create_task(planning.get_planning_tile('restrictions',z,x,y)) for dx,dy in [(0,0),(1,0),(0,1),(1,1)]]
+        for _ in range(100):
+            if started.is_set(): break
+            await asyncio.sleep(.005)
+        assert started.is_set()
+        assert await asyncio.wait_for(asyncio.to_thread(lambda:'free'),.3)=='free'
+        requests[0].cancel()
+        with pytest.raises(asyncio.CancelledError): await requests[0]
+        release.set()
+        responses=await asyncio.gather(*requests[1:])
+        assert all(response.status_code==200 for response in responses)
+    try: asyncio.run(scenario())
+    finally: release.set()
+    assert len(calls)==1
+
+
+def test_regional_detail_keeps_single_native_tile_to_avoid_overfetch(monkeypatch):
+    urls=[]
+    monkeypatch.setattr(planning,'_download',lambda url:urls.append(url) or png())
+    z,x,y=riga(10)
+    assert planning.planning_tile('restrictions',z,x,y).status_code==200
+    query=parse_qs(urlparse(urls[0]).query)
+    assert query['WIDTH']==query['HEIGHT']==['256']
+    assert list(map(float,query['BBOX'][0].split(',')))==list(planning._bounds(z,x,y))
+    planning._DETAIL_CACHE.clear()
+    monkeypatch.setattr(planning,'_download',lambda _:pytest.fail('regional detail persists too'))
+    assert planning.planning_tile('restrictions',z,x,y).status_code==200

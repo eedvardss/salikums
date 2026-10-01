@@ -1,6 +1,8 @@
 """Fixed, bounded anonymous DAP map adapter. Never exposes species observation layers."""
 from collections import OrderedDict
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
+import asyncio
+from functools import partial
 from io import BytesIO
 from bisect import bisect_left, bisect_right
 from pathlib import Path
@@ -11,6 +13,8 @@ import math
 import hashlib
 import re
 import shutil
+import sqlite3
+from contextlib import closing
 import threading
 import time
 from urllib.parse import urlencode
@@ -50,6 +54,15 @@ _RASTER_SNAPSHOTS = {}
 _RASTER_REFRESHING = set()
 _RASTER_RETRY_AFTER = {}
 _RASTER_LOCK = threading.Lock()
+_DETAIL_CACHE = OrderedDict()
+_DETAIL_FLIGHTS = {}
+_DETAIL_RETRY_AFTER = {}
+_DETAIL_LOCK = threading.Lock()
+_DETAIL_MEMORY_BYTES = 16 * 1024 * 1024
+_DETAIL_DISK_BYTES = 96 * 1024 * 1024
+_DETAIL_DISK_ROWS = 2048
+_DETAIL_POOL = ThreadPoolExecutor(max_workers=4,thread_name_prefix="nature-detail")
+_LOCAL_POOL = ThreadPoolExecutor(max_workers=4,thread_name_prefix="nature-local")
 # Only public, exact point geometries are persisted. Polygon overview centres
 # remain overview-only and can never become detailed boundary representations.
 _SNAPSHOT_DIR = Path(__file__).resolve().parents[2] / ".runtime" / "map-nature"
@@ -243,15 +256,8 @@ def _tile(kind: str, z: int, x: int, y: int):
     local = _local_raster_tile(kind,z,x,y)
     if local is not None:
         return local
-    params = {"f": "image", "bbox": ",".join(map(str, bounds)), "bboxSR": 3857,
-              "imageSR": 3857, "size": "256,256", "format": "png32", "transparent": "true",
-              "layers": f"show:{layer}"}
-    data = _download(f"{_BASE}/export?{urlencode(params)}")
-    with Image.open(BytesIO(data)) as image:
-        if image.format != "PNG" or image.size != (256, 256):
-            raise ValueError("Invalid provider image")
-        image.verify()
-    return data
+    fetched,data = _detail_metatile(kind,z,x-x%2,y-y%2)
+    return _crop_detail(data,x%2,y%2)
 
 
 def _representative_point(geometry):
@@ -332,6 +338,146 @@ def _load_overview_points(kind, *, only_if_missing=False):
         raise ValueError("Overview source exceeds feature budget")
     finally:
         lock.release()
+
+
+def _detail_key(kind,z,x,y):
+    return f"{kind}:{z}:{x}:{y}:native-v1"
+
+
+def _read_detail_disk(key):
+    path=_SNAPSHOT_DIR/"detail-native-v1.sqlite"
+    if not path.exists():
+        return None
+    try:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro",uri=True,timeout=.25)) as db:
+            row=db.execute("SELECT fetched,png FROM tiles WHERE key=?",(key,)).fetchone()
+        if row and math.isfinite(row[0]) and 0<=row[0]<=time.time() and len(row[1])<=_MAX_BYTES:
+            with Image.open(BytesIO(row[1])) as image:
+                if image.format!="PNG" or image.size!=(512,512):
+                    return None
+                image.verify()
+            return row[0],row[1]
+    except (OSError,ValueError,sqlite3.Error):
+        pass
+    return None
+
+
+def _write_detail_disk(key,fetched,data):
+    try:
+        _SNAPSHOT_DIR.mkdir(parents=True,exist_ok=True)
+        with closing(sqlite3.connect(_SNAPSHOT_DIR/"detail-native-v1.sqlite",timeout=1)) as db:
+            db.execute("PRAGMA journal_mode=WAL")
+            db.execute("PRAGMA synchronous=NORMAL")
+            db.execute("CREATE TABLE IF NOT EXISTS tiles(key TEXT PRIMARY KEY,fetched REAL NOT NULL,png BLOB NOT NULL)")
+            db.execute("CREATE INDEX IF NOT EXISTS tile_age ON tiles(fetched)")
+            db.execute("INSERT OR REPLACE INTO tiles VALUES(?,?,?)",(key,fetched,data))
+            count,size=db.execute("SELECT COUNT(*),COALESCE(SUM(length(png)),0) FROM tiles").fetchone()
+            if count>_DETAIL_DISK_ROWS or size>_DETAIL_DISK_BYTES:
+                for old,byte_count in db.execute("SELECT key,length(png) FROM tiles ORDER BY fetched").fetchall():
+                    if count<=_DETAIL_DISK_ROWS and size<=_DETAIL_DISK_BYTES:
+                        break
+                    db.execute("DELETE FROM tiles WHERE key=?",(old,))
+                    count-=1;size-=byte_count
+            db.commit()
+    except (OSError,sqlite3.Error):
+        # Cache permissions/full disks do not invalidate a successful provider image.
+        pass
+
+
+def _remember_detail(key,item):
+    with _DETAIL_LOCK:
+        _DETAIL_CACHE[key]=item
+        _DETAIL_CACHE.move_to_end(key)
+        while len(_DETAIL_CACHE)>256 or sum(len(value[1]) for value in _DETAIL_CACHE.values())>_DETAIL_MEMORY_BYTES:
+            _DETAIL_CACHE.popitem(last=False)
+
+
+def _download_detail(kind,z,x,y):
+    layer,_=_kind(kind)
+    northwest=_bounds(z,x,y);southeast=_bounds(z,x+1,y+1)
+    bounds=(northwest[0],southeast[1],southeast[2],northwest[3])
+    # Same geographic pixel size as four independent native z tiles. No
+    # resampling, zoom substitution, overview interpolation or blurry upscaling.
+    params={"f":"image","bbox":",".join(map(str,bounds)),"bboxSR":3857,
+            "imageSR":3857,"size":"512,512","format":"png32","transparent":"true",
+            "layers":f"show:{layer}"}
+    data=_download(f"{_BASE}/export?{urlencode(params)}")
+    with Image.open(BytesIO(data)) as image:
+        if image.format!="PNG" or image.size!=(512,512):
+            raise ValueError("Invalid native detail image")
+        image.verify()
+    return data
+
+
+def _run_detail_load(kind,z,x,y,key,future):
+    try:
+        data=_download_detail(kind,z,x,y)
+        item=(time.time(),data)
+        _write_detail_disk(key,*item)
+        _remember_detail(key,item)
+        with _DETAIL_LOCK:
+            _DETAIL_RETRY_AFTER.pop(key,None)
+        future.set_result(item)
+    except Exception as exc:
+        with _DETAIL_LOCK:
+            _DETAIL_RETRY_AFTER[key]=time.monotonic()+60
+            while len(_DETAIL_RETRY_AFTER)>512:
+                _DETAIL_RETRY_AFTER.pop(next(iter(_DETAIL_RETRY_AFTER)))
+        future.set_exception(exc)
+    finally:
+        with _DETAIL_LOCK:
+            _DETAIL_FLIGHTS.pop(key,None)
+
+
+def _begin_detail_load(kind,z,x,y, *, refresh=False):
+    key=_detail_key(kind,z,x,y)
+    with _DETAIL_LOCK:
+        future=_DETAIL_FLIGHTS.get(key)
+        if future is not None:
+            return future
+        cached=_DETAIL_CACHE.get(key)
+        if cached and time.time()-cached[0]<_TTL:
+            future=Future();future.set_result(cached);return future
+        if _DETAIL_RETRY_AFTER.get(key,0)>time.monotonic():
+            if refresh:return None
+            raise HTTPException(502,"DAP kartes avots pašlaik nav pieejams")
+        if len(_DETAIL_FLIGHTS)>=64:
+            if refresh:return None
+            raise HTTPException(503,"Dabas datu avots ir aizņemts; mēģiniet vēlreiz")
+        future=_DETAIL_FLIGHTS[key]=Future()
+    _DETAIL_POOL.submit(_run_detail_load,kind,z,x,y,key,future)
+    return future
+
+
+def _schedule_detail_refresh(kind,z,x,y):
+    _begin_detail_load(kind,z,x,y,refresh=True)
+
+
+def _detail_cached_item(kind,z,x,y):
+    key=_detail_key(kind,z,x,y)
+    with _DETAIL_LOCK:
+        item=_DETAIL_CACHE.get(key)
+        if item:
+            _DETAIL_CACHE.move_to_end(key)
+    if item is None:
+        item=_read_detail_disk(key)
+        if item:
+            _remember_detail(key,item)
+    if item and time.time()-item[0]>=_TTL:
+        _schedule_detail_refresh(kind,z,x,y)
+    return item
+
+
+def _detail_metatile(kind,z,x,y):
+    item=_detail_cached_item(kind,z,x,y)
+    return item if item else _begin_detail_load(kind,z,x,y).result(timeout=30)
+
+
+def _crop_detail(data,dx,dy):
+    with Image.open(BytesIO(data)) as image:
+        cropped=image.crop((dx*256,dy*256,(dx+1)*256,(dy+1)*256))
+        out=BytesIO();cropped.save(out,"PNG")
+    return out.getvalue()
 
 
 def _raster_snapshot(kind, z):
@@ -466,8 +612,7 @@ def _overview_tile(kind, bounds):
     return out.getvalue()
 
 
-@router.get("/{kind}/{z}/{x}/{y}.png")
-def nature_tile(kind: str, z: int, x: int, y: int):
+def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
     _, minzoom = _kind(kind)
     if not minzoom <= z <= 18 or not 0 <= x < 2**z or not 0 <= y < 2**z:
         raise HTTPException(400, "Nederīga kartes flīze")
@@ -481,9 +626,14 @@ def nature_tile(kind: str, z: int, x: int, y: int):
         raster = _raster_snapshot(kind,z) if not is_overview else None
         if raster and time.time()-raster['fetched_at']>=_TTL:
             _schedule_raster_refresh()
-        version = _OVERVIEW_FETCHED.get(kind) if is_overview else (raster['generation'] if raster else "live")
-        data = _cached(f"tile:{kind}:{version}:{z}:{x}:{y}", lambda: _tile(kind, z, x, y),
-                       use_slots=kind != "notableTrees" and z >= _DETAIL_ZOOM[kind])
+        detail = None
+        in_latvia = not (east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000)
+        if not is_overview and not raster and in_latvia:
+            detail = detail_override or _detail_metatile(kind,z,x-x%2,y-y%2)
+        version = _OVERVIEW_FETCHED.get(kind) if is_overview else (raster['generation'] if raster else (detail[0] if detail else "blank"))
+        data = _cached(f"tile:{kind}:{version}:{z}:{x}:{y}",
+                       (lambda:_crop_detail(detail[1],x%2,y%2)) if detail else (lambda:_tile(kind,z,x,y)),
+                       use_slots=False)
     except HTTPException:
         raise
     except Exception as exc:
@@ -497,9 +647,39 @@ def nature_tile(kind: str, z: int, x: int, y: int):
     elif raster:
         headers["X-Data-Fetched-At"] = str(raster['fetched_at'])
         headers["X-Data-Stale"] = str(time.time()-raster['fetched_at']>=_TTL).lower()
+    elif detail:
+        headers["X-Data-Fetched-At"] = str(detail[0])
+        headers["X-Data-Stale"] = str(time.time()-detail[0]>=_TTL).lower()
     if headers.get("X-Data-Stale") == "true":
         headers["Cache-Control"] = "public, max-age=60"
     return Response(data, media_type="image/png", headers=headers)
+
+
+@router.get("/{kind}/{z}/{x}/{y}.png")
+async def nature_tile_route(kind: str,z: int,x: int,y: int):
+    _,minzoom=_kind(kind)
+    if not minzoom<=z<=18 or not 0<=x<2**z or not 0<=y<2**z:
+        raise HTTPException(400,"Nederīga kartes flīze")
+    loop=asyncio.get_running_loop()
+    detail=None
+    west,south,east,north=_bounds(z,x,y)
+    inside=not (east<2320000 or west>3160000 or north<7460000 or south>8010000)
+    is_detail=kind!="notableTrees" and z>=_DETAIL_ZOOM[kind]
+    try:
+        raster=await loop.run_in_executor(_LOCAL_POOL,_raster_snapshot,kind,z) if is_detail else None
+        if is_detail and not raster and inside:
+            mx,my=x-x%2,y-y%2
+            detail=await loop.run_in_executor(_LOCAL_POOL,_detail_cached_item,kind,z,mx,my)
+            if detail is None:
+                future=_begin_detail_load(kind,z,mx,my)
+                # Waiting HTTP requests use no AnyIO worker tokens. Cancellation
+                # of one tile must not cancel the export its neighbours share.
+                detail=await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(future)),30)
+        return await loop.run_in_executor(_LOCAL_POOL,partial(nature_tile,kind,z,x,y,detail_override=detail))
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(502,"DAP kartes avots pašlaik nav pieejams") from exc
 
 
 def _text(value):

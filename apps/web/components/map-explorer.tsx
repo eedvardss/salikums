@@ -26,6 +26,7 @@ import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
 import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
+import { nextDetailTiles, preloadDetailTiles } from "@/lib/map-preload";
 import {
   planPropertyViewport,
   findMapViewport,
@@ -80,6 +81,7 @@ export default function MapExplorer() {
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  const preloadedDetails = useRef(new Map<string, number>());
   const preserveView = useRef(false);
   const marker = useRef<maplibregl.Marker | null>(null);
   const [ready, setReady] = useState(false);
@@ -362,10 +364,20 @@ export default function MapExplorer() {
                 7,
                 20,
                 11,
-                28,
+                10,
+                14,
+                8,
               ],
               "heatmap-intensity": 0.65,
-              "heatmap-opacity": 0.55,
+              "heatmap-opacity": [
+                "interpolate",
+                ["linear"],
+                ["zoom"],
+                7,
+                0.55,
+                11,
+                0.3,
+              ],
               "heatmap-color": [
                 "interpolate",
                 ["linear"],
@@ -403,7 +415,7 @@ export default function MapExplorer() {
           tileSize: 256,
           minzoom: layer.minzoom,
           maxzoom: layer.maxzoom ?? 20,
-          bounds: [20.9, 55.6, 28.3, 58.15],
+          bounds: layer.bounds ?? [20.9, 55.6, 28.3, 58.15],
           attribution: layer.attribution,
         });
         m.addLayer(
@@ -427,7 +439,8 @@ export default function MapExplorer() {
               ],
               "raster-brightness-max": kind === "zoning" ? 0.8 : 1,
               "raster-saturation": kind === "zoning" ? 0.3 : 0,
-              "raster-fade-duration": 100,
+              // Replace the enlarged parent as soon as a sharp detail tile arrives.
+              "raster-fade-duration": 0,
             },
           },
           "parcels",
@@ -926,6 +939,41 @@ export default function MapExplorer() {
     }
     saveView();
   }, [overlays, ready]);
+
+  useEffect(() => {
+    if (!ready || !map.current?.getLayer("parcels")) return;
+    const m = map.current;
+    const abort = new AbortController();
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    let started = false;
+    const preload = () => {
+      if (started || abort.signal.aborted || m.isMoving() || document.hidden)
+        return;
+      started = true;
+      const center = m.getCenter();
+      const urls = nextDetailTiles(
+        center.lng,
+        center.lat,
+        m.getZoom(),
+        overlayKinds
+          .filter((kind) => overlays[kind])
+          .map((kind) => MAP_LAYERS[kind]),
+      );
+      void preloadDetailTiles(urls, abort.signal, preloadedDetails.current);
+    };
+    const cancel = () => abort.abort();
+    m.on("idle", preload);
+    m.on("movestart", cancel);
+    if (m.loaded()) preload();
+    return () => {
+      cancel();
+      m.off("idle", preload);
+      m.off("movestart", cancel);
+    };
+  }, [overlays, ready, viewRevision]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;

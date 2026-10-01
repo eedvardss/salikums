@@ -27,6 +27,9 @@ def reset(monkeypatch, tmp_path):
     nature._RASTER_SNAPSHOTS.clear()
     nature._RASTER_REFRESHING.clear()
     nature._RASTER_RETRY_AFTER.clear()
+    nature._DETAIL_CACHE.clear()
+    nature._DETAIL_FLIGHTS.clear()
+    nature._DETAIL_RETRY_AFTER.clear()
 
 
 def client():
@@ -51,16 +54,17 @@ def test_outside_latvia_is_transparent_without_download(monkeypatch):
 
 
 def test_fixed_tile_provider_requests_explicit_mercator_and_only_selected_layer(monkeypatch):
-    out = BytesIO(); Image.new('RGBA',(256,256),(0,100,0,255)).save(out,'PNG')
+    out = BytesIO(); Image.new('RGBA',(512,512),(0,100,0,255)).save(out,'PNG')
     requests=[]
     monkeypatch.setattr(nature, '_download', lambda url: requests.append(url) or out.getvalue())
     z=16; x=int((24.1+180)/360*2**z); y=int((1-math.asinh(math.tan(math.radians(57)))/math.pi)/2*2**z)
-    assert nature._tile('natureMonuments',z,x,y) == out.getvalue()
+    image=Image.open(BytesIO(nature._tile('natureMonuments',z,x,y)))
+    assert image.size==(256,256) and image.getpixel((0,0))==(0,100,0,255)
     url=urlparse(requests[0]); params=parse_qs(url.query)
     assert url.netloc == 'ozols.gov.lv'
     assert params['layers'] == ['show:5']
     assert params['bboxSR'] == params['imageSR'] == ['3857']
-    assert params['size'] == ['256,256']
+    assert params['size'] == ['512,512']
 
 
 def test_provider_error_is_not_a_cached_blank_tile(monkeypatch):
@@ -327,3 +331,118 @@ def test_failed_boundary_refresh_preserves_last_complete_atlas(monkeypatch):
     with pytest.raises(Exception):nature.prepare_protected_raster()
     assert (nature._SNAPSHOT_DIR/'protectedAreas-z8-v1.json').read_bytes()==before
     assert nature._local_raster_tile('protectedAreas',8,meta['minX'],meta['minY'])
+
+
+def detail_image():
+    from PIL import ImageDraw
+    image=Image.new('RGBA',(512,512))
+    draw=ImageDraw.Draw(image)
+    colors=((10,20,30,255),(40,50,60,255),(70,80,90,255),(100,110,120,255))
+    for i,color in enumerate(colors):
+        x=(i%2)*256;y=(i//2)*256
+        draw.rectangle((x,y,x+255,y+255),fill=color)
+    out=BytesIO();image.save(out,'PNG')
+    return out.getvalue(),colors
+
+
+def test_concurrent_detail_tiles_share_one_native_metatile(monkeypatch):
+    data,colors=detail_image();calls=[]
+    def download(url):
+        calls.append(url);time.sleep(.04);return data
+    monkeypatch.setattr(nature,'_download',download)
+    x,y=37154,20220
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results=list(pool.map(lambda i:nature._tile('natureMonuments',16,x+i%2,y+(i//2)%2),range(12)))
+    assert len(calls)==1
+    for i,result in enumerate(results):
+        image=Image.open(BytesIO(result))
+        assert image.size==(256,256) and image.getpixel((0,0))==colors[i%4]
+    params=parse_qs(urlparse(calls[0]).query)
+    nw=nature._bounds(16,x,y);se=nature._bounds(16,x+1,y+1)
+    assert tuple(map(float,params['bbox'][0].split(',')))==(nw[0],se[1],se[2],nw[3])
+    assert params['size']==['512,512']
+
+
+def test_detail_snapshot_survives_restart_without_remote_export(monkeypatch):
+    data,_=detail_image()
+    monkeypatch.setattr(nature,'_download',lambda _:data)
+    first=nature._tile('protectedAreas',16,37154,20220)
+    nature._DETAIL_CACHE.clear();nature._CACHE.clear()
+    monkeypatch.setattr(nature,'_download',lambda _:pytest.fail('restart must use native disk cache'))
+    assert nature._tile('protectedAreas',16,37154,20220)==first
+
+
+def test_stale_detail_is_immediate_and_refresh_failure_preserves_it(monkeypatch):
+    data,_=detail_image()
+    key=nature._detail_key('protectedAreas',16,37154,20220)
+    fetched=time.time()-7200
+    nature._write_detail_disk(key,fetched,data)
+    entered=threading.Event();release=threading.Event();calls=[]
+    def fail(url):
+        calls.append(url);entered.set();release.wait(2);raise OSError('offline')
+    monkeypatch.setattr(nature,'_download',fail)
+    start=time.perf_counter()
+    response=nature.nature_tile('protectedAreas',16,37154,20220)
+    assert time.perf_counter()-start<.15 and entered.wait(1)
+    assert response.headers['x-data-stale']=='true'
+    assert response.headers['x-data-fetched-at']==str(fetched)
+    for dx,dy in ((1,0),(0,1),(1,1)):
+        assert nature._tile('protectedAreas',16,37154+dx,20220+dy)
+    assert len(calls)==1
+    release.set()
+    for _ in range(100):
+        if not nature._DETAIL_FLIGHTS:break
+        time.sleep(.005)
+    assert nature._read_detail_disk(key)==(fetched,data)
+    assert nature._detail_metatile('protectedAreas',16,37154,20220)==(fetched,data)
+    assert len(calls)==1
+
+
+def test_failed_or_wrong_size_detail_is_not_persisted(monkeypatch):
+    wrong=BytesIO();Image.new('RGBA',(256,256)).save(wrong,'PNG')
+    monkeypatch.setattr(nature,'_download',lambda _:wrong.getvalue())
+    with pytest.raises(ValueError,match='Invalid native'):
+        nature._detail_metatile('protectedAreas',16,37154,20220)
+    assert not nature._DETAIL_CACHE
+    assert nature._read_detail_disk(nature._detail_key('protectedAreas',16,37154,20220)) is None
+    assert not nature._DETAIL_FLIGHTS
+
+
+def test_detail_disk_cache_bound_evicts_oldest(monkeypatch):
+    data,_=detail_image()
+    monkeypatch.setattr(nature,'_DETAIL_DISK_ROWS',2)
+    now=time.time()
+    for i in range(3):
+        nature._write_detail_disk(f'fixture-{i}',now-3+i,data)
+    assert nature._read_detail_disk('fixture-0') is None
+    assert nature._read_detail_disk('fixture-1') and nature._read_detail_disk('fixture-2')
+
+
+def test_many_waiting_detail_requests_leave_local_tiles_responsive(monkeypatch):
+    import asyncio
+    data,_=detail_image();release=threading.Event();entered=[];guard=threading.Lock()
+    def download(url):
+        with guard:entered.append(url)
+        release.wait(3)
+        return data
+    monkeypatch.setattr(nature,'_download',download)
+    nature._OVERVIEWS['notableTrees']=(time.monotonic()+3600,((2680000,7760000),))
+    nature._OVERVIEW_FETCHED['notableTrees']=time.time()
+    async def check():
+        tasks=[asyncio.create_task(nature.nature_tile_route('protectedAreas',16,37154+2*(i%4),20220)) for i in range(40)]
+        try:
+            for _ in range(100):
+                if len(entered)==4:break
+                await asyncio.sleep(.005)
+            assert len(entered)==4
+            start=time.perf_counter()
+            local=await asyncio.wait_for(nature.nature_tile_route('notableTrees',6,36,19),.2)
+            assert local.status_code==200 and time.perf_counter()-start<.2
+            tasks[0].cancel()
+        finally:
+            release.set()
+            results=await asyncio.gather(*tasks,return_exceptions=True)
+        assert isinstance(results[0],asyncio.CancelledError)
+        assert all(getattr(result,'status_code',None)==200 for result in results[1:])
+        assert len(entered)==4
+    asyncio.run(check())

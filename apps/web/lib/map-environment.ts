@@ -6,6 +6,15 @@ const RIGA = `${GATEWAY}Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379d
 const RAIL = `${GATEWAY}Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d`;
 const AIRPORT = `${GATEWAY}Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec`;
 
+// Official per-layer WMS EX_GeographicBoundingBox, verified 2026-10-01.
+// Avoid asking the Riga noise services to render unrelated regions of Latvia.
+const NOISE_BOUNDS: Record<string, [number, number, number, number]> = {
+  noiseRiga: [23.901978, 56.849429, 24.384704, 57.095034],
+  noiseRigaNight: [23.901906, 56.849422, 24.384946, 57.095648],
+  noiseRail: [24.018644, 56.803331, 24.640481, 56.962299],
+  noiseAirport: [23.89329, 56.823732, 24.047757, 57.033351],
+};
+
 function wms(
   kind: string,
   endpoint: string,
@@ -27,6 +36,7 @@ function wms(
     legendUrl: `${endpoint}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=${layer}&FORMAT=image/png`,
     minzoom: 4,
     maxzoom: 19,
+    bounds: NOISE_BOUNDS[kind],
   };
 }
 function snapshot(

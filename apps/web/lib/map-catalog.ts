@@ -22,6 +22,7 @@ export type MapLayer = {
   group: string;
   minzoom: number;
   maxzoom?: number;
+  bounds?: [number, number, number, number];
   sourceUrl: string;
   attribution: string;
   tileUrl?: string;

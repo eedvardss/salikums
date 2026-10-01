@@ -8,11 +8,13 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 from datetime import datetime, timezone
 import math
+import asyncio
 import json
 import os
 from pathlib import Path
 import shutil
 import uuid
+import tempfile
 import threading
 import time
 from urllib.parse import urlencode
@@ -43,6 +45,17 @@ _REFRESH_LOCK = threading.Lock()
 _REFRESHING = set()
 _REFRESH_RETRY = {}
 _REFRESH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="planning-overview")
+_DETAIL_CACHE = OrderedDict()
+_DETAIL_FLIGHTS = {}
+_DETAIL_RETRY = {}
+_DETAIL_LOCK = threading.Lock()
+_DETAIL_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="planning-detail")
+_DETAIL_PENDING = threading.BoundedSemaphore(24)
+_DETAIL_TTL = 86400
+_DETAIL_MAX_DISK = 256 * 1024 * 1024
+_DETAIL_MAX_FILES = 2048
+_DETAIL_PRUNE_LOCK = threading.Lock()
+_DETAIL_LAST_PRUNE = 0.0
 
 
 
@@ -243,6 +256,155 @@ def _prepared_headers(kind, z):
         return {}
 
 
+def _detail_path(key):
+    kind, z, x, y = key
+    return _PREPARED_DIR / "detail-v2" / kind / str(z) / str(x) / f"{y}.png"
+
+
+def _detail_validate(data):
+    if len(data) > _MAX_BYTES:
+        raise ValueError("Planning detail exceeds response budget")
+    with Image.open(BytesIO(data)) as image:
+        if image.format != "PNG" or image.size != (256, 256):
+            raise ValueError("Invalid native-resolution planning detail")
+        image.verify()
+    return data
+
+
+def _detail_remember(key, data, fetched):
+    with _DETAIL_LOCK:
+        _DETAIL_CACHE[key] = (data, fetched)
+        _DETAIL_CACHE.move_to_end(key)
+        while len(_DETAIL_CACHE)>128 or sum(len(item[0]) for item in _DETAIL_CACHE.values())>24*1024*1024:
+            _DETAIL_CACHE.popitem(last=False)
+
+
+def _detail_prune():
+    global _DETAIL_LAST_PRUNE
+    if time.monotonic()-_DETAIL_LAST_PRUNE<60 or not _DETAIL_PRUNE_LOCK.acquire(blocking=False):
+        return
+    try:
+        _DETAIL_LAST_PRUNE = time.monotonic()
+        files = []
+        for path in (_PREPARED_DIR / "detail-v2").glob("*/*/*/*.png"):
+            try:
+                stat = path.stat()
+                files.append((stat.st_mtime, stat.st_size, path))
+            except OSError:
+                pass
+        total, count = sum(size for _,size,_ in files), len(files)
+        for _, size, path in sorted(files):
+            if total<=_DETAIL_MAX_DISK and count<=_DETAIL_MAX_FILES:
+                break
+            try:
+                path.unlink()
+                count-=1; total-=size
+            except OSError:
+                pass
+    finally:
+        _DETAIL_PRUNE_LOCK.release()
+
+
+def _detail_load(key):
+    kind,z,x,y = key
+    # Keep native 256px requests. Larger-area metatiles were measured slower
+    # in two of three close-up viewports; persistence and async coalescing avoid
+    # that cold-load regression without resampling the official image.
+    params = _request_params(kind,z,_bounds(z,x,y))
+    data = _detail_validate(_download(_ENDPOINT+"?"+urlencode(params)))
+    fetched = time.time()
+    path = _detail_path(key)
+    temp = None
+    try:
+        path.parent.mkdir(parents=True,exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=path.parent,delete=False) as file:
+            temp=file.name; file.write(data)
+        os.replace(temp,path)
+        _detail_prune()
+    except OSError:
+        pass # A read-only cache disk must not discard a valid provider image.
+    finally:
+        if temp:
+            try: os.unlink(temp)
+            except OSError: pass
+    _detail_remember(key,data,fetched)
+    return data,fetched
+
+
+def _detail_schedule(key):
+    with _DETAIL_LOCK:
+        if key in _DETAIL_FLIGHTS:
+            return _DETAIL_FLIGHTS[key]
+        if _DETAIL_RETRY.get(key,0)>time.monotonic() or not _DETAIL_PENDING.acquire(blocking=False):
+            return None
+        future = Future()
+        _DETAIL_FLIGHTS[key] = future
+    def run():
+        try:
+            future.set_result(_detail_load(key))
+        except Exception as error:
+            with _DETAIL_LOCK:
+                _DETAIL_RETRY[key] = time.monotonic()+30
+                if len(_DETAIL_RETRY)>2048:
+                    _DETAIL_RETRY.clear()
+            future.set_exception(error)
+        finally:
+            with _DETAIL_LOCK:
+                _DETAIL_FLIGHTS.pop(key,None)
+            _DETAIL_PENDING.release()
+    try:
+        _DETAIL_POOL.submit(run)
+    except RuntimeError:
+        with _DETAIL_LOCK:
+            _DETAIL_FLIGHTS.pop(key,None)
+        _DETAIL_PENDING.release()
+        return None
+    return future
+
+
+def _detail_cached(key):
+    with _DETAIL_LOCK:
+        cached = _DETAIL_CACHE.get(key)
+        if cached:
+            _DETAIL_CACHE.move_to_end(key)
+    if cached is None:
+        try:
+            path = _detail_path(key)
+            stat = path.stat()
+            if stat.st_size<=_MAX_BYTES and 0<=stat.st_mtime<=time.time():
+                cached = (_detail_validate(path.read_bytes()),stat.st_mtime)
+                _detail_remember(key,*cached)
+        except (OSError,ValueError):
+            pass
+    return cached
+
+
+def _detail_tile(kind,z,x,y):
+    bounds = _bounds(z,x,y)
+    if bounds[2]<_LATVIA[0] or bounds[0]>_LATVIA[2] or bounds[3]<_LATVIA[1] or bounds[1]>_LATVIA[3]:
+        output = BytesIO(); Image.new("RGBA",(256,256)).save(output,"PNG")
+        return output.getvalue(), {}
+    key = (kind,z,x,y)
+    cached = _detail_cached(key)
+    if cached is None:
+        future = _detail_schedule(key)
+        if future is None:
+            raise HTTPException(503,"TAPIS avots aizņemts. Mēģiniet vēlreiz.")
+        cached = future.result(timeout=30)
+    return _detail_render(kind,z,x,y,cached)
+
+
+def _detail_render(kind,z,x,y,cached):
+    key = (kind,z,x,y)
+    data,fetched = cached
+    stale = time.time()-fetched>_DETAIL_TTL
+    if stale:
+        _detail_schedule(key) # Never wait for a refresh when valid geometry exists.
+    headers = {"X-Map-Snapshot-Generated":datetime.fromtimestamp(fetched,timezone.utc).isoformat(),
+               "X-Map-Snapshot-State":"stale-refreshing" if stale else "fresh"}
+    return data, headers
+
+
 def _tile(kind, z, x, y):
     layer, cql, color = _LAYERS[kind]
     bounds = _bounds(z, x, y)
@@ -298,7 +460,6 @@ def _cached(key, load):
             _FLIGHTS.pop(key, None)
 
 
-@router.get("/{kind}/{z}/{x}/{y}.png")
 def planning_tile(kind: str, z: int, x: int, y: int):
     if kind not in _LAYERS:
         raise HTTPException(404, "Nezināms TAPIS slānis")
@@ -309,12 +470,46 @@ def planning_tile(kind: str, z: int, x: int, y: int):
         data = _prepared_tile(kind, z, x, y)
         headers = _prepared_headers(kind, z) if data is not None else {}
         if data is None:
-            data = _cached((kind, z, x, y), lambda: _tile(kind, z, x, y))
+            if z >= 9:
+                data,headers = _detail_tile(kind,z,x,y)
+            else:
+                data = _cached((kind, z, x, y), lambda: _tile(kind, z, x, y))
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(502, "TAPIS kartes avots pašlaik nav pieejams") from exc
     return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=900", **headers})
+
+
+@router.get("/{kind}/{z}/{x}/{y}.png")
+async def get_planning_tile(kind: str, z: int, x: int, y: int):
+    # Await shared network futures without occupying a FastAPI sync worker per
+    # pending tile. Disk access alone uses short-lived executor jobs.
+    if kind not in _LAYERS:
+        raise HTTPException(404, "Nezināms TAPIS slānis")
+    if not 4<=z<=20 or not 0<=x<2**z or not 0<=y<2**z:
+        raise HTTPException(400, "Nederīga kartes flīze")
+    if z<9:
+        return await asyncio.to_thread(planning_tile,kind,z,x,y)
+    bounds = _bounds(z,x,y)
+    if bounds[2]<_LATVIA[0] or bounds[0]>_LATVIA[2] or bounds[3]<_LATVIA[1] or bounds[1]>_LATVIA[3]:
+        return planning_tile(kind,z,x,y)
+    key = (kind,z,x,y)
+    try:
+        cached = await asyncio.to_thread(_detail_cached,key)
+        if cached is None:
+            future = _detail_schedule(key)
+            if future is None:
+                raise HTTPException(503,"TAPIS avots aizņemts. Mēģiniet vēlreiz.")
+            # A superseded browser request must not cancel another caller's work.
+            cached = await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(future)),30)
+        data,headers = await asyncio.to_thread(_detail_render,kind,z,x,y,cached)
+        cache = "public, max-age=60" if headers.get("X-Map-Snapshot-State")=="stale-refreshing" else "public, max-age=900"
+        return Response(data,media_type="image/png",headers={"Cache-Control":cache,**headers})
+    except HTTPException:
+        raise
+    except Exception as error:
+        raise HTTPException(502,"TAPIS kartes avots pašlaik nav pieejams") from error
 
 
 if __name__ == "__main__":

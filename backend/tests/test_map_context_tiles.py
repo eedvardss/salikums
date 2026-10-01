@@ -166,3 +166,101 @@ def test_forest_atlas_blocks_keep_native_resolution_and_cover_every_tile(monkeyp
     assert all(abs((bounds[2]-bounds[0])/w-native_pixel)<1e-8 for bounds,w,h in calls)
     for key in tiles.national_tiles(8,8):
         assert tiles._path(('forestStands',*key)).is_file()
+
+
+def test_closeup_neighbors_share_one_native_metatile(monkeypatch):
+    entered=threading.Event();finish=threading.Event();calls=[]
+    image=Image.new('RGBA',(512,512))
+    colors=[(10,20,30,255),(40,50,60,255),(70,80,90,255),(100,110,120,255)]
+    for i,color in enumerate(colors):
+        image.paste(color,((i%2)*256,(i//2)*256,(i%2+1)*256,(i//2+1)*256))
+    out=BytesIO();image.save(out,'PNG')
+    def fetch(kind,bounds):
+        calls.append(bounds);entered.set();assert finish.wait(3)
+        return out.getvalue()
+    monkeypatch.setattr(tiles,'_fetch_metatile',fetch)
+    keys=[('floodSea',16,37192+dx,20116+dy) for dy in range(2) for dx in range(2)]
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures=[pool.submit(tiles.tile,*key) for key in keys]
+        try:assert entered.wait(1)
+        finally:finish.set()
+        results=[future.result(timeout=3) for future in futures]
+    assert len(calls)==1
+    a=tiles.tile_bounds(16,37192,20116);b=tiles.tile_bounds(16,37193,20117)
+    assert calls[0]==(a[0],b[1],b[2],a[3])
+    assert (calls[0][2]-calls[0][0])/512 == pytest.approx((a[2]-a[0])/256)
+    for key,result,color in zip(keys,results,colors):
+        with Image.open(BytesIO(result[0])) as cropped:assert cropped.getpixel((120,120))==color
+        assert tiles._path(key).is_file()
+    tiles._CACHE.clear()
+    monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:pytest.fail('adjacent tile not persisted'))
+    assert all(tiles.tile(*key)[0]==result[0] for key,result in zip(keys,results))
+
+
+def test_metatile_failure_preserves_stale_children_and_never_caches_blank(monkeypatch):
+    keys=[('floodSea',16,37192+dx,20116+dy) for dy in range(2) for dx in range(2)]
+    old=png((240,10,20,255))
+    for key in keys:tiles._save(key,old,time.time()-tiles.TTL-5)
+    monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:(_ for _ in ()).throw(TimeoutError()))
+    future=tiles._schedule(keys[-1])
+    with pytest.raises(TimeoutError):future.result(timeout=2)
+    assert all(tiles._path(key).read_bytes()==old for key in keys)
+    assert tiles.tile(*keys[1])[0]==old
+    with pytest.raises(Exception):tiles.tile('floodSea',16,37194,20116)
+    assert not tiles._path(('floodSea',16,37194,20116)).exists()
+
+
+def test_noise_outside_advertised_extent_does_not_fetch_or_write(monkeypatch):
+    monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:pytest.fail('out-of-coverage request'))
+    # Daugavpils is within Latvia, outside all four official noise extents.
+    import math
+    z=14;x=int((26.53+180)/360*2**z);y=int((1-math.asinh(math.tan(math.radians(55.88)))/math.pi)/2*2**z)
+    for kind in tiles.COVERAGE:
+        data,_=tiles.tile(kind,z,x,y)
+        assert data==tiles._EMPTY
+    assert not list(tiles.ROOT.rglob('*.png'))
+
+
+def test_async_cancellation_does_not_cancel_shared_neighbor(monkeypatch):
+    import asyncio
+    entered=threading.Event();finish=threading.Event();calls=[]
+    def fetch(*args):
+        calls.append(1);entered.set();assert finish.wait(3)
+        return png(size=(512,512))
+    monkeypatch.setattr(tiles,'_fetch_metatile',fetch)
+    async def scenario():
+        a=asyncio.create_task(tiles.get_tile('floodSea',16,37192,20116))
+        b=asyncio.create_task(tiles.get_tile('floodSea',16,37193,20117))
+        try:
+            assert await asyncio.to_thread(entered.wait,1)
+            a.cancel()
+            with pytest.raises(asyncio.CancelledError):await a
+            finish.set()
+            assert (await asyncio.wait_for(b,2)).status_code==200
+        finally:finish.set()
+    asyncio.run(scenario())
+    assert len(calls)==1
+
+
+def test_pending_context_requests_do_not_exhaust_sync_route_workers(monkeypatch):
+    import asyncio
+    import httpx
+    entered=threading.Event();finish=threading.Event()
+    def fetch(*args):
+        entered.set();assert finish.wait(4)
+        return png(size=(512,512))
+    monkeypatch.setattr(tiles,'_fetch_metatile',fetch)
+    app=FastAPI();app.include_router(tiles.router)
+    @app.get('/sync-health')
+    def health():return {'ok':True}
+    async def scenario():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
+            pending=[asyncio.create_task(client.get(f'/api/v1/map/context/floodSea/16/{37100+i*2}/20100.png')) for i in range(48)]
+            try:
+                assert await asyncio.to_thread(entered.wait,1)
+                response=await asyncio.wait_for(client.get('/sync-health'),1)
+                assert response.json()=={'ok':True}
+            finally:finish.set()
+            responses=await asyncio.gather(*pending)
+            assert all(r.status_code==200 for r in responses)
+    asyncio.run(scenario())

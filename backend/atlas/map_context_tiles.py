@@ -4,6 +4,7 @@ Only these eight fixed public WMS layers can be requested. Country tiles can be
 prepared before traffic, so enabling them does not wait for a remote renderer.
 Blank provider tiles stay blank; no inferred risk or invented coverage is added.
 """
+import asyncio
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
@@ -30,6 +31,15 @@ LAYERS = {
     'noiseRail': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '0', 'EPSG:3857'),
     'noiseAirport': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '1', 'EPSG:3857'),
     'forestStands': ('Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f', 'vmd_lc_values', 'EPSG:900913'),
+}
+# Official per-layer EX_GeographicBoundingBox from the above WMS endpoints'
+# GetCapabilities, checked 2026-10-01. These are advertised model extents, not
+# inferred risk boundaries or guessed polygons from transparent imagery.
+COVERAGE = {
+    'noiseRiga': (23.901978, 56.849429, 24.384704, 57.095034),
+    'noiseRigaNight': (23.901906, 56.849422, 24.384946, 57.095648),
+    'noiseAirport': (23.893290, 56.823732, 24.047757, 57.033351),
+    'noiseRail': (24.018644, 56.803331, 24.640481, 56.962299),
 }
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-context-v1'
 HALF = 20037508.342789244
@@ -78,6 +88,18 @@ def _in_latvia(bounds):
     return not (east < 2320000 or west > 3160000 or north < 7460000 or south > 8010000)
 
 
+def _in_coverage(kind, bounds):
+    if not _in_latvia(bounds):
+        return False
+    extent = COVERAGE.get(kind)
+    if extent is None:
+        return True
+    west, south, east, north = bounds
+    minx, maxx = (lng * HALF / 180 for lng in (extent[0], extent[2]))
+    miny, maxy = (math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137 for lat in (extent[1], extent[3]))
+    return not (east < minx or west > maxx or north < miny or south > maxy)
+
+
 def _url(kind, bounds, width=256, height=256):
     endpoint, layer, crs = LAYERS[kind]
     params = {'SERVICE': 'WMS', 'VERSION': '1.1.1', 'REQUEST': 'GetMap',
@@ -101,6 +123,46 @@ def _fetch(kind, bounds):
     with _HTTP.open(request, timeout=15) as response:
         data = response.read(MAX_BYTES + 1)
     return _validate_png(data)
+
+
+def _fetch_metatile(kind, bounds):
+    # Twice the geographic extent and twice the pixels preserves native zoom
+    # resolution. This is not a stretched parent/overview tile.
+    request = Request(_url(kind, bounds, 512, 512), headers={'User-Agent': 'Salikums/1.0 public-map', 'Accept': 'image/png'})
+    with _HTTP.open(request, timeout=15) as response:
+        data = response.read(MAX_BYTES * 4 + 1)
+    if len(data) > MAX_BYTES * 4:
+        raise ValueError('Provider metatile exceeds budget')
+    return _validate_png(data, (512, 512))
+
+
+def _flight_key(key):
+    kind, z, x, y = key
+    # Already prepared country tiles retain the original exact cache contract.
+    return (kind, z, x - x % 2, y - y % 2) if z >= 9 else key
+
+
+def _load_metatile(key):
+    kind, z, x, y = key
+    northwest, southeast = tile_bounds(z, x, y), tile_bounds(z, x + 1, y + 1)
+    bounds = northwest[0], southeast[1], southeast[2], northwest[3]
+    data = _fetch_metatile(kind, bounds)
+    fetched = time.time()
+    results = {}
+    with Image.open(BytesIO(data)) as image:
+        image.load()
+        for dy in range(2):
+            for dx in range(2):
+                child = (kind, z, x + dx, y + dy)
+                cropped = image.crop((dx * 256, dy * 256, (dx + 1) * 256, (dy + 1) * 256))
+                output = BytesIO()
+                cropped.save(output, 'PNG')
+                results[child] = (_validate_png(output.getvalue()), fetched)
+    # Decode/crop validation must complete before replacing any cached child.
+    for child, value in results.items():
+        if _in_coverage(kind, tile_bounds(*child[1:])):
+            _save(child, *value)
+    return results
 
 
 def _path(key):
@@ -171,6 +233,7 @@ def _load(key):
 
 
 def _schedule(key):
+    key = _flight_key(key)
     with _LOCK:
         if key in _FLIGHTS:
             return _FLIGHTS[key]
@@ -180,7 +243,7 @@ def _schedule(key):
         _FLIGHTS[key] = future
     def work():
         try:
-            result = _load(key)
+            result = _load_metatile(key) if key[1] >= 9 else {key: _load(key)}
             future.set_result(result)
         except Exception as exc:
             with _LOCK:
@@ -196,12 +259,12 @@ def _schedule(key):
     return future
 
 
-def tile(kind, z, x, y):
+def _request_tile(kind, z, x, y):
     if kind not in LAYERS:
         raise HTTPException(404, 'Nezināms kartes slānis.')
     bounds = tile_bounds(z, x, y)
-    if not _in_latvia(bounds):
-        return _EMPTY, time.time()
+    if not _in_coverage(kind, bounds):
+        return (_EMPTY, time.time()), None, (kind, z, x, y)
     key = (kind, z, x, y)
     with _LOCK:
         cached = _CACHE.get(key)
@@ -219,19 +282,39 @@ def tile(kind, z, x, y):
     if cached is not None:
         if time.time() - cached[1] > TTL:
             _schedule(key)
-        return cached
+        return cached, None, key
     future = _schedule(key)
     if future is None:
         raise HTTPException(503, 'Kartes datu avots šobrīd ir aizņemts.')
+    return None, future, key
+
+
+def tile(kind, z, x, y):
+    """Synchronous helper for preparation scripts; HTTP waits asynchronously."""
+    cached, future, key = _request_tile(kind, z, x, y)
+    if cached is not None:
+        return cached
     try:
-        return future.result(timeout=120)
+        return future.result(timeout=120)[key]
     except Exception:
         raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
 
 
 @router.get('/{kind}/{z}/{x}/{y}.png')
-def get_tile(kind: str, z: int, x: int, y: int):
-    data, fetched = tile(kind, z, x, y)
+async def get_tile(kind: str, z: int, x: int, y: int):
+    cached, future, key = _request_tile(kind, z, x, y)
+    if cached is None:
+        try:
+            # Cancelling one browser tile must not cancel the shared metatile
+            # needed by its other three callers or its background cache write.
+            pending = asyncio.wrap_future(future)
+            # Retrieve failures even when every browser waiter has gone away.
+            pending.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+            result = await asyncio.wait_for(asyncio.shield(pending), timeout=120)
+            cached = result[key]
+        except Exception:
+            raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
+    data, fetched = cached
     headers = {'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
                'X-Source-Fetched-At': str(int(fetched)), 'Age': str(int(max(0, time.time() - fetched)))}
     if time.time() - fetched > TTL:
