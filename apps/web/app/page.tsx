@@ -1,6 +1,26 @@
 import { Suspense } from "react";
 import UniversalSearch from "@/components/universal-search";
-export default function Home() {
+export default async function Home({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // Three complete design directions on the existing route, for local comparison.
+  if (process.env.NODE_ENV !== "production") {
+    const { variant } = await searchParams;
+    if (
+      typeof variant === "string" &&
+      ["editorial", "focus", "territory"].includes(variant)
+    ) {
+      const { default: LandingPrototype } =
+        await import("@/components/landing-prototype");
+      return (
+        <Suspense>
+          <LandingPrototype />
+        </Suspense>
+      );
+    }
+  }
   return (
     <main id="main" className="home">
       <div className="home-intro">

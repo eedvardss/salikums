@@ -72,7 +72,7 @@ type Detail = {
   status: string;
   address: Address | null;
   map_point: Point | null;
-  company?: { address: string; address_code: string };
+  company?: { name?: string; address: string; address_code: string };
   registered_companies: {
     items: Company[];
     total: number;
@@ -96,10 +96,13 @@ type Selection = { kind: "company" | "address"; id: string };
 const format = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 const empty = { type: "FeatureCollection" as const, features: [] };
 
-export default function MapExplorer() {
+export default function MapExplorer({
+  previewVariant,
+}: { previewVariant?: string } = {}) {
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  const canSaveView = useRef(false);
   const mapPerformance = useRef<ReturnType<typeof measureMapReadiness> | null>(
     null,
   );
@@ -145,7 +148,12 @@ export default function MapExplorer() {
   const [loading, setLoading] = useState(false);
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
-  const [layers, setLayers] = useState(false);
+  const [layers, setLayers] = useState(
+    () =>
+      previewVariant === "focus" &&
+      typeof window !== "undefined" &&
+      window.innerWidth > 800,
+  );
   const [layerQuery, setLayerQuery] = useState("");
   const [viewRevision, setViewRevision] = useState(0);
   const [pointRevision, setPointRevision] = useState(0);
@@ -205,9 +213,23 @@ export default function MapExplorer() {
   parcelsRef.current = parcels;
   measureMode.current = measure;
 
+  const hasPreviewSelection = !!selection || !!object;
+  useEffect(() => {
+    if (previewVariant === "focus" && hasPreviewSelection) setLayers(false);
+  }, [previewVariant, hasPreviewSelection]);
+
   const saveView = () => {
     const m = map.current;
-    if (!m) return;
+    // Initial resize and teardown can emit moveend before restored state is ready.
+    if (!m || !canSaveView.current) return;
+    if (previewVariant) {
+      const location = new URLSearchParams(window.location.search);
+      if (
+        location.get("variant") !== previewVariant ||
+        location.get("view") !== "map"
+      )
+        return;
+    }
     const center = m.getCenter();
     setZoom(m.getZoom());
     const params = new URLSearchParams({
@@ -225,13 +247,23 @@ export default function MapExplorer() {
     params.set("3d", buildings3dRef.current ? "1" : "0");
     for (const kind of overlayKinds)
       if (overlaysRef.current[kind]) params.set(kind, "1");
-    const url = `/map?${params}`;
+    if (previewVariant) {
+      params.set("variant", previewVariant);
+      params.set("view", "map");
+      const previous = new URLSearchParams(window.location.search);
+      for (const key of ["q", "kind"]) {
+        const value = previous.get(key);
+        if (value) params.set(key, value);
+      }
+    }
+    const url = `${previewVariant ? "/" : "/map"}?${params}`;
     if (window.location.pathname + window.location.search !== url)
       window.history.replaceState(null, "", url);
   };
 
   useEffect(() => {
     if (!canvas.current) return;
+    canSaveView.current = false;
     setReady(false);
     const params = new URLSearchParams(window.location.search);
     const lat = Number(params.get("lat"));
@@ -508,6 +540,7 @@ export default function MapExplorer() {
           "circle-stroke-width": 2,
         },
       });
+      canSaveView.current = true;
       setReady(true);
       setMapError("");
     });
@@ -851,6 +884,8 @@ export default function MapExplorer() {
     const resize = new ResizeObserver(() => m.resize());
     resize.observe(canvas.current);
     return () => {
+      canSaveView.current = false;
+      map.current = null;
       inspectRequest.current?.abort();
       cadastreRetry.dispose();
       vectorRetry.dispose();
@@ -863,7 +898,6 @@ export default function MapExplorer() {
       resize.disconnect();
       marker.current?.remove();
       m.remove();
-      map.current = null;
     };
   }, []);
 
@@ -2213,13 +2247,20 @@ export default function MapExplorer() {
             <X size={18} />
           </button>
           <span className="map-eyebrow">
-            {selection.kind === "company" ? "Juridiskā adrese" : "Adrese"}
+            {selection.kind === "company" ? "Uzņēmums" : "Adrese"}
           </span>
           <h1>
-            {detail?.address?.label ||
+            {(selection.kind === "company" && detail?.company?.name) ||
+              detail?.address?.label ||
               detail?.company?.address ||
               "Ielādē adresi…"}
           </h1>
+          {selection.kind === "company" && detail?.company?.name && (
+            <p className="map-caption">
+              Juridiskā adrese:{" "}
+              {detail.address?.label || detail.company.address}
+            </p>
+          )}
           {detailError && (
             <p role="alert">
               {detailError}{" "}
