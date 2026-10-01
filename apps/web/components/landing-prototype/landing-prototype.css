@@ -650,14 +650,14 @@ body:has(.landing-design-prototype) .site-content {
   .landing-design-prototype[data-variant="editorial"] .lp-map-host {
     padding: 0 8px 5px;
   }
-  .landing-design-prototype[data-variant]:not([data-variant="focus"])
+  .landing-design-prototype[data-variant]:not([data-variant^="focus"])
     .lp-map-host
     .map-search-panel {
     top: 12px;
     left: 12px;
     width: calc(100% - 24px);
   }
-  .landing-design-prototype[data-variant]:not([data-variant="focus"])
+  .landing-design-prototype[data-variant]:not([data-variant^="focus"])
     .lp-map-host
     .map-page:not(.map-page--framed)
     .map-tools {
@@ -665,7 +665,7 @@ body:has(.landing-design-prototype) .site-content {
     right: 12px;
     left: auto;
   }
-  .landing-design-prototype[data-variant]:not([data-variant="focus"])
+  .landing-design-prototype[data-variant]:not([data-variant^="focus"])
     .lp-map-host
     .map-detail-panel {
     left: 12px;

@@ -100,7 +100,10 @@ const empty = { type: "FeatureCollection" as const, features: [] };
 export default function MapExplorer({
   previewVariant,
 }: { previewVariant?: string } = {}) {
-  const framed = !previewVariant || previewVariant === "focus";
+  const framed =
+    !previewVariant ||
+    previewVariant === "focus" ||
+    previewVariant.startsWith("focus-");
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);

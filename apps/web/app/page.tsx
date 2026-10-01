@@ -10,7 +10,14 @@ export default async function Home({
     const { variant } = await searchParams;
     if (
       typeof variant === "string" &&
-      ["editorial", "focus", "territory"].includes(variant)
+      [
+        "editorial",
+        "focus",
+        "territory",
+        "focus-light",
+        "focus-register",
+        "focus-night",
+      ].includes(variant)
     ) {
       const { default: LandingPrototype } =
         await import("@/components/landing-prototype");

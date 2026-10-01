@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/** Three design studies for the existing landing page, gated by ?variant=. */
+/** Design studies for the existing landing page, gated by ?variant=. */
 export type LandingDesignProps = {
   header: ReactNode;
   search: ReactNode;
@@ -10,4 +10,10 @@ export type LandingDesignProps = {
   hasQuery: boolean;
 };
 
-export type DesignVariant = "editorial" | "focus" | "territory";
+export type DesignVariant =
+  | "editorial"
+  | "focus"
+  | "territory"
+  | "focus-light"
+  | "focus-register"
+  | "focus-night";

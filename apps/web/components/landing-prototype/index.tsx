@@ -16,15 +16,22 @@ import MapView from "../map-view";
 import Editorial from "./editorial";
 import Focus from "./focus";
 import Territory from "./territory";
+import Light from "./light";
+import Register from "./register";
+import Night from "./night";
 import MapPreview from "./map-preview";
 import PrototypeSearch from "./search";
 import type { DesignVariant } from "./types";
 import "./landing-prototype.css";
+import "./focus-family.css";
 
 const variants = [
   { key: "editorial", name: "Redakcija", Component: Editorial },
   { key: "focus", name: "Fokuss 02", Component: Focus },
   { key: "territory", name: "Teritorija", Component: Territory },
+  { key: "focus-light", name: "Gaisma", Component: Light },
+  { key: "focus-register", name: "Reģistrs", Component: Register },
+  { key: "focus-night", name: "Nakts", Component: Night },
 ] as const;
 
 /** Local, read-only design comparison. The unchanged homepage remains at `/`. */
@@ -38,6 +45,7 @@ export default function LandingPrototype() {
   );
   const { key: variant, Component } = variants[index];
   const isMap = params.get("view") === "map";
+  const focusFamily = variant === "focus" || variant.startsWith("focus-");
   const [menu, setMenu] = useState(false);
   const [designControls, setDesignControls] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
@@ -84,7 +92,12 @@ export default function LandingPrototype() {
         return;
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       event.preventDefault();
-      choose(variants[(index + (event.key === "ArrowRight" ? 1 : 2)) % 3].key);
+      choose(
+        variants[
+          (index + (event.key === "ArrowRight" ? 1 : variants.length - 1)) %
+            variants.length
+        ].key,
+      );
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -138,7 +151,7 @@ export default function LandingPrototype() {
         <img src="/brand/salikums.svg" alt="" width={29} height={29} />
         Salikums
       </Link>
-      {variant === "focus" && !isMap && (
+      {focusFamily && !isMap && (
         <Link className="lp-header-map" href={mapHref}>
           Karte <ArrowRight size={16} aria-hidden="true" />
         </Link>
@@ -166,7 +179,11 @@ export default function LandingPrototype() {
         }}
       >
         <Link href="/companies">Uzņēmumi</Link>
-        <Link href={mapHref} aria-current={isMap ? "page" : undefined}>
+        <Link
+          href={mapHref}
+          data-map=""
+          aria-current={isMap ? "page" : undefined}
+        >
           Karte
         </Link>
         <Link href="/funding">Publiskā nauda</Link>
@@ -246,7 +263,11 @@ export default function LandingPrototype() {
           <button
             className="lp-previous"
             aria-label="Iepriekšējais dizains"
-            onClick={() => choose(variants[(index + 2) % 3].key)}
+            onClick={() =>
+              choose(
+                variants[(index + variants.length - 1) % variants.length].key,
+              )
+            }
           >
             <ArrowLeft size={16} />
           </button>
@@ -264,7 +285,7 @@ export default function LandingPrototype() {
           <button
             className="lp-next"
             aria-label="Nākamais dizains"
-            onClick={() => choose(variants[(index + 1) % 3].key)}
+            onClick={() => choose(variants[(index + 1) % variants.length].key)}
           >
             <ArrowRight size={16} />
           </button>
