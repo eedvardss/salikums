@@ -19,6 +19,9 @@ import Territory from "./territory";
 import Light from "./light";
 import Register from "./register";
 import Night from "./night";
+import Amber from "./amber";
+import Linen from "./linen";
+import Pine from "./pine";
 import MapPreview from "./map-preview";
 import PrototypeSearch from "./search";
 import type { DesignVariant } from "./types";
@@ -32,7 +35,12 @@ const variants = [
   { key: "focus-light", name: "Gaisma", Component: Light },
   { key: "focus-register", name: "Reģistrs", Component: Register },
   { key: "focus-night", name: "Nakts", Component: Night },
+  { key: "focus-amber", name: "Dzintars", Component: Amber },
+  { key: "focus-linen", name: "Lino", Component: Linen },
+  { key: "focus-pine", name: "Priede", Component: Pine },
 ] as const;
+// The latest round is shown first; earlier studies stay reachable.
+const latest = ["focus-amber", "focus-linen", "focus-pine"];
 
 /** Local, read-only design comparison. The unchanged homepage remains at `/`. */
 export default function LandingPrototype() {
@@ -48,6 +56,8 @@ export default function LandingPrototype() {
   const focusFamily = variant === "focus" || variant.startsWith("focus-");
   const [menu, setMenu] = useState(false);
   const [designControls, setDesignControls] = useState(false);
+  const [earlier, setEarlier] = useState<boolean | null>(null);
+  const showEarlier = earlier ?? !latest.includes(variant);
   const [fullscreen, setFullscreen] = useState(false);
   const [canFullscreen, setCanFullscreen] = useState(false);
   const homeParams = new URLSearchParams(params);
@@ -272,16 +282,29 @@ export default function LandingPrototype() {
             <ArrowLeft size={16} />
           </button>
           <div className="lp-variants">
-            {variants.map((item, i) => (
-              <button
-                key={item.key}
-                aria-pressed={variant === item.key}
-                onClick={() => choose(item.key)}
-              >
-                <span>{i + 1}</span> {item.name}
-              </button>
-            ))}
+            {variants
+              .filter((item) => latest.includes(item.key) !== showEarlier)
+              .map((item, i) => (
+                <button
+                  key={item.key}
+                  aria-pressed={variant === item.key}
+                  onClick={() => choose(item.key)}
+                >
+                  <span>{i + 1}</span> {item.name}
+                </button>
+              ))}
           </div>
+          <button
+            className="lp-earlier"
+            aria-label={
+              showEarlier
+                ? "Rādīt jaunākos dizainus"
+                : "Rādīt iepriekšējos dizainus"
+            }
+            onClick={() => setEarlier(!showEarlier)}
+          >
+            {showEarlier ? "Jaunākie" : "Iepriekšējie"}
+          </button>
           <button
             className="lp-next"
             aria-label="Nākamais dizains"

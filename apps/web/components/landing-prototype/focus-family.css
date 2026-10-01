@@ -159,9 +159,10 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.fl-scroll {
+.scroll-results.fl-scroll {
   flex: 1;
   min-height: 0;
+  max-height: none;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
@@ -304,4 +305,24 @@
   .landing-design-prototype[data-variant^="focus-"] .lp-menu-button {
     padding-inline: 8px;
   }
+}
+
+/* Design switcher: latest round first, earlier studies behind one toggle. */
+.lp-design-switcher .lp-earlier {
+  margin-left: 4px;
+  padding-inline: 10px;
+  border-left: 1px solid #ffffff20;
+  border-radius: 0 6px 6px 0;
+  font-size: 11px;
+}
+
+/* Full-bleed designs colour the whole page, including the review-control band. */
+.landing-design-prototype[data-variant="focus-amber"] {
+  background: #0f0c09;
+}
+.landing-design-prototype[data-variant="focus-linen"] {
+  background: #f2ede2;
+}
+.landing-design-prototype[data-variant="focus-pine"] {
+  background: #0a3328;
 }

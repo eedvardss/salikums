@@ -17,6 +17,9 @@ export default async function Home({
         "focus-light",
         "focus-register",
         "focus-night",
+        "focus-amber",
+        "focus-linen",
+        "focus-pine",
       ].includes(variant)
     ) {
       const { default: LandingPrototype } =

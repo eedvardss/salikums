@@ -16,4 +16,7 @@ export type DesignVariant =
   | "territory"
   | "focus-light"
   | "focus-register"
-  | "focus-night";
+  | "focus-night"
+  | "focus-amber"
+  | "focus-linen"
+  | "focus-pine";
