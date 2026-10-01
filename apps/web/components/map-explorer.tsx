@@ -24,11 +24,21 @@ import {
 import type { OverlayInspection } from "@/lib/map-overlays";
 import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
 import { propertyFeatureInspection } from "@/lib/map-property-layers";
+import {
+  pointLayerPaint,
+  pointLayerSummary,
+  groupedPointInspection,
+} from "@/lib/map-point-presentation";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
 import { nextDetailTiles, preloadDetailTiles } from "@/lib/map-preload";
 import { measureMapReadiness } from "@/lib/map-performance";
 import { createMapRetry } from "@/lib/map-retry";
+import {
+  summaryLayers,
+  installVectorSummaries,
+  type VectorSummaryLayer,
+} from "@/lib/map-vector-summaries";
 import {
   VECTOR_MANIFESTS,
   vectorLayers,
@@ -105,6 +115,12 @@ export default function MapExplorer() {
     Record<string, VectorLayer>
   >({});
   const [vectorRevision, setVectorRevision] = useState(0);
+  const [summaryMetadata, setSummaryMetadata] = useState<VectorSummaryLayer[]>(
+    [],
+  );
+  const [summaryKinds, setSummaryKinds] = useState<Set<string>>(new Set());
+  const [summaryChecked, setSummaryChecked] = useState(false);
+  const summaryRetryRevision = useRef(0);
   const retryVectors = useRef<(() => void) | null>(null);
   const vectorOverlaysRef = useRef(vectorOverlays);
   vectorOverlaysRef.current = vectorOverlays;
@@ -132,6 +148,8 @@ export default function MapExplorer() {
   const [layers, setLayers] = useState(false);
   const [layerQuery, setLayerQuery] = useState("");
   const [viewRevision, setViewRevision] = useState(0);
+  const [pointRevision, setPointRevision] = useState(0);
+  const retryPoints = useRef<(() => void) | null>(null);
   const [pointLayerStatus, setPointLayerStatus] = useState<
     Record<string, string>
   >({});
@@ -141,6 +159,7 @@ export default function MapExplorer() {
         limited?: boolean;
         mode?: string;
         total?: number;
+        detailComplete?: boolean;
       }
     >
   >(new Map());
@@ -281,6 +300,17 @@ export default function MapExplorer() {
     const vectorRetry = createMapRetry(() =>
       setVectorRevision((value) => value + 1),
     );
+    const pointRetry = createMapRetry(
+      () => setPointRevision((value) => value + 1),
+      5000,
+    );
+    retryPoints.current = pointRetry.schedule;
+    const reconnect = () => {
+      cadastreRetry.schedule();
+      vectorRetry.schedule();
+      pointRetry.schedule();
+    };
+    window.addEventListener("online", reconnect);
     retryCadastre.current = cadastreRetry.schedule;
     retryVectors.current = vectorRetry.schedule;
     m.addControl(
@@ -380,76 +410,12 @@ export default function MapExplorer() {
             attribution: layer.attribution,
           });
           m.addLayer({
-            id: `${kind}-density`,
-            type: "heatmap",
-            source: kind,
-            filter: ["has", "count"],
-            layout: { visibility: "none" },
-            paint: {
-              "heatmap-weight": [
-                "interpolate",
-                ["linear"],
-                ["get", "count"],
-                1,
-                0.12,
-                100,
-                0.3,
-                1000,
-                0.65,
-                10000,
-                1,
-              ],
-              "heatmap-radius": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                4,
-                12,
-                7,
-                20,
-                11,
-                10,
-                14,
-                8,
-              ],
-              "heatmap-intensity": 0.65,
-              "heatmap-opacity": [
-                "interpolate",
-                ["linear"],
-                ["zoom"],
-                7,
-                0.55,
-                11,
-                0.3,
-              ],
-              "heatmap-color": [
-                "interpolate",
-                ["linear"],
-                ["heatmap-density"],
-                0,
-                "rgba(33,105,88,0)",
-                0.25,
-                "rgba(86,143,127,0.16)",
-                0.6,
-                "rgba(52,113,96,0.45)",
-                1,
-                layer.color ?? "#216958",
-              ],
-            },
-          });
-          m.addLayer({
             id: kind,
             type: "circle",
             source: kind,
             minzoom: layer.minzoom,
             layout: { visibility: "none" },
-            paint: {
-              "circle-radius": ["case", ["has", "count"], 7, 3.5],
-              "circle-opacity": ["case", ["has", "count"], 0, 0.9],
-              "circle-color": layer.color ?? "#216958",
-              "circle-stroke-width": ["case", ["has", "count"], 0, 1],
-              "circle-stroke-color": "#fff",
-            },
+            paint: pointLayerPaint(layer.color),
           });
           continue;
         }
@@ -551,7 +517,10 @@ export default function MapExplorer() {
         cadastreRetry.schedule();
         return;
       }
-      if (sourceId?.startsWith("overlay-vector-")) {
+      if (
+        sourceId?.startsWith("overlay-vector-") ||
+        sourceId?.startsWith("summary-vector-")
+      ) {
         vectorRetry.schedule();
         return;
       }
@@ -623,21 +592,39 @@ export default function MapExplorer() {
             { layers: visiblePointLayers },
           )
         : [];
-      const aggregateCandidates = visiblePointLayers.length
-        ? m
-            .queryRenderedFeatures(
-              [
-                [event.point.x - 28, event.point.y - 28],
-                [event.point.x + 28, event.point.y + 28],
-              ],
-              { layers: visiblePointLayers },
-            )
-            .filter(
-              (feature) =>
-                feature.properties?.cluster &&
-                feature.geometry.type === "Point",
-            )
+      const visibleSummaries = [
+        "notableTrees",
+        "pollutionHistorical",
+        "natureMonuments",
+        "degradedBuildings",
+        "buildings",
+      ]
+        .filter(
+          (kind) =>
+            (kind === "buildings"
+              ? buildingsRef.current
+              : overlaysRef.current[kind]) &&
+            m.getLayer(`${kind}-vector-summary`),
+        )
+        .map((kind) => `${kind}-vector-summary`);
+      const clickedSummaries = visibleSummaries.length
+        ? m.queryRenderedFeatures(
+            [
+              [event.point.x - 6, event.point.y - 6],
+              [event.point.x + 6, event.point.y + 6],
+            ],
+            { layers: visibleSummaries },
+          )
         : [];
+      // Only expand a dot the user actually clicked, not a nearby invisible cell.
+      const aggregateCandidates = [
+        ...clickedPoints,
+        ...clickedSummaries,
+      ].filter(
+        (feature) =>
+          (feature.properties?.cluster || feature.properties?.aggregate) &&
+          feature.geometry.type === "Point",
+      );
       aggregateCandidates.sort((a, b) => {
         const distance = (feature: typeof a) => {
           const point = m.project(
@@ -648,14 +635,14 @@ export default function MapExplorer() {
         return distance(a) - distance(b);
       });
       const cluster = aggregateCandidates[0];
-      if (cluster && cluster.geometry.type === "Point") {
-        const clusterSource = m.getSource(cluster.layer.id) as GeoJSONSource;
+      if (
+        cluster &&
+        cluster.geometry.type === "Point" &&
+        m.getZoom() < m.getMaxZoom() - 0.05
+      ) {
         const expansionZoom =
-          cluster.properties.cluster_id !== undefined
-            ? await clusterSource.getClusterExpansionZoom(
-                Number(cluster.properties.cluster_id),
-              )
-            : Number(cluster.properties.expansionZoom) || 12;
+          Number(cluster.properties.expansionZoom) ||
+          Math.floor(m.getZoom()) + 2;
         m.easeTo({
           center: cluster.geometry.coordinates as [number, number],
           zoom: Math.min(
@@ -668,7 +655,9 @@ export default function MapExplorer() {
       const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
       for (const feature of clickedPoints) {
         const kind = feature.layer.id;
-        const result = propertyFeatureInspection(feature.properties);
+        const result =
+          groupedPointInspection(feature.properties) ??
+          propertyFeatureInspection(feature.properties);
         const previous = pointResults[kind] ?? { items: [], limited: false };
         if (!previous.items.some((item) => item.id === result.items[0].id)) {
           if (previous.items.length < 6) previous.items.push(...result.items);
@@ -865,6 +854,9 @@ export default function MapExplorer() {
       inspectRequest.current?.abort();
       cadastreRetry.dispose();
       vectorRetry.dispose();
+      pointRetry.dispose();
+      retryPoints.current = null;
+      window.removeEventListener("online", reconnect);
       retryCadastre.current = null;
       retryVectors.current = null;
       cancelAnimationFrame(previewFrame);
@@ -1076,6 +1068,7 @@ export default function MapExplorer() {
             overlaysRef.current,
             `overlay-vector-${index}`,
             vectorRevision > 0,
+            () => retryVectors.current?.(),
           );
           publish(installed, available);
         })
@@ -1096,12 +1089,64 @@ export default function MapExplorer() {
   }, [ready, vectorRevision]);
 
   useEffect(() => {
+    if (!ready || !map.current) return;
+    const abort = new AbortController();
+    void fetch("/api/v1/map/vector-summaries/manifest", {
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Overview source unavailable");
+        return response.json();
+      })
+      .then((manifest) => {
+        if (!abort.signal.aborted) setSummaryMetadata(summaryLayers(manifest));
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) retryVectors.current?.();
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setSummaryChecked(true);
+      });
+    return () => abort.abort();
+  }, [ready, vectorRevision]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const retry = vectorRevision > summaryRetryRevision.current;
+    summaryRetryRevision.current = vectorRevision;
+    const installed = installVectorSummaries(
+      map.current,
+      summaryMetadata,
+      { ...overlays, buildings },
+      retry,
+      () => retryVectors.current?.(),
+    );
+    setSummaryKinds(new Set(installed));
+  }, [ready, summaryMetadata, overlays, buildings, vectorRevision]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !m) return;
+    for (const kind of ["notableTrees", "pollutionHistorical"]) {
+      const id = `${kind}-vector-point`;
+      const summary = summaryMetadata.find((layer) => layer.id === kind);
+      if (m.getLayer(id))
+        m.setLayerZoomRange(
+          id,
+          summaryKinds.has(kind) ? (summary?.replaceNativePointsBelow ?? 4) : 4,
+          24,
+        );
+    }
+  }, [ready, vectorOverlays, summaryKinds, summaryMetadata]);
+
+  useEffect(() => {
     if (
       cadastreChecked &&
+      summaryChecked &&
       checkedVectorOverlays.size === vectorOverlayKinds.current.size
     )
       mapPerformance.current?.sourcesReady();
-  }, [cadastreChecked, checkedVectorOverlays]);
+  }, [cadastreChecked, checkedVectorOverlays, summaryChecked]);
 
   useEffect(() => {
     const m = map.current;
@@ -1278,8 +1323,14 @@ export default function MapExplorer() {
     const m = map.current;
     const abort = new AbortController();
     const finishTiming = mapPerformance.current?.beginData();
+    const cancel = () => {
+      abort.abort();
+      finishTiming?.();
+    };
+    m.on("movestart", cancel);
     // Effects run after moveend or a toggle, so no additional debounce is needed.
     const load = () => {
+      if (m.isMoving()) return finishTiming?.();
       const bounds = m.getBounds();
       const plan = planPropertyViewport(
         [
@@ -1292,6 +1343,7 @@ export default function MapExplorer() {
       );
       const queryZoom = plan.status === "ready" ? plan.queryZoom : m.getZoom();
       const jobs: (() => Promise<void>)[] = [];
+      let needsRetry = false;
       for (const kind of pointLayerKinds) {
         const layer = MAP_LAYERS[kind];
         const source = m.getSource(kind) as GeoJSONSource;
@@ -1305,24 +1357,20 @@ export default function MapExplorer() {
           continue;
         }
         if (plan.status !== "ready") continue;
-        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500", zoom: String(queryZoom) })}`;
+        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500", zoom: String(queryZoom), v: "2" })}`;
         const publish = (
           data: GeoJSON.FeatureCollection & {
             limited?: boolean;
             mode?: string;
             total?: number;
+            detailComplete?: boolean;
           },
         ) => {
           if (abort.signal.aborted) return;
           source.setData(data);
           setPointLayerStatus((previous) => ({
             ...previous,
-            [kind]:
-              data.mode === "overview"
-                ? `${format.format(data.total ?? 0)} objekti Latvijā · grupēti kartē`
-                : data.limited
-                  ? "Parādīta daļa objektu. Pietuvini karti, lai redzētu pārējos."
-                  : `${data.features.length} ielādēti objekti`,
+            [kind]: pointLayerSummary(data),
           }));
         };
         const cached = findMapViewport(
@@ -1340,12 +1388,12 @@ export default function MapExplorer() {
           [kind]: "Ielādē objektus…",
         }));
         jobs.push(() =>
-          fetch(url, { signal: abort.signal })
+          fetch(url, {
+            signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]),
+          })
             .then(async (response) => {
               if (!response.ok)
-                throw new Error(
-                  "Avots pašlaik neatbild. Pamēģini pārslēgt slāni.",
-                );
+                throw new Error("Avots pašlaik neatbild. Mēģinām vēlreiz…");
               const data = await response.json();
               if (
                 data.type !== "FeatureCollection" ||
@@ -1363,23 +1411,29 @@ export default function MapExplorer() {
               );
               publish(data);
             })
-            .catch((error) => {
-              if (!abort.signal.aborted)
+            .catch(() => {
+              if (!abort.signal.aborted) {
                 setPointLayerStatus((previous) => ({
                   ...previous,
-                  [kind]: error.message,
+                  [kind]: "Slāni neizdevās atjaunot. Mēģinām vēlreiz…",
                 }));
+                needsRetry = true;
+              }
             }),
         );
       }
-      void loadMapViewports(jobs, abort.signal).finally(finishTiming);
+      void loadMapViewports(jobs, abort.signal).finally(() => {
+        finishTiming?.();
+        // A failing sibling must not repeatedly cancel healthy in-flight loads.
+        if (needsRetry && !abort.signal.aborted) retryPoints.current?.();
+      });
     };
     load();
     return () => {
-      abort.abort();
-      finishTiming?.();
+      cancel();
+      m.off("movestart", cancel);
     };
-  }, [overlays, ready, viewRevision]);
+  }, [overlays, ready, viewRevision, pointRevision]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;

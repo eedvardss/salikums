@@ -24,12 +24,18 @@ export async function loadMapViewports(
   signal: AbortSignal,
 ) {
   let next = 0;
+  const failures: { index: number; error: unknown }[] = [];
   await Promise.all(
     Array.from({ length: Math.min(3, jobs.length) }, async () => {
       while (!signal.aborted && next < jobs.length) {
-        const job = jobs[next++];
-        await job();
+        const index = next++;
+        try {
+          await jobs[index]();
+        } catch (error) {
+          if (!signal.aborted) failures.push({ index, error });
+        }
       }
     }),
   );
+  return failures.sort((a, b) => a.index - b.index);
 }

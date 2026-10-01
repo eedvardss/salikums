@@ -3,6 +3,9 @@
 Country views use cached, bounded grids of source object counts; close views use
 source coordinates. Older construction cases are not proof of current works.
 """
+import asyncio
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
 from collections import OrderedDict
 from datetime import datetime, timezone
 import json
@@ -13,7 +16,7 @@ from urllib.parse import urlencode
 from typing import Literal
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request as ASGIRequest
 from fastapi.responses import JSONResponse, Response
 
 router = APIRouter()
@@ -41,6 +44,9 @@ _LOCK = threading.Lock()
 _FETCHES = threading.BoundedSemaphore(4)
 _TTL = 900
 _MAX_BYTES = 2 * 1024 * 1024
+_POINT_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="property-query")
+_POINT_PENDING = {}
+_POINT_WAITERS = {}
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -283,18 +289,17 @@ def build_property_snapshot(kind):
     return map_property_index.publish(kind, _snapshot_pages(kind), _collection([], _LATVIA, 500, kind)['source'])
 
 
-def _snapshot_result(kind, bounds, limit, overview, grid):
+def _snapshot_result(kind, bounds, limit, zoom):
     from . import map_property_index
-    snapshot = map_property_index.read(kind, bounds, limit, grid if overview else None)
+    snapshot = map_property_index.read_complete(kind,bounds,limit,zoom)
     map_property_index.refresh(kind, build_property_snapshot)
     if snapshot is None:
         return None
-    records, source = snapshot
-    if overview:
-        result = _overview_collection(records, kind, grid)
-    else:
-        result = _collection([], bounds, limit, kind)
-        result.update(features=records[:limit], limited=len(records) > limit, mode="detail")
+    representation,source=snapshot
+    result=_collection([],bounds,limit,kind)
+    result.update(representation)
+    if representation['aggregates']:
+        result['source']['note']+=' Punkti grupēti pieprasītajā kartes apgabalā; skaits ietver visus šajā apgabalā indeksētos objektus.'
     result['source'].update({key: value for key, value in source.items() if key != 'note'})
     return result
 
@@ -319,14 +324,66 @@ def _save_response(key, result, ttl):
 
 
 @router.get("/api/v1/map/property-layers/{kind}")
-def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"], bbox: str = Query(max_length=120), limit: int = Query(default=500, ge=1, le=500), zoom: float = Query(default=14, ge=0, le=24)):
+async def new_buildings(kind: Literal["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"], bbox: str = Query(max_length=120), limit: int = Query(default=500, ge=1, le=500), zoom: float = Query(default=14, ge=0, le=24), request: ASGIRequest = None):
+    _bbox(bbox)  # Reject malformed requests before entering the bounded queue.
+    key=(kind,bbox,limit,zoom)
+    with _LOCK:
+        future=_POINT_PENDING.get(key)
+        if future is None:
+            if len(_POINT_PENDING)>=64:
+                raise HTTPException(503,"Kartes dati tiek ielādēti. Mēģiniet vēlreiz.",headers={"Retry-After":"1"})
+            future=_POINT_POOL.submit(_property_response,kind,bbox,limit,zoom)
+            _POINT_PENDING[key]=future
+        _POINT_WAITERS[future]=_POINT_WAITERS.get(future,0)+1
+    def finished(completed):
+        with _LOCK:
+            if _POINT_PENDING.get(key) is completed:_POINT_PENDING.pop(key,None)
+    future.add_done_callback(finished)
+    delivery=asyncio.shield(asyncio.wrap_future(future))
+    async def disconnected():
+        while True:
+            message=await request.receive()
+            if message['type']=='http.disconnect':return
+    monitor=asyncio.create_task(disconnected()) if request is not None else None
+    try:
+        if monitor is not None:
+            done,_=await asyncio.wait((delivery,monitor),return_when=asyncio.FIRST_COMPLETED)
+            if monitor in done:
+                # Uvicorn delivers disconnect through ASGI; it need not cancel
+                # the route task. Release this waiter without sending data.
+                return Response(status_code=499)
+        return await delivery
+    except HTTPException:raise
+    except Exception:
+        raise HTTPException(503,"Kartes dati šobrīd nav pieejami. Mēģiniet vēlreiz.",headers={"Retry-After":"1"}) from None
+    finally:
+        if monitor is not None:
+            monitor.cancel()
+            with suppress(asyncio.CancelledError,Exception):await monitor
+        if delivery.done() and not delivery.cancelled():delivery.exception()
+        else:delivery.cancel()
+        with _LOCK:
+            remaining=_POINT_WAITERS.get(future,1)-1
+            if remaining:_POINT_WAITERS[future]=remaining
+            else:
+                _POINT_WAITERS.pop(future,None)
+                # Detach queued work before cancellation callbacks run: a new
+                # requester must never attach to the future we are cancelling.
+                if not future.running() and _POINT_PENDING.get(key) is future:
+                    _POINT_PENDING.pop(key,None)
+        # Do not cancel shared active work, but discard stale queued viewport jobs
+        # after the last browser requester goes away. cancel invokes callbacks.
+        if not remaining:future.cancel()
+
+
+def _property_response(kind,bbox,limit,zoom):
     bounds = _bbox(bbox)
     west, south, east, north = bounds
     if east < 20.9 or west > 28.3 or north < 55.6 or south > 58.15:
         return JSONResponse(_collection([], bounds, limit, kind))
     overview = zoom < 12 or east - west > 0.5 or north - south > 0.35
     grid = _overview_grid(zoom)
-    snapshot = _snapshot_result(kind, bounds, limit, overview, grid)
+    snapshot = _snapshot_result(kind, bounds, limit, zoom)
     if snapshot is not None:
         return JSONResponse(snapshot, headers={"Cache-Control": "public, max-age=300"})
     key = (kind, "overview", grid) if overview else (kind, bounds, limit)

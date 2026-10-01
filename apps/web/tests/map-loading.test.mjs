@@ -12,11 +12,13 @@ function deferred() {
 }
 
 test("six enabled viewport layers stay below backend concurrency and all finish", async () => {
-  let active = 0, peak = 0, finished = 0;
+  let active = 0,
+    peak = 0,
+    finished = 0;
   const jobs = Array.from({ length: 6 }, () => async () => {
     active++;
     peak = Math.max(peak, active);
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise((resolve) => setImmediate(resolve));
     active--;
     finished++;
   });
@@ -28,9 +30,33 @@ test("six enabled viewport layers stay below backend concurrency and all finish"
 test("obsolete viewport jobs never start after cancellation", async () => {
   const abort = new AbortController();
   let started = 0;
-  const jobs = Array.from({ length: 6 }, () => async () => { started++; abort.abort(); });
+  const jobs = Array.from({ length: 6 }, () => async () => {
+    started++;
+    abort.abort();
+  });
   await loadMapViewports(jobs, abort.signal);
   assert.equal(started, 1);
+});
+
+test("adversarial failing jobs cannot strand independent queued layers", async () => {
+  const started = [];
+  let active = 0,
+    peak = 0;
+  const jobs = Array.from({ length: 30 }, (_, index) => async () => {
+    started.push(index);
+    active++;
+    peak = Math.max(active, peak);
+    await new Promise((resolve) => setImmediate(resolve));
+    active--;
+    if (index % 3 === 0) throw new Error(`failure-${index}`);
+  });
+  const failures = await loadMapViewports(jobs, new AbortController().signal);
+  assert.equal(started.length, 30);
+  assert.equal(peak, 3);
+  assert.deepEqual(
+    failures.map((item) => item.index),
+    [0, 3, 6, 9, 12, 15, 18, 21, 24, 27],
+  );
 });
 
 test("a fast cadastral result is published before a slow planning request finishes", async () => {

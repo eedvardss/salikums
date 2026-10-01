@@ -240,12 +240,26 @@ class VectorStore:
             finally:db.close()
 
     def detail_get(self,key):
+        cache_path=self.path.with_suffix('.tiles.sqlite')
+        if not cache_path.is_file():return None
         try:
-            with self.detail_cache() as db:
-                row=db.execute('SELECT data FROM tiles WHERE key=?',(key,)).fetchone()
-                if row:
-                    db.execute('UPDATE tiles SET touched=? WHERE key=?',(time.time(),key))
-                    return row[0]
+            # WAL readers need neither the writer mutex nor a write transaction.
+            # A busy detail writer must not occupy all shared cache-read threads.
+            db=sqlite3.connect(f'file:{cache_path}?mode=ro',uri=True,timeout=0)
+            try:row=db.execute('SELECT data,touched FROM tiles WHERE key=?',(key,)).fetchone()
+            finally:db.close()
+            if row:
+                # Refresh LRU age opportunistically, at most once per minute.
+                # A skipped touch only affects eviction priority, never delivery.
+                if time.time()-row[1]>60 and self.disk_lock.acquire(blocking=False):
+                    try:
+                        touch=sqlite3.connect(f'file:{cache_path}?mode=rw',uri=True,timeout=0)
+                        try:
+                            touch.execute('UPDATE tiles SET touched=? WHERE key=?',(time.time(),key));touch.commit()
+                        finally:touch.close()
+                    except (OSError,sqlite3.Error):pass
+                    finally:self.disk_lock.release()
+                return row[0]
         except (OSError,sqlite3.Error):pass
         return None
 
@@ -268,6 +282,12 @@ class VectorStore:
             meta=dict(db.execute('SELECT key,value FROM metadata'))
             if meta.get('complete')!='true':raise HTTPException(503,'Vektoru dati vēl nav sagatavoti.')
             if self.generation(meta.get('generation',''))!=generation:raise HTTPException(404,'Datu versija ir mainījusies.')
+            with self.lock:
+                key=(generation,z,x,y)
+                data=self.cache.get(key)
+                if data is not None:
+                    self.cache.move_to_end(key)
+                    return data
             if disk.is_file():return disk.read_bytes()
             return self.detail_get(f'{generation}/{z}/{x}/{y}') if z>10 else None
 
@@ -287,12 +307,15 @@ class VectorStore:
             # National overview files are finite; arbitrary detail persists in a
             # bounded LRU SQLite cache so process restarts keep visited places.
             if z<=10:
+                temp=None
                 try:
                     disk.parent.mkdir(parents=True,exist_ok=True)
                     with tempfile.NamedTemporaryFile(dir=disk.parent,delete=False) as handle:
-                        handle.write(data);temp=Path(handle.name)
+                        temp=Path(handle.name);handle.write(data)
                     temp.replace(disk)
                 except OSError:pass
+                finally:
+                    if temp is not None:temp.unlink(missing_ok=True)
             else:self.detail_put(key,data)
             return data
 
@@ -306,8 +329,6 @@ class VectorStore:
                 {'name':kind,'features':[]} for kind in self.layer_names]),mtime=0));return result
         key=(generation,z,x,y)
         with self.lock:
-            if key in self.cache:
-                self.cache.move_to_end(key);result=Future();result.set_result(self.cache[key]);return result
             if key in self.flights:return self.flights[key]
             if len(self.flights)>=256:raise HTTPException(503,'Karte ir noslogota.')
             future=Future()

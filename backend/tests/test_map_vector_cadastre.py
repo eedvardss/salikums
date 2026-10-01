@@ -245,3 +245,45 @@ def test_failed_cadastre_preparation_keeps_previous_marker(fixture_db,monkeypatc
     monkeypatch.setattr(Path,'replace',fail)
     with pytest.raises(OSError):warmer.warm(16,16,1,True)
     assert json.loads(marker.read_text())=={'generation':'previous'}
+
+
+def test_cancelled_cadastre_waiters_do_not_cancel_shared_work(fixture_db,monkeypatch):
+    import asyncio,threading
+    release=threading.Event();started=threading.Event();calls=0;original=tiles.encode_tile
+    def slow(*args,**kwargs):
+        nonlocal calls
+        calls+=1;started.set();assert release.wait(3)
+        return original(*args,**kwargs)
+    monkeypatch.setattr(tiles,'encode_tile',slow)
+    async def exercise():
+        tasks=[asyncio.create_task(tiles.get_tile_async(fixture_db,16,37168,20018)) for _ in range(32)]
+        for _ in range(200):
+            if started.is_set():break
+            await asyncio.sleep(.005)
+        assert started.is_set()
+        for task in tasks[:24]:task.cancel()
+        await asyncio.gather(*tasks[:24],return_exceptions=True)
+        release.set();responses=await asyncio.gather(*tasks[24:])
+        assert len({response.body for response in responses})==1 and calls==1
+    try:asyncio.run(exercise())
+    finally:release.set()
+    assert not tiles._FLIGHTS and tiles._ENCODING==0
+
+
+def test_cadastre_shared_failure_allows_retry(fixture_db,monkeypatch):
+    import threading
+    release=threading.Event();started=threading.Event();calls=0;original=tiles.encode_tile
+    def fail_once(*args,**kwargs):
+        nonlocal calls
+        calls+=1
+        if calls==1:
+            started.set();assert release.wait(3);raise ValueError('Injected encoder failure')
+        return original(*args,**kwargs)
+    monkeypatch.setattr(tiles,'encode_tile',fail_once)
+    first=tiles._tile_future(fixture_db,16,37168,20018);assert started.wait(2)
+    assert all(tiles._tile_future(fixture_db,16,37168,20018) is first for _ in range(32))
+    release.set()
+    with pytest.raises(ValueError,match='Injected'):first.result(timeout=3)
+    assert not tiles._FLIGHTS and tiles._ENCODING==0
+    assert tiles.get_tile(fixture_db,16,37168,20018).body
+    assert calls==2

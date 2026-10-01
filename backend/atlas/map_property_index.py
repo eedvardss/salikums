@@ -3,6 +3,7 @@
 Only normalized map features are retained. No owner/person fields are imported.
 The serving path never downloads records or deserializes a national collection.
 """
+from collections import OrderedDict
 from contextlib import closing
 from datetime import datetime, timezone
 import json
@@ -21,6 +22,8 @@ MAX_BYTES = 800 * 1024 * 1024
 TTL = 24 * 3600
 _LOCKS = {kind: threading.Lock() for kind in KINDS}
 _RETRIES = {}
+_READ_CACHE = OrderedDict()
+_READ_LOCK = threading.Lock()
 
 
 def _path(kind):
@@ -73,8 +76,11 @@ def _publish(kind, pages, source):
                 db.commit()
             metadata = dict(source, fetchedAt=started, indexedAt=datetime.now(timezone.utc).isoformat(), delivery='local-spatial-index')
             db.execute('INSERT INTO metadata VALUES (?)', (json.dumps(metadata),))
+            db.execute("CREATE UNIQUE INDEX feature_source_identity ON features(json_extract(payload, '$.id'))")
             db.execute('CREATE INDEX feature_date ON features(date)')
             db.execute('CREATE INDEX feature_map_sort ON features(id,lng,lat,date)')
+            _prepare_country(db)
+            _prepare_cells(db)
             for dx, dy in ((.25, .15), (.1, .06)):
                 db.execute("INSERT INTO overview SELECT ?, ?, CAST(lng / ? AS INT), CAST(lat / ? AS INT), count(DISTINCT json_extract(payload, '$.id')) FROM features GROUP BY 3, 4", (dx, dy, dx, dy))
             db.commit()
@@ -122,12 +128,150 @@ def read(kind, bounds, limit, grid=None):
         return features, metadata
 
 
+_COUNTRY=(20.9,55.6,28.3,58.15)
+
+
+def _prepare_country(db):
+    """Small durable exact-centroid aggregates; never downloaded on navigation."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='viewport_country'").fetchone():return
+    west,south,east,north=_COUNTRY;side=22;dx=(east-west)/side;dy=(north-south)/side
+    db.execute('CREATE TABLE viewport_country(x INTEGER,y INTEGER,count INTEGER,lng REAL,lat REAL,id INTEGER,minlng REAL,maxlng REAL,minlat REAL,maxlat REAL)')
+    db.execute('INSERT INTO viewport_country SELECT min(?,CAST((lng-?)/? AS INT)) AS gx,min(?,CAST((lat-?)/? AS INT)) AS gy,count(*),avg(lng),avg(lat),min(id),min(lng),max(lng),min(lat),max(lat) FROM features INDEXED BY feature_map_sort GROUP BY gx,gy ORDER BY gx,gy',
+               (side-1,west,dx,side-1,south,dy))
+
+
+
+def _prepare_cells(db):
+    """Exact source-object counts/sums at eleven nested regional resolutions."""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='viewport_cells_v1'").fetchone():return
+    db.execute('CREATE TABLE viewport_cells_v1(level INTEGER,x INTEGER,y INTEGER,count INTEGER,sumlng REAL,sumlat REAL,id INTEGER,minlng REAL,maxlng REAL,minlat REAL,maxlat REAL,PRIMARY KEY(level,x,y)) WITHOUT ROWID')
+    west,south,east,north=_COUNTRY;n=1024;dx=(east-west)/n;dy=(north-south)/n
+    db.execute('INSERT INTO viewport_cells_v1 SELECT 10,min(?,CAST((lng-?)/? AS INT)) AS gx,min(?,CAST((lat-?)/? AS INT)) AS gy,count(*),sum(lng),sum(lat),min(id),min(lng),max(lng),min(lat),max(lat) FROM features INDEXED BY feature_map_sort GROUP BY gx,gy',
+               (n-1,west,dx,n-1,south,dy))
+    for level in range(9,-1,-1):
+        db.execute('INSERT INTO viewport_cells_v1 SELECT ?,x/2,y/2,sum(count),sum(sumlng),sum(sumlat),min(id),min(minlng),max(maxlng),min(minlat),max(maxlat) FROM viewport_cells_v1 WHERE level=? GROUP BY x/2,y/2',(level,level+1))
+
+
+def _regional_rows(db,bounds,limit):
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='viewport_cells_v1'").fetchone():return None
+    west,south,east,north=bounds;cw,cs,ce,cn=_COUNTRY
+    for level in range(10,-1,-1):
+        n=2**level;dx=(ce-cw)/n;dy=(cn-cs)/n
+        x0=max(0,min(n-1,math.floor((west-cw)/dx)));x1=max(0,min(n-1,math.floor((east-cw)/dx)))
+        y0=max(0,min(n-1,math.floor((south-cs)/dy)));y1=max(0,min(n-1,math.floor((north-cs)/dy)))
+        if (x1-x0+1)*(y1-y0+1)<=limit:break
+    # At street scales the finest prepared cells are still too coarse. Keep
+    # adaptive raw-coordinate detail rather than freezing nearby points together.
+    if level==10 and (east-west<4*dx or north-south<4*dy):return None
+    cells=db.execute('SELECT x,y,count,sumlng,sumlat,id,minlng,maxlng,minlat,maxlat FROM viewport_cells_v1 WHERE level=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY x,y',(level,x0,x1,y0,y1)).fetchall()
+    rows=[]
+    for x,y,count,sumlng,sumlat,fid,minlng,maxlng,minlat,maxlat in cells:
+        if minlng>=west and maxlng<=east and minlat>=south and maxlat<=north:
+            rows.append((x,y,count,sumlng/count,sumlat/count,fid,minlng,maxlng,minlat,maxlat));continue
+        if maxlng<west or minlng>east or maxlat<south or minlat>north:continue
+        left=max(west,cw+x*dx);right=min(east,cw+(x+1)*dx);bottom=max(south,cs+y*dy);top=min(north,cs+(y+1)*dy)
+        # Exact coordinates and original grid identity remove both float32 RTree
+        # padding and double counting on inclusive cell boundaries.
+        row=db.execute('SELECT count(*),avg(f.lng),avg(f.lat),min(f.id),min(f.lng),max(f.lng),min(f.lat),max(f.lat) FROM locations l CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id WHERE l.east>=? AND l.west<=? AND l.north>=? AND l.south<=? AND f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ? AND min(?,CAST((f.lng-?)/? AS INT))=? AND min(?,CAST((f.lat-?)/? AS INT))=?',
+                       (left,right,bottom,top,left,right,bottom,top,n-1,cw,dx,x,n-1,cs,dy,y)).fetchone()
+        if row[0]:rows.append((x,y,*row))
+    return rows,(cw,cs,ce,cn),dx,dy
+
+
+def _with_zoom(pair,zoom):
+    result,source=pair
+    if not result['aggregates']:return pair
+    features=[{**f,'properties':{**f['properties'],'expansionZoom':min(24,math.floor(zoom)+2)}} if f['properties'].get('aggregate') else f for f in result['features']]
+    return {**result,'features':features},source
+
+
+def read_complete(kind,bounds,limit=500,zoom=14):
+    """Every indexed object in the requested bounds has a visible representative.
+
+    Dense views use bounded viewport cells instead of returning the first N rows.
+    Cell centroids are averages of included records, so a clipped edge cell never
+    moves its representative outside the requested viewport.
+    """
+    path=_path(kind)
+    try:stat=path.stat()
+    except FileNotFoundError:return None
+    limit=max(1,min(int(limit),500));bounds=tuple(bounds);zoom=float(zoom)
+    key=(kind,stat.st_ino,stat.st_mtime_ns,stat.st_size,bounds,limit)
+    with _READ_LOCK:
+        cached=_READ_CACHE.get(key)
+        if cached is not None:
+            _READ_CACHE.move_to_end(key);return _with_zoom(cached,zoom)
+    west,south,east,north=bounds
+    with closing(sqlite3.connect(f'file:{path}?mode=ro',uri=True,timeout=2)) as db:
+        deadline=time.monotonic()+4
+        db.set_progress_handler(lambda:int(time.monotonic()>deadline),10000)
+        db.execute('BEGIN')
+        source=json.loads(db.execute('SELECT value FROM metadata').fetchone()[0])
+        where='l.east>=? AND l.west<=? AND l.north>=? AND l.south<=? AND f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?'
+        params=(west,east,south,north,west,east,south,north)
+        base=' FROM locations l CROSS JOIN features f ON f.id=l.id WHERE '+where
+        # A covering coordinate index avoids loading large payloads just to count.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_map_sort'").fetchone():
+            base=' FROM locations l CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id WHERE '+where
+            if (east-west)*(north-south)>4:
+                base=' FROM features f INDEXED BY feature_map_sort WHERE f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?'
+                params=(west,east,south,north)
+        country_rows=None
+        if limit>=484 and west<=_COUNTRY[0] and south<=_COUNTRY[1] and east>=_COUNTRY[2] and north>=_COUNTRY[3] and db.execute("SELECT 1 FROM sqlite_master WHERE name='viewport_country'").fetchone():
+            country_rows=db.execute('SELECT * FROM viewport_country ORDER BY x,y').fetchall()
+        prepared=_regional_rows(db,bounds,limit) if country_rows is None else None
+        if prepared is not None:country_rows=prepared[0]
+        identities=[None]*(limit+1) if country_rows and sum(row[2] for row in country_rows)>limit else db.execute('SELECT f.id'+base+' LIMIT ?',(*params,limit+1)).fetchall()
+        if len(identities)<=limit:
+            ids=[row[0] for row in identities]
+            rows=db.execute('SELECT payload FROM features WHERE id IN ('+','.join('?' for _ in ids)+') ORDER BY date DESC,id',ids).fetchall() if ids else []
+            features=[json.loads(row[0]) for row in rows]
+            # Legacy snapshots may predate uniqueness validation.
+            features=list({str(f['id']):f for f in features}.values())
+            result={'features':features,'total':len(features),'aggregates':False,'mode':'detail','detailComplete':True}
+        else:
+            side=max(1,math.isqrt(limit));cw,cs,ce,cn=_COUNTRY if country_rows is not None else bounds
+            dx=(ce-cw)/side;dy=(cn-cs)/side
+            if prepared is not None:_,(cw,cs,ce,cn),dx,dy=prepared
+            unique=bool(db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_source_identity'").fetchone())
+            count='count(*)' if unique else "count(DISTINCT json_extract(f.payload,'$.id'))"
+            if not unique:base=base.replace(' INDEXED BY feature_map_sort','')
+            query=('SELECT min(?,CAST((f.lng-?)/? AS INT)) AS gx,min(?,CAST((f.lat-?)/? AS INT)) AS gy,'+count+
+                   ',avg(f.lng),avg(f.lat),min(f.id),min(f.lng),max(f.lng),min(f.lat),max(f.lat)'+base+' GROUP BY gx,gy ORDER BY gx,gy')
+            rows=country_rows if country_rows is not None else db.execute(query,(side-1,west,dx,side-1,south,dy,*params)).fetchall()
+            singles=[row[5] for row in rows if row[2]==1]
+            single_features={row[0]:json.loads(row[1]) for row in db.execute('SELECT id,payload FROM features WHERE id IN ('+','.join('?' for _ in singles)+')',singles)} if singles else {}
+            features=[]
+            for x,y,count,lng,lat,fid,minlng,maxlng,minlat,maxlat in rows:
+                if count==1:features.append(single_features[fid]);continue
+                features.append({'type':'Feature','id':f'aggregate:{x}:{y}',
+                    'geometry':{'type':'Point','coordinates':[max(west,min(east,lng)),max(south,min(north,lat))]},
+                    'properties':{'cluster':True,'aggregate':True,'count':count,'point_count':count,'title':f'{count} objekti',
+                        'coincident':minlng==maxlng and minlat==maxlat,
+                        'cellWest':max(west,cw+x*dx),'cellSouth':max(south,cs+y*dy),
+                        'cellEast':min(east,cw+(x+1)*dx),'cellNorth':min(north,cs+(y+1)*dy)}})
+            result={'features':features,'total':sum(row[2] for row in rows),'aggregates':any(f['properties'].get('aggregate') for f in features),
+                    'mode':'adaptive','detailComplete':False}
+        result.update(complete=True,limited=False,limit=limit,countScope='objects',coverageBounds=list(bounds))
+        pair=(result,source)
+    current=path.stat()
+    if (current.st_ino,current.st_mtime_ns,current.st_size)!=(stat.st_ino,stat.st_mtime_ns,stat.st_size):return _with_zoom(pair,zoom)
+    with _READ_LOCK:
+        _READ_CACHE[key]=pair;_READ_CACHE.move_to_end(key)
+        while len(_READ_CACHE)>32:_READ_CACHE.popitem(last=False)
+    return _with_zoom(pair,zoom)
+
+
 def prepare_query_index(kind):
     """One-time, local migration for already complete point snapshots."""
     path = _path(kind)
     if path.exists():
         with closing(sqlite3.connect(path, timeout=30)) as db:
+            db.execute('BEGIN IMMEDIATE')
             db.execute('CREATE INDEX IF NOT EXISTS feature_map_sort ON features(id,lng,lat,date)')
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS feature_source_identity ON features(json_extract(payload, '$.id'))")
+            _prepare_country(db)
+            _prepare_cells(db)
             db.commit()
 
 

@@ -169,10 +169,13 @@ def _generate(generation,z,x,y):
         data=encode_tile(z,x,y,connection=db)
     disk=tile_path(generation,z,x,y)
     disk.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=disk.parent,delete=False) as handle:
-        handle.write(data);temp=Path(handle.name)
-    try:temp.replace(disk)
-    finally:temp.unlink(missing_ok=True)
+    temp=None
+    try:
+        with tempfile.NamedTemporaryFile(dir=disk.parent,delete=False) as handle:
+            temp=Path(handle.name);handle.write(data)
+        temp.replace(disk)
+    finally:
+        if temp is not None:temp.unlink(missing_ok=True)
     return data
 
 

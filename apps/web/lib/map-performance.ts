@@ -1,5 +1,13 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 
+const MAX_MEASURES = 1000;
+
+function measureBounded(name: string, options: PerformanceMeasureOptions) {
+  if (performance.getEntriesByName(name, "measure").length >= MAX_MEASURES)
+    performance.clearMeasures(name);
+  performance.measure(name, options);
+}
+
 /** Development timings include source discovery, API data, worker tiles and paint. */
 export function measureMapReadiness(map: MapLibreMap) {
   const noop = () => {};
@@ -14,20 +22,18 @@ export function measureMapReadiness(map: MapLibreMap) {
   let active = true;
   const tileStarts = new Map<string, number>();
   map.on("sourcedataloading", (event) => {
-    if (!event.coord) return;
-    if (tileStarts.size > 1000) tileStarts.clear();
+    if (!active || !event.coord) return;
+    if (tileStarts.size >= 1000) tileStarts.clear();
     tileStarts.set(`${event.sourceId}/${event.coord.key}`, performance.now());
   });
   map.on("sourcedata", (event) => {
-    if (!event.coord) return;
+    if (!active || !event.coord) return;
     const key = `${event.sourceId}/${event.coord.key}`;
     const start = tileStarts.get(key);
     if (start === undefined) return;
     tileStarts.delete(key);
-    if (performance.getEntriesByName("salikums-map:tile-ready").length > 1000)
-      performance.clearMeasures("salikums-map:tile-ready");
     const timings = event.resourceTiming ?? event.tile?.resourceTiming ?? [];
-    performance.measure("salikums-map:tile-ready", {
+    measureBounded("salikums-map:tile-ready", {
       start,
       end: performance.now(),
       detail: {
@@ -53,7 +59,7 @@ export function measureMapReadiness(map: MapLibreMap) {
     if (!active || !sourcesReady || dataRequests || !pending || !map.loaded())
       return;
     const now = performance.now();
-    performance.measure(
+    measureBounded(
       initial ? "salikums-map:first-render" : "salikums-map:view-ready",
       {
         start: started,
@@ -77,6 +83,7 @@ export function measureMapReadiness(map: MapLibreMap) {
   map.on("idle", record);
   map.on("remove", () => {
     active = false;
+    tileStarts.clear();
   });
   return {
     sourcesReady: () => {

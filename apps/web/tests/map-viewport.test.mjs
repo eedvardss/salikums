@@ -181,11 +181,11 @@ test("whole Latvia selects bounded national aggregates instead of rejecting the 
   const plan = planPropertyViewport([19, 54, 30, 60], 6);
   assert.equal(plan.status, "ready");
   assert.equal(plan.overview, true);
-  assert.deepEqual(plan.query, [20.9, 55.6, 28.3, 58.15]);
+  assert.deepEqual(plan.query, [20.8, 55.5, 28.4, 58.2]);
   assert.equal(plan.queryZoom, 6);
 });
 
-test("national pans and fractional zooms reuse the same aggregate cache", async () => {
+test("aggregate cache reuses exact viewport and floorzoom, never a moved subview", async () => {
   const { planPropertyViewport } = await import("../lib/map-viewport.ts");
   const cache = new Map();
   const plan = planPropertyViewport([21, 56, 27, 58], 6);
@@ -198,18 +198,44 @@ test("national pans and fractional zooms reuse the same aggregate cache", async 
     data,
     signal(),
   );
-  for (const zoom of [6.1, 6.9, 7.9]) {
-    const moved = planPropertyViewport([22, 56, 28, 59], zoom);
+  for (const zoom of [6.1, 6.9]) {
+    const moved = planPropertyViewport([21, 56, 27, 58], zoom);
     assert.equal(
       findMapViewport(cache, "newBuildings", moved.viewport, moved.queryZoom),
       data,
     );
   }
+  const moved = planPropertyViewport([22, 56.5, 26, 57.5], 6.3);
+  assert.equal(
+    findMapViewport(cache, "newBuildings", moved.viewport, moved.queryZoom),
+    undefined,
+  );
+  const nextZoom = planPropertyViewport([21, 56, 27, 58], 7.1);
+  assert.equal(
+    findMapViewport(
+      cache,
+      "newBuildings",
+      nextZoom.viewport,
+      nextZoom.queryZoom,
+    ),
+    undefined,
+  );
   const closer = planPropertyViewport(bounds, 8);
   assert.equal(
     findMapViewport(cache, "newBuildings", closer.viewport, closer.queryZoom),
     undefined,
   );
+});
+
+test("regional and close dense views use exact visible boxes without national substitution or padding", async () => {
+  const { planPropertyViewport } = await import("../lib/map-viewport.ts");
+  for (const zoom of [4, 6.8, 8, 11.9, 12, 16, 20]) {
+    const viewport = [24, 56.8, 24.2, 57];
+    const plan = planPropertyViewport(viewport, zoom);
+    assert.deepEqual(plan.query, viewport);
+    assert.deepEqual(plan.viewport, viewport);
+    assert.equal(plan.queryZoom, Math.floor(zoom));
+  }
 });
 
 test("street zoom returns individual objects while large screens still receive overview", async () => {
@@ -218,4 +244,52 @@ test("street zoom returns individual objects while large screens still receive o
   assert.equal(planPropertyViewport([21, 56, 27, 58], 12).overview, true);
   assert.equal(planPropertyViewport([0, 0, 1, 1], 6).status, "outside");
   assert.equal(planPropertyViewport(bounds, NaN).status, "invalid");
+});
+
+test("1000 distinct aggregate viewplans retain at most 20 exact coverage entries", async () => {
+  const { planPropertyViewport } = await import("../lib/map-viewport.ts");
+  const cache = new Map();
+  let last;
+  for (let i = 0; i < 1000; i++) {
+    const bbox = [24 + i * 0.00001, 56.9, 24.1 + i * 0.00001, 57];
+    const plan = planPropertyViewport(bbox, 20);
+    const data = {
+      aggregates: true,
+      complete: true,
+      detailComplete: false,
+      coverageBounds: plan.query,
+      total: 501,
+    };
+    rememberMapViewport(
+      cache,
+      "land",
+      plan,
+      plan.queryZoom,
+      data,
+      signal(),
+      1000,
+    );
+    assert.equal(findMapViewport(cache, "land", plan.viewport, 20, 1000), data);
+    assert.equal(
+      findMapViewport(
+        cache,
+        "land",
+        [bbox[0] + 0.000001, bbox[1], bbox[2], bbox[3]],
+        20,
+        1000,
+      ),
+      undefined,
+    );
+    assert.ok(cache.size <= 20);
+    last = plan;
+  }
+  assert.equal(cache.size, 20);
+  assert.equal(
+    findMapViewport(cache, "land", [24, 56.9, 24.1, 57], 20, 1000),
+    undefined,
+  );
+  assert.equal(
+    findMapViewport(cache, "land", last.viewport, 19, 1000),
+    undefined,
+  );
 });

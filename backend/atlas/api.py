@@ -196,3 +196,6 @@ app.include_router(map_vector_context_router)
 
 from .map_vector_nature import router as map_vector_nature_router
 app.include_router(map_vector_nature_router)
+
+from .map_vector_summaries import router as map_vector_summaries_router
+app.include_router(map_vector_summaries_router)

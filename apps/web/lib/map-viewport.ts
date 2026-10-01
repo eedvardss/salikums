@@ -95,6 +95,20 @@ export function findMapViewport<T>(
       !contains(entry.query, viewport)
     )
       continue;
+    const response =
+      entry.data && typeof entry.data === "object"
+        ? (entry.data as Record<string, unknown>)
+        : undefined;
+    const aggregates =
+      response?.aggregates === true ||
+      (response?.aggregates !== false && response?.mode === "overview");
+    // A centroid for a larger query may lie outside the newly visible area even
+    // though some of its contributing records are inside. Requery aggregates.
+    if (
+      aggregates &&
+      !entry.query.every((value, index) => value === viewport[index])
+    )
+      continue;
     const area =
       (entry.query[2] - entry.query[0]) * (entry.query[3] - entry.query[1]);
     if (area < smallestArea) {
@@ -133,7 +147,7 @@ export function rememberMapViewport<T>(
   while (cache.size > CACHE_ENTRIES) cache.delete(cache.keys().next().value!);
 }
 
-/** National aggregates are reused across pans; detailed objects retain bounded queries. */
+/** Every zoom requests the actual visible area; the provider bounds its representation. */
 export function planPropertyViewport(bounds: readonly number[], zoom: number) {
   const detail = planMapViewport(bounds);
   if (
@@ -147,15 +161,18 @@ export function planPropertyViewport(bounds: readonly number[], zoom: number) {
           ? ("outside" as const)
           : ("invalid" as const),
     };
-  if (zoom < 12 || detail.status === "too-wide") {
-    const country: MapBounds = [20.9, 55.6, 28.3, 58.15];
-    return {
-      status: "ready" as const,
-      viewport: country,
-      query: country,
-      queryZoom: zoom < 8 ? 6 : 10,
-      overview: true,
-    };
-  }
-  return { ...detail, queryZoom: zoom, overview: false };
+  const viewport: MapBounds = [
+    Math.max(COVERAGE[0], bounds[0]),
+    Math.max(COVERAGE[1], bounds[1]),
+    Math.min(COVERAGE[2], bounds[2]),
+    Math.min(COVERAGE[3], bounds[3]),
+  ];
+  // Do not pad aggregate queries: their centers must remain in the visible box.
+  return {
+    status: "ready" as const,
+    viewport,
+    query: viewport,
+    queryZoom: Math.floor(zoom),
+    overview: zoom < 12 || detail.status === "too-wide",
+  };
 }

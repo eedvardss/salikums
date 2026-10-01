@@ -65,7 +65,8 @@ test("bundled source uses one tile request stream and independent layer visibili
       (["parcels", "notableTrees", "protectedAreas"].includes(id)
         ? {}
         : undefined),
-    addLayer: (layer) => displays.set(layer.id, layer),
+    addLayer: (layer) =>
+      displays.set(layer.id, { ...layer, sourceLayer: layer["source-layer"] }),
     setLayoutProperty: (id, _, value) => visibility.set(id, value),
   };
   const installed = installVectorLayers(
@@ -119,7 +120,8 @@ test("generation refresh updates a stable bundled source and credits every provi
         },
       }),
     getLayer: (id) => displays.get(id) ?? (id === "parcels" ? {} : undefined),
-    addLayer: (layer) => displays.set(layer.id, layer),
+    addLayer: (layer) =>
+      displays.set(layer.id, { ...layer, sourceLayer: layer["source-layer"] }),
     setLayoutProperty: () => {},
     removeLayer: (id) => displays.delete(id),
   };
@@ -134,14 +136,12 @@ test("generation refresh updates a stable bundled source and credits every provi
     ["a", "b"],
   );
   installVectorLayers(map, layers, {}, "source");
-  const changed = layers
-    .toReversed()
-    .map((layer) => ({
-      ...layer,
-      tiles: layer.tiles.map((url) =>
-        url.replace("abcdef0123456789", "1111111111111111"),
-      ),
-    }));
+  const changed = layers.toReversed().map((layer) => ({
+    ...layer,
+    tiles: layer.tiles.map((url) =>
+      url.replace("abcdef0123456789", "1111111111111111"),
+    ),
+  }));
   installVectorLayers(map, changed, {}, "source");
   assert.equal(sources.size, 1);
   assert.equal(tileChanges, 1);
@@ -172,7 +172,8 @@ test("coverage changes recreate dependent layers and the source with new bounds"
     },
     getStyle: () => ({ layers: [...displays.values()] }),
     getLayer: (id) => displays.get(id) ?? (id === "parcels" ? {} : undefined),
-    addLayer: (layer) => displays.set(layer.id, layer),
+    addLayer: (layer) =>
+      displays.set(layer.id, { ...layer, sourceLayer: layer["source-layer"] }),
     removeLayer: (id) => displays.delete(id),
     setLayoutProperty: () => {},
   };
