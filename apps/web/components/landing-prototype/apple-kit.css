@@ -1,0 +1,115 @@
+/* Shared by the Apple-grade studies. Each design supplies the --ap-* tokens. */
+.ap-root {
+  --ap-font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Helvetica Neue", Arial, sans-serif;
+  --ap-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  font-family: var(--ap-font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Segmented control with a sliding thumb */
+.ap-seg-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.ap-seg-scroll::-webkit-scrollbar {
+  display: none;
+}
+.ap-seg {
+  position: relative;
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--ap-seg-bg);
+}
+.ap-seg-thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  border-radius: 999px;
+  background: var(--ap-seg-thumb);
+  box-shadow: var(--ap-seg-thumb-shadow);
+}
+.ap-seg-thumb[data-ready] {
+  transition:
+    transform 420ms var(--ap-spring),
+    width 420ms var(--ap-spring);
+}
+.ap-seg button {
+  position: relative;
+  z-index: 1;
+  min-height: 34px;
+  padding: 0 17px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ap-seg-ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 240ms ease;
+}
+.ap-seg button:hover {
+  color: var(--ap-ink);
+}
+.ap-seg button[aria-checked="true"] {
+  color: var(--ap-ink);
+}
+.landing-design-prototype .ap-seg button:focus-visible {
+  outline: 2px solid var(--ap-accent);
+  outline-offset: -2px;
+}
+
+/* Results panels open and close by growing, never by popping. */
+.ap-reveal {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 520ms var(--ap-spring),
+    opacity 320ms ease;
+}
+.ap-reveal[data-shown] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ap-reveal > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Rows rise in, the first few staggered. */
+.ap-root .fl-hit {
+  animation: ap-row 420ms var(--ap-spring) both;
+  animation-delay: min(calc(var(--i, 0) * 22ms), 220ms);
+}
+@keyframes ap-row {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ap-root .fl-hit {
+  transition: background 140ms ease;
+}
+
+.ap-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: var(--ap-kbd-bg);
+  color: var(--ap-kbd-ink);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+}

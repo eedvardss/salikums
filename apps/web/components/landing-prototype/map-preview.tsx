@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { StyleSpecification } from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-type Tone = "default" | "ember" | "paper";
+type Tone = "default" | "ember" | "paper" | "maps";
 type Palette = Record<
   | "background"
   | "water"
@@ -42,6 +42,23 @@ const palettes: Record<Exclude<Tone, "default">, Palette> = {
     boundary: "#5a4528",
     label: "#a8987c",
     halo: "#0f0c09",
+  },
+  maps: {
+    background: "#f1efe9",
+    water: "#b4d8e6",
+    park: "#d4e7c5",
+    wood: "#cfe2c0",
+    residential: "#ece9e2",
+    building: "#e5e1d8",
+    minor: "#ffffff",
+    major: "#fffdf8",
+    motorway: "#f8d98f",
+    casing: "#dcd8cd",
+    rail: "#d6d2c8",
+    waterway: "#a9d0df",
+    boundary: "#c7c1b3",
+    label: "#3c3c43",
+    halo: "#f1efe9",
   },
   paper: {
     background: "#ece5d5",

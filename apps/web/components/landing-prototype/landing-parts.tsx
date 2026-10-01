@@ -150,6 +150,7 @@ function Hit({
         className="fl-hit"
         tabIndex={-1}
         data-inactive={status ? "" : undefined}
+        style={{ "--i": index } as React.CSSProperties}
         onMouseMove={() => index !== s.active && s.setActive(index)}
       >
         <span className="fl-name" title={name}>

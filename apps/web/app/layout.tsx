@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
 import SiteSearch from "@/components/site-search";
+import ThemeSwitch from "@/components/theme-switch";
 import "./globals.css";
 import "./centrs.css";
 import "./atlas.css";
+import "./balts.css";
 export const metadata: Metadata = {
   title: {
     default: "Salikums — Latvijas uzņēmumu dati",
@@ -15,7 +17,20 @@ export const metadata: Metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="lv" data-scroll-behavior="smooth">
+    <html
+      lang="lv"
+      data-scroll-behavior="smooth"
+      data-theme="balts"
+      suppressHydrationWarning
+    >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              'try{if(localStorage.getItem("atlas-theme")==="classic")document.documentElement.dataset.theme="classic"}catch(e){}',
+          }}
+        />
+      </head>
       <body
         style={
           {
@@ -32,11 +47,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         </a>
         <header className="site-header">
           <div className="header-inner">
-            <Link
-              href="/"
-              className="wordmark"
-              aria-label="Salikums sākumlapa"
-            >
+            <Link href="/" className="wordmark" aria-label="Salikums sākumlapa">
               <img src="/brand/salikums.svg" alt="" width={26} height={26} />
               Salikums
             </Link>
@@ -45,6 +56,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <div className="site-content">{children}</div>
+        {process.env.NODE_ENV !== "production" && <ThemeSwitch />}
         <footer className="site-footer">
           <span className="footer-brand">
             <img src="/brand/salikums.svg" alt="" width={18} height={18} />

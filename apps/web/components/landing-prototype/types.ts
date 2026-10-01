@@ -19,4 +19,7 @@ export type DesignVariant =
   | "focus-night"
   | "focus-amber"
   | "focus-linen"
-  | "focus-pine";
+  | "focus-pine"
+  | "focus-white"
+  | "focus-black"
+  | "focus-glass";

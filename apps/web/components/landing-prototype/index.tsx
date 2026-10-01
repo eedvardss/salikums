@@ -22,6 +22,10 @@ import Night from "./night";
 import Amber from "./amber";
 import Linen from "./linen";
 import Pine from "./pine";
+import White from "./white";
+import Black from "./black";
+import Glass from "./glass";
+import "./apple-kit.css";
 import MapPreview from "./map-preview";
 import PrototypeSearch from "./search";
 import type { DesignVariant } from "./types";
@@ -38,21 +42,26 @@ const variants = [
   { key: "focus-amber", name: "Dzintars", Component: Amber },
   { key: "focus-linen", name: "Lino", Component: Linen },
   { key: "focus-pine", name: "Priede", Component: Pine },
+  { key: "focus-white", name: "Balts", Component: White },
+  { key: "focus-black", name: "Melns", Component: Black },
+  { key: "focus-glass", name: "Stikls", Component: Glass },
 ] as const;
 // The latest round is shown first; earlier studies stay reachable.
-const latest = ["focus-amber", "focus-linen", "focus-pine"];
+const latest = ["focus-white", "focus-black", "focus-glass"];
 
 /** Local, read-only design comparison. The unchanged homepage remains at `/`. */
-export default function LandingPrototype() {
+export default function LandingPrototype({
+  fixed,
+}: { fixed?: DesignVariant } = {}) {
   const params = useSearchParams();
   const router = useRouter();
   const root = useRef<HTMLDivElement>(null);
   const index = Math.max(
     0,
-    variants.findIndex((v) => v.key === params.get("variant")),
+    variants.findIndex((v) => v.key === (fixed ?? params.get("variant"))),
   );
   const { key: variant, Component } = variants[index];
-  const isMap = params.get("view") === "map";
+  const isMap = !fixed && params.get("view") === "map";
   const focusFamily = variant === "focus" || variant.startsWith("focus-");
   const [menu, setMenu] = useState(false);
   const [designControls, setDesignControls] = useState(false);
@@ -76,7 +85,7 @@ export default function LandingPrototype() {
     }))
       mapParams.set(key, value);
   }
-  const mapHref = `/?${mapParams}`;
+  const mapHref = fixed ? "/map" : `/?${mapParams}`;
 
   const choose = useCallback(
     (next: DesignVariant) => {
@@ -254,7 +263,7 @@ export default function LandingPrototype() {
           hasQuery={!!params.get("q")}
         />
       )}
-      {!designControls && (
+      {!fixed && !designControls && (
         <button
           className="lp-preview-toggle"
           aria-label="Atvērt dizainu salīdzinājumu"
@@ -264,7 +273,7 @@ export default function LandingPrototype() {
           <ChevronUp size={14} aria-hidden="true" />
         </button>
       )}
-      {designControls && (
+      {!fixed && designControls && (
         <aside
           className="lp-design-switcher"
           aria-label="Dizaina priekšskatījumi"

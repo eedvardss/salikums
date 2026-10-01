@@ -20,6 +20,9 @@ export default async function Home({
         "focus-amber",
         "focus-linen",
         "focus-pine",
+        "focus-white",
+        "focus-black",
+        "focus-glass",
       ].includes(variant)
     ) {
       const { default: LandingPrototype } =
@@ -30,6 +33,16 @@ export default async function Home({
         </Suspense>
       );
     }
+  }
+  const { variant: requested } = await searchParams;
+  if (requested !== "classic") {
+    const { default: LandingPrototype } =
+      await import("@/components/landing-prototype");
+    return (
+      <Suspense>
+        <LandingPrototype fixed="focus-white" />
+      </Suspense>
+    );
   }
   return (
     <main id="main" className="home">

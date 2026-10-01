@@ -326,3 +326,12 @@
 .landing-design-prototype[data-variant="focus-pine"] {
   background: #0a3328;
 }
+.landing-design-prototype[data-variant="focus-black"] {
+  background: #000;
+}
+.landing-design-prototype[data-variant="focus-glass"] {
+  background: #f1efe9;
+}
+.landing-design-prototype[data-variant="focus-white"] {
+  background: #f5f5f7;
+}
