@@ -795,6 +795,8 @@ export default function MapExplorer() {
         }
         m.addSource("cadastre-vector", {
           type: "vector",
+          // One cadastral reference spans every tile fragment of the same parcel.
+          promoteId: { parcels: "cadastral_reference" },
           tiles: manifest.tiles,
           minzoom: manifest.minzoom,
           maxzoom: manifest.maxzoom,
@@ -810,7 +812,16 @@ export default function MapExplorer() {
             "source-layer": "parcels",
             minzoom: 13,
             layout: { visibility: parcelsRef.current ? "visible" : "none" },
-            paint: { "fill-opacity": 0 },
+            paint: {
+              "fill-color": "#187d68",
+              "fill-opacity": [
+                "case",
+                ["boolean", ["feature-state", "parcelHover"], false],
+                0.2,
+                0,
+              ],
+              "fill-opacity-transition": { duration: 0 },
+            },
           },
           "parcels",
         );
@@ -868,6 +879,28 @@ export default function MapExplorer() {
           },
           "parcels",
         );
+        m.addLayer(
+          {
+            id: "cadastre-parcel-hover",
+            type: "line",
+            source: "cadastre-vector",
+            "source-layer": "parcels",
+            minzoom: 13,
+            layout: { visibility: parcelsRef.current ? "visible" : "none" },
+            paint: {
+              "line-color": "#126c59",
+              "line-width": 3,
+              "line-opacity": [
+                "case",
+                ["boolean", ["feature-state", "parcelHover"], false],
+                1,
+                0,
+              ],
+              "line-opacity-transition": { duration: 0 },
+            },
+          },
+          "parcels",
+        );
         vectorCadastreRef.current = true;
         m.setLayoutProperty("parcels", "visibility", "none");
         m.setLayoutProperty("buildings", "visibility", "none");
@@ -881,6 +914,64 @@ export default function MapExplorer() {
       });
     return () => abort.abort();
   }, [ready, cadastreRevision]);
+
+  useEffect(() => {
+    const m = map.current;
+    if (!ready || !vectorCadastre || !parcels || measure || !m) return;
+    let hovered: string | number | undefined;
+    let frame = 0;
+    let point: [number, number] | null = null;
+    const clear = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      point = null;
+      if (map.current !== m) return;
+      if (hovered !== undefined && m.getSource("cadastre-vector"))
+        m.removeFeatureState(
+          { source: "cadastre-vector", sourceLayer: "parcels", id: hovered },
+          "parcelHover",
+        );
+      hovered = undefined;
+      m.getCanvas().style.cursor = measureMode.current ? "crosshair" : "";
+    };
+    const move = (event: maplibregl.MapMouseEvent) => {
+      if (m.isMoving() || m.getZoom() < 13 || measureMode.current) {
+        clear();
+        return;
+      }
+      point = [event.point.x, event.point.y];
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (!point || !m.getLayer("cadastre-parcel-hit")) return;
+        const id = m.queryRenderedFeatures(point, {
+          layers: ["cadastre-parcel-hit"],
+        })[0]?.id;
+        if (id === hovered) return;
+        if (hovered !== undefined)
+          m.removeFeatureState(
+            { source: "cadastre-vector", sourceLayer: "parcels", id: hovered },
+            "parcelHover",
+          );
+        hovered = id;
+        if (id !== undefined)
+          m.setFeatureState(
+            { source: "cadastre-vector", sourceLayer: "parcels", id },
+            { parcelHover: true },
+          );
+        m.getCanvas().style.cursor = id !== undefined ? "pointer" : "";
+      });
+    };
+    m.on("mousemove", move);
+    m.on("movestart", clear);
+    m.getCanvas().addEventListener("mouseleave", clear);
+    return () => {
+      clear();
+      m.off("mousemove", move);
+      m.off("movestart", clear);
+      m.getCanvas().removeEventListener("mouseleave", clear);
+    };
+  }, [ready, vectorCadastre, parcels, measure]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -904,6 +995,12 @@ export default function MapExplorer() {
     if (m.getLayer("cadastre-parcel-hit"))
       m.setLayoutProperty(
         "cadastre-parcel-hit",
+        "visibility",
+        parcels ? "visible" : "none",
+      );
+    if (m.getLayer("cadastre-parcel-hover"))
+      m.setLayoutProperty(
+        "cadastre-parcel-hover",
         "visibility",
         parcels ? "visible" : "none",
       );
