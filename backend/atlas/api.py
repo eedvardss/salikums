@@ -184,3 +184,15 @@ app.include_router(map_vector_cadastre_router)
 
 from .map_context_tiles import router as map_context_tiles_router
 app.include_router(map_context_tiles_router)
+
+from .map_vector_environment import router as map_vector_environment_router
+app.include_router(map_vector_environment_router)
+
+from .map_vector_planning import router as map_vector_planning_router
+app.include_router(map_vector_planning_router)
+
+from .map_vector_context import router as map_vector_context_router
+app.include_router(map_vector_context_router)
+
+from .map_vector_nature import router as map_vector_nature_router
+app.include_router(map_vector_nature_router)

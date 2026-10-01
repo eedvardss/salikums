@@ -11,7 +11,7 @@ function dap(
 ) {
   return {
     label,
-    description: `${description} Attālinājumā — objektu aptuvenās atrašanās vietas, tuvplānā — avota ģeometrija.`,
+    description: `${description} Attālinājumā — vispārināts pārskats, tuvplānā — avota ģeometrija.`,
     minzoom,
     maxzoom: 18,
     group: "Daba un mežs",

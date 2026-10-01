@@ -173,3 +173,75 @@ def test_invalid_polygon_clip_repairs_instead_of_losing_tile():
     clipped=tiles.clip_polygonal(bowtie,box(-1,-1,3,3))
     assert clipped.is_valid and clipped.area==2
     assert clipped.geom_type=='MultiPolygon'
+
+
+def test_prepared_read_bypasses_four_blocked_encoders(fixture_db,monkeypatch):
+    import threading,time
+    first=tiles.get_tile(fixture_db,16,37168,20018).body
+    tiles._CACHE.clear()
+    original=tiles.encode_tile
+    release=threading.Event();started=threading.Event();guard=threading.Lock();count=0
+    def block(z,x,y,connection=None):
+        nonlocal count
+        with guard:
+            count+=1
+            if count==4:started.set()
+        assert release.wait(3)
+        return original(z,x,y,connection)
+    monkeypatch.setattr(tiles,'encode_tile',block)
+    futures=[tiles._tile_future(fixture_db,16,37170+i,20018) for i in range(4)]
+    try:
+        assert started.wait(2)
+        before=time.perf_counter()
+        response=tiles.get_tile(fixture_db,16,37168,20018)
+        assert response.body==first
+        assert time.perf_counter()-before<.5
+        assert float(response.headers['server-timing'].split('=')[1])<500
+    finally:
+        release.set()
+        for future in futures:future.result(timeout=3)
+
+
+def test_cached_tile_still_validates_current_generation(fixture_db):
+    from fastapi import HTTPException
+    tiles.get_tile(fixture_db,16,37168,20018)
+    with sqlite3.connect(tiles.DB_PATH) as db:
+        db.execute("UPDATE metadata SET value='replacement' WHERE key='generation'")
+    with pytest.raises(HTTPException) as error:tiles.get_tile(fixture_db,16,37168,20018)
+    assert error.value.status_code==404
+
+
+def test_occupied_preparation_persists_every_tile_before_ready(fixture_db,monkeypatch):
+    from atlas import warm_cadastre_vectors as warmer
+    class InlinePool:
+        def __init__(self,**kwargs):pass
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def map(self,function,tasks):return map(function,tasks)
+    monkeypatch.setattr(warmer,'ProcessPoolExecutor',InlinePool)
+    result=warmer.warm(16,16,1,True)
+    assert result['complete']
+    assert result['tiles']>=1
+    for z,x,y in warmer.occupied_tiles(16,16):
+        assert tiles.tile_path(fixture_db,z,x,y).is_file()
+    assert json.loads(tiles.DB_PATH.with_suffix('.occupied.ready.json').read_text())==result
+
+
+def test_failed_cadastre_preparation_keeps_previous_marker(fixture_db,monkeypatch):
+    from pathlib import Path
+    from atlas import warm_cadastre_vectors as warmer
+    class InlinePool:
+        def __init__(self,**kwargs):pass
+        def __enter__(self):return self
+        def __exit__(self,*args):pass
+        def map(self,function,tasks):return map(function,tasks)
+    monkeypatch.setattr(warmer,'ProcessPoolExecutor',InlinePool)
+    marker=tiles.DB_PATH.with_suffix('.occupied.ready.json')
+    marker.write_text('{"generation":"previous"}')
+    replace=Path.replace
+    def fail(self,target):
+        if str(target).endswith('.pbf.gz'):raise OSError('Simulated full cache disk')
+        return replace(self,target)
+    monkeypatch.setattr(Path,'replace',fail)
+    with pytest.raises(OSError):warmer.warm(16,16,1,True)
+    assert json.loads(marker.read_text())=={'generation':'previous'}

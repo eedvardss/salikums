@@ -27,6 +27,15 @@ import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
 import { nextDetailTiles, preloadDetailTiles } from "@/lib/map-preload";
+import { measureMapReadiness } from "@/lib/map-performance";
+import { createMapRetry } from "@/lib/map-retry";
+import {
+  VECTOR_MANIFESTS,
+  vectorLayers,
+  installVectorLayers,
+  vectorLayerIds,
+  type VectorLayer,
+} from "@/lib/map-vector-overlays";
 import {
   planPropertyViewport,
   findMapViewport,
@@ -81,6 +90,9 @@ export default function MapExplorer() {
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  const mapPerformance = useRef<ReturnType<typeof measureMapReadiness> | null>(
+    null,
+  );
   const preloadedDetails = useRef(new Map<string, number>());
   const preserveView = useRef(false);
   const marker = useRef<maplibregl.Marker | null>(null);
@@ -88,8 +100,22 @@ export default function MapExplorer() {
   const [vectorCadastre, setVectorCadastre] = useState(false);
   const [cadastreChecked, setCadastreChecked] = useState(false);
   const vectorCadastreRef = useRef(false);
+  const [vectorOverlays, setVectorOverlays] = useState<Set<string>>(new Set());
+  const [vectorMetadata, setVectorMetadata] = useState<
+    Record<string, VectorLayer>
+  >({});
+  const [vectorRevision, setVectorRevision] = useState(0);
+  const retryVectors = useRef<(() => void) | null>(null);
+  const vectorOverlaysRef = useRef(vectorOverlays);
+  vectorOverlaysRef.current = vectorOverlays;
+  const [checkedVectorOverlays, setCheckedVectorOverlays] = useState<
+    Set<string>
+  >(new Set());
+  const vectorOverlayKinds = useRef(
+    new Set(VECTOR_MANIFESTS.flatMap((entry) => entry.kinds)),
+  );
   const [cadastreRevision, setCadastreRevision] = useState(0);
-  const cadastreRetryAt = useRef(0);
+  const retryCadastre = useRef<(() => void) | null>(null);
   const [zoom, setZoom] = useState(6.5);
   const [mapError, setMapError] = useState("");
   const [kind, setKind] = useState<"address" | "company">("address");
@@ -216,6 +242,14 @@ export default function MapExplorer() {
       ),
     );
     maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
+    // Dense independent vector sources otherwise queue behind one decoder.
+    // Keep capacity for input/rendering, and cap memory use on larger machines.
+    maplibregl.setWorkerCount(
+      Math.max(
+        1,
+        Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)),
+      ),
+    );
     let m: maplibregl.Map;
     try {
       m = new maplibregl.Map({
@@ -230,6 +264,7 @@ export default function MapExplorer() {
         maxZoom: 20,
         minZoom: 4,
         fadeDuration: 100,
+        collectResourceTiming: process.env.NODE_ENV === "development",
         attributionControl: { compact: true },
       });
     } catch {
@@ -239,6 +274,15 @@ export default function MapExplorer() {
       return;
     }
     map.current = m;
+    mapPerformance.current = measureMapReadiness(m);
+    const cadastreRetry = createMapRetry(() =>
+      setCadastreRevision((value) => value + 1),
+    );
+    const vectorRetry = createMapRetry(() =>
+      setVectorRevision((value) => value + 1),
+    );
+    retryCadastre.current = cadastreRetry.schedule;
+    retryVectors.current = vectorRetry.schedule;
     m.addControl(
       new maplibregl.NavigationControl({ showCompass: true }),
       "bottom-right",
@@ -504,10 +548,11 @@ export default function MapExplorer() {
     m.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
       if (sourceId === "cadastre-vector") {
-        if (Date.now() > cadastreRetryAt.current) {
-          cadastreRetryAt.current = Date.now() + 30000;
-          setCadastreRevision((value) => value + 1);
-        }
+        cadastreRetry.schedule();
+        return;
+      }
+      if (sourceId?.startsWith("overlay-vector-")) {
+        vectorRetry.schedule();
         return;
       }
       if (sourceId === "photo-map")
@@ -715,13 +760,65 @@ export default function MapExplorer() {
             event.lngLat.lat,
             abort.signal,
           );
-        for (const kind of activeOverlays)
+        for (const kind of activeOverlays) {
+          if (kind === "forestStands" && vectorOverlaysRef.current.has(kind)) {
+            const features = m.queryRenderedFeatures(event.point, {
+              layers: vectorLayerIds(kind).filter((id) => !!m.getLayer(id)),
+            });
+            const unique = [
+              ...new Map(
+                features.map((feature) => [
+                  feature.properties.source_id,
+                  feature,
+                ]),
+              ).values(),
+            ];
+            requests[kind] = Promise.resolve({
+              items: unique.slice(0, 6).map((feature) => {
+                const p = feature.properties;
+                const overview = p.overview === true;
+                const facts = overview
+                  ? [
+                      {
+                        label: "Attēlojums",
+                        value: "Apvienotas kategoriju teritorijas",
+                      },
+                    ]
+                  : [{ label: "Nogabala ID", value: String(p.source_id) }];
+                if (p.category)
+                  facts.push({
+                    label: "Zemes kategorija",
+                    value: String(p.category),
+                  });
+                if (Number(p.inventory_year) >= 1900)
+                  facts.push({
+                    label: "Inventarizācijas gads",
+                    value: String(p.inventory_year),
+                  });
+                if (Number(p.age_at_inventory) > 0)
+                  facts.push({
+                    label: "Vecums inventarizācijā",
+                    value: `${p.age_at_inventory} gadi`,
+                  });
+                return {
+                  id: String(p.source_id),
+                  title: overview
+                    ? "Meža zemju pārskats"
+                    : "Meža inventarizācijas nogabals",
+                  facts,
+                };
+              }),
+              limited: unique.length > 6,
+            });
+            continue;
+          }
           requests[kind] = inspectMapLayer(
             kind,
             event.lngLat.lng,
             event.lngLat.lat,
             abort.signal,
           );
+        }
         const failed = await settleMapSources(
           requests,
           abort.signal,
@@ -766,6 +863,10 @@ export default function MapExplorer() {
     resize.observe(canvas.current);
     return () => {
       inspectRequest.current?.abort();
+      cadastreRetry.dispose();
+      vectorRetry.dispose();
+      retryCadastre.current = null;
+      retryVectors.current = null;
       cancelAnimationFrame(previewFrame);
       resize.disconnect();
       marker.current?.remove();
@@ -778,19 +879,27 @@ export default function MapExplorer() {
     if (!ready || !map.current) return;
     const m = map.current;
     const abort = new AbortController();
-    fetch("/api/v1/map/cadastre/vector/manifest", { signal: abort.signal })
-      .then((response) => (response.ok ? response.json() : null))
+    const useRaster = () => {
+      if (abort.signal.aborted) return;
+      vectorCadastreRef.current = false;
+      setVectorCadastre(false);
+    };
+    fetch("/api/v1/map/cadastre/vector/manifest", {
+      signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+    })
+      .then((response) => {
+        if (!response.ok) throw new Error("Cadastral source unavailable");
+        return response.json();
+      })
       .then((manifest) => {
-        if (
-          abort.signal.aborted ||
-          !manifest?.complete ||
-          !manifest.tiles?.length
-        )
-          return;
+        if (abort.signal.aborted) return;
+        if (!manifest?.complete || !manifest.tiles?.length) return useRaster();
         const existing = m.getSource("cadastre-vector") as
           maplibregl.VectorTileSource | undefined;
         if (existing) {
           existing.setTiles(manifest.tiles);
+          vectorCadastreRef.current = true;
+          setVectorCadastre(true);
           return;
         }
         m.addSource("cadastre-vector", {
@@ -907,13 +1016,92 @@ export default function MapExplorer() {
         setVectorCadastre(true);
       })
       .catch(() => {
-        /* The official raster adapter remains available. */
+        useRaster();
+        if (!abort.signal.aborted) retryCadastre.current?.();
       })
       .finally(() => {
         if (!abort.signal.aborted) setCadastreChecked(true);
       });
     return () => abort.abort();
   }, [ready, cadastreRevision]);
+
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    const abort = new AbortController();
+    // Each completed source becomes usable independently. A slow/unavailable
+    // provider cannot hold the other local snapshots or their raster fallbacks.
+    for (const [index, entry] of VECTOR_MANIFESTS.entries()) {
+      const publish = (installed: string[], metadata: VectorLayer[] = []) => {
+        if (abort.signal.aborted) return;
+        setVectorOverlays(
+          (previous) =>
+            new Set(
+              [...previous]
+                .filter((kind) => !entry.kinds.includes(kind))
+                .concat(installed),
+            ),
+        );
+        setVectorMetadata((previous) => ({
+          ...Object.fromEntries(
+            Object.entries(previous).filter(
+              ([kind]) => !entry.kinds.includes(kind),
+            ),
+          ),
+          ...Object.fromEntries(metadata.map((layer) => [layer.id, layer])),
+        }));
+      };
+      void fetch(entry.url, {
+        signal: AbortSignal.any([abort.signal, AbortSignal.timeout(5000)]),
+      })
+        .then((response) => {
+          if (!response.ok) throw new Error("Overlay source unavailable");
+          return response.json();
+        })
+        .then((manifest) => {
+          if (abort.signal.aborted) return;
+          const available = vectorLayers(manifest, entry.kinds).map(
+            (layer) => ({
+              ...layer,
+              attribution:
+                layer.attribution ??
+                (layer.id === "forestStands"
+                  ? "VMD / Meža valsts reģistrs · CC0"
+                  : MAP_LAYERS[layer.id].attribution),
+            }),
+          );
+          const installed = installVectorLayers(
+            m,
+            available,
+            overlaysRef.current,
+            `overlay-vector-${index}`,
+            vectorRevision > 0,
+          );
+          publish(installed, available);
+        })
+        .catch(() => {
+          // A failed generation refresh restores the original source instead
+          // of leaving the map permanently blank behind a stale vector source.
+          publish([]);
+          if (!abort.signal.aborted) retryVectors.current?.();
+        })
+        .finally(() => {
+          if (!abort.signal.aborted)
+            setCheckedVectorOverlays(
+              (previous) => new Set([...previous, ...entry.kinds]),
+            );
+        });
+    }
+    return () => abort.abort();
+  }, [ready, vectorRevision]);
+
+  useEffect(() => {
+    if (
+      cadastreChecked &&
+      checkedVectorOverlays.size === vectorOverlayKinds.current.size
+    )
+      mapPerformance.current?.sourcesReady();
+  }, [cadastreChecked, checkedVectorOverlays]);
 
   useEffect(() => {
     const m = map.current;
@@ -989,20 +1177,20 @@ export default function MapExplorer() {
         m.setLayoutProperty(
           `cadastre-${kind}`,
           "visibility",
-          visible ? "visible" : "none",
+          visible && vectorCadastre ? "visible" : "none",
         );
     }
     if (m.getLayer("cadastre-parcel-hit"))
       m.setLayoutProperty(
         "cadastre-parcel-hit",
         "visibility",
-        parcels ? "visible" : "none",
+        parcels && vectorCadastre ? "visible" : "none",
       );
     if (m.getLayer("cadastre-parcel-hover"))
       m.setLayoutProperty(
         "cadastre-parcel-hover",
         "visibility",
-        parcels ? "visible" : "none",
+        parcels && vectorCadastre ? "visible" : "none",
       );
     saveView();
   }, [parcels, buildings, ready, vectorCadastre, cadastreChecked]);
@@ -1030,12 +1218,25 @@ export default function MapExplorer() {
           map.current.setLayoutProperty(
             id,
             "visibility",
-            overlays[kind] ? "visible" : "none",
+            overlays[kind] &&
+              !vectorOverlays.has(kind) &&
+              (!vectorOverlayKinds.current.has(kind) ||
+                checkedVectorOverlays.has(kind))
+              ? "visible"
+              : "none",
+          );
+      }
+      for (const id of vectorLayerIds(kind)) {
+        if (map.current.getLayer(id))
+          map.current.setLayoutProperty(
+            id,
+            "visibility",
+            overlays[kind] && vectorOverlays.has(kind) ? "visible" : "none",
           );
       }
     }
     saveView();
-  }, [overlays, ready]);
+  }, [overlays, ready, vectorOverlays, checkedVectorOverlays]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -1056,7 +1257,7 @@ export default function MapExplorer() {
         center.lat,
         m.getZoom(),
         overlayKinds
-          .filter((kind) => overlays[kind])
+          .filter((kind) => overlays[kind] && !vectorOverlays.has(kind))
           .map((kind) => MAP_LAYERS[kind]),
       );
       void preloadDetailTiles(urls, abort.signal, preloadedDetails.current);
@@ -1070,12 +1271,13 @@ export default function MapExplorer() {
       m.off("idle", preload);
       m.off("movestart", cancel);
     };
-  }, [overlays, ready, viewRevision]);
+  }, [overlays, ready, viewRevision, vectorOverlays]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
     const abort = new AbortController();
+    const finishTiming = mapPerformance.current?.beginData();
     // Effects run after moveend or a toggle, so no additional debounce is needed.
     const load = () => {
       const bounds = m.getBounds();
@@ -1170,10 +1372,13 @@ export default function MapExplorer() {
             }),
         );
       }
-      void loadMapViewports(jobs, abort.signal);
+      void loadMapViewports(jobs, abort.signal).finally(finishTiming);
     };
     load();
-    return () => abort.abort();
+    return () => {
+      abort.abort();
+      finishTiming?.();
+    };
   }, [overlays, ready, viewRevision]);
 
   useEffect(() => {
@@ -1671,8 +1876,16 @@ export default function MapExplorer() {
                       {overlays[kind] && (
                         <details className="map-layer-explanation">
                           <summary>Par slāni</summary>
-                          <p>{layer.description}</p>
+                          <p>
+                            {kind === "forestStands" && vectorOverlays.has(kind)
+                              ? "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju."
+                              : layer.description}
+                          </p>
                           {layer.legendUrl &&
+                            !(
+                              kind === "forestStands" &&
+                              vectorOverlays.has(kind)
+                            ) &&
                             (layer.group !== "Teritorijas plānojums" ||
                               zoom >= 13) && (
                               <div className="map-layer-legend">
@@ -1684,7 +1897,9 @@ export default function MapExplorer() {
                               </div>
                             )}
                           <a
-                            href={layer.sourceUrl}
+                            href={
+                              vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl
+                            }
                             target="_blank"
                             rel="noreferrer"
                           >
@@ -1890,7 +2105,10 @@ export default function MapExplorer() {
                   )}
                   <a
                     className="map-source-link"
-                    href={MAP_LAYERS[kind].sourceUrl}
+                    href={
+                      vectorMetadata[kind]?.sourceUrl ??
+                      MAP_LAYERS[kind].sourceUrl
+                    }
                     target="_blank"
                     rel="noreferrer"
                   >

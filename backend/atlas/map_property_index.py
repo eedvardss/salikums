@@ -74,6 +74,7 @@ def _publish(kind, pages, source):
             metadata = dict(source, fetchedAt=started, indexedAt=datetime.now(timezone.utc).isoformat(), delivery='local-spatial-index')
             db.execute('INSERT INTO metadata VALUES (?)', (json.dumps(metadata),))
             db.execute('CREATE INDEX feature_date ON features(date)')
+            db.execute('CREATE INDEX feature_map_sort ON features(id,lng,lat,date)')
             for dx, dy in ((.25, .15), (.1, .06)):
                 db.execute("INSERT INTO overview SELECT ?, ?, CAST(lng / ? AS INT), CAST(lat / ? AS INT), count(DISTINCT json_extract(payload, '$.id')) FROM features GROUP BY 3, 4", (dx, dy, dx, dy))
             db.commit()
@@ -98,13 +99,36 @@ def read(kind, bounds, limit, grid=None):
                 rows = db.execute("SELECT CAST(lng / ? AS INT), CAST(lat / ? AS INT), count(DISTINCT json_extract(payload, '$.id')) FROM features GROUP BY 1, 2 ORDER BY 1, 2", (dx, dy)).fetchall()
             return [{'x': x, 'y': y, 'count': count} for x, y, count in rows], metadata
         west, south, east, north = bounds
-        rows = db.execute('''SELECT f.payload FROM locations l JOIN features f ON f.id=l.id
+        predicates = '''l.east >= ? AND l.west <= ? AND l.north >= ? AND l.south <= ?
+            AND f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?'''
+        # Filter and sort the compact covering index first. Loading every large
+        # JSON payload in a dense city viewport caused hundreds of ms of cold IO,
+        # even though only 501 records were ultimately returned.
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_map_sort'").fetchone():
+            query = '''WITH selected AS MATERIALIZED (
+                SELECT f.id,f.date FROM locations l
+                CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id
+                WHERE ''' + predicates + ''' ORDER BY f.date DESC,f.id LIMIT ?)
+                SELECT f.payload FROM selected s JOIN features f ON f.id=s.id
+                ORDER BY s.date DESC,s.id'''
+        else:
+            query = '''SELECT f.payload FROM locations l JOIN features f ON f.id=l.id
             WHERE l.east >= ? AND l.west <= ? AND l.north >= ? AND l.south <= ?
             AND f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?
-            ORDER BY f.date DESC, f.id LIMIT ?''', (west, east, south, north, west, east, south, north, limit + 1)).fetchall()
+            ORDER BY f.date DESC, f.id LIMIT ?'''
+        rows = db.execute(query, (west, east, south, north, west, east, south, north, limit + 1)).fetchall()
         # Exact REAL-coordinate predicates above correct RTree float32 rounding.
         features = [json.loads(row[0]) for row in rows]
         return features, metadata
+
+
+def prepare_query_index(kind):
+    """One-time, local migration for already complete point snapshots."""
+    path = _path(kind)
+    if path.exists():
+        with closing(sqlite3.connect(path, timeout=30)) as db:
+            db.execute('CREATE INDEX IF NOT EXISTS feature_map_sort ON features(id,lng,lat,date)')
+            db.commit()
 
 
 def refresh(kind, builder):

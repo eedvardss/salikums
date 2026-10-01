@@ -1,7 +1,9 @@
 """Local, indexed official VZD geometry. No network request on the tile path."""
 from collections import OrderedDict
-from concurrent.futures import Future
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager, nullcontext
+import asyncio
+import time
 import gzip
 import hashlib
 import json
@@ -26,7 +28,9 @@ HALF_WORLD = 20037508.342789244
 _CACHE = OrderedDict()
 _LOCK = threading.Lock()
 _FLIGHTS = {}
-_WORKERS = threading.BoundedSemaphore(4)
+_READ_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-read")
+_ENCODE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-encode")
+_ENCODING = 0
 _MAX_CACHE = 48 * 1024 * 1024
 _RENDER_VERSION = "2"
 
@@ -131,63 +135,113 @@ def encode_tile(z, x, y, connection=None):
         default_options={"quantize_bounds":bounds,"extents":4096}), compresslevel=3, mtime=0)
 
 
-@router.get("/{generation}/{z}/{x}/{y}.mvt")
-def get_tile(generation: str, z: int, x: int, y: int):
-    bounds = tile_bounds(z,x,y)
-    if not re.fullmatch(r"[a-f0-9]{16}", generation):
-        raise HTTPException(404, "Nezināma datu versija.")
+def _validated(db,generation):
+    db.execute("BEGIN")
+    metadata=dict(db.execute("SELECT key,value FROM metadata"))
+    if public_generation(metadata.get("generation",""))!=generation:
+        raise HTTPException(404,"Datu versija ir mainījusies.")
+    if metadata.get("complete")!="true":
+        raise HTTPException(503,"Vietējie kadastra dati vēl tiek importēti.")
+
+
+def tile_path(generation,z,x,y):
+    return DB_PATH.parent/"cadastre-tiles"/generation/str(z)/str(x)/f"{y}.pbf.gz"
+
+
+def _cached(generation,z,x,y):
+    # Validate both memory and disk hits against one current read snapshot.
+    # Cache reads never wait for the CPU-bound encoder queue.
+    with connect() as db:
+        _validated(db,generation)
+        key=(str(DB_PATH),generation,z,x,y)
+        with _LOCK:
+            data=_CACHE.get(key)
+            if data is not None:_CACHE.move_to_end(key)
+        if data is not None:return data
+        disk=tile_path(generation,z,x,y)
+        if disk.is_file():return disk.read_bytes()
+    return None
+
+
+def _generate(generation,z,x,y):
+    with connect() as db:
+        _validated(db,generation)
+        data=encode_tile(z,x,y,connection=db)
+    disk=tile_path(generation,z,x,y)
+    disk.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=disk.parent,delete=False) as handle:
+        handle.write(data);temp=Path(handle.name)
+    try:temp.replace(disk)
+    finally:temp.unlink(missing_ok=True)
+    return data
+
+
+def _tile_future(generation,z,x,y):
+    global _ENCODING
+    bounds=tile_bounds(z,x,y)
+    if not re.fullmatch(r"[a-f0-9]{16}",generation):
+        raise HTTPException(404,"Nezināma datu versija.")
     if not _LATVIA.intersects(box(*bounds)):
-        # Never allocate one on-disk file per empty world tile.
-        return Response(_EMPTY_TILE,media_type="application/vnd.mapbox-vector-tile",headers={
-            "Content-Encoding":"gzip","Cache-Control":"public, max-age=86400, immutable"})
-    key = (str(DB_PATH),generation,z,x,y)
+        future=Future();future.set_result(_EMPTY_TILE);return future
+    key=(str(DB_PATH),generation,z,x,y)
     with _LOCK:
-        data = _CACHE.get(key)
-        if data is not None:
-            _CACHE.move_to_end(key)
-        future = _FLIGHTS.get(key)
-        owner = data is None and future is None
-        if owner:
-            future = _FLIGHTS[key] = Future()
-    if data is None:
-        if owner:
-            try:
-                with _WORKERS:
-                    with connect() as db:
-                        # One read snapshot covers version validation and geometry.
-                        # Atomic importer replacement cannot mix tile generations.
-                        db.execute("BEGIN")
-                        metadata = dict(db.execute("SELECT key,value FROM metadata"))
-                        if public_generation(metadata.get("generation","")) != generation:
-                            raise HTTPException(404, "Datu versija ir mainījusies.")
-                        if metadata.get("complete") != "true":
-                            raise HTTPException(503, "Vietējie kadastra dati vēl tiek importēti.")
-                        disk = DB_PATH.parent / "cadastre-tiles" / generation / str(z) / str(x) / f"{y}.pbf.gz"
-                        if disk.is_file():
-                            data = disk.read_bytes()
-                        else:
-                            data = encode_tile(z,x,y,connection=db)
-                            disk.parent.mkdir(parents=True, exist_ok=True)
-                            with tempfile.NamedTemporaryFile(dir=disk.parent, delete=False) as handle:
-                                handle.write(data)
-                                temp = Path(handle.name)
-                            temp.replace(disk)
-                with _LOCK:
-                    _CACHE[key] = data
-                    while len(_CACHE)>1024 or sum(map(len,_CACHE.values())) > _MAX_CACHE:
-                        _CACHE.popitem(last=False)
-                future.set_result(data)
-            except Exception as exc:
-                future.set_exception(exc)
+        if key in _FLIGHTS:return _FLIGHTS[key]
+        if len(_FLIGHTS)>=256:raise HTTPException(503,"Karte ir noslogota.")
+        future=Future();_FLIGHTS[key]=future
+    def completed(result):
+        try:
+            data=result.result()
+            with _LOCK:
+                _CACHE[key]=data;_CACHE.move_to_end(key)
+                while len(_CACHE)>1024 or sum(map(len,_CACHE.values()))>_MAX_CACHE:
+                    _CACHE.popitem(last=False)
+        except Exception:pass
+        finally:
+            with _LOCK:_FLIGHTS.pop(key,None)
+    future.add_done_callback(completed)
+    def encoded(result):
+        global _ENCODING
+        with _LOCK:_ENCODING-=1
+        try:future.set_result(result.result())
+        except Exception as error:future.set_exception(error)
+    def looked_up(result):
+        global _ENCODING
+        try:
+            data=result.result()
+            if data is not None:
+                future.set_result(data);return
+            with _LOCK:
+                if _ENCODING>=64:raise HTTPException(503,"Karte ir noslogota.")
+                _ENCODING+=1
+            try:generated=_ENCODE_POOL.submit(_generate,generation,z,x,y)
+            except Exception:
+                with _LOCK:_ENCODING-=1
                 raise
-            finally:
-                with _LOCK:
-                    _FLIGHTS.pop(key,None)
-        else:
-            data = future.result(timeout=30)
-    return Response(data, media_type="application/vnd.mapbox-vector-tile", headers={
+            generated.add_done_callback(encoded)
+        except Exception as error:future.set_exception(error)
+    try:_READ_POOL.submit(_cached,generation,z,x,y).add_done_callback(looked_up)
+    except Exception as error:future.set_exception(error)
+    return future
+
+
+def _response(data,generation,z,x,y,started):
+    return Response(data,media_type="application/vnd.mapbox-vector-tile",headers={
         "Content-Encoding":"gzip","Cache-Control":"public, max-age=86400, immutable",
-        "ETag":f'"{generation}-{z}-{x}-{y}"'})
+        "ETag":f'"{generation}-{z}-{x}-{y}"',
+        "Server-Timing":f'vector;dur={(time.perf_counter()-started)*1000:.2f}'})
+
+
+def get_tile(generation: str,z: int,x: int,y: int):
+    """Synchronous CLI/test entry point; HTTP uses the nonblocking handler below."""
+    started=time.perf_counter()
+    return _response(_tile_future(generation,z,x,y).result(timeout=90),generation,z,x,y,started)
+
+
+@router.get("/{generation}/{z}/{x}/{y}.mvt")
+async def get_tile_async(generation: str,z: int,x: int,y: int):
+    started=time.perf_counter()
+    data=await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(_tile_future(generation,z,x,y))),90)
+    return _response(data,generation,z,x,y,started)
 
 
 @router.get("/object/{kind}/{reference}")
