@@ -1471,3 +1471,26 @@
     .atlas-select-trigger { font-size: 12px; padding: 8px; }
   }
 }
+
+:root[data-theme="balts"] {
+  --list-hover: #eeece6;
+  .atlas-select-highlight { background: var(--list-hover); }
+  .company-row-surface { position: relative; isolation: isolate; }
+  .company-row-highlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    border-radius: 14px;
+    background: var(--list-hover);
+    pointer-events: none;
+    transition: transform 160ms cubic-bezier(.2, .8, .2, 1), height 160ms;
+  }
+  .company-row-surface .discovery-table tbody tr:hover td {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .company-row-highlight { transition: none; }
+}

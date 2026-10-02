@@ -143,6 +143,15 @@ function startingOffset(query: string) {
 
 export default function CompanyDiscovery() {
   const params = useSearchParams();
+  const rowSurface = useRef<HTMLDivElement>(null);
+  const [rowHighlight, setRowHighlight] = useState<{ top: number; height: number } | null>(null);
+  function highlightRow(row: HTMLTableRowElement) {
+    const surface = rowSurface.current;
+    if (!surface) return;
+    const rect = row.getBoundingClientRect();
+    setRowHighlight({ top: rect.top - surface.getBoundingClientRect().top, height: rect.height });
+  }
+
   const [draft, setDraft] = useState(() =>
     initial(new URLSearchParams(params.toString())),
   );
@@ -167,6 +176,7 @@ export default function CompanyDiscovery() {
   const inFlight = useRef(false);
   const rawQuery = params.toString();
   const query = supportedQuery(rawQuery);
+  useEffect(() => setRowHighlight(null), [query]);
   useEffect(() => {
     if (rawQuery !== query)
       window.history.replaceState(
@@ -538,7 +548,16 @@ export default function CompanyDiscovery() {
                       ieraksta.
                     </p>
                   )}
+                  <div className="company-row-surface" ref={rowSurface}
+                    onPointerLeave={() => setRowHighlight(null)}
+                    onBlur={(event) => {
+                      if (!event.currentTarget.contains(event.relatedTarget)) setRowHighlight(null);
+                    }}
+                  >
+                    {rowHighlight && <span aria-hidden="true" className="company-row-highlight"
+                      style={{ transform: `translateY(${rowHighlight.top}px)`, height: rowHighlight.height }} />}
                   <table className={`discovery-table ${styles.table}`}>
+
                     <caption className="sr-only">
                       Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
                       algas aplēse pēc jaunākajiem VID datiem
@@ -561,7 +580,12 @@ export default function CompanyDiscovery() {
                     </thead>
                     <tbody>
                       {data.items.map((c) => (
-                        <tr key={c.registration_number}>
+                        <tr key={c.registration_number}
+                          onPointerEnter={(event) => {
+                            if (event.pointerType !== "touch") highlightRow(event.currentTarget);
+                          }}
+                          onFocus={(event) => highlightRow(event.currentTarget)}
+                        >
                           <td>
                             <Link
                               className="discovery-name"
@@ -606,6 +630,7 @@ export default function CompanyDiscovery() {
                       ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
               )
             )}
