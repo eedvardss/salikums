@@ -1,6 +1,6 @@
 # Location symbols
 
-The location picker shows small, unmodified official artwork beside source-derived place labels. Unknown or ambiguous locations keep a neutral map pin. The current import covers 81 of the 100 discovery options with 76 distinct location symbols (Rīga's six districts share its city crest). Six options are cleared for production; 75 have verified artwork available only in the development preview.
+The location picker shows small, unmodified official artwork beside source-derived place labels. Unknown or ambiguous locations keep a neutral map pin. The current import covers 82 of the 100 discovery options with 77 distinct location symbols (Rīga's six districts share its city crest). Six options are cleared for production; 76 have verified artwork available only in the development preview.
 
 The [30 September 2026 source audit](research/location-symbol-audit-2026-09-30.md) adds 30 imported exact city/parish symbols and records one further verified artwork candidate, including Raunas pagasts. Four other screenshot gaps still lack verified exact artwork in the reviewed sources; they keep pins rather than borrowing another place's crest.
 
@@ -35,4 +35,4 @@ The source currently contains two distinct ATVK codes for `Salas pag.`. The impo
 
 Only entries with `public_use: true` render crests in production. Other artwork is a local development design preview; production retains the map pin. Document permission or an applicable confirmed reuse basis before enabling an entry. No claims of municipal endorsement or blanket licence are made.
 
-Naujenes pagasts has an exact named parish image on the municipal page, but its asset host became unavailable during the final import. Its provenance remains in `pending_sources` and the source supplement with `import_enabled: false`; the dropdown keeps its pin. This represents a download limitation, not a claim that the parish has no crest.
+The [2 October 2026 follow-up audit](research/location-symbol-audit-2026-10-02.md) rechecks all 100 live options, all existing assets and the freshly retrieved 523-record official catalogue. Naujenes pagasts now has its exact municipal original imported successfully; its former download limitation is resolved. Its current regulation requires permission for commercial use, so it remains preview-only. Eighteen exact identity gaps retain pins and are documented individually, including a historical Cenu pagasts reference that is not treated as a current municipal original.

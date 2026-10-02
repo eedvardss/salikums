@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-09-30T17:20:13.671096+00:00",
+  "generated_at": "2026-10-02T18:28:37.194643+00:00",
   "catalogue_input": "cached_snapshot",
   "catalogue_url": "https://gerboni.kulturaskarte.lv/emblem",
   "sources": [
@@ -356,6 +356,26 @@
       "file": "2d2a793779c7df25.jpg",
       "sha256": "2d2a793779c7df25f658d49dca0aafe657ac4fd80fb1e71a472bd6cdc343e78a",
       "artwork_retrieved_at": "2026-09-30T17:20:10.433557+00:00"
+    },
+    {
+      "name": "Naujenes pag.",
+      "title": "Naujenes pagasta ģerbonis",
+      "image_url": "https://www.augsdaugavasnovads.lv/files/augsdaugavasnovads-s3/s3fs-public/styles/50_style/public/gallery_images/Naujenes_pagasts.jpg?itok=CmsEVEpR",
+      "source_url": "https://www.augsdaugavasnovads.lv/lv/simbolika",
+      "public_use": false,
+      "usage_status": "municipal_permission_required_for_commercial_use",
+      "usage_note": "Section 16 requires municipal permission for commercial use, including websites. Section 17 provides a limited nonprofit exemption; section 19 requires coordination for informational material. Production permission for this directory has not been established. Development preview only.",
+      "identity_basis": "exact_parish_title_on_current_municipal_page_and_regulation",
+      "reviewed_at": "2026-10-02",
+      "import_enabled": true,
+      "download_status": "verified_original_imported",
+      "download_checked_at": "2026-10-02",
+      "terms_url": "https://likumi.lv/ta/id/344012-par-augsdaugavas-novada-pasvaldibas-simboliku",
+      "identity_source_url": "https://likumi.lv/ta/id/344012#p9",
+      "artwork_caption": "Naujenes pagasts; approved 6 May 2000 on the municipal symbolism page",
+      "file": "d49b9ce48c64f05d.jpg",
+      "sha256": "d49b9ce48c64f05dfb4a4739b6019dfdbd53aff92bc8a0b3a69b0419836b658d",
+      "artwork_retrieved_at": "2026-10-02T18:23:07.530011+00:00"
     },
     {
       "name": "Ķegums",
@@ -1170,6 +1190,11 @@
       "symbol": "/location-symbols/2d2a793779c7df25.jpg",
       "public_use": false
     },
+    "Naujenes pag.": {
+      "label": "Naujenes pag.",
+      "symbol": "/location-symbols/d49b9ce48c64f05d.jpg",
+      "public_use": false
+    },
     "Ķegums": {
       "label": "Ķegums",
       "symbol": "/location-symbols/b42219e13de5a919.gif",
@@ -1436,28 +1461,12 @@
       "public_use": false
     }
   },
-  "pending_sources": [
-    {
-      "name": "Naujenes pag.",
-      "title": "Naujenes pagasta ģerbonis",
-      "image_url": "https://www.augsdaugavasnovads.lv/files/augsdaugavasnovads-s3/s3fs-public/styles/50_style/public/gallery_images/Naujenes_pagasts.jpg?itok=CmsEVEpR",
-      "source_url": "https://www.augsdaugavasnovads.lv/lv/simbolika",
-      "public_use": false,
-      "usage_status": "unreviewed",
-      "usage_note": "Exact artwork identified by the current official source; production reuse has not been confirmed.",
-      "identity_basis": "exact_typed_title_on_current_municipal_page",
-      "reviewed_at": "2026-09-30",
-      "import_enabled": false,
-      "download_status": "exact_artwork_verified_host_unavailable",
-      "download_note": "The exact named parish artwork was identified and downloaded successfully during source verification, but the official host later repeatedly timed out under Python and certificate-verifying curl. No image bytes were retained from the initial read. Keep the source as a candidate and the location pin until a verified original can be imported; do not treat this as absence of a parish crest.",
-      "download_checked_at": "2026-09-30"
-    }
-  ],
+  "pending_sources": [],
   "coverage": {
     "options": 100,
-    "matched": 81,
+    "matched": 82,
     "public_use_matched": 6,
-    "preview_only_matched": 75,
+    "preview_only_matched": 76,
     "unmatched": [
       "Olaines pag.",
       "Ādaži",
@@ -1473,7 +1482,6 @@
       "Sējas pag.",
       "Baldones pag.",
       "Saulkrastu pag.",
-      "Naujenes pag.",
       "Saldus pag.",
       "Valgundes pag.",
       "Salacgrīvas pag.",
