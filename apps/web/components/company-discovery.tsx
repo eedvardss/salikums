@@ -326,7 +326,10 @@ export default function CompanyDiscovery() {
   const applied = initial(new URLSearchParams(query));
   const pending = fields.some((key) => draft[key] !== applied[key]);
   const hasFilters = fields.some(
-    (key) => draft[key] !== initial(new URLSearchParams())[key],
+    (key) =>
+      key !== "q" &&
+      key !== "sort" &&
+      draft[key] !== initial(new URLSearchParams())[key],
   );
   const stale = resolvedQuery !== query;
   const hasMore = !stale && !pending && !invalid && more;
