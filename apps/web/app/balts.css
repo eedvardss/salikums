@@ -1076,7 +1076,7 @@
   }
   .filters-toggle:hover,
   .filters-toggle[aria-expanded="true"] {
-    background: #eeece6;
+    background: transparent;
     box-shadow: none;
   }
   .discovery-bar .filters-toggle:focus-visible {
@@ -1093,7 +1093,7 @@
   .discovery-filter-panel {
     display: grid;
     grid-template-rows: 0fr;
-    transition: grid-template-rows 520ms var(--ap-spring);
+    transition: grid-template-rows 240ms cubic-bezier(.2, .7, .2, 1);
   }
   .discovery-filter-panel[data-open] {
     grid-template-rows: 1fr;
@@ -1419,15 +1419,20 @@
   }
   .discovery-form .discovery-filter-panel > div {
     padding: 0 20px;
-    visibility: hidden;
-    transition: opacity 200ms ease, padding-bottom 300ms ease, visibility 300ms;
+    overflow: hidden;
+    transition: opacity 140ms ease, overflow 0s;
   }
   .discovery-form .discovery-filter-panel[data-open] > div {
-    padding-bottom: 18px;
-    visibility: visible;
+    overflow: visible;
+    transition: opacity 180ms ease, overflow 0s 240ms;
   }
-  .discovery-form .discovery-filter-panel[data-open] .discovery-filters {
+  .discovery-form .discovery-filter-panel .discovery-filters {
     margin-top: 8px;
+  }
+  .discovery-form .discovery-filter-panel > div::after {
+    content: "";
+    display: block;
+    height: 18px;
   }
   .discovery-form .browse-error { margin: 0; padding: 0 20px 12px; }
 }
