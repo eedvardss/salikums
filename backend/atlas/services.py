@@ -74,7 +74,7 @@ def search_companies(q,limit=20,offset=0):
     params={"exact":q,"core_exact":q.casefold(),"reg_prefix":q+"%" if q.isdigit() else "__never_registration__","pattern":f"%{term}%","prefix":f"{term}%","limit":limit,"offset":offset}
     with engine().connect() as conn:
         total=conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"),params).scalar_one()
-        rows=conn.execute(text(f"SELECT * FROM companies WHERE {condition} ORDER BY registration_number=:exact DESC, lower(coalesce(data->>'name_in_quotes',''))=:core_exact DESC, status='active' DESC, search_name LIKE :prefix ESCAPE '\\' DESC,length(name),name,registration_number LIMIT :limit OFFSET :offset"),params).mappings()
+        rows=conn.execute(text(f"SELECT * FROM companies WHERE {condition} ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END, registration_number=:exact DESC, lower(coalesce(data->>'name_in_quotes',''))=:core_exact DESC, search_name LIKE :prefix ESCAPE '\\' DESC,length(name),name,registration_number LIMIT :limit OFFSET :offset"),params).mappings()
         return {"items":[company_summary(r) for r in rows],"total":total,"limit":limit,"offset":offset}
 
 def get_company(registration_number):
