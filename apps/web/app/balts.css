@@ -1163,7 +1163,10 @@
       height: 32px;
     }
   }
+}
 
+/* Rules for every viewport (appended after the phone block). */
+:root[data-theme="balts"] {
   /* ───── Quick search dialog ───── */
   .site-search-dialog {
     width: min(640px, calc(100% - 32px));
@@ -1320,5 +1323,14 @@
   input[type="checkbox"],
   input[type="radio"] {
     accent-color: var(--ap-blue);
+  }
+
+  /* People search: sit higher, the page is only a search */
+  .people-home {
+    min-height: 0;
+    padding-top: clamp(40px, 12svh, 120px);
+  }
+  .funding-row-amount span {
+    color: var(--quiet);
   }
 }
