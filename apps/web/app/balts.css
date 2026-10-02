@@ -743,7 +743,10 @@
 
   .browse-results .scroll-results,
   .browse-page .browse-results .scroll-results {
-    padding: 0;
+    /* Overlay scrollbars do not reserve space, even with a stable gutter. */
+    padding: 0 16px 0 0;
+    scrollbar-gutter: stable;
+    scrollbar-color: #c9c4b9 transparent;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
