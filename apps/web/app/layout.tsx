@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
 import SiteSearch from "@/components/site-search";
-import ThemeSwitch from "@/components/theme-switch";
 import "./globals.css";
 import "./centrs.css";
 import "./atlas.css";
@@ -56,7 +55,6 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <div className="site-content">{children}</div>
-        {process.env.NODE_ENV !== "production" && <ThemeSwitch />}
         <footer className="site-footer">
           <span className="footer-brand">
             <img src="/brand/salikums.svg" alt="" width={18} height={18} />
