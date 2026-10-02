@@ -14,6 +14,14 @@ export default function ThemeSwitch() {
         : "balts",
     );
   }, []);
+  // Keep the review button clear of page content (the map fills the viewport, so it hides there).
+  useEffect(() => {
+    if (pathname === "/map") return;
+    document.body.style.paddingBottom = "48px";
+    return () => {
+      document.body.style.paddingBottom = "";
+    };
+  }, [pathname]);
   function flip() {
     const next = theme === "balts" ? "classic" : "balts";
     try {
@@ -24,6 +32,7 @@ export default function ThemeSwitch() {
     if (pathname === "/")
       location.href = next === "classic" ? "/?variant=classic" : "/";
   }
+  if (pathname === "/map") return null;
   return (
     <button
       type="button"
@@ -31,11 +40,12 @@ export default function ThemeSwitch() {
       aria-label="Pārslēgt dizainu"
       style={{
         position: "fixed",
-        left: 16,
-        bottom: 16,
+        left: 12,
+        bottom: 12,
         zIndex: 200,
-        minHeight: 36,
-        padding: "0 14px",
+        minHeight: 30,
+        padding: "0 12px",
+        opacity: 0.55,
         border: 0,
         borderRadius: 999,
         background: "#1d1d1fe0",

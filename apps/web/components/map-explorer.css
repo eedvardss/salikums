@@ -493,3 +493,41 @@ body:has(.map-page) .site-content {
   border-radius: 50%;
   flex: 0 0 8px;
 }
+
+/* Place analysis (classic look; Balts restyles it in map-balts.css) */
+.place {
+  margin-top: 16px;
+}
+.place h3 {
+  margin: 14px 0 6px;
+  font-size: 12px;
+  color: #65756a;
+}
+.place ul,
+.place dl {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.place-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+.place-note,
+.place-quiet,
+.place-foot {
+  color: #637068;
+  font-size: 12px;
+}
+.place-check summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+}
+.place-check small {
+  display: block;
+  color: #637068;
+}

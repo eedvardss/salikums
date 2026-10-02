@@ -2,7 +2,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, ArrowLeftRight, Search } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowLeftRight,
+  Search,
+  SlidersHorizontal,
+} from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import IndustryPicker, { type IndustryOption } from "./industry-picker";
@@ -147,6 +152,7 @@ export default function CompanyDiscovery() {
     initial(new URLSearchParams(params.toString())),
   );
   const [pickerReset, setPickerReset] = useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const draftRef = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ownQuery = useRef<string | null>(null);
@@ -356,127 +362,148 @@ export default function CompanyDiscovery() {
         role="search"
         aria-label="Uzņēmumu atlase"
       >
-        <div className="discovery-search">
-          <Search size={19} />
-          <input
-            aria-label="Nosaukums vai reģistrācijas numurs"
-            placeholder="Nosaukums vai reģistrācijas numurs"
-            value={draft.q}
-            onChange={(e) => set("q", e.target.value)}
-            maxLength={200}
-          />
-        </div>
-        <div className="discovery-filters">
-          <LocationPicker
-            value={draft.location}
-            options={options?.places || []}
-            onChange={(v) => set("location", v)}
-          />
-          <IndustryPicker
-            key={pickerReset}
-            loading={!options}
-            value={draft.industry}
-            options={options?.industries || []}
-            onChange={(v) => set("industry", v)}
-          />
-          <fieldset>
-            <legend>Apgrozījums, EUR</legend>
-            <div className="range-inputs">
-              <input
-                aria-label="Apgrozījums no"
-                type="number"
-                min="0"
-                step="any"
-                value={draft.turnover_min}
-                onChange={(e) => set("turnover_min", e.target.value)}
-                placeholder="No"
-              />
-              <span>–</span>
-              <input
-                aria-label="Apgrozījums līdz"
-                type="number"
-                min="0"
-                step="any"
-                value={draft.turnover_max}
-                onChange={(e) => set("turnover_max", e.target.value)}
-                placeholder="Līdz"
-              />
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Darbinieki</legend>
-            <div className="range-inputs">
-              <input
-                aria-label="Darbinieki no"
-                type="number"
-                min="0"
-                step="any"
-                value={draft.employees_min}
-                onChange={(e) => set("employees_min", e.target.value)}
-                placeholder="No"
-              />
-              <span>–</span>
-              <input
-                aria-label="Darbinieki līdz"
-                type="number"
-                min="0"
-                step="any"
-                value={draft.employees_max}
-                onChange={(e) => set("employees_max", e.target.value)}
-                placeholder="Līdz"
-              />
-            </div>
-          </fieldset>
-        </div>
-        <div className="discovery-actions">
-          {options && (
-            <Select
-              label="Pārskata gads"
-              value={draft.year || String(options.default_year || "")}
-              options={options.years.map((y) => ({
-                value: String(y),
-                label: String(y),
-              }))}
-              onValueChange={(v) => set("year", v, 0)}
+        <div className="discovery-bar">
+          <div className="discovery-search">
+            <Search size={19} />
+            <input
+              aria-label="Nosaukums vai reģistrācijas numurs"
+              placeholder="Nosaukums vai reģistrācijas numurs"
+              value={draft.q}
+              onChange={(e) => set("q", e.target.value)}
+              maxLength={200}
             />
-          )}
-          <Select
-            label="Uzņēmuma statuss"
-            value={draft.status}
-            options={[
-              { value: "active", label: "Aktīvie" },
-              { value: "inactive", label: "Neaktīvie" },
-              { value: "all", label: "Visi statusi" },
-            ]}
-            onValueChange={(v) => set("status", v, 0)}
-          />
-          {(hasFilters || query) && (
-            <button type="button" className="text-button" onClick={clear}>
-              Notīrīt
-            </button>
-          )}
+          </div>
+          <button
+            type="button"
+            className="filters-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="discovery-filter-panel"
+            onClick={() => setFiltersOpen((open) => !open)}
+          >
+            <SlidersHorizontal size={16} aria-hidden="true" />
+            Filtri
+            {hasFilters && <i aria-label="Aktīvi filtri" />}
+          </button>
         </div>
-        <fieldset className={signalsStyle.signals}>
-          <legend>Izmaiņas pārskatos</legend>
-          {discoverySignals.map((key) => (
-            <label
-              key={key}
-              title={signalDescription(
-                key,
-                Number(draft.year || options?.default_year) || null,
-              )}
-            >
-              <input
-                type="checkbox"
-                checked={draft[key] === "1"}
-                onChange={(event) =>
-                  set(key, event.target.checked ? "1" : "", 0)
-                }
+        <div
+          id="discovery-filter-panel"
+          className="discovery-filter-panel"
+          data-open={filtersOpen || hasFilters || undefined}
+        >
+          <div>
+            <div className="discovery-filters">
+              <LocationPicker
+                value={draft.location}
+                options={options?.places || []}
+                onChange={(v) => set("location", v)}
               />
-              {signalLabels[key]}
-            </label>
-          ))}
-        </fieldset>
+              <IndustryPicker
+                key={pickerReset}
+                loading={!options}
+                value={draft.industry}
+                options={options?.industries || []}
+                onChange={(v) => set("industry", v)}
+              />
+              <fieldset>
+                <legend>Apgrozījums, EUR</legend>
+                <div className="range-inputs">
+                  <input
+                    aria-label="Apgrozījums no"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={draft.turnover_min}
+                    onChange={(e) => set("turnover_min", e.target.value)}
+                    placeholder="No"
+                  />
+                  <span>–</span>
+                  <input
+                    aria-label="Apgrozījums līdz"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={draft.turnover_max}
+                    onChange={(e) => set("turnover_max", e.target.value)}
+                    placeholder="Līdz"
+                  />
+                </div>
+              </fieldset>
+              <fieldset>
+                <legend>Darbinieki</legend>
+                <div className="range-inputs">
+                  <input
+                    aria-label="Darbinieki no"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={draft.employees_min}
+                    onChange={(e) => set("employees_min", e.target.value)}
+                    placeholder="No"
+                  />
+                  <span>–</span>
+                  <input
+                    aria-label="Darbinieki līdz"
+                    type="number"
+                    min="0"
+                    step="any"
+                    value={draft.employees_max}
+                    onChange={(e) => set("employees_max", e.target.value)}
+                    placeholder="Līdz"
+                  />
+                </div>
+              </fieldset>
+            </div>
+            <div className="discovery-actions">
+              {options && (
+                <Select
+                  label="Pārskata gads"
+                  value={draft.year || String(options.default_year || "")}
+                  options={options.years.map((y) => ({
+                    value: String(y),
+                    label: String(y),
+                  }))}
+                  onValueChange={(v) => set("year", v, 0)}
+                />
+              )}
+              <Select
+                label="Uzņēmuma statuss"
+                value={draft.status}
+                options={[
+                  { value: "active", label: "Aktīvie" },
+                  { value: "inactive", label: "Neaktīvie" },
+                  { value: "all", label: "Visi statusi" },
+                ]}
+                onValueChange={(v) => set("status", v, 0)}
+              />
+              {(hasFilters || query) && (
+                <button type="button" className="text-button" onClick={clear}>
+                  Notīrīt
+                </button>
+              )}
+            </div>
+            <fieldset className={signalsStyle.signals}>
+              <legend>Izmaiņas pārskatos</legend>
+              {discoverySignals.map((key) => (
+                <label
+                  key={key}
+                  title={signalDescription(
+                    key,
+                    Number(draft.year || options?.default_year) || null,
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    checked={draft[key] === "1"}
+                    onChange={(event) =>
+                      set(key, event.target.checked ? "1" : "", 0)
+                    }
+                  />
+                  {signalLabels[key]}
+                </label>
+              ))}
+            </fieldset>
+          </div>
+        </div>
         {invalid && (
           <p className="browse-error" role="alert">
             Diapazona sākums pārsniedz beigas.

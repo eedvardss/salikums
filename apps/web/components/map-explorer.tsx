@@ -16,6 +16,8 @@ import {
 } from "lucide-react";
 import ScrollResults from "./scroll-results";
 import MapBuildingEnergy from "./map-building-energy";
+import PlaceAnalysisPanel from "./place-analysis";
+import { companyLocationQuery } from "@/lib/place-signals";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
 import {
   cadastralTile,
@@ -199,6 +201,8 @@ export default function MapExplorer({
   const [layerError, setLayerError] = useState("");
   const [objectError, setObjectError] = useState("");
   const inspectRequest = useRef<AbortController | null>(null);
+  const [place, setPlace] = useState<{ lng: number; lat: number } | null>(null);
+  const placeMarker = useRef<maplibregl.Marker | null>(null);
   const [sources, setSources] = useState(false);
   const [shared, setShared] = useState(false);
   const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
@@ -762,6 +766,23 @@ export default function MapExplorer({
           else previous.limited = true;
         }
         pointResults[kind] = previous;
+      }
+      // Any click on a place opens its analysis, whichever layers are switched on.
+      if (m.getZoom() >= 13 && !clickedPoints.length) {
+        const { lng, lat } = event.lngLat;
+        setPlace({ lng, lat });
+        setSelection(null);
+        selectionRef.current = null;
+        setDetail(null);
+        marker.current?.remove();
+        placeMarker.current?.remove();
+        placeMarker.current = new maplibregl.Marker({ color: "#0071e3" })
+          .setLngLat([lng, lat])
+          .addTo(m);
+        if (framed) {
+          setLayers(false);
+          setSources(false);
+        }
       }
       const inspectParcels = parcelsRef.current && m.getZoom() >= 13;
       const inspectBuildings = buildingsRef.current && m.getZoom() >= 13;
@@ -1771,6 +1792,15 @@ export default function MapExplorer({
     setMeasure(null);
     setPoints([]);
   };
+  useEffect(() => {
+    if (selection) setPlace(null);
+  }, [selection]);
+  useEffect(() => {
+    if (!place) {
+      placeMarker.current?.remove();
+      placeMarker.current = null;
+    }
+  }, [place]);
   const closeDetail = () => {
     setSelection(null);
     selectionRef.current = null;
@@ -2148,6 +2178,22 @@ export default function MapExplorer({
           </button>
         </section>
       )}
+      {place && !selection && !(object || objectBusy || objectError) && (
+        <section
+          className="map-detail-panel map-place-panel"
+          hidden={framed && (layers || sources || !!measure)}
+          aria-label="Vietas analīze"
+        >
+          <button
+            className="map-panel-close"
+            aria-label="Aizvērt vietas analīzi"
+            onClick={() => setPlace(null)}
+          >
+            <X size={18} />
+          </button>
+          <PlaceAnalysisPanel point={place} />
+        </section>
+      )}
       {(object || objectBusy || objectError) && !selection && (
         <section
           className="map-detail-panel"
@@ -2161,6 +2207,7 @@ export default function MapExplorer({
               inspectRequest.current?.abort();
               inspectRequest.current = null;
               setObject(null);
+              setPlace(null);
               setOverlayDetails({});
               setObjectBusy(false);
               setObjectError("");
@@ -2168,157 +2215,165 @@ export default function MapExplorer({
           >
             <X size={18} />
           </button>
-          <span className="map-eyebrow">Informācija par vietu</span>
-          {objectBusy && <p role="status">Ielādē objekta datus…</p>}
-          {objectError && <p role="alert">{objectError}</p>}
-          {object?.parcel && (
-            <>
-              <h1>Zemes vienība</h1>
-              <dl className="map-object-facts">
-                <dt>Apzīmējums</dt>
-                <dd>
-                  {String(object.parcel.nationalcadastralreference || "—")}
-                </dd>
-                <dt>Platība</dt>
-                <dd>
-                  {object.parcel.areavalue == null
-                    ? "—"
-                    : `${format.format(Number(object.parcel.areavalue))} m²`}
-                </dd>
-              </dl>
-              <p className="map-caption">
-                {object.parcel.source_geometry_date
-                  ? "Ģeometrijas aktualizācija: "
-                  : "Ieraksta versija: "}
-                {String(
-                  object.parcel.source_geometry_date ||
-                    object.parcel.beginlifespanversion ||
-                    "nav norādīta",
-                ).slice(0, 10)}
-              </p>
-            </>
+          {place ? (
+            <PlaceAnalysisPanel point={place} />
+          ) : (
+            <span className="map-eyebrow">Informācija par vietu</span>
           )}
-          {object?.building && (
-            <>
-              <h1>{String(object.building.name || "Ēka")}</h1>
-              <dl className="map-object-facts">
-                <dt>Apzīmējums</dt>
-                <dd>
+          <details className="map-legacy" open={!place}>
+            <summary>Kadastra un slāņu dati</summary>
+            {objectBusy && <p role="status">Ielādē objekta datus…</p>}
+            {objectError && <p role="alert">{objectError}</p>}
+            {object?.parcel && (
+              <>
+                <h1>Zemes vienība</h1>
+                <dl className="map-object-facts">
+                  <dt>Apzīmējums</dt>
+                  <dd>
+                    {String(object.parcel.nationalcadastralreference || "—")}
+                  </dd>
+                  <dt>Platība</dt>
+                  <dd>
+                    {object.parcel.areavalue == null
+                      ? "—"
+                      : `${format.format(Number(object.parcel.areavalue))} m²`}
+                  </dd>
+                </dl>
+                <p className="map-caption">
+                  {object.parcel.source_geometry_date
+                    ? "Ģeometrijas aktualizācija: "
+                    : "Ieraksta versija: "}
                   {String(
-                    object.building.cadastral_reference ||
-                      object.building.inspireid ||
-                      "—",
-                  )}
-                </dd>
-                {buildingFacts(object.building).map((fact) => (
-                  <Fragment key={fact.label}>
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-              <p className="map-caption">
-                {object.building.source_geometry_date
-                  ? "Ģeometrijas aktualizācija: "
-                  : "Ieraksta versija: "}
-                {String(
-                  object.building.source_geometry_date ||
-                    object.building.beginlifespanversion ||
-                    "nav norādīta",
-                ).slice(0, 10)}
-              </p>
-            </>
-          )}
-          {object?.building && (
-            <MapBuildingEnergy
-              designation={String(
-                object.building.cadastral_reference ||
-                  object.building.inspireid ||
-                  "",
-              )}
-            />
-          )}
-          {overlayKinds
-            .filter((kind) => overlayDetails[kind])
-            .map((kind) => {
-              const result = overlayDetails[kind]!;
-              return (
-                <section className="map-object-section" key={kind}>
-                  <h2>{MAP_LAYERS[kind].label}</h2>
-                  {result.items.length ? (
-                    result.items.map((item) => (
-                      <div key={item.id} className="map-planning-record">
-                        <h3>{item.title}</h3>
-                        <dl className="map-object-facts">
-                          {item.facts.map((fact) => (
-                            <Fragment key={fact.label}>
-                              <dt>{fact.label}</dt>
-                              <dd>{fact.value}</dd>
-                            </Fragment>
-                          ))}
-                        </dl>
-                        {item.url && (
-                          <a
-                            className="map-source-link"
-                            href={item.url}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            Atvērt dokumentu ↗
-                          </a>
-                        )}
-                      </div>
-                    ))
-                  ) : (
-                    <p className="map-caption">
-                      Šajā kartes punktā avots ierakstus neatgrieza.
-                    </p>
-                  )}
-                  {result.limited && (
-                    <p className="map-caption">
-                      Parādīta daļa ierakstu. Pilnu informāciju pārbaudi avotā.
-                    </p>
-                  )}
-                  <a
-                    className="map-source-link"
-                    href={
-                      vectorMetadata[kind]?.sourceUrl ??
-                      MAP_LAYERS[kind].sourceUrl
-                    }
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Datu avots ↗
-                  </a>
-                </section>
-              );
-            })}
-          {object &&
-            !objectBusy &&
-            !object.parcel &&
-            !object.building &&
-            !Object.keys(overlayDetails).length &&
-            !objectError && (
-              <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
+                    object.parcel.source_geometry_date ||
+                      object.parcel.beginlifespanversion ||
+                      "nav norādīta",
+                  ).slice(0, 10)}
+                </p>
+              </>
             )}
-          <p className="map-caption">
-            Avota dati var būt senāki par aktuālo situāciju. Kontūras neaizstāj
-            robežu plānu.
-          </p>
-          {(object?.parcel || object?.building) && (
-            <a
-              className="map-source-link"
-              href={
-                vectorCadastre
-                  ? "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
-                  : "https://www.vzd.gov.lv/lv/inspire"
-              }
-              target="_blank"
-              rel="noreferrer"
-            >
-              VZD · CC BY 4.0 ↗
-            </a>
-          )}
+            {object?.building && (
+              <>
+                <h1>{String(object.building.name || "Ēka")}</h1>
+                <dl className="map-object-facts">
+                  <dt>Apzīmējums</dt>
+                  <dd>
+                    {String(
+                      object.building.cadastral_reference ||
+                        object.building.inspireid ||
+                        "—",
+                    )}
+                  </dd>
+                  {buildingFacts(object.building).map((fact) => (
+                    <Fragment key={fact.label}>
+                      <dt>{fact.label}</dt>
+                      <dd>{fact.value}</dd>
+                    </Fragment>
+                  ))}
+                </dl>
+                <p className="map-caption">
+                  {object.building.source_geometry_date
+                    ? "Ģeometrijas aktualizācija: "
+                    : "Ieraksta versija: "}
+                  {String(
+                    object.building.source_geometry_date ||
+                      object.building.beginlifespanversion ||
+                      "nav norādīta",
+                  ).slice(0, 10)}
+                </p>
+              </>
+            )}
+            {object?.building && (
+              <MapBuildingEnergy
+                designation={String(
+                  object.building.cadastral_reference ||
+                    object.building.inspireid ||
+                    "",
+                )}
+              />
+            )}
+            {overlayKinds
+              .filter((kind) => overlayDetails[kind])
+              .map((kind) => {
+                const result = overlayDetails[kind]!;
+                return (
+                  <section className="map-object-section" key={kind}>
+                    <h2>{MAP_LAYERS[kind].label}</h2>
+                    {result.items.length ? (
+                      result.items.map((item) => (
+                        <div key={item.id} className="map-planning-record">
+                          <h3>{item.title}</h3>
+                          <dl className="map-object-facts">
+                            {item.facts.map((fact) => (
+                              <Fragment key={fact.label}>
+                                <dt>{fact.label}</dt>
+                                <dd>{fact.value}</dd>
+                              </Fragment>
+                            ))}
+                          </dl>
+                          {item.url && (
+                            <a
+                              className="map-source-link"
+                              href={item.url}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              Atvērt dokumentu ↗
+                            </a>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="map-caption">
+                        Šajā kartes punktā avots ierakstus neatgrieza.
+                      </p>
+                    )}
+                    {result.limited && (
+                      <p className="map-caption">
+                        Parādīta daļa ierakstu. Pilnu informāciju pārbaudi
+                        avotā.
+                      </p>
+                    )}
+                    <a
+                      className="map-source-link"
+                      href={
+                        vectorMetadata[kind]?.sourceUrl ??
+                        MAP_LAYERS[kind].sourceUrl
+                      }
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Datu avots ↗
+                    </a>
+                  </section>
+                );
+              })}
+            {object &&
+              !objectBusy &&
+              !object.parcel &&
+              !object.building &&
+              !Object.keys(overlayDetails).length &&
+              !objectError && (
+                <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
+              )}
+            <p className="map-caption">
+              Avota dati var būt senāki par aktuālo situāciju. Kontūras
+              neaizstāj robežu plānu.
+            </p>
+            {(object?.parcel || object?.building) && (
+              <a
+                className="map-source-link"
+                href={
+                  vectorCadastre
+                    ? "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+                    : "https://www.vzd.gov.lv/lv/inspire"
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                VZD · CC BY 4.0 ↗
+              </a>
+            )}
+          </details>
         </section>
       )}
       {selection && (
@@ -2375,6 +2430,20 @@ export default function MapExplorer({
                 >
                   Atvērt uzņēmuma profilu <ArrowUpRight size={15} />
                 </Link>
+              )}
+              {detail.map_point && (
+                <PlaceAnalysisPanel
+                  point={{
+                    lng: detail.map_point.longitude,
+                    lat: detail.map_point.latitude,
+                  }}
+                  companyQuery={
+                    selection.kind === "company"
+                      ? detail.company?.address
+                      : companyLocationQuery(detail.address?.label ?? "")
+                  }
+                  compact
+                />
               )}
               <h2>
                 {detail.registered_companies.total}{" "}

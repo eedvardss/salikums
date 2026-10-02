@@ -4383,3 +4383,14 @@ table {
 .location-picker .industry-option { gap: 10px; min-height: 40px; padding-top: 8px; padding-bottom: 8px; }
 .location-picker .industry-option > .location-symbol { display: flex; align-items: center; justify-content: center; flex: 0 0 22px; height: 24px; color: var(--quiet); }
 .location-symbol img { width: 20px; height: 24px; object-fit: contain; mix-blend-mode: multiply; }
+
+/* Filter panel: always open in the classic theme; Balts collapses it behind a button. */
+.discovery-bar {
+  display: contents;
+}
+.filters-toggle {
+  display: none;
+}
+.discovery-filter-panel > div {
+  display: contents;
+}

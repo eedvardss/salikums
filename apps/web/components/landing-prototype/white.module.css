@@ -262,8 +262,6 @@
   .controls {
     align-self: stretch;
     margin-top: 16px;
-    margin-inline: -16px;
-    padding-inline: 16px;
   }
   .controls > :global(.ap-seg-scroll) {
     flex: 1;

@@ -970,4 +970,355 @@
   .legal-nav a.active {
     color: var(--ap-blue-text);
   }
+
+  /* ───── Person: content-sized, one card ───── */
+  .person-heading {
+    padding: 6px 0 4px;
+  }
+  .person-summary {
+    margin: 10px 0 0;
+    color: var(--ink);
+    font-size: 17px;
+    letter-spacing: -0.015em;
+  }
+  .person-match-note {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .person-card {
+    margin-top: 22px;
+    padding: 8px 28px 12px;
+    border-radius: 28px;
+    background: #fff;
+    box-shadow: var(--ap-shadow-card);
+  }
+  .person-card > section,
+  .person-card > details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .person-card > details {
+    padding: 14px 0;
+    border-top: 1px solid #f0f0f3;
+  }
+  .person-card .person-company-list > li {
+    padding: 22px 0;
+    border-top: 1px solid #f0f0f3;
+  }
+  .person-card .person-company-list > li:first-child {
+    border-top: 0;
+  }
+  .person-card .person-source-info {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .person-card .disclosure > summary h2 {
+    font-size: 16px;
+  }
+  .person-card .disclosure-content {
+    padding-top: 10px;
+  }
+  .person-card .scroll-results {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* ───── Companies: search first, filters on demand ───── */
+  .discovery-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .discovery-bar .discovery-search {
+    flex: 1;
+    min-width: 0;
+  }
+  .filters-toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    position: relative;
+    min-height: 56px;
+    padding: 0 20px;
+    border-radius: 999px;
+    background: #fff;
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    transition:
+      box-shadow 240ms var(--ap-spring),
+      background 160ms ease;
+  }
+  .filters-toggle:hover {
+    box-shadow:
+      0 0 0 0.5px #0000001f,
+      0 1px 2px #0000000a,
+      0 10px 28px #00000012;
+  }
+  .filters-toggle[aria-expanded="true"] {
+    background: #e8e8ed;
+    box-shadow: none;
+  }
+  .filters-toggle i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ap-blue);
+  }
+  .discovery-filter-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 520ms var(--ap-spring);
+  }
+  .discovery-filter-panel[data-open] {
+    grid-template-rows: 1fr;
+  }
+  .discovery-filter-panel > div {
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 280ms ease;
+  }
+  .discovery-filter-panel[data-open] > div {
+    opacity: 1;
+    overflow: visible;
+  }
+  .discovery-filter-panel[data-open] .discovery-filters {
+    margin-top: 18px;
+  }
+
+  /* ───── Quiet strips instead of one-line cards ───── */
+  .centrs-summary {
+    padding: 16px 24px;
+    border-radius: 22px;
+  }
+  .funding-detail > details.project-description,
+  .funding-detail > details.browse-method {
+    margin-top: 12px;
+    padding: 0 4px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .compare-slots:not(:has(.compare-company-name)) .compare-slot {
+    padding: 8px;
+    box-shadow: none;
+    background: transparent;
+  }
+  .compare-slots:not(:has(.compare-company-name)) .compare-search {
+    background: #fff;
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+  }
+  .centrs-topics {
+    scrollbar-width: none;
+  }
+  .centrs-topics::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  :root[data-theme="balts"] {
+    .centrs-topics {
+      mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent);
+      padding-right: 32px;
+    }
+    .compare-slots {
+      grid-template-columns: 1fr;
+    }
+    .browse-heading {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      margin-bottom: 18px;
+    }
+    .filters-toggle {
+      min-height: 56px;
+      padding: 0 16px;
+    }
+    .filters-toggle span {
+      display: none;
+    }
+    .centrs-summary {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .explore {
+      justify-self: start;
+      width: auto;
+      height: 32px;
+    }
+  }
+
+  /* ───── Quick search dialog ───── */
+  .site-search-dialog {
+    width: min(640px, calc(100% - 32px));
+    padding: 22px 22px 18px;
+  }
+  .preview-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+    transition:
+      background 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .preview-search:focus-within {
+    background: #fff;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .preview-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .preview-search svg {
+    color: var(--quiet);
+  }
+  .preview-results button {
+    display: grid;
+    width: 100%;
+    gap: 2px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    text-align: left;
+    transition: background 120ms ease;
+  }
+  .preview-results button strong {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .preview-results button span {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .preview-results button[aria-selected="true"] {
+    background: var(--ap-blue);
+    color: #fff;
+  }
+  .preview-results button[aria-selected="true"] span {
+    color: #ffffffcc;
+  }
+
+  /* ───── Map detail panel ───── */
+  .map-detail-panel h1 {
+    margin-top: 2px;
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  .map-detail-panel .map-eyebrow {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .map-company-list a {
+    display: block;
+    padding: 10px 12px;
+    margin-inline: -12px;
+    border-radius: 12px;
+    transition: background 120ms ease;
+  }
+  .map-company-list a:hover {
+    background: #f5f5f7;
+  }
+
+  /* ───── Relationship graph ───── */
+  .network-depth button,
+  .network-camera button {
+    height: 34px;
+    min-width: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+    box-shadow: none;
+    color: var(--ink);
+    transition:
+      background 160ms ease,
+      transform 200ms var(--ap-spring);
+  }
+  .network-depth button:hover:not(:disabled),
+  .network-camera button:hover:not(:disabled) {
+    border: 0;
+    background: #76768033;
+    color: var(--ink);
+  }
+  .network-depth button:active:not(:disabled),
+  .network-camera button:active:not(:disabled) {
+    transform: scale(0.94);
+    box-shadow: none;
+  }
+  .network-camera {
+    gap: 6px;
+  }
+  .ownership-canvas {
+    border: 0;
+    border-radius: 22px;
+    background: #f5f5f7;
+  }
+  .ownership-node {
+    border: 0;
+    border-radius: 16px;
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 6px 16px #0000000a;
+    transition:
+      box-shadow 240ms var(--ap-spring),
+      transform 240ms var(--ap-spring);
+  }
+  .ownership-node:hover {
+    box-shadow:
+      0 0 0 0.5px #0000001f,
+      0 8px 24px #00000018;
+  }
+  .ownership-node > svg {
+    color: var(--ap-blue);
+  }
+  .ownership-node[aria-pressed="true"],
+  .ownership-node[aria-current="true"],
+  .ownership-node.root,
+  .ownership-node.selected {
+    box-shadow:
+      0 0 0 1.5px var(--ap-blue),
+      0 8px 24px #0071e326;
+  }
+  .preview-network-options input {
+    accent-color: var(--ap-blue);
+  }
+
+  /* Anchors clear the sticky header; native controls follow the system blue */
+  .centrs-details,
+  .centrs-finance,
+  [id] {
+    scroll-margin-top: 72px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--ap-blue);
+  }
 }
