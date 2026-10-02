@@ -105,7 +105,7 @@ export default function CompanyAddress({ company }: { company: string }) {
         </div>
         {map && (
           <Link className="button small" href={map}>
-            <MapPin size={14} /> Atvērt kartē <ArrowUpRight size={13} />
+            <MapPin size={14} /> Vietas analīze kartē <ArrowUpRight size={13} />
           </Link>
         )}
       </div>

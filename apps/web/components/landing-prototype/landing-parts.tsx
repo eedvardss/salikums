@@ -146,7 +146,7 @@ function Hit({
         id={hitId(s.idPrefix, index)}
         role="option"
         aria-selected={index === s.active}
-        href={hit.href}
+        href={hit.kind === "addresses" ? `/map?address=${hit.id}` : hit.href}
         className="fl-hit"
         tabIndex={-1}
         data-inactive={status ? "" : undefined}

@@ -408,6 +408,9 @@
   }
   .place-keys dd {
     margin: 2px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 18px;
     font-weight: 600;
     letter-spacing: -0.025em;
@@ -684,4 +687,10 @@
 }
 :root[data-theme="balts"] .map-legacy[open] > summary {
   margin-bottom: 8px;
+}
+
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .place-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
