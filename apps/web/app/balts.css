@@ -1402,3 +1402,38 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Search and filters unfold as one continuous surface. */
+:root[data-theme="balts"] {
+  .discovery-form {
+    padding: 0;
+    margin-bottom: 16px;
+    background: #fff;
+    border-radius: 30px;
+    box-shadow: 0 0 0 .5px #00000014, 0 1px 2px #0000000a, 0 8px 24px #0000000a;
+  }
+  .discovery-form .discovery-bar,
+  .discovery-form .discovery-bar:focus-within {
+    background: transparent;
+    box-shadow: none;
+  }
+  .discovery-form .discovery-filter-panel > div {
+    padding: 0 20px;
+    visibility: hidden;
+    transition: opacity 200ms ease, padding-bottom 300ms ease, visibility 300ms;
+  }
+  .discovery-form .discovery-filter-panel[data-open] > div {
+    padding-bottom: 18px;
+    visibility: visible;
+  }
+  .discovery-form .discovery-filter-panel[data-open] .discovery-filters {
+    margin-top: 8px;
+  }
+  .discovery-form .browse-error { margin: 0; padding: 0 20px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .discovery-filter-panel,
+  :root[data-theme="balts"] .discovery-form .discovery-filter-panel > div {
+    transition: none;
+  }
+}

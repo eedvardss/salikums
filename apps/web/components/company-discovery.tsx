@@ -147,7 +147,9 @@ export default function CompanyDiscovery() {
     initial(new URLSearchParams(params.toString())),
   );
   const [pickerReset, setPickerReset] = useState(0);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(() =>
+    fields.some((key) => key !== "q" && key !== "sort" && params.has(key)),
+  );
   const draftRef = useRef(draft);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const ownQuery = useRef<string | null>(null);
@@ -347,6 +349,7 @@ export default function CompanyDiscovery() {
       <form
         ref={form}
         className="discovery-form"
+        data-filters-open={filtersOpen || undefined}
         onSubmit={(e) => {
           e.preventDefault();
           if (!invalid) apply();
@@ -380,7 +383,8 @@ export default function CompanyDiscovery() {
         <div
           id="discovery-filter-panel"
           className="discovery-filter-panel"
-          data-open={filtersOpen || hasFilters || undefined}
+          data-open={filtersOpen || undefined}
+          inert={!filtersOpen}
         >
           <div>
             <div className="discovery-filters">
