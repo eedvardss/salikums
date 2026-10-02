@@ -348,9 +348,6 @@ export default function CompanyDiscovery() {
     <main id="main" className="browse-page">
       <div className="browse-heading">
         <h1>Uzņēmumi</h1>
-        <Link href="/" className="text-link">
-          Ātrā meklēšana <ArrowRight size={15} />
-        </Link>
       </div>
       <form
         ref={form}
