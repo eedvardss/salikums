@@ -333,5 +333,5 @@
   background: #f1efe9;
 }
 .landing-design-prototype[data-variant="focus-white"] {
-  background: #f5f5f7;
+  background: var(--canvas, #faf9f6);
 }

@@ -3,13 +3,13 @@
   --map-header: 56px;
   --map-rail: 388px;
   --map-inset: 12px;
-  background: #f5f5f7;
+  background: var(--canvas);
   color: var(--ink);
   font-family: var(--ap-font);
 
   &.map-page--framed {
     --map-rail: 388px;
-    background: #f5f5f7;
+    background: var(--canvas);
   }
   .map-canvas {
     border-radius: 28px;

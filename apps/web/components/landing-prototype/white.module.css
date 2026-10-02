@@ -20,7 +20,7 @@
   flex-direction: column;
   min-height: calc(100svh - 60px);
   color: var(--ap-ink);
-  background: #f5f5f7;
+  background: var(--canvas, #faf9f6);
 }
 .page :global(.lp-header) {
   display: grid;

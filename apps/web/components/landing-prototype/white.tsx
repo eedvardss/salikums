@@ -6,7 +6,7 @@ import { Segmented, useReveal } from "./apple-kit";
 import { useLandingSearch } from "./use-landing-search";
 import styles from "./white.module.css";
 
-/** Balts: light system gray, white surfaces, one blue. Everything is layered, concentric and eased. */
+/** Balts: warm white canvas, white surfaces, one blue. Everything is layered, concentric and eased. */
 export default function White({ header, footer, mapHref }: LandingDesignProps) {
   const s = useLandingSearch("wh");
   const { mounted, shown } = useReveal(!!s.trimmed);
