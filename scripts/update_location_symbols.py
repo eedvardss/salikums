@@ -11,6 +11,7 @@ import re
 import shutil
 import ssl
 import subprocess
+from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -117,9 +118,34 @@ def image_extension(payload):
     raise ValueError("Expected an official JPEG, PNG or GIF image")
 
 
+def extract_pdf_artwork(payload, selection):
+    """Preserve a reviewed embedded JPEG, without rasterising or re-encoding it."""
+    if hashlib.sha256(payload).hexdigest() != selection["document_sha256"]:
+        raise ValueError("Source PDF changed; review the caption and artwork again")
+    try:
+        from pypdf import PdfReader
+    except ImportError as error:
+        raise RuntimeError("PDF artwork extraction requires pypdf in this Python environment") from error
+    page_number = selection["page"]
+    reader = PdfReader(BytesIO(payload))
+    if type(page_number) is not int or not 1 <= page_number <= len(reader.pages):
+        raise ValueError("Invalid source PDF page")
+    page = reader.pages[page_number - 1]
+    caption = " ".join(selection["caption"].split())
+    if not caption or caption not in " ".join(page.extract_text().split()):
+        raise ValueError("Reviewed artwork caption is missing from source PDF page")
+    artwork = page["/Resources"]["/XObject"][selection["xobject"]].get_object()
+    if artwork.get("/Subtype") != "/Image" or artwork.get("/Filter") != "/DCTDecode":
+        raise ValueError("Expected a standalone embedded JPEG original")
+    original = artwork.get_data()
+    if image_extension(original) != "jpg" or hashlib.sha256(original).hexdigest() != selection["sha256"]:
+        raise ValueError("Embedded artwork failed integrity check")
+    return original
+
+
 def download_artwork(source, cached_sources, assets, cached_at):
     cached = cached_sources.get(source["name"])
-    if cached and cached["image_url"] == source["image_url"]:
+    if cached and cached["image_url"] == source["image_url"] and cached.get("pdf_image") == source.get("pdf_image"):
         filename = cached["file"]
         if Path(filename).name != filename:
             raise ValueError("Invalid cached asset path")
@@ -127,14 +153,31 @@ def download_artwork(source, cached_sources, assets, cached_at):
         digest = hashlib.sha256(payload).hexdigest()
         if digest != cached["sha256"] or filename != digest[:16] + "." + image_extension(payload):
             raise ValueError(f'Cached artwork failed integrity check: {source["name"]}')
+        if source.get("pdf_image") and digest != source["pdf_image"]["sha256"]:
+            raise ValueError("Cached image differs from reviewed PDF artwork")
         return payload, cached.get("artwork_retrieved_at", cached_at)
     try:
         payload = fetch(source["image_url"])
+        if source.get("pdf_image"):
+            payload = extract_pdf_artwork(payload, source["pdf_image"])
         image_extension(payload)
         return payload, datetime.now(timezone.utc).isoformat()
     except Exception as error:
         raise RuntimeError(f'Artwork download failed for {source["name"]} '
                            f'({source["image_url"]}): {error}') from error
+
+
+def cached_districts(source, cached, names, symbol):
+    previous = next((item for item in cached.get("sources", []) if item["name"] == source["name"]), {})
+    if (previous.get("districts_source") != source["districts_source"]
+            or previous.get("image_url") != source["image_url"]):
+        return None
+    prefix = source["name"] + " · "
+    districts = [(name, place["label"]) for name, place in cached.get("places", {}).items()
+                 if name != source["name"] and place["symbol"] == symbol and place["label"].startswith(prefix)]
+    if len(districts) != 6 or any(name not in names or label != prefix + name for name, label in districts):
+        return None
+    return districts
 
 
 def main():
@@ -179,15 +222,18 @@ def main():
                  "public_use": source["public_use"]}
         places[source["name"]] = entry
         if source.get("districts_source"):
-            content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
-            match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.S)
-            if not match:
-                raise ValueError("District list changed; inspect the official source")
-            districts = [name.strip() for name in match[1].split(",")]
-            if len(districts) != 6:
-                raise ValueError("Unexpected district count")
-            for district in districts:
-                places[district] = {**entry, "label": f'{source["name"]} · {district}'}
+            districts = cached_districts(source, cached, names, entry["symbol"]) if args.reuse_existing_assets else None
+            if districts is None:
+                content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
+                match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.S)
+                if not match:
+                    raise ValueError("District list changed; inspect the official source")
+                labels = [name.strip() for name in match[1].split(",")]
+                if len(labels) != 6:
+                    raise ValueError("Unexpected district count")
+                districts = [(district, f'{source["name"]} · {district}') for district in labels]
+            for district, label in districts:
+                places[district] = {**entry, "label": label}
         files[filename] = payload
         sources.append({**source, "file": filename, "sha256": digest,
                         "artwork_retrieved_at": artwork_retrieved_at})

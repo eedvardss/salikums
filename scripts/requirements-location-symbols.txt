@@ -1,0 +1,2 @@
+# Only needed to download reviewed embedded JPEGs from authoritative PDFs.
+pypdf>=6,<7

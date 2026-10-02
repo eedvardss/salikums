@@ -1,12 +1,14 @@
 import hashlib
+import importlib.util
 import json
 import ssl
 import unittest
+from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
-from update_location_symbols import catalogue_cards, download_artwork, fetch, image_extension, match_record
+from update_location_symbols import cached_districts, catalogue_cards, download_artwork, extract_pdf_artwork, fetch, image_extension, match_record
 
 
 def record(title, ref="1"):
@@ -89,6 +91,27 @@ class LocationSymbolsTest(unittest.TestCase):
         self.assertEqual(image_extension(b"GIF87a official artwork"), "gif")
         self.assertEqual(image_extension(b"GIF89a official artwork"), "gif")
 
+    def test_district_cache_requires_same_source_artwork_and_live_options(self):
+        source = {"name": "City", "image_url": "https://example.test/crest.jpg", "districts_source": "https://example.test/districts"}
+        names = [f"District {i}" for i in range(6)]
+        symbol = "/location-symbols/original.jpg"
+        cached = {"sources": [source], "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names}}
+        self.assertEqual(cached_districts(source, cached, names, symbol), [(name, "City · " + name) for name in names])
+        self.assertIsNone(cached_districts({**source, "districts_source": "https://example.test/new"}, cached, names, symbol))
+        self.assertIsNone(cached_districts({**source, "image_url": "https://example.test/new.jpg"}, cached, names, symbol))
+        self.assertIsNone(cached_districts(source, cached, names[:-1], symbol))
+        self.assertIsNone(cached_districts(source, cached, names, "/location-symbols/different.jpg"))
+
+    def test_incomplete_or_mislabelled_district_cache_is_not_reused(self):
+        source = {"name": "City", "image_url": "https://example.test/crest.jpg", "districts_source": "https://example.test/districts"}
+        names = [f"District {i}" for i in range(6)]
+        symbol = "/location-symbols/original.jpg"
+        cached = {"sources": [source], "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names}}
+        cached["places"][names[0]]["label"] = "City · Wrong district"
+        self.assertIsNone(cached_districts(source, cached, names, symbol))
+        del cached["places"][names[0]]
+        self.assertIsNone(cached_districts(source, cached, names, symbol))
+
     def test_rauna_parish_is_not_the_former_municipality(self):
         parish = record("Raunas pagasta ģerbonis")
         municipality = record("Raunas novada ģerbonis")
@@ -107,12 +130,76 @@ class LocationSymbolsTest(unittest.TestCase):
                 self.assertEqual(filename, digest[:16] + "." + image_extension(payload))
                 if source["public_use"]:
                     self.assertIn("terms_url", source)
-                    self.assertNotIn(source["usage_status"], ("unreviewed", "municipal_permission_required_for_commercial_use", "informative_use_scope_review_required"))
+                    self.assertNotIn(source["usage_status"], ("unreviewed", "unreviewed_historical_reference", "municipal_permission_required_for_commercial_use", "informative_use_scope_review_required"))
         for name, place in manifest["places"].items():
             with self.subTest(place=name):
                 filename = place["symbol"].removeprefix("/location-symbols/")
                 self.assertIn(filename, sources)
                 self.assertEqual(place["public_use"], sources[filename]["public_use"])
+
+
+@unittest.skipUnless(importlib.util.find_spec("pypdf"), "Install scripts/requirements-location-symbols.txt for PDF artwork tests")
+class PdfArtworkTest(unittest.TestCase):
+    def setUp(self):
+        from pypdf import PdfWriter
+        from pypdf.generic import DictionaryObject, NameObject, NumberObject, DecodedStreamObject
+        writer = PdfWriter()
+        page = writer.add_blank_page(width=300, height=300)
+        self.original = b"\xff\xd8 preserved JPEG stream \xff\xd9"
+        image = DecodedStreamObject()
+        image.set_data(self.original)
+        image.update({NameObject("/Type"): NameObject("/XObject"),
+                      NameObject("/Subtype"): NameObject("/Image"),
+                      NameObject("/Filter"): NameObject("/DCTDecode"),
+                      NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
+                      NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+                      NameObject("/BitsPerComponent"): NumberObject(8)})
+        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
+                                 NameObject("/Subtype"): NameObject("/Type1"),
+                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
+        page[NameObject("/Resources")] = DictionaryObject({
+            NameObject("/XObject"): DictionaryObject({NameObject("/Reviewed"): writer._add_object(image)}),
+            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+        content = DecodedStreamObject()
+        content.set_data(b"BT /F1 12 Tf 10 250 Td (Exact parish crest, 2001.) Tj ET")
+        page[NameObject("/Contents")] = writer._add_object(content)
+        output = BytesIO()
+        writer.write(output)
+        self.pdf = output.getvalue()
+        self.selection = {"page": 1, "xobject": "/Reviewed", "caption": "Exact parish crest, 2001.",
+                          "document_sha256": hashlib.sha256(self.pdf).hexdigest(),
+                          "sha256": hashlib.sha256(self.original).hexdigest()}
+
+    def test_embedded_jpeg_is_preserved_byte_for_byte(self):
+        self.assertEqual(extract_pdf_artwork(self.pdf, self.selection), self.original)
+
+    def test_changed_document_page_caption_or_artwork_is_rejected(self):
+        for change in [{"document_sha256": "0" * 64}, {"page": 0}, {"page": True},
+                       {"caption": "Different parish"}, {"sha256": "0" * 64}]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                extract_pdf_artwork(self.pdf, {**self.selection, **change})
+        with self.assertRaises(KeyError):
+            extract_pdf_artwork(self.pdf, {**self.selection, "xobject": "/Missing"})
+
+    def test_cached_pdf_image_must_match_reviewed_artwork(self):
+        different = b"\xff\xd8 different JPEG stream \xff\xd9"
+        digest = hashlib.sha256(different).hexdigest()
+        source = {"name": "Exact parish", "image_url": "https://example.test/source.pdf", "pdf_image": self.selection}
+        cached = {**source, "file": digest[:16] + ".jpg", "sha256": digest}
+        with TemporaryDirectory() as directory:
+            assets = Path(directory)
+            (assets / cached["file"]).write_bytes(different)
+            with self.assertRaisesRegex(ValueError, "differs from reviewed"):
+                download_artwork(source, {source["name"]: cached}, assets, "2026-10-02")
+
+    def test_changed_pdf_selection_does_not_reuse_previous_image(self):
+        source = {"name": "Exact parish", "image_url": "https://example.test/source.pdf", "pdf_image": self.selection}
+        cached = {**source, "pdf_image": {**self.selection, "xobject": "/Old"}, "file": "old.jpg", "sha256": "old"}
+        with TemporaryDirectory() as directory, patch("update_location_symbols.fetch", return_value=self.pdf) as fetch_pdf:
+            original, retrieved = download_artwork(source, {source["name"]: cached}, Path(directory), "2020-01-01")
+            self.assertEqual(original, self.original)
+            self.assertNotEqual(retrieved, "2020-01-01")
+            fetch_pdf.assert_called_once_with(source["image_url"])
 
 
 if __name__ == "__main__":

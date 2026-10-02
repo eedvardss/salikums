@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-10-02T18:28:37.194643+00:00",
+  "generated_at": "2026-10-02T19:04:05.203921+00:00",
   "catalogue_input": "cached_snapshot",
   "catalogue_url": "https://gerboni.kulturaskarte.lv/emblem",
   "sources": [
@@ -580,6 +580,33 @@
       "file": "58a8fbcfa21884ce.jpg",
       "sha256": "58a8fbcfa21884ce58d638c677cdd984715b16c07146cb10269f2a0c68962056",
       "artwork_retrieved_at": "2026-09-30T17:20:10.311569+00:00"
+    },
+    {
+      "name": "Cenu pag.",
+      "title": "Cenu pagasta ģerbonis",
+      "image_url": "https://dspace.lu.lv/server/api/core/bitstreams/2e7eacbe-68e7-45ab-a855-b3012e1e983b/content#page=298",
+      "source_url": "https://dspace.lu.lv/server/api/core/bitstreams/2e7eacbe-68e7-45ab-a855-b3012e1e983b/content#page=298",
+      "public_use": false,
+      "usage_status": "unreviewed_historical_reference",
+      "usage_note": "Exact parish artwork is established by a captioned 2001 heraldic reference reproduced in the University of Latvia thesis. Current municipal status and production reuse permission have not been confirmed. Development preview only.",
+      "identity_basis": "exact_parish_caption_in_authoritative_heraldic_reference",
+      "identity_source_url": "https://www.jelgavasnovads.lv/lv/cenu-pagasts",
+      "identity_note": "Thesis page 298, figure 131 explicitly identifies Cenu pagasta ģerbonis, 2001, and cites Latvijas ģerboņi (2008), page 243. This is parish artwork, not Ozolnieku municipality artwork.",
+      "source_collection": "Sigita Šnē, Municipālās heraldikas veidošanās un attīstība Latvijā 13.–20.gs., University of Latvia, 2010",
+      "source_published_at": "2010",
+      "artwork_status": "historical_reference_current_status_unconfirmed",
+      "artwork_variant": "unmodified_embedded_jpeg_original",
+      "pdf_image": {
+        "page": 298,
+        "xobject": "/Image838",
+        "caption": "Cenu pagasta ģerbonis, 2001.g.",
+        "document_sha256": "f22ce294919a002b774a4732f57db20c55d76019a524f6f2531cbb822680a935",
+        "sha256": "2e4c71000eb5102b8e424a04ddd8faa67092f1d2f41bd0e32968aeef917cdd88"
+      },
+      "reviewed_at": "2026-10-02",
+      "file": "2e4c71000eb5102b.jpg",
+      "sha256": "2e4c71000eb5102b8e424a04ddd8faa67092f1d2f41bd0e32968aeef917cdd88",
+      "artwork_retrieved_at": "2026-10-02T18:25:47.355138+00:00"
     },
     {
       "source_url": "https://gerboni.kulturaskarte.lv/emblem/details/203",
@@ -1250,6 +1277,11 @@
       "symbol": "/location-symbols/58a8fbcfa21884ce.jpg",
       "public_use": false
     },
+    "Cenu pag.": {
+      "label": "Cenu pag.",
+      "symbol": "/location-symbols/2e4c71000eb5102b.jpg",
+      "public_use": false
+    },
     "Jelgava": {
       "label": "Jelgava",
       "symbol": "/location-symbols/fcc7c5c1f2ce3263.jpg",
@@ -1464,16 +1496,15 @@
   "pending_sources": [],
   "coverage": {
     "options": 100,
-    "matched": 82,
+    "matched": 83,
     "public_use_matched": 6,
-    "preview_only_matched": 76,
+    "preview_only_matched": 77,
     "unmatched": [
       "Olaines pag.",
       "Ādaži",
       "Salaspils pag.",
       "Ozolnieku pag.",
       "Salas pag.",
-      "Cenu pag.",
       "Priekuļu pag.",
       "Valmieras pag.",
       "Drabešu pag.",
