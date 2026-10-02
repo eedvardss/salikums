@@ -1349,3 +1349,56 @@
     color: var(--quiet);
   }
 }
+
+/* Compact company filters, with shared range surfaces. */
+:root[data-theme="balts"] .discovery-filter-panel {
+  .discovery-filters { gap: 16px; }
+  .discovery-filters label, .discovery-filters legend {
+    color: #706b62;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .discovery-filters input {
+    height: 42px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border-radius: 12px;
+    background: #f0eee8;
+    color: #292823;
+    box-shadow: none;
+  }
+  .discovery-filters input::placeholder { color: #817c72; }
+  .discovery-filters input:hover { background: #eae7df; }
+  .range-inputs {
+    gap: 0;
+    background: #f0eee8;
+    border-radius: 12px;
+  }
+  .range-inputs input { width: 0; background: transparent; border: 0; }
+  .range-inputs span { color: #9c9589; }
+  .discovery-filters input:focus-visible {
+    outline: 1px solid #938b7c;
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+  .discovery-actions { margin-top: 12px; gap: 8px; }
+  .atlas-select-trigger {
+    min-height: 38px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #f0eee8;
+    font-size: 13px;
+    box-shadow: none;
+  }
+  .atlas-select-prefix { color: #706b62; }
+  .text-button { font-size: 13px; color: #706b62; margin-left: auto; }
+}
+@media (max-width: 600px) {
+  :root[data-theme="balts"] .discovery-filter-panel .discovery-filters {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  :root[data-theme="balts"] .discovery-filter-panel .industry-picker {
+    grid-column: 1 / -1;
+  }
+}

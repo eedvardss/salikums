@@ -21,13 +21,7 @@ import {
   wageUnavailable,
 } from "@/lib/wages";
 import styles from "./company-discovery-wages.module.css";
-import signalsStyle from "./discovery-signals.module.css";
-import {
-  discoverySignals,
-  signalValue,
-  signalLabels,
-  signalDescription,
-} from "@/lib/discovery-signals";
+import { discoverySignals } from "@/lib/discovery-signals";
 
 function WageSnapshot({
   point,
@@ -106,11 +100,14 @@ const fields = [
   "employees_max",
   "status",
   "sort",
-  ...discoverySignals,
 ] as const;
 // Older saved links may still request alphabetical sorting.
 const supportedQuery = (query: string) => {
   const next = new URLSearchParams(query);
+  for (const key of discoverySignals) {
+    if (next.has(key)) next.delete("offset");
+    next.delete(key);
+  }
   const sort = next.get("sort");
   if (sort !== null && !["turnover", "employees", "wage"].includes(sort)) {
     next.delete("sort");
@@ -126,9 +123,7 @@ const initial = (params: URLSearchParams) =>
         ? ["employees", "wage"].includes(params.get(k) || "")
           ? params.get(k)
           : "turnover"
-        : discoverySignals.includes(k as (typeof discoverySignals)[number])
-          ? signalValue(params.get(k))
-          : params.get(k)) ||
+        : params.get(k)) ||
         ({ status: "active", sort: "turnover" } as Record<string, string>)[k] ||
         "",
     ]),
@@ -454,6 +449,7 @@ export default function CompanyDiscovery() {
               {options && (
                 <Select
                   label="Pārskata gads"
+                  showLabel
                   value={draft.year || String(options.default_year || "")}
                   options={options.years.map((y) => ({
                     value: String(y),
@@ -463,7 +459,8 @@ export default function CompanyDiscovery() {
                 />
               )}
               <Select
-                label="Uzņēmuma statuss"
+                label="Statuss"
+                showLabel
                 value={draft.status}
                 options={[
                   { value: "active", label: "Aktīvie" },
@@ -474,31 +471,11 @@ export default function CompanyDiscovery() {
               />
               {(hasFilters || query) && (
                 <button type="button" className="text-button" onClick={clear}>
-                  Notīrīt
+                  Notīrīt filtrus
                 </button>
               )}
             </div>
-            <fieldset className={signalsStyle.signals}>
-              <legend>Izmaiņas pārskatos</legend>
-              {discoverySignals.map((key) => (
-                <label
-                  key={key}
-                  title={signalDescription(
-                    key,
-                    Number(draft.year || options?.default_year) || null,
-                  )}
-                >
-                  <input
-                    type="checkbox"
-                    checked={draft[key] === "1"}
-                    onChange={(event) =>
-                      set(key, event.target.checked ? "1" : "", 0)
-                    }
-                  />
-                  {signalLabels[key]}
-                </label>
-              ))}
-            </fieldset>
+
           </div>
         </div>
         {invalid && (
