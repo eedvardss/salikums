@@ -489,12 +489,12 @@ export default function CompanyDiscovery() {
         )}
       </form>
       <div className="browse-results" aria-busy={loading}>
-        <div className="browse-results-toolbar">
+        <div className="browse-results-toolbar company-results-toolbar">
           <p role="status">
             {stale && loading
               ? "Meklē uzņēmumus…"
               : !stale && data
-                ? `${number(data.total)} uzņēmumi · ielādēti ${number(data.items.length)}`
+                ? `${number(data.total)} uzņēmumi`
                 : ""}
           </p>
           <Select

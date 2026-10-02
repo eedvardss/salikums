@@ -1442,3 +1442,32 @@
     transition: none;
   }
 }
+
+:root[data-theme="balts"] .company-results-toolbar {
+  margin: 10px 0 8px;
+  padding: 0 12px;
+  min-height: 36px;
+  gap: 8px;
+  color: #706b62;
+  font-size: 13px;
+  p { margin: 0; font-variant-numeric: tabular-nums; }
+  .atlas-select-trigger {
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #f0eee8;
+    color: #49463e;
+    font-size: 13px;
+    box-shadow: none;
+  }
+  .atlas-select-trigger:hover,
+  .atlas-select-trigger[data-state="open"] { background: #eae7df; }
+  .atlas-select-chevron { color: #817c72; }
+}
+@media (max-width: 600px) {
+  :root[data-theme="balts"] .company-results-toolbar {
+    padding: 0;
+    font-size: 12px;
+    .atlas-select-trigger { font-size: 12px; padding: 8px; }
+  }
+}
