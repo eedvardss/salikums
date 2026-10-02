@@ -1,21 +1,21 @@
 .page {
-  --ap-ink: #1d1d1f;
-  --ap-secondary: #6e6e73;
-  --ap-tertiary: #86868b;
+  --ap-ink: #292823;
+  --ap-secondary: #706b62;
+  --ap-tertiary: #7b766d;
   --ap-accent: #0071e3;
-  --ap-seg-bg: #e8e8ed;
+  --ap-seg-bg: #eeece6;
   --ap-seg-thumb: #fff;
   --ap-seg-thumb-shadow:
-    0 3px 8px #0000001f, 0 3px 1px #0000000a, 0 0 0 0.5px #0000000a;
-  --ap-seg-ink: #515154;
-  --fl-ink: #1d1d1f;
-  --fl-muted: #6e6e73;
-  --fl-placeholder: #86868b;
+    0 1px 3px #3c352014, 0 2px 6px #3c35200a, 0 0 0 0.5px #3c35200a;
+  --ap-seg-ink: #5b574e;
+  --fl-ink: var(--ap-ink);
+  --fl-muted: var(--ap-secondary);
+  --fl-placeholder: var(--ap-secondary);
   --fl-accent: #0071e3;
   --fl-accent-text: #0066cc;
-  --fl-hover: #f5f5f7;
-  --fl-selected: #ececf0;
-  --fl-scrollbar: #c7c7cc;
+  --fl-hover: #f5f3ef;
+  --fl-selected: #eeece6;
+  --fl-scrollbar: #c9c4b9;
   display: flex;
   flex-direction: column;
   min-height: calc(100svh - 60px);
@@ -47,7 +47,7 @@
 }
 .page :global(.lp-navigation a) {
   min-height: 44px;
-  color: #424245;
+  color: #49463e;
   transition: color 160ms ease;
 }
 .page :global(.lp-navigation a:hover),
@@ -56,7 +56,7 @@
 }
 .page :global(.lp-navigation a[data-map]) {
   font-weight: 400;
-  color: #424245;
+  color: #49463e;
 }
 .main {
   display: flex;
@@ -130,12 +130,12 @@
   height: 22px;
   margin-right: 4px;
   border-radius: 50%;
-  background: #c7c7cc;
+  background: #c9c4b9;
   color: #fff;
   transition: background 140ms ease;
 }
 .field :global(.fl-clear:hover) {
-  background: #aeaeb2;
+  background: #b4aea2;
   color: #fff;
 }
 .field :global(.fl-clear svg) {
@@ -212,7 +212,7 @@
 }
 .footer :global(.lp-footer) {
   justify-content: center;
-  color: #6e6e73;
+  color: var(--ap-secondary);
   font-family: var(--ap-font);
   font-size: 12px;
   letter-spacing: -0.005em;
@@ -234,7 +234,7 @@
   }
   .page :global(.lp-header-map),
   .page :global(.lp-menu-button) {
-    color: #424245;
+    color: #49463e;
   }
   .main {
     padding: 22px 16px 0;
@@ -299,7 +299,7 @@
   }
   .quick a:active,
   .quick a:hover {
-    background: #f5f5f7;
+    background: var(--fl-hover);
   }
   .quick span {
     display: grid;
@@ -316,7 +316,7 @@
   }
   .quick svg {
     flex: none;
-    color: #c7c7cc;
+    color: var(--fl-scrollbar);
   }
   .card {
     height: calc(100svh - 360px);
