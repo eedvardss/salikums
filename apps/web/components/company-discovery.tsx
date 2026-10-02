@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   Search,
   SlidersHorizontal,
+  ChevronDown,
 } from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
@@ -646,21 +647,12 @@ export default function CompanyDiscovery() {
           </div>
         </ScrollResults>
       </div>
-      <details className="browse-method">
-        <summary>Par datiem</summary>
+      <details className="browse-method company-data-note">
+        <summary>Par datiem <ChevronDown size={12} aria-hidden="true" /></summary>
         <p>
           Finanšu atlase izmanto izvēlētā kalendārā gada individuālos pārskatus
           EUR. Trūkstoši rādītāji netiek aizstāti ar nulli. Atrašanās vieta
           meklē juridiskajā adresē un VID norādītajā teritorijā.
-        </p>
-        <p>
-          Izmaiņu filtri salīdzina izvēlēto gadu ar tieši iepriekšējo kalendāro
-          gadu. “Peļņa 3 gadus” prasa pozitīvu peļņu pēc nodokļa izvēlētajā un
-          divos iepriekšējos gados. “Apgrozījums ↑, marža ↓” prasa augošu
-          apgrozījumu un zemāku peļņas pēc nodokļa / apgrozījuma attiecību; abu
-          gadu apgrozījumam jābūt pozitīvam. Darbinieku izmaiņas ir no UR
-          pārskatiem. Visi ieslēgtie filtri jāizpilda vienlaikus; trūkstošs
-          salīdzināmais pārskats vai rādītājs uzņēmumu izslēdz no atlases.
         </p>
         <p>
           Vidējā mēneša bruto alga ir aplēse pēc katra uzņēmuma jaunākā VID

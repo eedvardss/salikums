@@ -1497,3 +1497,27 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="balts"] .company-row-highlight { transition: none; }
 }
+
+:root[data-theme="balts"] .company-data-note {
+  margin-top: 12px;
+  padding: 0 4px;
+  border: 0;
+  color: #706b62;
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    list-style: none;
+    color: #706b62;
+    font-size: 12px;
+    font-weight: 400;
+  }
+  summary::-webkit-details-marker { display: none; }
+  summary:hover { color: #49463e; }
+  summary svg { transition: transform 160ms ease; }
+  &[open] summary svg { transform: rotate(180deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .company-data-note summary svg { transition: none; }
+}
