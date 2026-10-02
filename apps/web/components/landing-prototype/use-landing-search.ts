@@ -83,6 +83,7 @@ export const hitId = (prefix: string, index: number) => `${prefix}-${index}`;
 export function useLandingSearch(idPrefix = "fl") {
   const router = useRouter();
   const params = useSearchParams();
+  const syncedParams = useRef(params.toString());
   const [query, setQuery] = useState(params.get("q") || "");
   const [kind, setKind] = useState<SearchKind>(validKind(params.get("kind")));
   const [data, setData] = useState<ResponseData>(empty);
@@ -100,6 +101,11 @@ export function useLandingSearch(idPrefix = "fl") {
   identity.current = key;
 
   useEffect(() => {
+    const nextParams = params.toString();
+    // Restore navigation changes, but never replay our own trimmed URL into
+    // the editable draft: it may already contain a space or newer keystrokes.
+    if (nextParams === syncedParams.current) return;
+    syncedParams.current = nextParams;
     setQuery(params.get("q") || "");
     setKind(validKind(params.get("kind")));
   }, [params]);
@@ -156,8 +162,10 @@ export function useLandingSearch(idPrefix = "fl") {
       else url.searchParams.delete("q");
       if (kind !== "companies") url.searchParams.set("kind", kind);
       else url.searchParams.delete("kind");
-      if (url.href !== window.location.href)
+      if (url.href !== window.location.href) {
+        syncedParams.current = url.searchParams.toString();
         window.history.replaceState(null, "", url);
+      }
       if (q.length < 2) {
         pending.current = null;
         return;
