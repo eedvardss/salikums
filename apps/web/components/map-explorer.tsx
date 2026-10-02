@@ -15,6 +15,7 @@ import {
   Info,
 } from "lucide-react";
 import ScrollResults from "./scroll-results";
+import MapHoverSurface from "./map-hover-surface";
 import MapBuildingEnergy from "./map-building-energy";
 import PlaceAnalysisPanel from "./place-analysis";
 import { companyLocationQuery } from "@/lib/place-signals";
@@ -1836,9 +1837,10 @@ export default function MapExplorer({
           {mapError || layerError}
         </div>
       )}
+      <div className="map-command-panel">
       <div className="map-search-panel">
         <div className="map-search-box">
-          <div className="map-search-types" aria-label="Meklēšanas veids">
+          <MapHoverSurface className="map-search-types" aria-label="Meklēšanas veids">
             <button
               aria-pressed={kind === "address"}
               onClick={() => setKind("address")}
@@ -1851,7 +1853,7 @@ export default function MapExplorer({
             >
               Uzņēmumi
             </button>
-          </div>
+          </MapHoverSurface>
           <div className="map-search-input">
             <Search size={19} />
             <input
@@ -1883,7 +1885,7 @@ export default function MapExplorer({
           </div>
         </div>
         {query.trim().length >= 3 && (
-          <div
+          <MapHoverSurface
             className="map-search-results"
             aria-label="Meklēšanas rezultāti"
             aria-live="polite"
@@ -1905,10 +1907,10 @@ export default function MapExplorer({
                 </button>
               ))
             )}
-          </div>
+          </MapHoverSurface>
         )}
       </div>
-      <div className="map-tools">
+      <MapHoverSurface className="map-tools">
         <button
           aria-expanded={layers}
           onClick={() => {
@@ -1959,9 +1961,10 @@ export default function MapExplorer({
             <span>Avoti</span>
           </button>
         )}
+      </MapHoverSurface>
       </div>
       {layers && (
-        <section className="map-layer-panel">
+        <MapHoverSurface className="map-layer-panel">
           <h2>Kartes slāņi</h2>
           {layerError && <p role="alert">{layerError}</p>}
           <h3>Kartes skats</h3>
@@ -2131,7 +2134,7 @@ export default function MapExplorer({
           >
             Datu avoti un precizitāte
           </button>
-        </section>
+        </MapHoverSurface>
       )}
       {measure && (
         <section className="map-measure-panel" aria-label="Mērījums">
