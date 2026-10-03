@@ -8,6 +8,13 @@ export const SUMMARY_KINDS = [
   "degradedBuildings",
   "buildings",
 ] as const;
+// Retain all legacy IDs above so a manifest refresh removes old summary sources.
+const LOCATION_SUMMARY_KINDS = [
+  "natureMonuments",
+  "degradedBuildings",
+  "buildings",
+] as const;
+
 export type VectorSummaryLayer = VectorLayer & {
   displayMaxzoom: number;
   replaceNativePointsBelow: number | null;
@@ -26,28 +33,24 @@ export function summaryLayers(raw: unknown): VectorSummaryLayer[] {
   const entries = (
     raw as { layers?: Record<string, Record<string, unknown>> } | null
   )?.layers;
-  return vectorLayers(raw, SUMMARY_KINDS).flatMap((layer) => {
+  return vectorLayers(raw, LOCATION_SUMMARY_KINDS).flatMap((layer) => {
     const item = entries?.[layer.id];
     const displayMaxzoom = item?.displayMaxzoom;
     const replaceNativePointsBelow = item?.replaceNativePointsBelow ?? null;
     if (
+      item?.representation !== "source-object-locations" ||
+      item?.anchors !== "source_geometry" ||
+      replaceNativePointsBelow !== null ||
       !Number.isInteger(displayMaxzoom) ||
       Number(displayMaxzoom) <= layer.minzoom ||
-      Number(displayMaxzoom) > layer.maxzoom + 1 ||
-      (replaceNativePointsBelow !== null &&
-        (!Number.isInteger(replaceNativePointsBelow) ||
-          Number(replaceNativePointsBelow) < layer.minzoom ||
-          Number(replaceNativePointsBelow) > Number(displayMaxzoom)))
+      Number(displayMaxzoom) > layer.maxzoom + 1
     )
       return [];
     return [
       {
         ...layer,
         displayMaxzoom: Number(displayMaxzoom),
-        replaceNativePointsBelow:
-          replaceNativePointsBelow === null
-            ? null
-            : Number(replaceNativePointsBelow),
+        replaceNativePointsBelow: null,
       },
     ];
   });
@@ -127,15 +130,13 @@ export function installVectorSummaries(
             "circle-radius": [
               "interpolate",
               ["linear"],
-              ["coalesce", ["get", "point_count"], 1],
-              1,
-              1.7,
-              10,
-              2.4,
-              100,
-              3.2,
-              1000,
+              ["zoom"],
               4,
+              1.25,
+              9,
+              1.8,
+              12,
+              2.4,
             ],
             "circle-opacity": 0.86,
             "circle-stroke-color": "#fff",

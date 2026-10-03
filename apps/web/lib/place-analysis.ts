@@ -377,8 +377,9 @@ export const CHECKS: Definition[] = [
     "restrictions",
     "Apgrūtinātās teritorijas",
     2,
-    (items) =>
-      `${items.length === 1 ? "1 apgrūtinājums" : `${items.length}+ apgrūtinājumi`} plānošanas dokumentos`,
+    (items) => items.length === 1
+      ? items[0].title
+      : `${items.length}+ apgrūtinājumi plānošanas dokumentos`,
   ),
   planning(
     "specialConditions",

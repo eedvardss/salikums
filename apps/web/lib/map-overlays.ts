@@ -1,3 +1,5 @@
+import restrictionCodes from "./restriction-codes.json" with { type: "json" };
+
 /** Official TAPIS gateway; bounded GetMap/GetFeatureInfo verified 2026-10-01. */
 const TAPIS_ENDPOINT =
   "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Teritorija_451_GKJOzb/96f059e4-9ed2-479c-976f-dcbed668972f";
@@ -86,6 +88,7 @@ export type OverlayInspection = {
     title: string;
     facts: { label: string; value: string }[];
     url?: string;
+    classificationUrl?: string;
   }[];
   limited: boolean;
 };
@@ -122,6 +125,11 @@ export function parseOverlayInspection(
     const add = (label: string, value: string | null) => {
       if (value) facts.push({ label, value });
     };
+    const code = scalar(p.kods);
+    const restriction = kind === "restrictions" && code
+      ? (restrictionCodes.codes as Record<string, string>)[code]
+      : undefined;
+    add("Apgrūtinājuma veids", restriction ?? null);
     add("Apzīmējums", scalar(p.indekss));
     add("Kods", scalar(p.kods));
     add("Teritorija", scalar(p.atvk_nos));
@@ -135,13 +143,15 @@ export function parseOverlayInspection(
       id: scalar(feature.id) ?? `${kind}-${scalar(p.tapis_id) ?? index}`,
       title:
         scalar(p.nosaukums) ??
+        (restriction ? restriction.charAt(0).toUpperCase() + restriction.slice(1) : null) ??
         scalar(p.veids) ??
         scalar(p.dok_nosaukums) ??
-        MAP_OVERLAYS[kind].label,
+        (kind === "restrictions" && code ? `Apgrūtinājums ${code} · apraksts avotā nav norādīts` : MAP_OVERLAYS[kind].label),
       // Construct only official document links, never render arbitrary provider URLs.
       ...(String(p.dok_id).match(/^\d+$/)
         ? { url: `https://geolatvija.lv/geo/tapis#document_${p.dok_id}` }
         : {}),
+      ...(restriction ? { classificationUrl: restrictionCodes.source } : {}),
       facts,
     });
   }

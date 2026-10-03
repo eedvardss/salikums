@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, CircleAlert, Info, RefreshCw } from "lucide-react";
+import { ArrowUpRight, ChevronRight, CircleAlert, Info, RefreshCw } from "lucide-react";
 import {
   analysePlace,
   type PlaceAnalysis,
@@ -12,6 +12,7 @@ import {
   summariseCompanies,
   type Check,
 } from "@/lib/place-signals";
+import MapHoverSurface from "./map-hover-surface";
 import { CHECKS } from "@/lib/place-analysis";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
@@ -39,23 +40,29 @@ function CheckRow({
         {icon}
         <span className="place-check-text">
           <strong>{heading ?? check.label}</strong>
-          <small>{sub ?? check.summary}</small>
+          {!signal && <small>{sub ?? check.summary}</small>}
         </span>
         <ChevronRight size={16} aria-hidden="true" />
       </summary>
       <div className="place-check-body">
         {check.items.map((item) => (
-          <dl key={item.id} className="place-facts">
+          <div key={item.id} className="place-record">
+          <dl className="place-facts">
             {check.items.length > 1 && (
               <dt className="place-item">{item.title}</dt>
             )}
-            {item.facts.map((fact) => (
-              <div key={fact.label}>
+            {item.facts.filter((fact) => fact.label !== "Apgrūtinājuma veids" ||
+              fact.value.toLocaleLowerCase("lv") !== (check.items.length > 1 ? item.title : heading ?? "").toLocaleLowerCase("lv")
+            ).map((fact) => (
+              <div key={fact.label} className={fact.value.length > 70 ? "place-fact-wide" : undefined}>
                 <dt>{fact.label}</dt>
                 <dd>{fact.value}</dd>
               </div>
             ))}
           </dl>
+          {item.url && <a className="place-document-link" href={item.url} target="_blank" rel="noreferrer">Atvērt plānošanas dokumentu <ArrowUpRight size={13} aria-hidden="true" /></a>}
+          {item.classificationUrl && <p className="place-note">Apgrūtinājuma veids: <a href={item.classificationUrl} target="_blank" rel="noreferrer">VZD klasifikators · CC BY 4.0</a></p>}
+          </div>
         ))}
         {check.limited && (
           <p className="place-note">
@@ -87,6 +94,7 @@ export default function PlaceAnalysisPanel({
   title,
   companyQuery,
   compact = false,
+  hidePropertyFacts = false,
 }: {
   point: PlacePoint;
   title?: string;
@@ -94,6 +102,7 @@ export default function PlaceAnalysisPanel({
   companyQuery?: string;
   /** The parent already names the place, so skip the heading. */
   compact?: boolean;
+  hidePropertyFacts?: boolean;
 }) {
   const [analysis, setAnalysis] = useState<PlaceAnalysis | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -149,21 +158,14 @@ export default function PlaceAnalysisPanel({
         return {
           group,
           found: checks.filter((c) => c.status === "found" && !shown.has(c.id)),
-          unavailable: checks.filter((c) => c.status === "unavailable"),
-          quiet: checks.filter(
-            (c) => c.status === "clear" || c.status === "outside",
-          ),
-          // Facts worth showing even when they are not warnings.
-          total: checks.length,
         };
-      }).filter((g) => g.total),
+      }).filter((g) => g.found.length > 0),
     [analysis, shown],
   );
 
   const busy = !analysis || !analysis.finished;
-  const total = analysis ? analysis.coverage.total : 0;
   const facts: { label: string; value: string; hint?: string }[] = [];
-  if (analysis?.parcel)
+  if (!hidePropertyFacts && analysis?.parcel?.area)
     facts.push({
       label: "Zemes vienība",
       value: analysis.parcel.area
@@ -177,7 +179,7 @@ export default function PlaceAnalysisPanel({
   const floors = analysis?.building?.facts.find(
     (f) => f.label === "Virszemes stāvi",
   );
-  if (analysis?.building && (year || floors))
+  if (!hidePropertyFacts && analysis?.building && (year || floors))
     facts.push({
       label: "Ēka",
       value: [year?.value, floors ? `${floors.value} st.` : ""]
@@ -185,7 +187,7 @@ export default function PlaceAnalysisPanel({
         .join(" · "),
       hint: analysis.building.facts.find((f) => f.label === "Lietojums")?.value,
     });
-  if (analysis?.energy)
+  if (!hidePropertyFacts && analysis?.energy)
     facts.push({
       label: "Energoklase",
       value: analysis.energy.class,
@@ -199,20 +201,15 @@ export default function PlaceAnalysisPanel({
       maximumFractionDigits: 1,
     });
     const approx = companies.complete ? "" : "≥ ";
-    facts.push({
-      label: "Uzņēmumi",
-      value: number.format(companies.total),
-      hint: `${number.format(companies.active)} aktīvi`,
-    });
     if (companies.employees != null)
       facts.push({
-        label: "Darbinieki",
+        label: "Darbinieki adresē",
         value: `${approx}${number.format(companies.employees)}`,
         hint: "aktīvie, pēc pārskatiem",
       });
     if (companies.turnover != null)
       facts.push({
-        label: "Apgrozījums",
+        label: "Apgrozījums adresē",
         value: `${approx}${compact.format(companies.turnover)} €`,
         hint: "aktīvie, pēc pārskatiem",
       });
@@ -253,6 +250,7 @@ export default function PlaceAnalysisPanel({
         </div>
       )}
 
+      <MapHoverSurface className="place-findings" itemSelector=".place-check > summary">
       {analysis && signalChecks.length > 0 && (
         <div className="place-signals">
           <h3>Svarīgākais</h3>
@@ -274,33 +272,17 @@ export default function PlaceAnalysisPanel({
           ))}
         </div>
       )}
-      {analysis?.finished && analysis.signals.length === 0 && (
-        <p className="place-calm">
-          Pārbaudītajos reģistros šajā punktā nekas steidzams netika atrasts.
-        </p>
-      )}
-
-      {groups.map(({ group, found, unavailable, quiet }) => (
+      {groups.map(({ group, found }) => (
         <div className="place-group" key={group}>
           <h3>{group}</h3>
-          {found.map((check) => (
-            <CheckRow key={check.id} check={check} />
-          ))}
-          {unavailable.map((check) => (
-            <p className="place-unavailable" key={check.id}>
-              <strong>{check.label}</strong> — avots pašlaik nav pieejams
-            </p>
-          ))}
-          {quiet.length > 0 && (
-            <p className="place-quiet">
-              <span>Nav ieraksta:</span> {quiet.map((c) => c.label).join(" · ")}
-            </p>
-          )}
+          {found.map((check) => <CheckRow key={check.id} check={check} />)}
         </div>
       ))}
 
+      </MapHoverSurface>
       {analysis?.finished && (
-        <footer className="place-foot">
+        <details className="place-foot">
+          <summary>Par datiem{analysis.coverage.unavailable > 0 ? " · nepilnīgs pārklājums" : ""}</summary>
           <p>
             Pārbaudīti {analysis.coverage.answered} no {analysis.coverage.total}{" "}
             avotiem
@@ -312,6 +294,9 @@ export default function PlaceAnalysisPanel({
               : ""}
             .
           </p>
+          {analysis.checks.filter((check) => check.status === "unavailable").map((check) => (
+            <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
+          ))}
           <p>
             Informatīvs raksturs. Ieraksta neesamība nav apliecinājums, ka nav
             riska vai ierobežojuma; pārbaudi oficiālajā avotā.
@@ -321,7 +306,7 @@ export default function PlaceAnalysisPanel({
               <RefreshCw size={14} aria-hidden="true" /> Pārbaudīt vēlreiz
             </button>
           )}
-        </footer>
+        </details>
       )}
     </section>
   );

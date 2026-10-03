@@ -5,7 +5,7 @@ export const PROPERTY_OVERLAYS = {
     label: "Jaunbūvju lietas",
     description:
       "BIS jaunbūvju lietas ar avotā norādītām koordinātēm. Ietver arī senākas lietas; neapliecina pašreiz notiekošus būvdarbus.",
-    dataUrl: "/api/v1/map/property-layers/newBuildings",
+    dataUrl: "/api/v1/map/property-points/newBuildings",
     minzoom: 4,
     color: "#426d78",
     group: "Būvniecība",
@@ -17,7 +17,7 @@ export const PROPERTY_OVERLAYS = {
     label: "Pārbūves lietas",
     description:
       "BIS objekti ar būvniecības veidu Pārbūve. Ietver arī senākas lietas; neapliecina pašreiz notiekošus būvdarbus.",
-    dataUrl: "/api/v1/map/property-layers/reconstruction",
+    dataUrl: "/api/v1/map/property-points/reconstruction",
     minzoom: 4,
     color: "#547b71",
     group: "Būvniecība",
@@ -29,7 +29,7 @@ export const PROPERTY_OVERLAYS = {
     label: "Nojaukšanas lietas",
     description:
       "BIS objekti ar būvniecības veidu Nojaukšana. Lietas esība neapliecina, ka ēka jau nojaukta.",
-    dataUrl: "/api/v1/map/property-layers/demolition",
+    dataUrl: "/api/v1/map/property-points/demolition",
     minzoom: 4,
     color: "#94655f",
     group: "Būvniecība",
@@ -40,8 +40,8 @@ export const PROPERTY_OVERLAYS = {
     type: "geojson" as const,
     label: "Dzīvokļu darījumi",
     description:
-      "VZD reģistrēti dzīvokļu pirkuma darījumi; punkts norāda ēkas centroīdu. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
-    dataUrl: "/api/v1/map/property-layers/apartmentTransactions",
+      "VZD reģistrēti dzīvokļu pirkuma darījumi; punkts norāda ēkas centroīdu. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
+    dataUrl: "/api/v1/map/property-points/apartmentTransactions",
     minzoom: 4,
     color: "#6e657e",
     group: "Darījumi",
@@ -52,8 +52,8 @@ export const PROPERTY_OVERLAYS = {
     type: "geojson" as const,
     label: "Zemes darījumi",
     description:
-      "VZD reģistrēti zemes pirkuma darījumi; punkts norāda zemes vienības centru. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
-    dataUrl: "/api/v1/map/property-layers/landTransactions",
+      "VZD reģistrēti zemes pirkuma darījumi; punkts norāda zemes vienības centru. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
+    dataUrl: "/api/v1/map/property-points/landTransactions",
     minzoom: 4,
     color: "#216958",
     group: "Darījumi",
@@ -64,8 +64,8 @@ export const PROPERTY_OVERLAYS = {
     type: "geojson" as const,
     label: "Zemes un ēku darījumi",
     description:
-      "VZD darījumi ar zemi un būvēm; ietver arī nedzīvojamās ēkas. Parāda jaunākos redzamajā apgabalā. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
-    dataUrl: "/api/v1/map/property-layers/houseTransactions",
+      "VZD darījumi ar zemi un būvēm; ietver arī nedzīvojamās ēkas. Summa attiecas uz visu darījumu, arī ja tam ir vairāki objekti vai domājamās daļas.",
+    dataUrl: "/api/v1/map/property-points/houseTransactions",
     minzoom: 4,
     color: "#61766b",
     group: "Darījumi",
@@ -82,8 +82,12 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
     typeof value === "string" || typeof value === "number"
       ? String(value).trim().slice(0, 500)
       : "";
-  const facts = (
+  const facts: { label: string; value: string }[] = (
     [
+      ["Pakalpojuma sniedzējs", "provider"],
+      ["Pakalpojuma teritorija", "territory"],
+      ["Tarifs, EUR/MWh", "tariff"],
+      ["Dati atjaunoti", "sourceUpdatedAt"],
       ["BIS lieta", "caseNumber"],
       ["Adrese", "address"],
       ["Kadastra apzīmējums", "cadastralDesignation"],
@@ -96,12 +100,12 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
     ] as const
   ).flatMap(([label, key]) => {
     let value = text(properties[key]);
-    if (key === "transactionDate" && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    if ((key === "transactionDate" || key === "sourceUpdatedAt") && /^\d{4}-\d{2}-\d{2}/.test(value)) {
       const [year, month, day] = value.slice(0, 10).split("-");
       value = `${day}.${month}.${year}.`;
     }
     if (
-      key === "transactionAmount" &&
+      (key === "transactionAmount" || key === "tariff") &&
       value &&
       Number.isFinite(Number(value))
     ) {
@@ -111,12 +115,17 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
     }
     return value ? [{ label, value }] : [];
   });
+  if (properties.scope === "service-area") {
+    facts.push({ label: "PVN", value: properties.vat === "excluded" ? "Nav iekļauts" : "Avotā nav precizēts" });
+    facts.push({ label: "Tarifa tvērums", value: "Pakalpojuma teritorija. Konkrētas ēkas pieslēgums nav apstiprināts." });
+  }
   return {
     items: [
       {
         id: text(properties.id) || text(properties.caseNumber) || "bis-object",
         title: text(properties.title) || "Būvniecības lieta",
         facts,
+        ...(properties.scope === "service-area" ? { url: "https://www.sprk.gov.lv/lv/tarifi-9" } : {}),
       },
     ],
     limited: false,

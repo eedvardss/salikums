@@ -146,12 +146,13 @@ export default function MapBuildingEnergy({
   // Suppress the prior building synchronously, even before the effect cleanup runs.
   const current = state.designation === designation ? state : { designation };
   const data = current.data;
+  if (data && !data.items.length) return null;
   return (
-    <section
-      className="map-object-section"
+    <details
+      className="map-object-section map-property-energy"
       aria-label="Ēkas energoefektivitāte"
     >
-      <h2>Energoefektivitāte</h2>
+      <summary>Energoefektivitāte{data?.items[0]?.energyClass && <strong> · {data.items[0].energyClass}</strong>}{data?.items[0]?.validity === "expired" && <small> · termiņš beidzies</small>}</summary>
       {!data && !current.error && (
         <p className="map-caption" role="status">
           Ielādē energosertifikātus…
@@ -210,6 +211,6 @@ export default function MapBuildingEnergy({
         </a>
         {data?.modifiedAt && <> · {date(data.modifiedAt)}</>}
       </p>
-    </section>
+    </details>
   );
 }

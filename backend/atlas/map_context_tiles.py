@@ -1,6 +1,6 @@
 """Prepared official flood/noise/forest tiles, with durable stale-while-refresh.
 
-Only these eight fixed public WMS layers can be requested. Country tiles can be
+Only the fixed allowlisted public WMS layers can be requested. Country tiles can be
 prepared before traffic, so enabling them does not wait for a remote renderer.
 Blank provider tiles stay blank; no inferred risk or invented coverage is added.
 """
@@ -30,16 +30,36 @@ LAYERS = {
     'noiseRigaNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '8', 'EPSG:3857'),
     'noiseRail': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '0', 'EPSG:3857'),
     'noiseAirport': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '1', 'EPSG:3857'),
+    'noiseRigaRoad': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '3', 'EPSG:3857'),
+    'noiseRigaRoadNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '2', 'EPSG:3857'),
+    'noiseRigaRail': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '5', 'EPSG:3857'),
+    'noiseRigaRailNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '4', 'EPSG:3857'),
+    'noiseRigaAirport': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '1', 'EPSG:3857'),
+    'noiseRigaAirportNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '0', 'EPSG:3857'),
+    'noiseRigaIndustry': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '7', 'EPSG:3857'),
+    'noiseRigaIndustryNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '6', 'EPSG:3857'),
+    'noiseRailNight': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '1', 'EPSG:3857'),
+    'noiseAirportNight': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '0', 'EPSG:3857'),
     'forestStands': ('Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f', 'vmd_lc_values', 'EPSG:900913'),
 }
 # Official per-layer EX_GeographicBoundingBox from the above WMS endpoints'
-# GetCapabilities, checked 2026-10-01. These are advertised model extents, not
+# GetCapabilities, checked 2026-10-02. These are advertised model extents, not
 # inferred risk boundaries or guessed polygons from transparent imagery.
 COVERAGE = {
     'noiseRiga': (23.901978, 56.849429, 24.384704, 57.095034),
     'noiseRigaNight': (23.901906, 56.849422, 24.384946, 57.095648),
     'noiseAirport': (23.893290, 56.823732, 24.047757, 57.033351),
     'noiseRail': (24.018644, 56.803331, 24.640481, 56.962299),
+    'noiseRigaRoad': (23.902227, 56.849951, 24.384716, 57.095008),
+    'noiseRigaRoadNight': (23.90202, 56.849453, 24.384747, 57.095021),
+    'noiseRigaRail': (23.932615, 56.849422, 24.384406, 57.091112),
+    'noiseRigaRailNight': (23.932578, 56.8494, 24.384456, 57.091131),
+    'noiseRigaAirport': (23.934819, 56.929452, 24.034685, 57.048622),
+    'noiseRigaAirportNight': (23.927837, 56.928048, 24.040758, 57.054042),
+    'noiseRigaIndustry': (23.939746, 56.868273, 24.304918, 57.070527),
+    'noiseRigaIndustryNight': (23.930328, 56.867434, 24.306195, 57.076365),
+    'noiseRailNight': (24.024721, 56.810855, 24.636873, 56.958864),
+    'noiseAirportNight': (23.869447, 56.809232, 24.064098, 57.05745),
 }
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-context-v1'
 HALF = 20037508.342789244

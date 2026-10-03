@@ -4,7 +4,7 @@ export type Fact = { label: string; value: string };
 export type CheckStatus = "found" | "clear" | "outside" | "unavailable";
 export type CheckGroup =
   "Plānojums" | "Vide un riski" | "Daba un mežs" | "Būvniecība" | "Darījumi";
-export type CheckItem = { id: string; title: string; facts: Fact[] };
+export type CheckItem = { id: string; title: string; facts: Fact[]; url?: string; classificationUrl?: string };
 export type Check = {
   id: string;
   group: CheckGroup;

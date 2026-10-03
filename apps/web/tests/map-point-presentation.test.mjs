@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createExpression } from "@maplibre/maplibre-gl-style-spec";
-import { pointLayerPaint, pointLayerSummary, groupedPointInspection } from "../lib/map-point-presentation.ts";
+import { pointLayerPaint, pointLayerSummary, groupedPointInspection, closestPointFeatures } from "../lib/map-point-presentation.ts";
 
 test("isolated and dense groups remain visible at every map zoom without giant bubbles", () => {
   const paint = pointLayerPaint();
@@ -28,4 +28,14 @@ test("coincident records can be inspected at maximum zoom without inventing one 
   assert.equal(JSON.stringify(result).includes("not-an-individual-case"), false);
   assert.equal(groupedPointInspection({ count: 42 }), null);
   assert.equal(groupedPointInspection({ cluster: true, count: "bad" }), null);
+});
+
+
+test("dense clicks inspect the nearest real location and retain co-located records", () => {
+  const point = (id, x, y) => ({ id, geometry: { type: "Point", coordinates: [x, y] } });
+  const records = [point("neighbour", 11, 10), point("first sale", 10, 10), point("second sale", 10, 10)];
+  const project = ([x, y]) => ({ x, y });
+  assert.deepEqual(closestPointFeatures(records, { x: 10.1, y: 10 }, project).map(p => p.id), ["first sale", "second sale"]);
+  assert.deepEqual(closestPointFeatures(records, { x: 10.9, y: 10 }, project).map(p => p.id), ["neighbour"]);
+  assert.deepEqual(closestPointFeatures([], { x: 0, y: 0 }, project), []);
 });

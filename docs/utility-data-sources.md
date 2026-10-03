@@ -1,0 +1,21 @@
+# Property utility context
+
+Verified 2026-10-02. Data are fetched from fixed public URLs without registration.
+
+## Implemented
+
+- **SPRK heat tariffs:** the regulator links its public [Infogram map](https://infogram.com/siltumenergijas-apgades-pakalpojumu-tarifu-karte-1hxr4zloongo6yo) from [Tarifi](https://www.sprk.gov.lv/lv/tarifi-9). Its embedded data contain 199 service-area records, last updated 2026-10-01. 198 have valid coordinates; one malformed coordinate is omitted from the map. Locality matching is exact, not nearest-provider inference. Katlakalns reports Ķekavas nami 104.16 EUR/MWh without VAT; Riga reports Rīgas siltums 80.96. These are publication facts, not a building heating bill or proof of connection. Source update date is not represented as an individual tariff effective date.
+- **Rīgas Siltums:** [monthly building-debt publication](https://www.rs.lv/saturs/daudzdzivoklu-maju-ipasnieku-paradi), currently linked [2026-09-01 PDF](https://www.rs.lv/sites/default/files/page_file/paradi_uz_01_09_2026.pdf). The current monthly bill is excluded. Parser accepts 2,321 unambiguous building-address rows. Initialled street names are not fuzzily joined to full street names, and multi-address records/duplicate identities are omitted.
+- **Rīgas ūdens:** [monthly reports](https://www.rigasudens.lv/lv/maksajumu-paradi-daudzdzivoklu-majas), currently linked [debt PDF](https://www.rigasudens.lv/sites/default/files/04.09.2026.pdf) and [repayment balance PDF](https://www.rigasudens.lv/sites/default/files/04.09.2026_MP.pdf). Both state **2026-09-03** within the PDF; their filename date is not used as the snapshot date. The repayment report contains remaining agreed balances and an optional late-payment flag, which are distinguished from the ordinary debt report. Provider totals are never summed across these reports.
+
+The service discovers current links each refresh rather than fixing September URLs in code. Fetches have a six-second timeout and one retry for transient network/5xx errors only. Verified parsed provider snapshots persist atomically under ignored `.runtime/utility-sources` and remain fresh for six hours across restarts. During an upstream failure, a snapshot fetched within the past 24 hours may be served with explicit stale metadata and disclosure copy; older snapshots are rejected. Failures back off for ten seconds, and partial/stale HTTP responses use `no-store`. No user queries or addresses are persisted as cache keys. Only an exact Riga locality plus normalized building address can return debt. Building suffixes and apartment suffixes remain distinct; a separated apartment suffix can resolve to its building, while ambiguous unseparated hyphenation is omitted. Missing records, source failure, or uncertain identity never become zero debt. All records state whole-building scope, and no individual resident debt is collected. A company at the address does not inherit the building's debt.
+
+API: `/api/v1/map/utilities?address=...`; tariff point layer: `/api/v1/map/utilities/tariffs?bbox=...`. `PlaceUtilities` hides itself when no supported facts were found. It never renders an empty or unavailable layer placeholder.
+
+## Rental yield: deliberately not manufactured
+
+Gross annual rental yield is 12 × monthly rent ÷ purchase price × 100%. Net yield additionally needs vacancy, maintenance, insurance, management, taxes and other costs. A defensible map needs dated, licensed rent observations and comparable sale/purchase prices for the same property type and area, sample sizes, ranges and disclosed assumptions. VZD purchase transactions alone do not provide rental income. A cadastral value is not a market purchase-price estimate. The competitor screenshots do not identify the underlying rental observations or model validation, so no rental estimate/yield layer was added.
+
+## Coverage boundaries
+
+SPRK service-area coordinates are not network boundaries or connected-building markers. RS/RU datasets cover published Riga building accounts and can be partial, dated or temporarily unavailable. No nationwide debt inference, nearest-address matching, or household/person financial profile is created. The UI shows the source report and date so the underlying record remains checkable.

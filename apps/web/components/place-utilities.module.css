@@ -1,0 +1,23 @@
+.section { margin-top: 20px; }
+.section h3 { margin: 0 0 5px; color: #79776e; font-size: 12px; font-weight: 600; }
+.rows { position: relative; }
+.row { position: relative; border: 0; }
+.row > summary { display: flex; align-items: center; gap: 10px; padding: 11px 8px; border-radius: 12px; cursor: pointer; list-style: none; color: #302f2a; }
+.row > summary::-webkit-details-marker { display: none; }
+.row > summary:focus-visible { outline: 2px solid #8b9c91; outline-offset: -2px; }
+.row > summary > svg { flex: none; color: #7c796e; }
+.row > summary > span { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.row strong { font-size: 15px; font-weight: 550; font-variant-numeric: tabular-nums; }
+.row small { color: #79776e; font-size: 11px; line-height: 1.45; }
+.row > summary > svg:last-child { color: #b9b5ac; transition: transform 150ms ease; }
+.row[open] > summary > svg:last-child { transform: rotate(90deg); }
+.body { padding: 3px 8px 12px 35px; }
+.body dl { margin: 0; }
+.body dl > div { display: grid; grid-template-columns: minmax(80px, .8fr) minmax(0, 1.2fr); gap: 8px; margin: 8px 0; font-size: 12px; line-height: 1.45; }
+.body dt { color: #79776e; }
+.body dd { margin: 0; color: #302f2a; text-align: right; overflow-wrap: anywhere; }
+.body p { margin: 10px 0 0; color: #79776e; font-size: 11px; line-height: 1.55; }
+.body a { display: inline-flex; align-items: center; gap: 4px; margin-top: 10px; color: #246b57; font-size: 11px; text-decoration: none; }
+.body a:hover { text-decoration: underline; }
+.body a svg { flex: none; }
+@media (prefers-reduced-motion: reduce) { .row > summary > svg:last-child { transition: none; } }

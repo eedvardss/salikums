@@ -24,10 +24,10 @@ test("planning facts retain source dates and omit unrelated provider person fiel
       },
     ],
   });
-  assert.equal(result.items[0].title, "Aizsargjosla");
+  assert.match(result.items[0].title, /navigācijas.*tālās ietekmes zona/i);
   assert.deepEqual(
     result.items[0].facts.map((x) => x.value),
-    ["7312070202", "Plānojums", "15.02.2023.", "09.09.2026."],
+    ["navigācijas tehniskā līdzekļa aviācijas gaisa kuģu lidojumu drošības nodrošināšanai tālās ietekmes zona", "7312070202", "Plānojums", "15.02.2023.", "09.09.2026."],
   );
   assert.equal(result.limited, false);
 });
@@ -131,4 +131,25 @@ test("national planning layers are visible and explain the overview symbols", ()
     assert.equal(layer.minzoom, 4);
     if (kind !== "zoning") assert.match(layer.description, /vienā slāņa krāsā/);
   }
+});
+
+
+test("restriction codes resolve to the official classification, with document provenance", () => {
+  const { items } = parseOverlayInspection("restrictions", { features: [{ properties: {
+    kods: "7312070202", dok_id: 28443, piezimes: "15 km",
+  }}] });
+  assert.match(items[0].title, /navigācijas.*tālās ietekmes zona/i);
+  assert.ok(items[0].facts.some(f => f.label === "Apgrūtinājuma veids" && /tālās ietekmes zona/.test(f.value)));
+  assert.equal(items[0].url, "https://geolatvija.lv/geo/tapis#document_28443");
+  assert.match(items[0].classificationUrl, /atis-datu-un-kadastra/);
+});
+
+test("unknown restriction codes stay explicit and provider descriptions are preserved", () => {
+  const unknown = parseOverlayInspection("restrictions", { features: [{ properties: { kods: "7999999999" } }] }).items[0];
+  assert.match(unknown.title, /7999999999/);
+  assert.equal(unknown.classificationUrl, undefined);
+  const supplied = parseOverlayInspection("restrictions", { features: [{ properties: { kods: "7999999999", nosaukums: "Avota konkrētais nosaukums" } }] }).items[0];
+  assert.equal(supplied.title, "Avota konkrētais nosaukums");
+  const zoning = parseOverlayInspection("zoning", { features: [{ properties: { kods: "7312070202" } }] }).items[0];
+  assert.ok(!zoning.facts.some(f => f.label === "Apgrūtinājuma veids"));
 });

@@ -6,13 +6,23 @@ const RIGA = `${GATEWAY}Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379d
 const RAIL = `${GATEWAY}Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d`;
 const AIRPORT = `${GATEWAY}Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec`;
 
-// Official per-layer WMS EX_GeographicBoundingBox, verified 2026-10-01.
+// Official per-layer WMS EX_GeographicBoundingBox, verified 2026-10-02.
 // Avoid asking the Riga noise services to render unrelated regions of Latvia.
 const NOISE_BOUNDS: Record<string, [number, number, number, number]> = {
   noiseRiga: [23.901978, 56.849429, 24.384704, 57.095034],
   noiseRigaNight: [23.901906, 56.849422, 24.384946, 57.095648],
   noiseRail: [24.018644, 56.803331, 24.640481, 56.962299],
   noiseAirport: [23.89329, 56.823732, 24.047757, 57.033351],
+  noiseRigaRoad: [23.902227, 56.849951, 24.384716, 57.095008],
+  noiseRigaRoadNight: [23.90202, 56.849453, 24.384747, 57.095021],
+  noiseRigaRail: [23.932615, 56.849422, 24.384406, 57.091112],
+  noiseRigaRailNight: [23.932578, 56.8494, 24.384456, 57.091131],
+  noiseRigaAirport: [23.934819, 56.929452, 24.034685, 57.048622],
+  noiseRigaAirportNight: [23.927837, 56.928048, 24.040758, 57.054042],
+  noiseRigaIndustry: [23.939746, 56.868273, 24.304918, 57.070527],
+  noiseRigaIndustryNight: [23.930328, 56.867434, 24.306195, 57.076365],
+  noiseRailNight: [24.024721, 56.810855, 24.636873, 56.958864],
+  noiseAirportNight: [23.869447, 56.809232, 24.064098, 57.05745],
 };
 
 function wms(
@@ -39,6 +49,17 @@ function wms(
     bounds: NOISE_BOUNDS[kind],
   };
 }
+function rigaNoise(kind: string, layer: string, source: string, night = false) {
+  return wms(
+    kind,
+    RIGA,
+    layer,
+    `${source} Rīgā · ${night ? "nakts" : "Lden"}`,
+    `Rīgas aglomerācijas ${source.toLocaleLowerCase("lv-LV")}, 2021. gada modelis. ${night ? "Nakts rādītājs Lnight" : "Diennakts rādītājs Lden"}, dB. Avotu dalījums pieejams tikai Rīgas aglomerācijā; ārpus kontūrām līmenis nav noteikts.`,
+    "stratisks-troku-kartes-wms2",
+  );
+}
+
 function snapshot(
   kind: string,
   label: string,
@@ -88,28 +109,46 @@ export const MAP_ENVIRONMENT = {
     "Ledus sastrēgumu applūšana, 3. cikls: 1% varbūtība gadā. Tiek attēlotas avotā kartētās teritorijas; tukšs slānis nenozīmē riska neesamību.",
     "3-cikla-latvijas-pldu-postjumu-vietu-un-pldu-riska-kartes-wms",
   ),
-  noiseRiga: wms(
-    "noiseRiga",
-    RIGA,
-    "9",
-    "Troksnis Rīgā · Lden",
-    "Rīgas aglomerācijas visu avotu modelētais diennakts trokšņa rādītājs Lden, dB. Stratēģiska karte, nevis mērījums šobrīd.",
-    "stratisks-troku-kartes-wms2",
+  noiseRiga: rigaNoise("noiseRiga", "9", "Visu avotu troksnis"),
+  noiseRigaNight: rigaNoise("noiseRigaNight", "8", "Visu avotu troksnis", true),
+  noiseRigaRoad: rigaNoise("noiseRigaRoad", "3", "Autoceļu troksnis"),
+  noiseRigaRoadNight: rigaNoise(
+    "noiseRigaRoadNight",
+    "2",
+    "Autoceļu troksnis",
+    true,
   ),
-  noiseRigaNight: wms(
-    "noiseRigaNight",
-    RIGA,
-    "8",
-    "Troksnis Rīgā · nakts",
-    "Rīgas aglomerācijas visu avotu modelētais nakts trokšņa rādītājs Lnight, dB. Ārpus kartētā tvēruma nav novērtējuma.",
-    "stratisks-troku-kartes-wms2",
+  noiseRigaRail: rigaNoise("noiseRigaRail", "5", "Dzelzceļa troksnis"),
+  noiseRigaRailNight: rigaNoise(
+    "noiseRigaRailNight",
+    "4",
+    "Dzelzceļa troksnis",
+    true,
+  ),
+  noiseRigaAirport: rigaNoise("noiseRigaAirport", "1", "Lidostas troksnis"),
+  noiseRigaAirportNight: rigaNoise(
+    "noiseRigaAirportNight",
+    "0",
+    "Lidostas troksnis",
+    true,
+  ),
+  noiseRigaIndustry: rigaNoise(
+    "noiseRigaIndustry",
+    "7",
+    "Rūpniecības troksnis",
+  ),
+  noiseRigaIndustryNight: rigaNoise(
+    "noiseRigaIndustryNight",
+    "6",
+    "Rūpniecības troksnis",
+    true,
   ),
   noiseRail: wms(
     "noiseRail",
     RAIL,
     "0",
     "Dzelzceļa troksnis",
-    "Galveno dzelzceļu stratēģiskais trokšņa rādītājs Lden, dB. Slānis neaptver visu dzelzceļa tīklu.",
+    "Galveno dzelzceļu stratēģiskais trokšņa rādītājs Lden, dB; 2021. gada modelis. Slānis neaptver visu dzelzceļa tīklu.",
     "stratisks-troku-kartes-wms",
   ),
   noiseAirport: wms(
@@ -117,7 +156,23 @@ export const MAP_ENVIRONMENT = {
     AIRPORT,
     "1",
     "Lidostas troksnis",
-    "Lidostas stratēģiskais trokšņa rādītājs Lden, dB. Modelētais ilgtermiņa troksnis kartētajā teritorijā.",
+    "Lidostas stratēģiskais trokšņa rādītājs Lden, dB; 2022. gada modelis. Modelētais ilgtermiņa troksnis kartētajā teritorijā.",
+    "stratisks-troku-kartes-wms4",
+  ),
+  noiseRailNight: wms(
+    "noiseRailNight",
+    RAIL,
+    "1",
+    "Dzelzceļa troksnis · nakts",
+    "Galveno dzelzceļu stratēģiskais nakts trokšņa rādītājs Lnight, dB; 2021. gada modelis. Slānis neaptver visu dzelzceļa tīklu; ārpus kontūrām līmenis nav noteikts.",
+    "stratisks-troku-kartes-wms",
+  ),
+  noiseAirportNight: wms(
+    "noiseAirportNight",
+    AIRPORT,
+    "0",
+    "Lidostas troksnis · nakts",
+    "Lidostas stratēģiskais nakts trokšņa rādītājs Lnight, dB; 2022. gada modelis. Ārpus kartētajām kontūrām trokšņa līmenis nav noteikts.",
     "stratisks-troku-kartes-wms4",
   ),
   pollutionHistorical: snapshot(

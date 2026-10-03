@@ -26,8 +26,18 @@ from .map_environment import router as environment_router
 app.include_router(environment_router)
 from .map_property_layers import router as property_layers_router
 app.include_router(property_layers_router)
+from .map_property_tiles import router as property_points_router
+app.include_router(property_points_router)
 from .map_cadastre import router as cadastre_router
 app.include_router(cadastre_router)
+from .map_property_context import router as property_context_router
+app.include_router(property_context_router)
+from .map_utilities import router as utilities_router
+app.include_router(utilities_router)
+from .map_cadastral_profile import router as cadastral_profile_router
+app.include_router(cadastral_profile_router)
+from .map_market import router as market_router
+app.include_router(market_router)
 from .map_planning import router as planning_router
 app.include_router(planning_router)
 

@@ -7,6 +7,10 @@ import type {
 
 export const VECTOR_MANIFESTS = [
   {
+    url: "/api/v1/map/property-points/manifest",
+    kinds: ["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"],
+  },
+  {
     url: "/api/v1/map/planning/vector/manifest",
     kinds: [
       "zoning",
@@ -129,6 +133,12 @@ export const vectorLayerIds = (kind: string) =>
   ["fill", "line", "point"].map((part) => `${kind}-vector-${part}`);
 
 const colors: Record<string, string> = {
+  newBuildings: "#426d78",
+  reconstruction: "#547b71",
+  demolition: "#94655f",
+  apartmentTransactions: "#6e657e",
+  landTransactions: "#216958",
+  houseTransactions: "#61766b",
   zoning: "#ad8145",
   restrictions: "#a86236",
   specialConditions: "#6e61a3",
@@ -291,15 +301,15 @@ export function installVectorLayers(
               ["linear"],
               ["zoom"],
               4,
-              1.4,
+              0.9,
               9,
-              2.4,
+              1.6,
               15,
-              4,
+              3.4,
             ],
             "circle-opacity": 0.85,
             "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": 0.7,
+            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0, 10, 0.3, 15, 0.7],
           },
         },
       ];

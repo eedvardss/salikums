@@ -1,0 +1,154 @@
+.section {
+  margin-top: 22px;
+  color: var(--text, #292a26);
+}
+.section h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: #817e75;
+}
+.facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px 16px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.facts dt {
+  color: #77746b;
+}
+.facts dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  font-weight: 550;
+}
+.note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #888479;
+}
+.disclosure {
+  margin-top: 10px;
+  color: #7b786f;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.disclosure summary {
+  cursor: pointer;
+  width: fit-content;
+  padding: 3px 0;
+  border-radius: 4px;
+  transition: color 160ms ease;
+}
+.disclosure summary:hover {
+  color: #292a26;
+}
+.disclosure summary:focus-visible {
+  outline: 2px solid #9caa9c;
+  outline-offset: 3px;
+}
+.disclosure p {
+  margin: 9px 0;
+}
+.disclosure a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.price {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  margin: 0;
+}
+.price strong {
+  font-size: 29px;
+  line-height: 1.15;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.price span {
+  color: #7b786f;
+  font-size: 13px;
+}
+.meta {
+  margin: 7px 0 0;
+  color: #77746b;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.sales {
+  padding: 0;
+  margin: 9px 0 0;
+  list-style: none;
+  display: grid;
+  gap: 13px;
+}
+.sale {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  font-size: 13px;
+}
+.sale strong {
+  font-weight: 550;
+}
+.sale small {
+  font-size: 11px;
+  color: #8a867b;
+  line-height: 1.5;
+}
+.sale .amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.sale .secondary {
+  grid-column: 1 / -1;
+}
+.error {
+  font-size: 12px;
+  color: #888479;
+}
+.error button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  padding: 3px;
+  font: inherit;
+}
+.encumbranceTitle {
+  color: #555349;
+  font-size: 13px;
+  font-weight: 550;
+}
+.encumbrances {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+  display: grid;
+  gap: 15px;
+}
+.encumbrances li {
+  min-width: 0;
+}
+.encumbrances p {
+  margin: 0 0 3px;
+  color: #393a34;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.encumbrances small {
+  color: #888479;
+  font-size: 11px;
+}

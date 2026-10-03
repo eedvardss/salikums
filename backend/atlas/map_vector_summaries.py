@@ -1,28 +1,27 @@
-"""Counted overview markers for objects suppressed in exact native rendering.
+"""Real object locations for polygons too small to draw at overview zooms.
 
-Each source object contributes once at its bounding-box centre. This is a derived
-representative position, never an asserted individual location or source geometry.
-Native vector bytes and generation identifiers are unchanged.
+Markers retain a source object's interior point and identity. Subpixel overlaps
+are deduplicated without averaging or moving coordinates. Point datasets use the
+native vector tiles, which already retain their original source coordinates.
 """
 import argparse
 from concurrent.futures import ProcessPoolExecutor
 import gzip
 import hashlib
 import json
+import math
 from pathlib import Path
 import tempfile
 import time
 
 from fastapi import APIRouter,HTTPException,Response
 import mapbox_vector_tile
-from shapely.geometry import Point
+from shapely import from_wkb
 
 from .map_vector_store import VectorStore,tile_bounds,WORLD,EXTENT
 
 ROOT=Path(__file__).resolve().parents[2]/'.runtime'
 CONFIG={
-    'notableTrees':(ROOT/'map-vectors/nature.sqlite','points'),
-    'pollutionHistorical':(ROOT/'map-vectors/environment.sqlite','points'),
     'natureMonuments':(ROOT/'map-vectors/nature.sqlite','small-polygons'),
     'degradedBuildings':(ROOT/'map-vectors/environment.sqlite','small-polygons'),
     'buildings':(ROOT/'cadastre.sqlite','cadastre-buildings'),
@@ -37,7 +36,7 @@ class SummaryStore(VectorStore):
         super().__init__(path,[kind+'_summary'],f'/api/v1/map/vector-summaries/{kind}',maxzoom=10 if mode=='points' else 12)
 
     def generation(self,snapshot):
-        return hashlib.sha256(f'{snapshot}:counted-centres-2:{self.kind}:{self.mode}'.encode()).hexdigest()[:16]
+        return hashlib.sha256(f'{snapshot}:source-locations-4:{self.kind}:{self.mode}'.encode()).hexdigest()[:16]
 
     @property
     def ready_path(self):return self.path.parent/'summary-readiness'/f'{self.kind}.json'
@@ -57,15 +56,17 @@ class SummaryStore(VectorStore):
         try:
             marker=json.loads(self.ready_path.read_text())
             ready=(marker.get('generation')==generation and marker.get('complete') is True
-                   and marker.get('minzoom')==4 and marker.get('maxzoom')==self.maxzoom)
+                   and marker.get('minzoom')==4 and marker.get('maxzoom')==self.maxzoom
+                   and marker.get('representation')=='source-object-locations')
         except (OSError,ValueError):pass
         complete=metadata.get('complete')=='true'
         return {**source,'id':self.kind,'kind':self.kind,'available':complete and ready,'complete':complete,
             'generation':generation,'sourceLayer':self.kind+'_summary','minzoom':4,'maxzoom':self.maxzoom,
-            'displayMaxzoom':self.maxzoom+1,'replaceNativePointsBelow':11 if self.mode=='points' else None,
+            'displayMaxzoom':self.maxzoom+1,'replaceNativePointsBelow':None,
             'tiles':[f'{self.tile_prefix}/{generation}/{{z}}/{{x}}/{{y}}.mvt'],
             'bounds':json.loads(metadata.get('geographic_bounds','[20.8,55.5,28.4,58.2]')),
-            'representation':'counted-object-centres','countScope':'source_objects','anchors':'object_bounds_centres',
+            'representation':'source-object-locations','countScope':'displayed_objects','anchors':'source_geometry',
+            'overlapPolicy':'one-real-object-per-pixel',
             'geometryType':'point'}
 
     def predicate(self,z):
@@ -75,34 +76,52 @@ class SummaryStore(VectorStore):
         return 'f.kind=? AND f.area>0 AND f.area<?',(self.kind,cutoff)
 
     def encode(self,db,z,x,y):
-        bounds=tile_bounds(z,x,y,self.maxzoom);span=bounds[2]-bounds[0];cell=span/32
+        bounds=tile_bounds(z,x,y,self.maxzoom);span=bounds[2]-bounds[0]
         predicate,params=self.predicate(z)
-        query='''SELECT min(31,CAST((cx-?)/? AS INTEGER)) bx,min(31,CAST((cy-?)/? AS INTEGER)) by,
-                 avg(cx),avg(cy),count(*) FROM (
-                 SELECT (s.minx+s.maxx)/2 cx,(s.miny+s.maxy)/2 cy FROM spatial s
-                 CROSS JOIN features f ON f.id=s.id
-                 WHERE s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? AND '''+predicate+''')
-                 WHERE cx>=? AND cx<? AND cy>? AND cy<=? GROUP BY bx,by ORDER BY bx,by'''
-        args=(bounds[0],cell,bounds[1],cell,bounds[2],bounds[0],bounds[3],bounds[1],*params,
-              bounds[0],bounds[2],bounds[1],bounds[3])
-        features=[]
-        for bx,by,cx,cy,count in db.execute(query,args):
-            features.append({'geometry':Point(cx,cy),'properties':{
-                'kind':self.kind,'point_count':count,'aggregate':True,
-                'count_scope':'source_objects','anchor':'object_bounds_center'}})
+        # Cadastre's source identity uses a reference column; prepared thematic
+        # snapshots use source_id. Preserve either identity for object inspection.
+        columns={row[1] for row in db.execute('PRAGMA table_info(features)')}
+        identity='f.source_id' if 'source_id' in columns else 'f.reference'
+        query=f"""SELECT f.id,{identity},f.geometry,f.properties
+                  FROM spatial s CROSS JOIN features f ON f.id=s.id
+                  WHERE s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? AND """+predicate+' ORDER BY f.id'
+        args=(bounds[2],bounds[0],bounds[3],bounds[1],*params)
+        features=[];pixels=set()
+        for fid,source_id,raw,props in db.execute(query,args):
+            geometry=from_wkb(raw)
+            if geometry.is_empty:continue
+            point=geometry if geometry.geom_type=='Point' else geometry.representative_point()
+            # The tile owns its north and west edges, matching XYZ floor division.
+            if not (bounds[0]<=point.x<bounds[2] and bounds[1]<point.y<=bounds[3]):continue
+            pixel=(int((point.x-bounds[0])/(span/512)),int((bounds[3]-point.y)/(span/512)))
+            if pixel in pixels:continue
+            pixels.add(pixel)
+            features.append({'id':fid,'geometry':point,'properties':{
+                **json.loads(props),'source_id':source_id,'kind':self.kind,
+                # MVT coordinates are quantized; inspect at the original anchor.
+                'source_lng':point.x/WORLD*180,
+                'source_lat':math.degrees(math.atan(math.sinh(point.y/WORLD*math.pi))),
+                'point_count':1,'aggregate':False,'anchor':'source_geometry'}})
         return gzip.compress(mapbox_vector_tile.encode([{'name':self.kind+'_summary','features':features}],
             default_options={'quantize_bounds':bounds,'extents':EXTENT}),compresslevel=3,mtime=0)
 
     def occupied(self):
-        result=[]
+        # A bounding-box centre can lie in empty space or even in another tile.
+        # Preparation must use the very same interior anchor as tile encoding.
+        coordinates=set()
         with self.connect() as db:
-            for z in range(4,self.maxzoom+1):
-                span=2*WORLD/2**z;predicate,params=self.predicate(z)
-                query='''SELECT DISTINCT CAST(((s.minx+s.maxx)/2+?)/? AS INTEGER),
-                    CAST((?-(s.miny+s.maxy)/2)/? AS INTEGER) FROM features f
-                    CROSS JOIN spatial s ON s.id=f.id WHERE '''+predicate
-                result.extend((z,x,y) for x,y in db.execute(query,(WORLD,span,WORLD,span,*params)))
-        return sorted(result)
+            query='SELECT geometry,area FROM features WHERE kind=?'
+            for raw,area in db.execute(query,(self.kind,)):
+                geometry=from_wkb(raw)
+                if geometry.is_empty:continue
+                point=geometry if geometry.geom_type=='Point' else geometry.representative_point()
+                for z in range(4,self.maxzoom+1):
+                    span=2*WORLD/2**z
+                    if self.mode!='points' and not (self.mode=='cadastre-buildings' and z<12):
+                        cutoff=(span/256)**2*(2 if self.mode=='cadastre-buildings' else .15)
+                        if not 0<area<cutoff:continue
+                    coordinates.add((z,int((point.x+WORLD)/span),int((WORLD-point.y)/span)))
+        return sorted(coordinates)
 
 
 def store(kind):
@@ -154,7 +173,8 @@ def prepare(s,workers=4):
             if i%100==0:print(json.dumps({'kind':s.kind,'prepared':i,'total':len(tasks)}),flush=True)
     if s.manifest()['generation']!=generation:raise ValueError('Source changed during preparation')
     result={'complete':True,'generation':generation,'minzoom':4,'maxzoom':s.maxzoom,'tiles':len(tasks),
-            'bytes':total,'seconds':round(time.monotonic()-started,2),'coverage':'all-eligible-object-centres'}
+            'bytes':total,'seconds':round(time.monotonic()-started,2),
+            'coverage':'eligible-source-locations-with-subpixel-deduplication','representation':'source-object-locations'}
     s.ready_path.parent.mkdir(parents=True,exist_ok=True);temporary=s.ready_path.with_suffix('.tmp')
     temporary.write_text(json.dumps(result));temporary.replace(s.ready_path)
     return result

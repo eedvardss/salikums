@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
@@ -11,19 +11,24 @@ import {
   Share2,
   Ruler,
   ArrowUpRight,
+  ArrowLeft,
   Undo2,
   Info,
 } from "lucide-react";
 import ScrollResults from "./scroll-results";
 import MapHoverSurface from "./map-hover-surface";
+import MapLayerIcon from "./map-layer-icon";
 import MapBuildingEnergy from "./map-building-energy";
+import MapPropertyContext from "./map-property-context";
+import MapNoiseControl from "./map-noise-control";
+import { RIGA_NOISE_KINDS, RIGA_NOISE_SOURCES, rigaNoiseSelection, selectRigaNoise } from "@/lib/map-noise";
+import type { PropertyFeature } from "@/lib/map-property-context";
 import PlaceAnalysisPanel from "./place-analysis";
+import PlaceUtilities from "./place-utilities";
 import { companyLocationQuery } from "@/lib/place-signals";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
 import {
   cadastralTile,
-  inspectCadastre,
-  inspectVectorCadastre,
 } from "@/lib/map-layers";
 import type { OverlayInspection } from "@/lib/map-overlays";
 import { MAP_LAYERS, inspectMapLayer } from "@/lib/map-catalog";
@@ -31,6 +36,7 @@ import { propertyFeatureInspection } from "@/lib/map-property-layers";
 import {
   pointLayerPaint,
   pointLayerSummary,
+  closestPointFeatures,
   groupedPointInspection,
 } from "@/lib/map-point-presentation";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
@@ -57,7 +63,6 @@ import {
   type MapViewportCache,
 } from "@/lib/map-viewport";
 import { buildingFacts } from "@/lib/map-property";
-import "maplibre-gl/dist/maplibre-gl.css";
 
 type OverlayKind = string;
 type OverlayResult = OverlayInspection;
@@ -147,6 +152,7 @@ export default function MapExplorer({
   const [mapError, setMapError] = useState("");
   const [kind, setKind] = useState<"address" | "company">("address");
   const [query, setQuery] = useState("");
+  const [searchActive, setSearchActive] = useState(false);
   const [items, setItems] = useState<SearchItem[]>([]);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
@@ -189,7 +195,7 @@ export default function MapExplorer({
   const [overlayDetails, setOverlayDetails] = useState<
     Partial<Record<OverlayKind, OverlayResult>>
   >({});
-  const [buildings3d, setBuildings3d] = useState(true);
+  const [buildings3d, setBuildings3d] = useState(false);
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
@@ -198,6 +204,7 @@ export default function MapExplorer({
     parcel: Record<string, unknown> | null;
     building: Record<string, unknown> | null;
   } | null>(null);
+  const [propertyFeature, setPropertyFeature] = useState<PropertyFeature | null>(null);
   const [objectBusy, setObjectBusy] = useState(false);
   const [layerError, setLayerError] = useState("");
   const [objectError, setObjectError] = useState("");
@@ -208,6 +215,18 @@ export default function MapExplorer({
   const [shared, setShared] = useState(false);
   const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
   const measureMode = useRef(measure);
+  const [measurementFinished, setMeasurementFinished] = useState(false);
+  const measurementFinishedRef = useRef(false);
+  measurementFinishedRef.current = measurementFinished;
+  function finishMeasurement() {
+    measurementFinishedRef.current = true;
+    setMeasurementFinished(true);
+    setPreviewPoint(null);
+  }
+  useEffect(() => {
+    setMeasurementFinished(false);
+    setPreviewPoint(null);
+  }, [measure]);
   const [points, setPoints] = useState<[number, number][]>([]);
   const pointsRef = useRef(points);
   pointsRef.current = points;
@@ -307,19 +326,22 @@ export default function MapExplorer({
     preserveView.current = valid;
     const company = params.get("company");
     const address = params.get("address");
-    if (company && /^\d{5,11}$/.test(company))
+    if (company && /^\d{5,11}$/.test(company)) {
+      setKind("company");
       setSelection({ kind: "company", id: company });
-    else if (address && /^\d{9}$/.test(address))
+    } else if (address && /^\d{9}$/.test(address)) {
+      setKind("address");
       setSelection({ kind: "address", id: address });
+    }
     setPhoto(params.get("base") === "photo");
     setParcels(params.get("parcels") === "1");
     setBuildings(params.get("buildings") === "1");
-    setBuildings3d(params.get("3d") !== "0");
-    setOverlays(
-      Object.fromEntries(
-        overlayKinds.map((kind) => [kind, params.get(kind) === "1"]),
-      ),
+    setBuildings3d(params.get("3d") === "1");
+    const restoredOverlays = Object.fromEntries(
+      overlayKinds.map((kind) => [kind, params.get(kind) === "1"]),
     );
+    const restoredNoise = rigaNoiseSelection(restoredOverlays);
+    setOverlays(selectRigaNoise(restoredOverlays, restoredNoise.source, restoredNoise.period, restoredNoise.enabled));
     maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
     // Dense independent vector sources otherwise queue behind one decoder.
     // Keep capacity for input/rendering, and cap memory use on larger machines.
@@ -655,13 +677,13 @@ export default function MapExplorer({
       setPreviewPoint(null);
     };
     m.on("mousemove", (event) => {
-      if (!measureMode.current || !pointsRef.current.length || m.isMoving())
+      if (!measureMode.current || measurementFinishedRef.current || !pointsRef.current.length || m.isMoving())
         return;
       latestPreview = [event.lngLat.lng, event.lngLat.lat];
       if (!previewFrame)
         previewFrame = requestAnimationFrame(() => {
           previewFrame = 0;
-          if (measureMode.current && pointsRef.current.length && !m.isMoving())
+          if (measureMode.current && !measurementFinishedRef.current && pointsRef.current.length && !m.isMoving())
             setPreviewPoint(latestPreview);
         });
     });
@@ -670,6 +692,14 @@ export default function MapExplorer({
     m.on("click", async (event) => {
       if (measureMode.current) {
         clearPreview();
+        if (measurementFinishedRef.current) return;
+        if (measureMode.current === "area" && pointsRef.current.length >= 3) {
+          const start = m.project(pointsRef.current[0]);
+          if (Math.hypot(start.x - event.point.x, start.y - event.point.y) <= 14) {
+            finishMeasurement();
+            return;
+          }
+        }
         setPoints((previous) => [
           ...previous,
           [event.lngLat.lng, event.lngLat.lat],
@@ -683,10 +713,11 @@ export default function MapExplorer({
           MAP_LAYERS[kind].inspectable !== false &&
           m.getZoom() >= MAP_LAYERS[kind].minzoom,
       );
-      const visiblePointLayers = pointLayerKinds.filter(
-        (kind) => overlaysRef.current[kind] && m.getLayer(kind),
-      );
-      const clickedPoints = visiblePointLayers.length
+      const visiblePointLayers = pointLayerKinds
+        .filter((kind) => overlaysRef.current[kind])
+        .flatMap((kind) => [kind, `${kind}-vector-point`])
+        .filter((id) => m.getLayer(id));
+      const clickedPoints = closestPointFeatures(visiblePointLayers.length
         ? m.queryRenderedFeatures(
             [
               [event.point.x - 6, event.point.y - 6],
@@ -694,7 +725,7 @@ export default function MapExplorer({
             ],
             { layers: visiblePointLayers },
           )
-        : [];
+        : [], event.point, (coordinates) => m.project(coordinates));
       const visibleSummaries = [
         "notableTrees",
         "pollutionHistorical",
@@ -755,9 +786,18 @@ export default function MapExplorer({
         });
         return;
       }
+      inspectRequest.current?.abort();
+      inspectRequest.current = null;
+      setObject(null);
+      setObjectBusy(false);
+      setObjectError("");
+      setOverlayDetails({});
+      setPropertyFeature(null);
+      setSearchActive(false);
+      if (clickedPoints.length) setPlace(null);
       const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
       for (const feature of clickedPoints) {
-        const kind = feature.layer.id;
+        const kind = String(feature.properties.kind ?? feature.layer.id);
         const result =
           groupedPointInspection(feature.properties) ??
           propertyFeatureInspection(feature.properties);
@@ -785,16 +825,7 @@ export default function MapExplorer({
           setSources(false);
         }
       }
-      const inspectParcels = parcelsRef.current && m.getZoom() >= 13;
-      const inspectBuildings = buildingsRef.current && m.getZoom() >= 13;
-      if (
-        !inspectParcels &&
-        !inspectBuildings &&
-        !activeOverlays.length &&
-        !clickedPoints.length
-      )
-        return;
-      inspectRequest.current?.abort();
+      if (!activeOverlays.length && !clickedPoints.length) return;
       const abort = new AbortController();
       inspectRequest.current = abort;
       setObjectBusy(true);
@@ -813,66 +844,6 @@ export default function MapExplorer({
       try {
         type Inspection = Record<string, unknown> | OverlayResult | null;
         const requests: Record<string, Promise<Inspection>> = {};
-        const localInspection = (kind: "parcels" | "buildings") => {
-          const feature = m.queryRenderedFeatures(event.point, {
-            layers: [
-              kind === "parcels" ? "cadastre-parcel-hit" : "cadastre-buildings",
-            ],
-          })[0];
-          const reference = feature?.properties.cadastral_reference;
-          if (!reference) return Promise.resolve(null);
-          return inspectVectorCadastre(
-            kind,
-            String(reference),
-            abort.signal,
-          ).then(async (local) => {
-            if (
-              kind !== "buildings" ||
-              !local ||
-              inspectRequest.current !== abort
-            )
-              return local;
-            // Show exact local geometry immediately; keep the richer official
-            // building facts as independent click-time enrichment, never a tile dependency.
-            setObject((previous) => ({
-              parcel: previous?.parcel ?? null,
-              building: local,
-            }));
-            try {
-              const facts = await inspectCadastre(
-                kind,
-                event.lngLat.lng,
-                event.lngLat.lat,
-                abort.signal,
-              );
-              const codes: string[] =
-                String(facts?.inspireid ?? "").match(/\d{14}/g) ?? [];
-              return facts && codes.includes(String(reference))
-                ? { ...facts, ...local }
-                : local;
-            } catch {
-              return local;
-            }
-          });
-        };
-        if (inspectParcels && vectorCadastreRef.current)
-          requests.parcels = localInspection("parcels");
-        else if (inspectParcels)
-          requests.parcels = inspectCadastre(
-            "parcels",
-            event.lngLat.lng,
-            event.lngLat.lat,
-            abort.signal,
-          );
-        if (inspectBuildings && vectorCadastreRef.current)
-          requests.buildings = localInspection("buildings");
-        else if (inspectBuildings)
-          requests.buildings = inspectCadastre(
-            "buildings",
-            event.lngLat.lng,
-            event.lngLat.lat,
-            abort.signal,
-          );
         for (const kind of activeOverlays) {
           if (kind === "forestStands" && vectorOverlaysRef.current.has(kind)) {
             const features = m.queryRenderedFeatures(event.point, {
@@ -925,10 +896,25 @@ export default function MapExplorer({
             });
             continue;
           }
+          // A small polygon's visible marker may be many metres from the
+          // cursor at country scale. Inspect its exact interior source anchor.
+          const summaryHit = clickedSummaries
+            .filter((feature) => feature.properties.kind === kind)
+            .toSorted((a, b) => {
+              const distance = (feature: typeof a) => {
+                if (feature.geometry.type !== "Point") return Infinity;
+                const point = m.project(feature.geometry.coordinates as [number, number]);
+                return Math.hypot(point.x - event.point.x, point.y - event.point.y);
+              };
+              return distance(a) - distance(b);
+            })[0];
+          const sourceLng = Number(summaryHit?.properties.source_lng);
+          const sourceLat = Number(summaryHit?.properties.source_lat);
+          const hasAnchor = Number.isFinite(sourceLng) && Number.isFinite(sourceLat);
           requests[kind] = inspectMapLayer(
             kind,
-            event.lngLat.lng,
-            event.lngLat.lat,
+            hasAnchor ? sourceLng : event.lngLat.lng,
+            hasAnchor ? sourceLat : event.lngLat.lat,
             abort.signal,
           );
         }
@@ -1023,7 +1009,7 @@ export default function MapExplorer({
         m.addSource("cadastre-vector", {
           type: "vector",
           // One cadastral reference spans every tile fragment of the same parcel.
-          promoteId: { parcels: "cadastral_reference" },
+          promoteId: { parcels: "cadastral_reference", buildings: "cadastral_reference" },
           tiles: manifest.tiles,
           minzoom: manifest.minzoom,
           maxzoom: manifest.maxzoom,
@@ -1038,7 +1024,7 @@ export default function MapExplorer({
             source: "cadastre-vector",
             "source-layer": "parcels",
             minzoom: 13,
-            layout: { visibility: parcelsRef.current ? "visible" : "none" },
+            layout: { visibility: "visible" },
             paint: {
               "fill-color": "#187d68",
               "fill-opacity": [
@@ -1092,6 +1078,21 @@ export default function MapExplorer({
         );
         m.addLayer(
           {
+            id: "cadastre-building-hit",
+            type: "fill",
+            source: "cadastre-vector",
+            "source-layer": "buildings",
+            minzoom: 13,
+            paint: {
+              "fill-color": "#187d68",
+              "fill-opacity": ["case", ["boolean", ["feature-state", "parcelHover"], false], 0.3, 0],
+              "fill-opacity-transition": { duration: 0 },
+            },
+          },
+          "parcels",
+        );
+        m.addLayer(
+          {
             id: "cadastre-buildings",
             type: "fill",
             source: "cadastre-vector",
@@ -1113,7 +1114,7 @@ export default function MapExplorer({
             source: "cadastre-vector",
             "source-layer": "parcels",
             minzoom: 13,
-            layout: { visibility: parcelsRef.current ? "visible" : "none" },
+            layout: { visibility: "visible" },
             paint: {
               "line-color": "#126c59",
               "line-width": 3,
@@ -1197,6 +1198,8 @@ export default function MapExplorer({
             () => retryVectors.current?.(),
           );
           publish(installed, available);
+          if (entry.kinds.some((kind) => pointLayerKinds.includes(kind)) && (installed.length < entry.kinds.length || manifest.refreshing === true))
+            retryVectors.current?.();
         })
         .catch(() => {
           // A failed generation refresh restores the original source instead
@@ -1242,8 +1245,8 @@ export default function MapExplorer({
     summaryRetryRevision.current = vectorRevision;
     const installed = installVectorSummaries(
       map.current,
-      summaryMetadata,
-      { ...overlays, buildings },
+      summaryMetadata.filter((layer) => layer.id !== "buildings"),
+      overlays,
       retry,
       () => retryVectors.current?.(),
     );
@@ -1276,21 +1279,21 @@ export default function MapExplorer({
 
   useEffect(() => {
     const m = map.current;
-    if (!ready || !vectorCadastre || !parcels || measure || !m) return;
-    let hovered: string | number | undefined;
+    if (!ready || !vectorCadastre || measure || !m) return;
+    let hovered: { layer: "parcels" | "buildings"; id: string | number } | undefined;
     let frame = 0;
     let point: [number, number] | null = null;
+    const removeHover = () => {
+      if (hovered && m.getSource("cadastre-vector"))
+        m.removeFeatureState({ source: "cadastre-vector", sourceLayer: hovered.layer, id: hovered.id }, "parcelHover");
+      hovered = undefined;
+    };
     const clear = () => {
       cancelAnimationFrame(frame);
       frame = 0;
       point = null;
       if (map.current !== m) return;
-      if (hovered !== undefined && m.getSource("cadastre-vector"))
-        m.removeFeatureState(
-          { source: "cadastre-vector", sourceLayer: "parcels", id: hovered },
-          "parcelHover",
-        );
-      hovered = undefined;
+      removeHover();
       m.getCanvas().style.cursor = measureMode.current ? "crosshair" : "";
     };
     const move = (event: maplibregl.MapMouseEvent) => {
@@ -1302,22 +1305,17 @@ export default function MapExplorer({
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        if (!point || !m.getLayer("cadastre-parcel-hit")) return;
-        const id = m.queryRenderedFeatures(point, {
-          layers: ["cadastre-parcel-hit"],
-        })[0]?.id;
-        if (id === hovered) return;
-        if (hovered !== undefined)
-          m.removeFeatureState(
-            { source: "cadastre-vector", sourceLayer: "parcels", id: hovered },
-            "parcelHover",
-          );
-        hovered = id;
-        if (id !== undefined)
-          m.setFeatureState(
-            { source: "cadastre-vector", sourceLayer: "parcels", id },
-            { parcelHover: true },
-          );
+        if (!point || !m.getLayer("cadastre-parcel-hit") || !m.getLayer("cadastre-building-hit")) return;
+        const buildingHit = m.queryRenderedFeatures(point, { layers: ["cadastre-building-hit"] })[0];
+        const parcelHit = buildingHit ? undefined : m.queryRenderedFeatures(point, { layers: ["cadastre-parcel-hit"] })[0];
+        const id = (buildingHit ?? parcelHit)?.id;
+        const layer = buildingHit ? "buildings" : "parcels";
+        if (id === hovered?.id && layer === hovered?.layer) return;
+        removeHover();
+        if (id !== undefined) {
+          hovered = { layer, id };
+          m.setFeatureState({ source: "cadastre-vector", sourceLayer: layer, id }, { parcelHover: true });
+        }
         m.getCanvas().style.cursor = id !== undefined ? "pointer" : "";
       });
     };
@@ -1330,7 +1328,7 @@ export default function MapExplorer({
       m.off("movestart", clear);
       m.getCanvas().removeEventListener("mouseleave", clear);
     };
-  }, [ready, vectorCadastre, parcels, measure]);
+  }, [ready, vectorCadastre, measure]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -1355,13 +1353,13 @@ export default function MapExplorer({
       m.setLayoutProperty(
         "cadastre-parcel-hit",
         "visibility",
-        parcels && vectorCadastre ? "visible" : "none",
+        vectorCadastre ? "visible" : "none",
       );
     if (m.getLayer("cadastre-parcel-hover"))
       m.setLayoutProperty(
         "cadastre-parcel-hover",
         "visibility",
-        parcels && vectorCadastre ? "visible" : "none",
+        vectorCadastre ? "visible" : "none",
       );
     saveView();
   }, [parcels, buildings, ready, vectorCadastre, cadastreChecked]);
@@ -1472,7 +1470,13 @@ export default function MapExplorer({
       let needsRetry = false;
       for (const kind of pointLayerKinds) {
         const layer = MAP_LAYERS[kind];
-        const source = m.getSource(kind) as GeoJSONSource;
+        const source = m.getSource(kind) as GeoJSONSource | undefined;
+        if (!source) continue;
+        if (vectorOverlays.has(kind)) {
+          source.setData(empty);
+          setPointLayerStatus((previous) => previous[kind] ? { ...previous, [kind]: "" } : previous);
+          continue;
+        }
         if (
           !overlays[kind] ||
           m.getZoom() < layer.minzoom ||
@@ -1483,7 +1487,7 @@ export default function MapExplorer({
           continue;
         }
         if (plan.status !== "ready") continue;
-        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500", zoom: String(queryZoom), v: "2" })}`;
+        const url = `${layer.dataUrl}?${new URLSearchParams({ bbox: plan.query.join(","), limit: "500", zoom: String(queryZoom), v: "3" })}`;
         const publish = (
           data: GeoJSON.FeatureCollection & {
             limited?: boolean;
@@ -1559,7 +1563,7 @@ export default function MapExplorer({
       cancel();
       m.off("movestart", cancel);
     };
-  }, [overlays, ready, viewRevision, pointRevision]);
+  }, [overlays, ready, viewRevision, pointRevision, vectorOverlays]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -1679,7 +1683,18 @@ export default function MapExplorer({
       marker.current = new maplibregl.Marker({ color: "#186952" })
         .setLngLat([longitude, latitude])
         .addTo(map.current);
-      if (!offset && !preserveView.current)
+      if (!offset && !preserveView.current) {
+        const canvasBounds = map.current.getContainer().getBoundingClientRect();
+        const command = root.current?.querySelector<HTMLElement>(".map-command-panel");
+        const panelOverMap = command && command.getBoundingClientRect().right > canvasBounds.left + 8;
+        // CSS min()/percentage max-height stays unresolved in getComputedStyle.
+        // Match the compact sidebar cap so selected pins remain below its surface.
+        const compactPanelHeight = Math.min(window.innerHeight * 0.7, (root.current?.clientHeight ?? canvasBounds.height) - 60);
+        const focusOffset: [number, number] = framed
+          ? panelOverMap
+            ? [0, Math.max(0, Math.min(compactPanelHeight / 2, canvasBounds.height / 2 - 70))]
+            : [0, 0]
+          : window.innerWidth > 700 ? [180, 0] : [0, -90];
         map.current.easeTo({
           center: [longitude, latitude],
           zoom: 17,
@@ -1687,18 +1702,19 @@ export default function MapExplorer({
             .matches
             ? 0
             : 700,
-          offset: window.innerWidth > 700 ? [180, 0] : [0, -90],
+          offset: focusOffset,
         });
+      }
     }
   }, [detail?.map_point?.latitude, detail?.map_point?.longitude, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
-    m.getCanvas().style.cursor = measure ? "crosshair" : "";
+    m.getCanvas().style.cursor = measure && !measurementFinished ? "crosshair" : "";
     if (measure) m.doubleClickZoom.disable();
     else m.doubleClickZoom.enable();
-  }, [measure, ready]);
+  }, [measure, measurementFinished, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -1740,7 +1756,7 @@ export default function MapExplorer({
     else if (measure === "area" && points.length > 2)
       features.push({
         type: "Feature",
-        properties: { preview: true },
+        properties: { preview: !measurementFinished },
         geometry: {
           type: "LineString",
           coordinates: [points[points.length - 1], points[0]],
@@ -1750,11 +1766,11 @@ export default function MapExplorer({
       type: "FeatureCollection",
       features,
     });
-  }, [points, previewPoint, measure, ready]);
+  }, [points, previewPoint, measure, measurementFinished, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
-    const features: GeoJSON.Feature[] = [
+    const features: GeoJSON.Feature[] = propertyFeature ? [propertyFeature] : [
       object?.parcel,
       object?.building,
     ].flatMap((item) =>
@@ -1772,7 +1788,7 @@ export default function MapExplorer({
       type: "FeatureCollection",
       features,
     });
-  }, [object, ready]);
+  }, [object, propertyFeature, ready]);
 
   const choose = (item: SearchItem) => {
     const id =
@@ -1783,6 +1799,7 @@ export default function MapExplorer({
     inspectRequest.current?.abort();
     inspectRequest.current = null;
     setObject(null);
+    setPropertyFeature(null);
     setObjectError("");
     setObjectBusy(false);
     preserveView.current = false;
@@ -1790,8 +1807,10 @@ export default function MapExplorer({
     setDetail(null);
     setOffset(0);
     setQuery("");
+    setSearchActive(false);
     setMeasure(null);
     setPoints([]);
+    setMeasurementFinished(false);
   };
   useEffect(() => {
     if (selection) setPlace(null);
@@ -1813,12 +1832,34 @@ export default function MapExplorer({
     points.length && previewPoint ? [...points, previewPoint] : points;
   const distance = pathDistance(livePoints);
   const area = polygonArea(livePoints);
+  const searchOpen = searchActive && query.trim().length >= 3;
   const toggleSources = () => {
-    setSources(!sources);
+    setSearchActive(false);
+    setSources(searchOpen || !sources);
     setLayers(false);
     setMeasure(null);
     setPoints([]);
+    setMeasurementFinished(false);
   };
+  const selectionTitle = selection?.kind === "company"
+    ? detail?.company?.name || selection.id
+    : detail?.address?.label || selection?.id;
+  const returnToSelection = () => {
+    setSearchActive(false);
+    setLayers(false);
+    setSources(false);
+    setMeasure(null);
+    setPoints([]);
+    setMeasurementFinished(false);
+  };
+  const sidebar = useRef<HTMLDivElement>(null);
+  const sidebarScroll = useRef<Record<string, number>>({});
+  const sidebarView = layers ? "layers" : sources ? "sources" : measure ? "measure"
+    : selection ? `${selection.kind}:${selection.id}`
+    : place ? `place:${place.lng}:${place.lat}` : "empty";
+  useLayoutEffect(() => {
+    if (sidebar.current && !searchOpen) sidebar.current.scrollTop = sidebarScroll.current[sidebarView] ?? 0;
+  }, [sidebarView, searchOpen]);
   return (
     <main
       id="main"
@@ -1837,19 +1878,20 @@ export default function MapExplorer({
           {mapError || layerError}
         </div>
       )}
-      <div className="map-command-panel">
+      {searchOpen && <button className="map-search-backdrop" aria-label="Aizvērt meklēšanas rezultātus" onClick={() => setSearchActive(false)} />}
+      <div className="map-command-panel" data-searching={searchOpen || undefined}>
       <div className="map-search-panel">
         <div className="map-search-box">
-          <MapHoverSurface className="map-search-types" aria-label="Meklēšanas veids">
+          <MapHoverSurface selectionKey={kind} className="map-search-types" aria-label="Meklēšanas veids">
             <button
               aria-pressed={kind === "address"}
-              onClick={() => setKind("address")}
+              onClick={() => { setKind("address"); setSearchActive(true); }}
             >
               Adreses
             </button>
             <button
               aria-pressed={kind === "company"}
-              onClick={() => setKind("company")}
+              onClick={() => { setKind("company"); setSearchActive(true); }}
             >
               Uzņēmumi
             </button>
@@ -1868,10 +1910,18 @@ export default function MapExplorer({
                   : "Nosaukums vai reģistrācijas numurs…"
               }
               value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              onFocus={() => setSearchActive(true)}
+              onClick={() => setSearchActive(true)}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setSearchActive(true);
+              }}
               onKeyDown={(event) => {
-                if (event.key === "Escape") setQuery("");
-                if (event.key === "Enter" && items[0]) choose(items[0]);
+                if (event.key === "Escape") setSearchActive(false);
+                if (event.key === "Enter") {
+                  if (searchOpen && items[0]) choose(items[0]);
+                  else setSearchActive(true);
+                }
               }}
             />
             {query && (
@@ -1884,40 +1934,18 @@ export default function MapExplorer({
             )}
           </div>
         </div>
-        {query.trim().length >= 3 && (
-          <MapHoverSurface
-            className="map-search-results"
-            aria-label="Meklēšanas rezultāti"
-            aria-live="polite"
-          >
-            {searching ? (
-              <p>Meklē…</p>
-            ) : searchError ? (
-              <p role="alert">{searchError}</p>
-            ) : !items.length ? (
-              <p>Nekas nav atrasts.</p>
-            ) : (
-              items.map((item, index) => (
-                <button
-                  key={item.code || item.id || index}
-                  onClick={() => choose(item)}
-                >
-                  <span>{item.label || item.title}</span>
-                  {item.description && <small>{item.description}</small>}
-                </button>
-              ))
-            )}
-          </MapHoverSurface>
-        )}
+
       </div>
-      <MapHoverSurface className="map-tools">
+      <MapHoverSurface selectionKey={`${layers}:${measure}:${sources}`} className="map-tools">
         <button
           aria-expanded={layers}
           onClick={() => {
-            setLayers(!layers);
+            setSearchActive(false);
+            setLayers(searchOpen || !layers);
             setSources(false);
             setMeasure(null);
             setPoints([]);
+    setMeasurementFinished(false);
           }}
         >
           <Layers size={17} />
@@ -1926,10 +1954,12 @@ export default function MapExplorer({
         <button
           aria-pressed={!!measure}
           onClick={() => {
+            setSearchActive(false);
             setLayers(false);
             setSources(false);
-            setMeasure(measure ? null : "distance");
+            setMeasure(searchOpen ? measure ?? "distance" : measure ? null : "distance");
             setPoints([]);
+    setMeasurementFinished(false);
           }}
         >
           <Ruler size={17} />
@@ -1962,9 +1992,52 @@ export default function MapExplorer({
           </button>
         )}
       </MapHoverSurface>
-      </div>
+      {framed && selection && (layers || sources || measure) && !searchOpen && (
+        <button
+          className="map-selection-context"
+          aria-label={`Atgriezties pie ${selection.kind === "company" ? "uzņēmuma" : "adreses"}: ${selectionTitle}`}
+          aria-controls="map-selection-details"
+          onClick={returnToSelection}
+        >
+          <ArrowLeft size={17} aria-hidden="true" />
+          <span>
+            <small>Atpakaļ pie {selection.kind === "company" ? "uzņēmuma" : "adreses"}</small>
+            <strong>{selectionTitle}</strong>
+          </span>
+        </button>
+      )}
+      <div className="map-sidebar-body">
+        {searchOpen && (
+          <MapHoverSurface
+            className="map-search-results"
+            aria-label="Meklēšanas rezultāti"
+            aria-live="polite"
+          >
+            {searching ? (
+              <p>Meklē…</p>
+            ) : searchError ? (
+              <p role="alert">{searchError}</p>
+            ) : !items.length ? (
+              <p>Nekas nav atrasts.</p>
+            ) : (
+              items.map((item, index) => (
+                <button
+                  key={item.code || item.id || index}
+                  onClick={() => choose(item)}
+                >
+                  <span>{item.label || item.title}</span>
+                  {item.description && <small>{item.description}</small>}
+                </button>
+              ))
+            )}
+          </MapHoverSurface>
+        )}
+      <div className="map-sidebar-content" ref={sidebar} inert={searchOpen} onScroll={(event) => {
+        if (!searchOpen) sidebarScroll.current[sidebarView] = event.currentTarget.scrollTop;
+      }}>
       {layers && (
-        <MapHoverSurface className="map-layer-panel">
+        <div className="map-layer-panel map-layer-frame">
+        <MapHoverSurface className="map-layer-scroll">
           <h2>Kartes slāņi</h2>
           {layerError && <p role="alert">{layerError}</p>}
           <h3>Kartes skats</h3>
@@ -1976,7 +2049,7 @@ export default function MapExplorer({
                 setLayerError("");
               }}
             >
-              Ielu karte
+              <MapLayerIcon kind="streets" /> Ielu karte
             </button>
             <button
               aria-pressed={photo}
@@ -1985,7 +2058,7 @@ export default function MapExplorer({
                 setLayerError("");
               }}
             >
-              Foto karte
+              <MapLayerIcon kind="photo" /> Foto karte
             </button>
           </div>
           <p className="map-caption">
@@ -1999,7 +2072,8 @@ export default function MapExplorer({
               checked={buildings3d}
               onChange={(e) => setBuildings3d(e.target.checked)}
             />
-            3D ēkas
+            <MapLayerIcon kind="buildings3d" />
+            <span>3D ēkas</span>
           </label>
           <h3>Kadastrs</h3>
           <label>
@@ -2011,7 +2085,8 @@ export default function MapExplorer({
                 setParcels(e.target.checked);
               }}
             />{" "}
-            Zemes vienības
+            <MapLayerIcon kind="parcels" />
+            <span>Zemes vienības</span>
           </label>
           <label>
             <input
@@ -2022,7 +2097,8 @@ export default function MapExplorer({
                 setBuildings(e.target.checked);
               }}
             />{" "}
-            Ēkas
+            <MapLayerIcon kind="buildings" />
+            <span>Ēkas</span>
           </label>
           <input
             className="map-layer-search"
@@ -2035,8 +2111,9 @@ export default function MapExplorer({
           {layerGroups.map((group) => {
             const matching = overlayKinds.filter(
               (kind) =>
+                (!RIGA_NOISE_KINDS.some(noise => noise === kind) || kind === "noiseRiga") &&
                 MAP_LAYERS[kind].group === group &&
-                `${MAP_LAYERS[kind].label} ${group}`
+                `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? RIGA_NOISE_SOURCES.map(source => source.label).join(" ") + " nakts diennakts troksnis" : ""}`
                   .toLocaleLowerCase("lv")
                   .includes(layerQuery.toLocaleLowerCase("lv")),
             );
@@ -2045,6 +2122,7 @@ export default function MapExplorer({
               <section className="map-layer-group" key={group}>
                 <h3>{group}</h3>
                 {matching.map((kind) => {
+                  if (kind === "noiseRiga") return <MapNoiseControl key={kind} layers={overlays} onChange={next => { setLayerError(""); setOverlays(next); }} />;
                   const layer = MAP_LAYERS[kind];
                   return (
                     <div key={kind} className="map-layer-option">
@@ -2060,14 +2138,8 @@ export default function MapExplorer({
                             }));
                           }}
                         />
-                        {layer.color && (
-                          <span
-                            aria-hidden="true"
-                            className="map-layer-color"
-                            style={{ backgroundColor: layer.color }}
-                          />
-                        )}
-                        {layer.label}
+                        <MapLayerIcon kind={kind} />
+                        <span className="map-layer-name">{layer.label}</span>
                       </label>
                       {overlays[kind] && zoom < layer.minzoom && (
                         <p className="map-caption">
@@ -2135,6 +2207,7 @@ export default function MapExplorer({
             Datu avoti un precizitāte
           </button>
         </MapHoverSurface>
+        </div>
       )}
       {measure && (
         <section className="map-measure-panel" aria-label="Mērījums">
@@ -2156,11 +2229,13 @@ export default function MapExplorer({
               onClick={() => {
                 setMeasure(null);
                 setPoints([]);
+    setMeasurementFinished(false);
               }}
             >
               <X size={16} />
             </button>
           </div>
+          <div className="map-measure-result">
           <strong>
             {!Number.isFinite(measure === "distance" ? distance : area)
               ? "—"
@@ -2172,13 +2247,32 @@ export default function MapExplorer({
                   ? `${format.format(area)} m²`
                   : `${format.format(area / 10000)} ha`}
           </strong>
-          <p>Atzīmē punktus kartē. Aptuvens mērījums.</p>
-          <button
+          <button className="map-measure-finish"
+            disabled={!measurementFinished && points.length < (measure === "area" ? 3 : 2)}
+            onClick={() => {
+              if (measurementFinished) {
+                setPoints([]);
+                setPreviewPoint(null);
+                setMeasurementFinished(false);
+              } else finishMeasurement();
+            }}
+          >
+            {measurementFinished ? "Jauns mērījums" : "Pabeigt"}
+          </button>
+          </div>
+          <div className="map-measure-footer">
+          <button className="map-measure-undo"
             disabled={!points.length}
-            onClick={() => setPoints((p) => p.slice(0, -1))}
+            onClick={() => { setMeasurementFinished(false); setPreviewPoint(null); setPoints((p) => p.slice(0, -1)); }}
           >
             <Undo2 size={15} /> Atcelt pēdējo
           </button>
+          </div>
+          <p className="map-measure-hint">{measurementFinished
+            ? "Aptuvens mērījums."
+            : points.length < (measure === "area" ? 3 : 2)
+              ? `Atzīmē vēl ${(measure === "area" ? 3 : 2) - points.length} ${((measure === "area" ? 3 : 2) - points.length) === 1 ? "punktu" : "punktus"} kartē.`
+              : measure === "area" ? "Vari arī noslēgt laukumu, spiežot pirmo punktu." : "Spied Pabeigt, lai saglabātu mērījumu kartē."}</p>
         </section>
       )}
       {place && !selection && !(object || objectBusy || objectError) && (
@@ -2194,7 +2288,8 @@ export default function MapExplorer({
           >
             <X size={18} />
           </button>
-          <PlaceAnalysisPanel point={place} />
+          <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
+          <PlaceAnalysisPanel point={place} compact hidePropertyFacts={!!propertyFeature} />
         </section>
       )}
       {(object || objectBusy || objectError) && !selection && (
@@ -2210,6 +2305,7 @@ export default function MapExplorer({
               inspectRequest.current?.abort();
               inspectRequest.current = null;
               setObject(null);
+              setPropertyFeature(null);
               setPlace(null);
               setOverlayDetails({});
               setObjectBusy(false);
@@ -2219,7 +2315,10 @@ export default function MapExplorer({
             <X size={18} />
           </button>
           {place ? (
-            <PlaceAnalysisPanel point={place} />
+            <>
+              <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
+              <PlaceAnalysisPanel point={place} compact hidePropertyFacts={!!propertyFeature} />
+            </>
           ) : (
             <span className="map-eyebrow">Informācija par vietu</span>
           )}
@@ -2381,14 +2480,15 @@ export default function MapExplorer({
       )}
       {selection && (
         <section
+          id="map-selection-details"
           className="map-detail-panel"
           hidden={framed && (layers || sources || !!measure)}
-          aria-label="Izvēlētā adrese"
+          aria-label={selection.kind === "company" ? "Izvēlētais uzņēmums" : "Izvēlētā adrese"}
           aria-busy={loading}
         >
           <button
             className="map-panel-close"
-            aria-label="Aizvērt adreses informāciju"
+            aria-label={selection.kind === "company" ? "Aizvērt uzņēmuma informāciju" : "Aizvērt adreses informāciju"}
             onClick={closeDetail}
           >
             <X size={18} />
@@ -2431,8 +2531,15 @@ export default function MapExplorer({
                   className="map-profile-link"
                   href={`/company/${selection.id}`}
                 >
-                  Atvērt uzņēmuma profilu <ArrowUpRight size={15} />
+                  Uzņēmuma profils <ArrowUpRight size={15} />
                 </Link>
+              )}
+              {detail.map_point && (
+                <MapPropertyContext
+                  point={{lng: detail.map_point.longitude, lat: detail.map_point.latitude}}
+                  preferParcel
+                  onSelectionChange={setPropertyFeature}
+                />
               )}
               {detail.map_point && (
                 <PlaceAnalysisPanel
@@ -2446,14 +2553,18 @@ export default function MapExplorer({
                       : companyLocationQuery(detail.address?.label ?? "")
                   }
                   compact
+                  hidePropertyFacts={!!propertyFeature}
                 />
               )}
-              <h2>
+              <PlaceUtilities address={detail.address?.label || detail.company?.address} />
+              {detail.registered_companies.total > 0 && (
+              <details className="map-address-companies">
+              <summary>
                 {detail.registered_companies.total}{" "}
                 {selection.kind === "company"
-                  ? "citi uzņēmumi šajā adresē"
-                  : "uzņēmumi šajā adresē"}
-              </h2>
+                  ? detail.registered_companies.total === 1 ? "cits uzņēmums šajā adresē" : "citi uzņēmumi šajā adresē"
+                  : detail.registered_companies.total === 1 ? "uzņēmums šajā adresē" : "uzņēmumi šajā adresē"}
+              </summary>
               <ScrollResults
                 label="Adresē reģistrētie uzņēmumi"
                 className="map-company-list"
@@ -2491,6 +2602,8 @@ export default function MapExplorer({
                   </Link>
                 ))}
               </ScrollResults>
+              </details>
+              )}
               {detail.registered_companies.limited && (
                 <p className="map-caption">
                   Sasniegta saraksta robeža. Pārējos uzņēmumus atrodi uzņēmumu
@@ -2514,22 +2627,15 @@ export default function MapExplorer({
           )}
         </section>
       )}
-      <button
-        className="map-about"
-        aria-expanded={sources}
-        onClick={toggleSources}
-      >
-        Dati un avoti
-      </button>
       {sources && (
         <section className="map-sources-panel">
           <h2>Dati un avoti</h2>
           <p>
             <a href={PHOTO_MAP.sourceUrl} target="_blank" rel="noreferrer">
-              LĢIA foto karte
+              VersaTiles foto karte
             </a>{" "}
-            — vēsturiskais 2007–2008 pārklājums, CC BY 4.0; pārprojicēts kartes
-            attēlošanai. Jaunāka LĢIA pakalpe prasa atsevišķu piekļuvi.
+            — Latvijā LĢIA 2016–2018 aerofoto, CC BY 4.0. Ārpus Latvijas
+            attēlu avoti un uzņemšanas laiks atšķiras.
           </p>
           <p>
             <a
@@ -2590,6 +2696,16 @@ export default function MapExplorer({
           <Link href="/privacy">Privātums</Link>
         </section>
       )}
+      </div>
+      </div>
+      </div>
+      <button
+        className="map-about"
+        aria-expanded={sources}
+        onClick={toggleSources}
+      >
+        Dati un avoti
+      </button>
     </main>
   );
 }

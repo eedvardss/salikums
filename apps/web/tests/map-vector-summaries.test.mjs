@@ -19,7 +19,9 @@ const entry = (kind, extra = {}) => ({
   minzoom: 4,
   maxzoom: 10,
   displayMaxzoom: 11,
-  replaceNativePointsBelow: 11,
+  replaceNativePointsBelow: null,
+  representation: "source-object-locations",
+  anchors: "source_geometry",
   bounds: [21, 56, 28, 58],
   attribution: "Verified provider",
   ...extra,
@@ -70,47 +72,48 @@ function mapMock(fail = () => false) {
 test("validates completed summaries and explicit display bounds", () => {
   const raw = {
     layers: {
-      notableTrees: entry("notableTrees"),
-      pollutionHistorical: entry("pollutionHistorical", { displayMaxzoom: 25 }),
-      natureMonuments: entry("natureMonuments", { available: false }),
+      natureMonuments: entry("natureMonuments"),
+      degradedBuildings: entry("degradedBuildings", { displayMaxzoom: 25 }),
+      buildings: entry("buildings", { available: false }),
     },
   };
   assert.deepEqual(
     summaryLayers(raw).map((l) => l.id),
-    ["notableTrees"],
+    ["natureMonuments"],
   );
 });
 test("independent visibility preserves warm streams, generation and bounds refresh correctly", () => {
   const map = mapMock(),
     raw = {
       layers: {
-        notableTrees: entry("notableTrees"),
-        pollutionHistorical: entry("pollutionHistorical"),
+        natureMonuments: entry("natureMonuments"),
+        degradedBuildings: entry("degradedBuildings"),
       },
     };
   const layers = summaryLayers(raw);
   assert.deepEqual(
-    installVectorSummaries(map, layers, { notableTrees: true }),
-    ["notableTrees"],
+    installVectorSummaries(map, layers, { natureMonuments: true }),
+    ["natureMonuments"],
   );
   assert.equal(map.sources.size, 1);
   assert.equal(map.layers.size, 1);
   const style = map.layers.values().next().value;
   assert.equal(style.maxzoom, 11);
   assert.ok(style.paint["circle-opacity"] > 0);
-  assert.equal(style.paint["circle-radius"].at(-1), 4);
+  assert.equal(style.paint["circle-radius"][2][0], "zoom");
+  assert.equal(style.paint["circle-radius"].at(-1), 2.4);
   const changed = layers.map((l) => ({
     ...l,
     tiles: l.tiles.map((t) => t.replace("g1", "g2")),
   }));
-  installVectorSummaries(map, changed, { notableTrees: true });
+  installVectorSummaries(map, changed, { natureMonuments: true });
   assert.equal(map.changes, 1);
-  installVectorSummaries(map, changed, { notableTrees: true }, true);
+  installVectorSummaries(map, changed, { natureMonuments: true }, true);
   assert.equal(map.changes, 2);
   installVectorSummaries(
     map,
     changed.map((l) => ({ ...l, bounds: [22, 56, 27, 58] })),
-    { notableTrees: true, pollutionHistorical: true },
+    { natureMonuments: true, degradedBuildings: true },
   );
   assert.equal(map.sources.size, 2);
   assert.deepEqual(
@@ -126,7 +129,7 @@ test("independent visibility preserves warm streams, generation and bounds refre
     installVectorSummaries(
       map,
       changed.map((l) => ({ ...l, bounds: [22, 56, 27, 58] })),
-      { notableTrees: i % 2 === 0, pollutionHistorical: i % 2 === 1 },
+      { natureMonuments: i % 2 === 0, degradedBuildings: i % 2 === 1 },
     );
   assert.equal(map.added, added, "toggle keeps warm source caches");
   installVectorSummaries(map, [], {});
@@ -134,24 +137,42 @@ test("independent visibility preserves warm streams, generation and bounds refre
   assert.equal(map.layers.size, 0);
 });
 test("one source failure never suppresses a working summary sibling", () => {
-  const map = mapMock((id) => id.endsWith("notableTrees")),
+  const map = mapMock((id) => id.endsWith("natureMonuments")),
     failures = [];
   const layers = summaryLayers({
     layers: {
-      notableTrees: entry("notableTrees"),
-      pollutionHistorical: entry("pollutionHistorical"),
+      natureMonuments: entry("natureMonuments"),
+      degradedBuildings: entry("degradedBuildings"),
     },
   });
   assert.deepEqual(
     installVectorSummaries(
       map,
       layers,
-      { notableTrees: true, pollutionHistorical: true },
+      { natureMonuments: true, degradedBuildings: true },
       false,
       (kind) => failures.push(kind),
     ),
-    ["pollutionHistorical"],
+    ["degradedBuildings"],
   );
-  assert.deepEqual(failures, ["notableTrees"]);
+  assert.deepEqual(failures, ["natureMonuments"]);
   assert.equal(map.sources.size, 1);
+});
+
+test("rejects old centroid manifests and leaves real point layers native", () => {
+  assert.deepEqual(summaryLayers({layers: {
+    notableTrees: entry("notableTrees"),
+    pollutionHistorical: entry("pollutionHistorical"),
+    natureMonuments: entry("natureMonuments", {representation: "counted-object-centres", anchors: "object_bounds_centres"}),
+    degradedBuildings: entry("degradedBuildings", {replaceNativePointsBelow: 11}),
+  }}), []);
+});
+
+test("retiring summaries removes their old sources so native points stay visible", () => {
+  const map = mapMock();
+  map.addSource("summary-vector-notableTrees", {type: "vector"});
+  map.addLayer({id: "notableTrees-vector-summary", source: "summary-vector-notableTrees"});
+  installVectorSummaries(map, [], {notableTrees: true});
+  assert.equal(map.sources.size, 0);
+  assert.equal(map.layers.size, 0);
 });

@@ -76,3 +76,26 @@ export function groupedPointInspection(properties: Record<string, unknown>) {
     limited: false,
   };
 }
+
+
+/** Inspect the marker actually hit, retaining records at the same drawn location. */
+export function closestPointFeatures<T extends { geometry: GeoJSON.Geometry }>(
+  features: T[],
+  click: { x: number; y: number },
+  project: (coordinates: [number, number]) => { x: number; y: number },
+): T[] {
+  let nearest: [number, number] | undefined;
+  let distance = Infinity;
+  for (const feature of features) {
+    if (feature.geometry.type !== "Point") continue;
+    const coordinates = feature.geometry.coordinates as [number, number];
+    const point = project(coordinates);
+    const candidate = Math.hypot(point.x - click.x, point.y - click.y);
+    if (candidate < distance) {
+      distance = candidate;
+      nearest = coordinates;
+    }
+  }
+  return nearest ? features.filter((feature) => feature.geometry.type === "Point" &&
+    feature.geometry.coordinates[0] === nearest[0] && feature.geometry.coordinates[1] === nearest[1]) : [];
+}
