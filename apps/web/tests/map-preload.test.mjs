@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nextDetailTiles, preloadDetailTiles } from "../lib/map-preload.ts";
+import {
+  nextDetailTiles,
+  preloadDetailTiles,
+  viewportTiles,
+  visibleVectorSources,
+} from "../lib/map-preload.ts";
 
 const layer = {
   tileUrl: "/api/v1/map/planning/zoning/{z}/{x}/{y}.png",
@@ -86,4 +91,36 @@ test("only complete successes are remembered; cache stays bounded and skips repe
     request,
   );
   assert.equal(calls, 2);
+});
+
+test("viewport tiles cover the view with a ring, nearest first, bounded", () => {
+  const urls = viewportTiles("/t/{z}/{x}/{y}", [24.1, 56.94, 24.12, 56.96], 14, [24.11, 56.95], 1, 200);
+  assert.ok(urls.length >= 9 && urls.length <= 25);
+  assert.ok(urls.every((u) => u.startsWith("/t/14/")));
+  assert.equal(new Set(urls).size, urls.length);
+  assert.equal(
+    viewportTiles("/t/{z}/{x}/{y}", [24.1, 56.94, 24.12, 56.96], 14, [24.11, 56.95], 1, 4).length,
+    4,
+  );
+  assert.deepEqual(viewportTiles("/t/{z}/{x}/{y}", [NaN, 0, 1, 1], 5, [0, 0]), []);
+});
+
+test("only visible first-party vector sources are prefetched", () => {
+  const style = {
+    sources: {
+      a: { type: "vector", tiles: ["/api/v1/map/x/{z}/{x}/{y}.mvt"], maxzoom: 16 },
+      b: { type: "vector", tiles: ["/api/v1/map/y/{z}/{x}/{y}.mvt"] },
+      c: { type: "vector", tiles: ["https://tiles.example/{z}/{x}/{y}"] },
+      d: { type: "raster", tiles: ["/api/v1/map/z/{z}/{x}/{y}.png"] },
+    },
+    layers: [
+      { source: "a" },
+      { source: "b", layout: { visibility: "none" } },
+      { source: "c" },
+      { source: "d" },
+    ],
+  };
+  assert.deepEqual(visibleVectorSources(style), [
+    { template: "/api/v1/map/x/{z}/{x}/{y}.mvt", minzoom: 0, maxzoom: 16 },
+  ]);
 });

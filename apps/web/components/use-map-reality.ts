@@ -2,16 +2,23 @@
 import { useEffect, useState } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
+  loadRealityCatalog,
+  paddedViewBounds,
+  MIN_REALITY_ZOOM,
   visibleRealityScenes,
   type RealityScene,
   type RealityStatus,
 } from "@/lib/map-reality";
 
+type Bounds = [number, number, number, number];
+
 export function useMapReality(map: MapLibreMap | null, enabled: boolean) {
   const [status, setStatus] = useState<RealityStatus>("off");
+  const [covered, setCovered] = useState<Bounds[]>([]);
   useEffect(() => {
     if (!map || !enabled) {
       setStatus("off");
+      setCovered([]);
       return;
     }
     const controller = new AbortController();
@@ -20,7 +27,7 @@ export function useMapReality(map: MapLibreMap | null, enabled: boolean) {
     let pending = false;
     async function start() {
       if (dispose || pending || controller.signal.aborted) return;
-      if (map!.getZoom() < 14) {
+      if (map!.getZoom() < MIN_REALITY_ZOOM) {
         setStatus("zoom");
         return;
       }
@@ -28,28 +35,24 @@ export function useMapReality(map: MapLibreMap | null, enabled: boolean) {
       const started = performance.now();
       setStatus("loading");
       try {
-        scenes ??= await fetch("/api/v1/map/reality/catalog", {
-          signal: controller.signal,
-          cache: "no-cache",
-        }).then((r) => {
-          if (!r.ok) throw new Error("3D catalog unavailable");
-          return r.json();
-        });
+        scenes ??= await loadRealityCatalog();
         if (controller.signal.aborted) return;
-        const b = map!.getBounds();
         if (
-          !visibleRealityScenes(
-            scenes!,
-            [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()],
-            map!.getZoom(),
-          ).length
+          !visibleRealityScenes(scenes!, paddedViewBounds(map!), map!.getZoom())
+            .length
         ) {
-          setStatus(map!.getZoom() < 14 ? "zoom" : "outside");
+          setStatus(map!.getZoom() < MIN_REALITY_ZOOM ? "zoom" : "outside");
           return;
         }
         const module = await import("@/lib/map-reality-renderer");
         if (!controller.signal.aborted)
-          dispose = module.attachReality(map!, scenes!, setStatus, started);
+          dispose = module.attachReality(
+            map!,
+            scenes!,
+            setStatus,
+            started,
+            setCovered,
+          );
       } catch {
         if (!controller.signal.aborted) setStatus("error");
       } finally {
@@ -64,5 +67,5 @@ export function useMapReality(map: MapLibreMap | null, enabled: boolean) {
       dispose?.();
     };
   }, [map, enabled]);
-  return status;
+  return { status, covered };
 }

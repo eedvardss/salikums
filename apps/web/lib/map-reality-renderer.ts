@@ -4,14 +4,62 @@ import { Tiles3DLoader } from "@loaders.gl/3d-tiles";
 import type { Tileset3D } from "@loaders.gl/tiles";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import {
+  MIN_REALITY_ZOOM,
+  paddedViewBounds,
+  sseForZoom,
   visibleRealityScenes,
   type RealityScene,
   type RealityStatus,
 } from "./map-reality";
 
+// loaders.gl logs every cancelled tile load (a tile left the view or 3D was
+// switched off) with console.error, which Next's dev overlay shows as a failure.
+// Cancellations are expected; genuine failures are still logged.
+const quietConsole = globalThis as { __realityQuiet?: boolean };
+if (typeof console !== "undefined" && !quietConsole.__realityQuiet) {
+  quietConsole.__realityQuiet = true;
+  const report = console.error.bind(console);
+  console.error = (...args: unknown[]) => {
+    if (
+      typeof args[0] === "string" &&
+      args[0].startsWith("A 3D tile failed to load:") &&
+      /abort/i.test(args[0])
+    )
+      return;
+    report(...args);
+  };
+}
+
+/** A tile that failed once is never asked for again by the tileset, so retry here. */
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const delays = [150, 500, 1500];
+  // The tileset is being torn down (3D off, scene left the view): nobody awaits
+  // these requests any more. Settling them with an error would make loaders.gl
+  // log "A 3D tile failed to load", so they simply never settle.
+  const forgotten = () => new Promise<Response>(() => {});
+  for (let attempt = 0; ; attempt++) {
+    if (init.signal?.aborted) return forgotten();
+    try {
+      const response = await fetch(url, init);
+      if (response.status < 500 || attempt >= delays.length) return response;
+    } catch (error) {
+      if (init.signal?.aborted) return forgotten();
+      if (attempt >= delays.length) throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+  }
+}
+
 // Keep the shared WebGL renderer alive across toggles. Recreating it on the
 // same MapLibre context can reuse a finalized device and never load a tile.
 const overlays = new WeakMap<MapLibreMap, MapboxOverlay>();
+// Lower is sharper. Far tiles of a tilted camera otherwise settle on blurry
+// coarse levels until the camera comes close.
+const FINAL_SSE = 6;
+const MEMORY_BUDGET_MB = 1536;
 
 /** Loaded only for photo + 3D. Keeps MapLibre's camera and input controls. */
 export function attachReality(
@@ -19,9 +67,13 @@ export function attachReality(
   scenes: RealityScene[],
   status: (s: RealityStatus) => void,
   started = performance.now(),
+  coverage: (bounds: [number, number, number, number][]) => void = () => {},
 ) {
   const requests = new AbortController();
   const tilesets = new Map<string, Tileset3D>();
+  if (process.env.NODE_ENV === "development")
+    (window as unknown as { __realityTilesets?: unknown }).__realityTilesets =
+      tilesets;
   const rendered = new Set<string>();
   let disposed = false,
     firstPaint = false,
@@ -31,6 +83,17 @@ export function attachReality(
   let activeKey = "",
     timer: ReturnType<typeof setTimeout> | undefined;
   const beforeId = map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
+  const targetSse = () => sseForZoom(map.getZoom(), FINAL_SSE);
+  const applySse = () => {
+    const sse = targetSse();
+    for (const tileset of tilesets.values()) {
+      tileset.options.maximumScreenSpaceError = sse;
+      tileset.memoryAdjustedScreenSpaceError = sse;
+      void tileset.selectTiles();
+    }
+  };
+  const publishCoverage = () =>
+    coverage(scenes.filter((s) => rendered.has(s.id)).map((s) => s.bounds));
   const overlayProps = {
     interleaved: true,
     useDevicePixels: Math.min(window.devicePixelRatio, 1.5),
@@ -42,12 +105,8 @@ export function attachReality(
       if (disposed || !tileArrived || firstPaint) return;
       firstPaint = true;
       refineTimer = setTimeout(() => {
-        for (const tileset of tilesets.values()) {
-          tileset.options.maximumScreenSpaceError = 8;
-          tileset.memoryAdjustedScreenSpaceError = 8;
-          void tileset.selectTiles();
-        }
-      }, 350);
+        applySse();
+      }, 60);
       performance.measure("salikums-reality:first-paint", {
         start: started,
         end: performance.now(),
@@ -79,19 +138,10 @@ export function attachReality(
 
   function update() {
     if (disposed) return;
-    const bounds = map.getBounds();
-    active = visibleRealityScenes(
-      scenes,
-      [
-        bounds.getWest(),
-        bounds.getSouth(),
-        bounds.getEast(),
-        bounds.getNorth(),
-      ],
-      map.getZoom(),
-    );
+    active = visibleRealityScenes(scenes, paddedViewBounds(map), map.getZoom());
     const key = active.map((s) => s.id).join(",");
-    if (!active.length) status(map.getZoom() < 14 ? "zoom" : "outside");
+    if (!active.length)
+      status(map.getZoom() < MIN_REALITY_ZOOM ? "zoom" : "outside");
     else status(active.some((s) => rendered.has(s.id)) ? "ready" : "loading");
     if (key === activeKey) return;
     activeKey = key;
@@ -100,6 +150,7 @@ export function attachReality(
         tilesets.delete(id);
         rendered.delete(id);
       }
+    publishCoverage();
     overlay.setProps({
       layers: active.map(
         (scene, index) =>
@@ -111,20 +162,25 @@ export function attachReality(
             pickable: false,
             loadOptions: {
               fetch: (url: string, init?: RequestInit) =>
-                fetch(url, { ...init, signal: requests.signal }),
+                fetchWithRetry(url, { ...init, signal: requests.signal }),
               tileset: {
-                maximumScreenSpaceError: firstPaint ? 8 : 24,
-                maximumMemoryUsage:
-                  active.length === 1
-                    ? 256
-                    : index === 0
-                      ? 128
-                      : 128 / (active.length - 1),
-                memoryCacheOverflow: 16,
+                maximumScreenSpaceError: firstPaint
+                  ? targetSse()
+                  : Math.max(24, targetSse()),
+                // Nearest scene first; a tight budget would raise the error
+                // threshold and leave surrounding tiles coarse.
+                maximumMemoryUsage: Math.max(
+                  192,
+                  Math.floor(MEMORY_BUDGET_MB / active.length) *
+                    (index === 0 ? 1.5 : 1),
+                ),
+                memoryCacheOverflow: 128,
                 memoryAdjustedScreenSpaceError: true,
+                // The scheduler restarts its debounce timer whenever a request
+                // finishes, so any non-zero value turns loading into slow waves.
                 throttleRequests: true,
-                maxRequests: Math.max(2, Math.floor(8 / active.length)),
-                debounceTime: 180,
+                maxRequests: Math.max(8, Math.floor(32 / active.length)),
+                debounceTime: 0,
               },
             },
             onTilesetLoad: (tileset) => {
@@ -137,11 +193,18 @@ export function attachReality(
             onTileLoad: () => {
               if (disposed) return;
               tileArrived = true;
-              rendered.add(scene.id);
+              if (!rendered.has(scene.id)) {
+                rendered.add(scene.id);
+                publishCoverage();
+              }
               status("ready");
             },
             onTileError: () => {
-              if (!disposed && !rendered.size) status("error");
+              // Cancelled loads also land here; only report an error when
+              // nothing has drawn a moment later.
+              setTimeout(() => {
+                if (!disposed && !rendered.size) status("error");
+              }, 2500);
             },
           }),
       ),
@@ -161,12 +224,15 @@ export function attachReality(
         void tileset.selectTiles();
       }
       update();
+      applySse();
       map.triggerRepaint();
-    }, 120);
+    }, 30);
   };
   map.on("movestart", moving);
   map.on("moveend", settled);
   update();
+  // An idle map never renders, so deck.gl would not create its layers.
+  map.triggerRepaint();
   return () => {
     disposed = true;
     requests.abort();
@@ -176,9 +242,15 @@ export function attachReality(
     map.off("moveend", settled);
     // Empty layers release tile geometry and textures, but retain the shared
     // renderer so turning the view back on does not recreate its WebGL device.
-    overlay.setProps({ layers: [], onAfterRender: () => {}, onError: () => {} });
+    overlay.setProps({
+      layers: [],
+      onAfterRender: () => {},
+      onError: () => {},
+    });
     if (map.getLayer("reality-credit")) map.removeLayer("reality-credit");
     if (map.getSource("reality-credit")) map.removeSource("reality-credit");
     tilesets.clear();
+    rendered.clear();
+    coverage([]);
   };
 }

@@ -263,15 +263,29 @@ class VectorStore:
         except (OSError,sqlite3.Error):pass
         return None
 
+    # Generated z11+ tiles persist across restarts and warm-up runs. The old
+    # 2048-tile/64 MB bound evicted whatever a user had just looked at.
+    # Concurrent requests/encodings accepted before answering 503 (busy).
+    MAX_FLIGHTS=4096
+    MAX_ENCODING=1024
+    DETAIL_MAX_TILES=800_000
+    DETAIL_MAX_BYTES=6*1024**3
+
     def detail_put(self,key,data):
         try:
             with self.detail_cache() as db:
+                old=db.execute('SELECT length(data) FROM tiles WHERE key=?',(key,)).fetchone()
                 db.execute('INSERT OR REPLACE INTO tiles VALUES(?,?,?)',(key,data,time.time()))
-                count,size=db.execute('SELECT count(*),coalesce(sum(length(data)),0) FROM tiles').fetchone()
-                while count>2048 or size>64*1024*1024:
-                    row=db.execute('SELECT key,length(data) FROM tiles ORDER BY touched LIMIT 1').fetchone()
-                    if not row:break
-                    db.execute('DELETE FROM tiles WHERE key=?',(row[0],));count-=1;size-=row[1]
+                stats=getattr(self,'_detail_stats',None)
+                if stats is None:
+                    count,size=db.execute('SELECT count(*),coalesce(sum(length(data)),0) FROM tiles').fetchone()
+                else:
+                    count=stats[0]+(0 if old else 1);size=stats[1]+len(data)-(old[0] if old else 0)
+                if count>self.DETAIL_MAX_TILES or size>self.DETAIL_MAX_BYTES:
+                    # Drop the least recently used 2 % in one pass.
+                    for row in db.execute('SELECT key,length(data) FROM tiles ORDER BY touched LIMIT ?',(max(1,count//50),)).fetchall():
+                        db.execute('DELETE FROM tiles WHERE key=?',(row[0],));count-=1;size-=row[1]
+                self._detail_stats=(count,size)
         except (OSError,sqlite3.Error):pass
 
     def _cached(self,generation,z,x,y):
@@ -330,7 +344,7 @@ class VectorStore:
         key=(generation,z,x,y)
         with self.lock:
             if key in self.flights:return self.flights[key]
-            if len(self.flights)>=256:raise HTTPException(503,'Karte ir noslogota.')
+            if len(self.flights)>=self.MAX_FLIGHTS:raise HTTPException(503,'Karte ir noslogota.')
             future=Future()
             self.flights[key]=future
         def completed(result):
@@ -338,8 +352,9 @@ class VectorStore:
                 data=result.result()
                 with self.lock:
                     self.cache[key]=data;self.cache.move_to_end(key)
-                    while len(self.cache)>1024 or sum(len(value) for value in self.cache.values())>32*1024*1024:
-                        self.cache.popitem(last=False)
+                    self.cache_bytes=getattr(self,'cache_bytes',0)+len(data)
+                    while len(self.cache)>8192 or self.cache_bytes>96*1024*1024:
+                        self.cache_bytes-=len(self.cache.popitem(last=False)[1])
             except Exception:
                 pass  # The awaited future retains the failure for its callers.
             finally:
@@ -359,7 +374,7 @@ class VectorStore:
                     if not future.done():future.set_result(data)
                     return
                 with self.lock:
-                    if self.encoding>=64:raise HTTPException(503,'Karte ir noslogota.')
+                    if self.encoding>=self.MAX_ENCODING:raise HTTPException(503,'Karte ir noslogota.')
                     self.encoding+=1
                 try:
                     generated=self.pool.submit(self._generate,generation,z,x,y)

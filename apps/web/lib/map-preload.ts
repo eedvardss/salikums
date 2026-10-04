@@ -62,11 +62,12 @@ export async function preloadDetailTiles(
   signal: AbortSignal,
   seen: Map<string, number>,
   request: typeof fetch = fetch,
+  concurrency = 2,
 ) {
   let next = 0;
   const pending = urls.filter((url) => (seen.get(url) ?? 0) <= Date.now());
   await Promise.all(
-    Array.from({ length: Math.min(2, pending.length) }, async () => {
+    Array.from({ length: Math.min(concurrency, pending.length) }, async () => {
       while (!signal.aborted && next < pending.length) {
         const url = pending[next++];
         try {
@@ -83,4 +84,85 @@ export async function preloadDetailTiles(
       }
     }),
   );
+}
+
+const tileX = (lng: number, n: number) => ((lng + 180) / 360) * n;
+const tileY = (lat: number, n: number) =>
+  ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+
+/**
+ * Every tile of one source zoom that covers `bounds`, widened by `ring` tiles,
+ * nearest the view center first, so a toggle or pan finds them in cache.
+ */
+export function viewportTiles(
+  template: string,
+  bounds: [number, number, number, number],
+  z: number,
+  center: [number, number],
+  ring = 1,
+  limit = 120,
+): string[] {
+  if (!Number.isInteger(z) || z < 0 || bounds.some((v) => !Number.isFinite(v)))
+    return [];
+  const n = 2 ** z;
+  const clamp = (v: number) => Math.min(n - 1, Math.max(0, v));
+  const x0 = clamp(Math.floor(tileX(bounds[0], n)) - ring);
+  const x1 = clamp(Math.floor(tileX(bounds[2], n)) + ring);
+  const y0 = clamp(Math.floor(tileY(bounds[3], n)) - ring);
+  const y1 = clamp(Math.floor(tileY(bounds[1], n)) + ring);
+  const cx = tileX(center[0], n) - 0.5;
+  const cy = tileY(center[1], n) - 0.5;
+  const tiles: [number, number, number][] = [];
+  for (let x = x0; x <= x1; x++)
+    for (let y = y0; y <= y1; y++)
+      tiles.push([x, y, Math.hypot(x - cx, y - cy)]);
+  return tiles
+    .sort((a, b) => a[2] - b[2])
+    .slice(0, limit)
+    .map(([x, y]) =>
+      template
+        .replace("{z}", String(z))
+        .replace("{x}", String(x))
+        .replace("{y}", String(y)),
+    );
+}
+
+type StyleLike = {
+  sources?: Record<string, unknown>;
+  layers?: { source?: string; layout?: { visibility?: string } }[];
+};
+
+/** Our own vector tile sources that currently have a visible layer. */
+export function visibleVectorSources(style: StyleLike) {
+  const shown = new Set(
+    (style.layers ?? [])
+      .filter((layer) => layer.source && layer.layout?.visibility !== "none")
+      .map((layer) => layer.source as string),
+  );
+  const result: {
+    template: string;
+    minzoom: number;
+    maxzoom: number;
+  }[] = [];
+  for (const [id, source] of Object.entries(style.sources ?? {})) {
+    const spec = source as {
+      type?: string;
+      tiles?: string[];
+      minzoom?: number;
+      maxzoom?: number;
+    };
+    const template = spec.tiles?.[0];
+    if (
+      spec.type !== "vector" ||
+      !shown.has(id) ||
+      !template?.startsWith("/api/v1/map/")
+    )
+      continue;
+    result.push({
+      template,
+      minzoom: spec.minzoom ?? 0,
+      maxzoom: spec.maxzoom ?? 22,
+    });
+  }
+  return result;
 }

@@ -40,9 +40,27 @@ import {
   groupedPointInspection,
 } from "@/lib/map-point-presentation";
 import { tariffAreaPaint, tariffAreaInspection } from "@/lib/map-tariff-areas";
-import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
+import { absolutizeStyle, BASE_STYLE_URL } from "@/lib/map-basemap";
+import { createTileRetry, recreateSource } from "@/lib/map-tile-retry";
+import {
+  PHOTO_MAP,
+  PHOTO_TILE_URL,
+  photoLevel,
+  photoMapSource,
+  photoTileSize,
+} from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
-import { nextDetailTiles, preloadDetailTiles } from "@/lib/map-preload";
+import {
+  nextDetailTiles,
+  preloadDetailTiles,
+  viewportTiles,
+  visibleVectorSources,
+} from "@/lib/map-preload";
+import {
+  coverageFilter,
+  paddedViewBounds,
+  prefetchReality,
+} from "@/lib/map-reality";
 import { measureMapReadiness } from "@/lib/map-performance";
 import { createMapRetry } from "@/lib/map-retry";
 import {
@@ -121,6 +139,8 @@ export default function MapExplorer({
     null,
   );
   const preloadedDetails = useRef(new Map<string, number>());
+  const preloadedPhoto = useRef(new Map<string, number>());
+  const preloadedVectors = useRef(new Map<string, number>());
   const preserveView = useRef(false);
   const marker = useRef<maplibregl.Marker | null>(null);
   const [ready, setReady] = useState(false);
@@ -197,7 +217,13 @@ export default function MapExplorer({
     Partial<Record<OverlayKind, OverlayResult>>
   >({});
   const [buildings3d, setBuildings3d] = useState(false);
-  const realityStatus = useMapReality(ready ? map.current : null, photo && buildings3d);
+  useEffect(() => {
+    if (photo) prefetchReality();
+  }, [photo]);
+  const { status: realityStatus, covered: realityCoverage } = useMapReality(
+    ready ? map.current : null,
+    photo && buildings3d,
+  );
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
@@ -344,20 +370,20 @@ export default function MapExplorer({
     );
     const restoredNoise = rigaNoiseSelection(restoredOverlays);
     setOverlays(selectRigaNoise(restoredOverlays, restoredNoise.source, restoredNoise.period, restoredNoise.enabled));
+    maplibregl.setMaxParallelImageRequests(32);
     maplibregl.setWorkerUrl("/map-worker/maplibre-gl-worker.mjs");
     // Dense independent vector sources otherwise queue behind one decoder.
     // Keep capacity for input/rendering, and cap memory use on larger machines.
     maplibregl.setWorkerCount(
       Math.max(
         1,
-        Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)),
+        Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2)),
       ),
     );
     let m: maplibregl.Map;
     try {
       m = new maplibregl.Map({
         container: canvas.current,
-        style: "https://tiles.openfreemap.org/styles/positron",
         center: valid ? [lng, lat] : [24.6, 56.9],
         zoom: valid && z >= 4 && z <= 20 ? z : 6.5,
         bearing: Number.isFinite(Number(params.get("b")))
@@ -366,7 +392,11 @@ export default function MapExplorer({
         pitch: Math.max(0, Math.min(60, Number(params.get("p")) || 0)),
         maxZoom: 20,
         minZoom: 4,
-        fadeDuration: 100,
+        fadeDuration: 0,
+        // Keep decoded tiles of eight zoom levels: panning back or zooming out
+        // reuses them instead of fetching and decoding again.
+        maxTileCacheSize: 600,
+        maxTileCacheZoomLevels: 8,
         collectResourceTiming: process.env.NODE_ENV === "development",
         attributionControl: { compact: true },
         locale: {
@@ -380,7 +410,13 @@ export default function MapExplorer({
       );
       return;
     }
+    m.setStyle(BASE_STYLE_URL, {
+      transformStyle: (_previous, next) =>
+        absolutizeStyle(next, window.location.origin),
+    });
     map.current = m;
+    if (process.env.NODE_ENV === "development")
+      (window as unknown as { __salikumsMap?: unknown }).__salikumsMap = m;
     mapPerformance.current = measureMapReadiness(m);
     const cadastreRetry = createMapRetry(() =>
       setCadastreRevision((value) => value + 1),
@@ -485,6 +521,7 @@ export default function MapExplorer({
           type: "raster",
           source: "photo-map",
           layout: { visibility: "none" },
+          paint: { "raster-fade-duration": 0 },
         },
         "building-3d",
       );
@@ -647,8 +684,22 @@ export default function MapExplorer({
       setReady(true);
       setMapError("");
     });
+    const tileRetry = createTileRetry((id) => {
+      try {
+        recreateSource(m as never, id);
+      } catch {
+        // The source was removed while the retry waited.
+      }
+    });
+    m.on("idle", () => {
+      for (const id of Object.keys(m.getStyle().sources))
+        if (m.isSourceLoaded(id)) tileRetry.succeeded(id);
+    });
+    m.on("remove", () => tileRetry.dispose());
     m.on("error", (event) => {
       const sourceId = (event as { sourceId?: string }).sourceId;
+      const failed = (event as { tile?: unknown }).tile;
+      if (sourceId && failed) tileRetry.report(sourceId);
       if (sourceId === "cadastre-vector") {
         cadastreRetry.schedule();
         return;
@@ -1394,10 +1445,24 @@ export default function MapExplorer({
       m.setLayoutProperty(
         "building-3d",
         "visibility",
-        buildings3d && !(photo && realityStatus === "ready") ? "visible" : "none",
+        buildings3d ? "visible" : "none",
       );
     saveView();
-  }, [buildings3d, photo, realityStatus, ready]);
+  }, [buildings3d, ready]);
+
+  // The plain extruded buildings stay everywhere the textured photo model is
+  // absent (outside its coverage, or while a scene is still loading).
+  useEffect(() => {
+    if (!ready || !map.current?.getLayer("building-3d")) return;
+    const m = map.current;
+    const timer = setTimeout(() => {
+      m.setFilter(
+        "building-3d",
+        (photo && buildings3d ? coverageFilter(realityCoverage) : null) as never,
+      );
+    }, 120);
+    return () => clearTimeout(timer);
+  }, [realityCoverage, photo, buildings3d, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
@@ -1461,6 +1526,125 @@ export default function MapExplorer({
       m.off("movestart", cancel);
     };
   }, [overlays, ready, viewRevision, vectorOverlays]);
+
+  // Vector layers: while the user looks at the map, the tiles around the view
+  // (and the next zoom's center) are requested so the server has generated and
+  // cached them before a pan or zoom needs them. MapLibre only asks for the
+  // visible tiles, so a pan into new ground would otherwise wait on generation.
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    let abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      if (m.isMoving() || document.hidden) return;
+      const sources = visibleVectorSources(
+        m.getStyle() as unknown as Parameters<typeof visibleVectorSources>[0],
+      );
+      if (!sources.length) return;
+      const bounds = paddedViewBounds(m);
+      const c = m.getCenter();
+      const urls: string[] = [];
+      for (const { template, minzoom, maxzoom } of sources) {
+        const z = Math.min(maxzoom, Math.max(minzoom, Math.floor(m.getZoom())));
+        urls.push(...viewportTiles(template, bounds, z, [c.lng, c.lat], 1, 40));
+        if (z < maxzoom)
+          urls.push(...viewportTiles(template, bounds, z + 1, [c.lng, c.lat], 0, 4));
+      }
+      abort.abort();
+      abort = new AbortController();
+      void preloadDetailTiles(
+        [...new Set(urls)],
+        abort.signal,
+        preloadedVectors.current,
+        fetch,
+        4,
+      );
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 400);
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+    m.on("moveend", settle);
+    m.on("movestart", cancel);
+    m.on("styledata", settle);
+    settle();
+    return () => {
+      cancel();
+      m.off("moveend", settle);
+      m.off("movestart", cancel);
+      m.off("styledata", settle);
+    };
+  }, [ready, overlays, vectorOverlays, parcels, buildings]);
+
+  // Foto karte tiles for the current view are fetched into the cache while the
+  // street map is shown (and a ring around the view while photo is shown), so a
+  // toggle, pan or zoom finds them already local instead of waiting on a fetch.
+  useEffect(() => {
+    if (!ready || !map.current?.getLayer("photo-map")) return;
+    const m = map.current;
+    const connection = (
+      navigator as Navigator & { connection?: { saveData?: boolean } }
+    ).connection;
+    if (connection?.saveData) return;
+    let abort = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const run = () => {
+      if (m.isMoving() || document.hidden || m.getZoom() < 4) return;
+      const bounds = paddedViewBounds(m);
+      const c = m.getCenter();
+      const size = photoTileSize();
+      const level = photoLevel(m.getZoom(), size);
+      const view = (z: number, ring: number, limit: number) =>
+        viewportTiles(PHOTO_TILE_URL, bounds, z, [c.lng, c.lat], ring, limit);
+      // While photo is shown MapLibre loads the view itself; only the ring,
+      // the next zoom's center and the parent level are worth fetching ahead.
+      const urls = photo
+        ? [
+            ...view(level, 1, 48),
+            ...(level < 17 ? view(level + 1, 0, 9) : []),
+            ...(level > 4 ? view(level - 1, 0, 6) : []),
+          ]
+        : [
+            ...view(level, 1, 72),
+            ...(level < 17 ? view(level + 1, 0, 12) : []),
+            ...(level > 4 ? view(level - 1, 0, 9) : []),
+          ];
+      abort.abort();
+      abort = new AbortController();
+      void preloadDetailTiles(
+        [...new Set(urls)],
+        abort.signal,
+        preloadedPhoto.current,
+        fetch,
+        6,
+      );
+    };
+    const settle = () => {
+      clearTimeout(timer);
+      timer = setTimeout(run, 150);
+    };
+    const cancel = () => {
+      clearTimeout(timer);
+      abort.abort();
+    };
+    m.on("moveend", settle);
+    m.on("movestart", cancel);
+    settle();
+    return () => {
+      cancel();
+      m.off("moveend", settle);
+      m.off("movestart", cancel);
+    };
+  }, [photo, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;

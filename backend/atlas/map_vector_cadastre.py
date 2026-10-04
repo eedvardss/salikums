@@ -31,7 +31,7 @@ _FLIGHTS = {}
 _READ_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-read")
 _ENCODE_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-encode")
 _ENCODING = 0
-_MAX_CACHE = 48 * 1024 * 1024
+_MAX_CACHE = 160 * 1024 * 1024
 _RENDER_VERSION = "2"
 
 
@@ -189,14 +189,14 @@ def _tile_future(generation,z,x,y):
     key=(str(DB_PATH),generation,z,x,y)
     with _LOCK:
         if key in _FLIGHTS:return _FLIGHTS[key]
-        if len(_FLIGHTS)>=256:raise HTTPException(503,"Karte ir noslogota.")
+        if len(_FLIGHTS)>=4096:raise HTTPException(503,"Karte ir noslogota.")
         future=Future();_FLIGHTS[key]=future
     def completed(result):
         try:
             data=result.result()
             with _LOCK:
                 _CACHE[key]=data;_CACHE.move_to_end(key)
-                while len(_CACHE)>1024 or sum(map(len,_CACHE.values()))>_MAX_CACHE:
+                while len(_CACHE)>4096 or sum(map(len,_CACHE.values()))>_MAX_CACHE:
                     _CACHE.popitem(last=False)
         except Exception:pass
         finally:
@@ -214,7 +214,7 @@ def _tile_future(generation,z,x,y):
             if data is not None:
                 future.set_result(data);return
             with _LOCK:
-                if _ENCODING>=64:raise HTTPException(503,"Karte ir noslogota.")
+                if _ENCODING>=1024:raise HTTPException(503,"Karte ir noslogota.")
                 _ENCODING+=1
             try:generated=_ENCODE_POOL.submit(_generate,generation,z,x,y)
             except Exception:

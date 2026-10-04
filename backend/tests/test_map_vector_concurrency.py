@@ -100,6 +100,7 @@ def test_shared_encoding_failure_retries_without_stuck_flights(tmp_path,monkeypa
 
 def test_encoding_backlog_is_bounded_and_prepared_hit_still_passes(tmp_path,monkeypatch):
     store,_=make_store(tmp_path);generation=store.manifest()['generation']
+    store.MAX_ENCODING=64  # production allows 1024 concurrent encodings
     expected=store.tile(generation,10,581,315);store.cache.clear()
     release=threading.Event();original=store.encode
     def blocked(*args):

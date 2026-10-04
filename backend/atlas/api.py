@@ -20,6 +20,10 @@ from .map_api import router as map_router
 app.include_router(map_router)
 from .map_imagery import router as imagery_router
 app.include_router(imagery_router)
+from .map_photo import router as photo_router
+app.include_router(photo_router)
+from .map_basemap import router as basemap_router
+app.include_router(basemap_router)
 from .map_reality import router as reality_router
 app.include_router(reality_router)
 from .map_nature import router as nature_router
