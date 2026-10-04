@@ -44,6 +44,8 @@ from .map_cadastral_profile import router as cadastral_profile_router
 app.include_router(cadastral_profile_router)
 from .map_market import router as market_router
 app.include_router(market_router)
+from .map_prices import router as prices_router
+app.include_router(prices_router)
 from .map_planning import router as planning_router
 app.include_router(planning_router)
 

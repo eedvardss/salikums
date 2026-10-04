@@ -19,6 +19,7 @@ import {
 import ScrollResults from "./scroll-results";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
+import { useMapPrices } from "./use-map-prices";
 import { useMapReality } from "./use-map-reality";
 import MapBuildingEnergy from "./map-building-energy";
 import MapPropertyContext from "./map-property-context";
@@ -224,6 +225,7 @@ export default function MapExplorer({
     ready ? map.current : null,
     photo && buildings3d,
   );
+  const priceMapControl = useMapPrices(ready ? map.current : null);
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
@@ -314,6 +316,8 @@ export default function MapExplorer({
       b: m.getBearing().toFixed(1),
       p: m.getPitch().toFixed(1),
     });
+    const priceKind = new URLSearchParams(window.location.search).get("prices");
+    if (priceKind && ["land", "house", "apartment"].includes(priceKind)) params.set("prices", priceKind);
     const chosen = selectionRef.current;
     if (chosen) params.set(chosen.kind, chosen.id);
     if (photoRef.current) params.set("base", "photo");
@@ -753,6 +757,7 @@ export default function MapExplorer({
     m.on("dragstart", clearPreview);
     m.on("click", async (event) => {
       if (measureMode.current) {
+        (event.originalEvent as MouseEvent & {priceMapSkip?: boolean}).priceMapSkip = true;
         clearPreview();
         if (measurementFinishedRef.current) return;
         if (measureMode.current === "area" && pointsRef.current.length >= 3) {
@@ -768,6 +773,9 @@ export default function MapExplorer({
         ]);
         return;
       }
+      if (parcelsRef.current || buildingsRef.current) {
+        (event.originalEvent as MouseEvent & {priceMapSkip?: boolean}).priceMapSkip = true;
+      } else if (m.getLayer("sale-price-cells") && m.queryRenderedFeatures(event.point, {layers:["sale-price-cells"]}).length) return;
       const activeOverlays = overlayKinds.filter(
         (kind) =>
           overlaysRef.current[kind] &&
@@ -2315,6 +2323,7 @@ export default function MapExplorer({
             value={layerQuery}
             onChange={(event) => setLayerQuery(event.target.value)}
           />
+          {(!layerQuery || "cenu karte darījumu cenas price".includes(layerQuery.toLocaleLowerCase("lv"))) && priceMapControl}
           {layerGroups.map((group) => {
             const matching = overlayKinds.filter(
               (kind) =>

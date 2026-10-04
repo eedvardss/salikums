@@ -1,0 +1,82 @@
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  padding: 10px 0;
+  cursor: pointer;
+}
+.toggle input {
+  accent-color: #376e5b;
+  width: 18px;
+  height: 18px;
+}
+.body {
+  padding: 8px 0 4px;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-muted, #eeede8);
+  padding: 3px;
+  border-radius: 12px;
+  margin-bottom: 16px;
+}
+.tabs button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  padding: 8px 6px;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  color: inherit;
+}
+.tabs button[aria-pressed="true"] {
+  background: white;
+  box-shadow: 0 1px 3px #0002;
+  font-weight: 600;
+}
+.scale {
+  display: flex;
+  height: 9px;
+  border-radius: 5px;
+  overflow: hidden;
+}
+.scale i {
+  flex: 1;
+}
+.labels {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #686d69;
+  margin: 6px 0 12px;
+}
+.period {
+  font-size: 11px;
+  color: #7b807d;
+  margin: 5px 0;
+}
+.popup {
+  padding: 7px 16px 5px 5px;
+  display: grid;
+  gap: 6px;
+  font-family: inherit;
+}
+.popup strong {
+  font-size: 24px;
+  line-height: 1.2;
+  color: #243d34;
+}
+.popup span,
+.popup small {
+  font-size: 12px;
+  color: #606b66;
+}
+.popup p {
+  margin: 2px 0;
+  font-size: 13px;
+}
