@@ -1,0 +1,590 @@
+[
+  {
+    "id": "region_23_wgs",
+    "name": "region_23_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_23_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.01365784242827,
+      56.92685997595803,
+      24.05198636192722,
+      56.944931322930294
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_21_wgs",
+    "name": "Region_21_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_21_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.051479140032843,
+      56.94618677907265,
+      24.06777399665836,
+      56.96813916540921
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_22_wgs",
+    "name": "region_22_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_22_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.04711309679007,
+      56.92401106965283,
+      24.071059194212413,
+      56.949235208386966
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_20_wgs",
+    "name": "region_20_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_20_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.06747517458409,
+      56.91802156825335,
+      24.102004140022668,
+      56.93885606782558
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_19_wgs",
+    "name": "Region_19_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_19_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.067148334857475,
+      56.93339056290509,
+      24.100667951519,
+      56.95095663295148
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_18_upd_01_06_2024_wgs",
+    "name": "Region_18_upd_01_06_2024_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_18_upd_01_06_2024_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.064769566273917,
+      56.94300590359133,
+      24.09160154588151,
+      56.97142355921766
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_17_labots_WGS",
+    "name": "Region_17_labots_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_17_labots_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.096866076186647,
+      56.91940268826715,
+      24.12207075380493,
+      56.94213220319305
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Uzvaras_parks_2025_wgs",
+    "name": "Uzvaras_parks_2025_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Uzvaras_parks_2025_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.07915314373988,
+      56.93349332211423,
+      24.08805904605668,
+      56.937878073309854
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_24_08-12_WGS",
+    "name": "Region_24_08-12_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_24_08-12_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.08436710989411,
+      56.93315981400759,
+      24.12736565733164,
+      56.972710252827305
+    ],
+    "version": "1.7",
+    "updated": null,
+    "wkid": 4326
+  },
+  {
+    "id": "VECMILGRAVIS_P1_wgs",
+    "name": "VECMILGRAVIS_P1_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/VECMILGRAVIS_P1_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.087990743703923,
+      57.02873680333463,
+      24.111666806774963,
+      57.042153438656
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "VECMILGRAVIS_P2_wgs",
+    "name": "VECMILGRAVIS_P2_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/VECMILGRAVIS_P2_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.099525156085097,
+      57.022750180700974,
+      24.126693304187143,
+      57.03667723160062
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "VECMILGRAVIS_P3_wgs",
+    "name": "VECMILGRAVIS_P3_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/VECMILGRAVIS_P3_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.1112851664353,
+      57.01515539143836,
+      24.13910308214989,
+      57.029019243861605
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "vecdaugava_web_merc",
+    "name": "Vecdaugava",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/vecdaugava_web_merc/SceneServer/layers/0",
+    "bounds": [
+      24.10102361199648,
+      57.05435491950643,
+      24.106202115380263,
+      57.059677352957614
+    ],
+    "version": "1.8",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Vecaki_WSL1",
+    "name": "Vecāķi",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Vecaki_WSL1/SceneServer/layers/0",
+    "bounds": [
+      24.104663691482614,
+      57.07173982505351,
+      24.120347977919153,
+      57.081565055438304
+    ],
+    "version": "1.8",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "skanste_regions_2_izgrieztais_wgs",
+    "name": "skanste_regions_2_izgrieztais_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/skanste_regions_2_izgrieztais_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.119551242535152,
+      56.96318750132638,
+      24.12065791694828,
+      56.963945581857054
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "skanste_region_2_wgs_izgriezts",
+    "name": "skanste_region_2_wgs_izgriezts",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/skanste_region_2_wgs_izgriezts/SceneServer/layers/0",
+    "bounds": [
+      24.108261333311702,
+      56.96143345760356,
+      24.129807592410607,
+      56.97995036462706
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_1-2_11122023_wgs",
+    "name": "Region_1-2_11122023_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_1-2_11122023_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.10522162574206,
+      56.9673062701866,
+      24.11412565368043,
+      56.97751242843456
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "augstceltnes_R1_WGS",
+    "name": "augstceltnes_R1_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/augstceltnes_R1_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.094440488850886,
+      56.954262739921646,
+      24.099730858606538,
+      56.96753022640338
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "sarkandaugava_wgs",
+    "name": "Sarkandaugava",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/sarkandaugava_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.116719552631974,
+      56.98969214283056,
+      24.1358167303913,
+      57.00334306864505
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_5_WGS",
+    "name": "Mežaparks (daļa)",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_5_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.13834249386822,
+      56.981519136942005,
+      24.14897569369995,
+      57.01756159754782
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_10_WGS",
+    "name": "Region_10_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_10_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.1477956414457,
+      56.98119487753186,
+      24.1622950743722,
+      56.99750954165771
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_9_WGS",
+    "name": "region_9_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_9_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.14826807687879,
+      56.99571859586647,
+      24.16328571782768,
+      57.0177001139061
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_11_labots_WGS",
+    "name": "Region_11_labots_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_11_labots_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.14567203011858,
+      56.963840292961514,
+      24.170538849049994,
+      56.98729811798603
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_12_wgs",
+    "name": "region_12_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_12_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.146405052999427,
+      56.928212326770414,
+      24.165167224840083,
+      56.96510086971782
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_7_VDD_clipped_WGS",
+    "name": "region_7_VDD_clipped_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_7_VDD_clipped_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.12628393780539,
+      56.946899064868965,
+      24.15053314192008,
+      56.96706261569921
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_7_VDD_WGS",
+    "name": "region_7_VDD_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_7_VDD_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.142488575502874,
+      56.963354004440205,
+      24.144870871323665,
+      56.96464451640606
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_3_AM_25cm_wgs",
+    "name": "region_3_AM_25cm_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_3_AM_25cm_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.111866007703664,
+      56.950184486838026,
+      24.11593500101539,
+      56.95689399974902
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_3_wgs",
+    "name": "region_3_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_3_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.10939627232298,
+      56.946293687269005,
+      24.129375319902877,
+      56.96628805916577
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_1_11122023_wgs",
+    "name": "Region_1_11122023_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_1_11122023_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.090472601718083,
+      56.95045721364602,
+      24.113627616187784,
+      56.97555661747948
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_6_WGS",
+    "name": "Region 6 - Brasa",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_6_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.12531442248726,
+      56.96473524460286,
+      24.15003057141346,
+      56.982772075621874
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_16_wgs",
+    "name": "Region_16_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_16_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.165544350563902,
+      56.96503798661156,
+      24.19756677893068,
+      56.979026877370295
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_15_labots_WGS",
+    "name": "Region_15_labots_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_15_labots_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.161977466120828,
+      56.9728997177467,
+      24.19585310764745,
+      56.98950864214247
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_14_wgs",
+    "name": "Region_14_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_14_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.160669521398777,
+      56.9859670297404,
+      24.191197617577263,
+      56.998697970854984
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_13_WGS",
+    "name": "Region_13_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_13_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.161045865602755,
+      56.99640072705422,
+      24.180730858449294,
+      57.010270073102824
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "BOLDEREJA_WGS_WEB_MERC",
+    "name": "Bolderāja",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/BOLDEREJA_WGS_WEB_MERC/SceneServer/layers/0",
+    "bounds": [
+      24.036958881345726,
+      57.031010859349806,
+      24.061436179363437,
+      57.038966811675365
+    ],
+    "version": "1.8",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "pils_pagalms_50cm_wgs",
+    "name": "Pils pagalms 50cm wgs - 3d model",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/pils_pagalms_50cm_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.09986705899042,
+      56.95061641606649,
+      24.10119697715725,
+      56.95132006768816
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_4_ZA_11122023_WGS",
+    "name": "region_4_ZA_11122023_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_4_ZA_11122023_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.12167623008647,
+      56.943061336001314,
+      24.1221613504668,
+      56.943323977363875
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "aldara_parks_WGS",
+    "name": "aldara_parks_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/aldara_parks_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.121784375303662,
+      57.00306693146274,
+      24.125239370282475,
+      57.00634911647088
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "Region_8_WGS",
+    "name": "Region_8_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/Region_8_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.126059159525248,
+      56.92916454436977,
+      24.150806126896633,
+      56.950278001274356
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "vecriga_lod_rebuilt_wgs",
+    "name": "vecriga_lod_rebuilt_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/vecriga_lod_rebuilt_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.098317309001107,
+      56.94369872035399,
+      24.11572738398954,
+      56.95330062610106
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "centraltirgus_wgs",
+    "name": "centraltirgus_wgs",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/centraltirgus_wgs/SceneServer/layers/0",
+    "bounds": [
+      24.107500325103054,
+      56.93848488395417,
+      24.13425351867654,
+      56.94948283236074
+    ],
+    "version": "1.10",
+    "updated": null,
+    "wkid": 3857
+  },
+  {
+    "id": "region_4_11122023_WGS",
+    "name": "region_4_11122023_WGS",
+    "url": "https://tiles-eu1.arcgis.com/JzVauvrMa89dBJ9D/arcgis/rest/services/region_4_11122023_WGS/SceneServer/layers/0",
+    "bounds": [
+      24.108771397684507,
+      56.93644044771945,
+      24.130476655890057,
+      56.95118077770796
+    ],
+    "version": "1.9",
+    "updated": null,
+    "wkid": 3857
+  }
+]

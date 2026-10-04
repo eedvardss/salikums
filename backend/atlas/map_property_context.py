@@ -118,3 +118,9 @@ def property_context(lng, lat):
 @router.get("")
 def get_context(lng: float = Query(ge=20, le=29), lat: float = Query(ge=55, le=59)):
     return property_context(lng, lat)
+
+
+@router.get('/{kind}/{reference}/companies')
+def get_companies(kind: str, reference: str, offset: int = Query(default=0, ge=0, le=10000)):
+    from .map_property_companies import property_companies
+    return property_companies(kind, reference, offset)

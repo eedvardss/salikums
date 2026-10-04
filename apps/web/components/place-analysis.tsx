@@ -1,7 +1,14 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, ChevronRight, CircleAlert, Info, RefreshCw } from "lucide-react";
+import {
+  ArrowUpRight,
+  ChevronRight,
+  CircleAlert,
+  Info,
+  RefreshCw,
+} from "lucide-react";
 import {
   analysePlace,
   type PlaceAnalysis,
@@ -47,21 +54,55 @@ function CheckRow({
       <div className="place-check-body">
         {check.items.map((item) => (
           <div key={item.id} className="place-record">
-          <dl className="place-facts">
-            {check.items.length > 1 && (
-              <dt className="place-item">{item.title}</dt>
+            <dl className="place-facts">
+              {check.items.length > 1 && (
+                <dt className="place-item">{item.title}</dt>
+              )}
+              {item.facts
+                .filter(
+                  (fact) =>
+                    fact.label !== "Apgrūtinājuma veids" ||
+                    fact.value.toLocaleLowerCase("lv") !==
+                      (check.items.length > 1
+                        ? item.title
+                        : (heading ?? "")
+                      ).toLocaleLowerCase("lv"),
+                )
+                .map((fact) => (
+                  <div
+                    key={fact.label}
+                    className={
+                      fact.value.length > 70 ? "place-fact-wide" : undefined
+                    }
+                  >
+                    <dt>{fact.label}</dt>
+                    <dd>{fact.value}</dd>
+                  </div>
+                ))}
+            </dl>
+            {item.url && (
+              <a
+                className="place-document-link"
+                href={item.url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Atvērt plānošanas dokumentu{" "}
+                <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
             )}
-            {item.facts.filter((fact) => fact.label !== "Apgrūtinājuma veids" ||
-              fact.value.toLocaleLowerCase("lv") !== (check.items.length > 1 ? item.title : heading ?? "").toLocaleLowerCase("lv")
-            ).map((fact) => (
-              <div key={fact.label} className={fact.value.length > 70 ? "place-fact-wide" : undefined}>
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-          {item.url && <a className="place-document-link" href={item.url} target="_blank" rel="noreferrer">Atvērt plānošanas dokumentu <ArrowUpRight size={13} aria-hidden="true" /></a>}
-          {item.classificationUrl && <p className="place-note">Apgrūtinājuma veids: <a href={item.classificationUrl} target="_blank" rel="noreferrer">VZD klasifikators · CC BY 4.0</a></p>}
+            {item.classificationUrl && (
+              <p className="place-note">
+                Apgrūtinājuma veids:{" "}
+                <a
+                  href={item.classificationUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  VZD klasifikators · CC BY 4.0
+                </a>
+              </p>
+            )}
           </div>
         ))}
         {check.limited && (
@@ -69,17 +110,19 @@ function CheckRow({
             Rādīti pirmie ieraksti; avotā to ir vairāk.
           </p>
         )}
-        {check.caveat && <p className="place-note">{check.caveat}</p>}
-        <p className="place-note">
-          Avots:{" "}
-          {check.source.url ? (
-            <a href={check.source.url} target="_blank" rel="noreferrer">
-              {check.source.name}
-            </a>
-          ) : (
-            check.source.name
-          )}
-        </p>
+        <MapInfoItem title={`${check.label} · avots un precizitāte`} order={25}>
+          {check.caveat && <p className="place-note">{check.caveat}</p>}
+          <p className="place-note">
+            Avots:{" "}
+            {check.source.url ? (
+              <a href={check.source.url} target="_blank" rel="noreferrer">
+                {check.source.name}
+              </a>
+            ) : (
+              check.source.name
+            )}
+          </p>
+        </MapInfoItem>
       </div>
     </details>
   );
@@ -95,6 +138,7 @@ export default function PlaceAnalysisPanel({
   companyQuery,
   compact = false,
   hidePropertyFacts = false,
+  condensed = false,
 }: {
   point: PlacePoint;
   title?: string;
@@ -103,6 +147,7 @@ export default function PlaceAnalysisPanel({
   /** The parent already names the place, so skip the heading. */
   compact?: boolean;
   hidePropertyFacts?: boolean;
+  condensed?: boolean;
 }) {
   const [analysis, setAnalysis] = useState<PlaceAnalysis | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -217,15 +262,17 @@ export default function PlaceAnalysisPanel({
 
   return (
     <section className="place" aria-label="Vietas analīze" aria-busy={busy}>
-      <header className="place-head">
-        <span className="map-eyebrow">Vietas analīze</span>
-        {!compact && <h2>{title ?? "Vieta kartē"}</h2>}
-        {!compact && !title && (
-          <p className="place-coords">
-            {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
-          </p>
-        )}
-      </header>
+      {!condensed && (
+        <header className="place-head">
+          <span className="map-eyebrow">Vietas analīze</span>
+          {!compact && <h2>{title ?? "Vieta kartē"}</h2>}
+          {!compact && !title && (
+            <p className="place-coords">
+              {point.lat.toFixed(5)}, {point.lng.toFixed(5)}
+            </p>
+          )}
+        </header>
+      )}
 
       {facts.length > 0 && (
         <dl className="place-keys">
@@ -250,39 +297,50 @@ export default function PlaceAnalysisPanel({
         </div>
       )}
 
-      <MapHoverSurface className="place-findings" itemSelector=".place-check > summary">
-      {analysis && signalChecks.length > 0 && (
-        <div className="place-signals">
-          <h3>Svarīgākais</h3>
-          {signalChecks.map(({ signal, check }) => (
-            <CheckRow
-              key={signal.id}
-              check={check}
-              signal={signal.level}
-              icon={
-                signal.level === "attention" ? (
-                  <CircleAlert size={18} aria-hidden="true" />
-                ) : (
-                  <Info size={18} aria-hidden="true" />
-                )
-              }
-              heading={signal.title}
-              sub={signal.detail}
-            />
-          ))}
-        </div>
-      )}
-      {groups.map(({ group, found }) => (
-        <div className="place-group" key={group}>
-          <h3>{group}</h3>
-          {found.map((check) => <CheckRow key={check.id} check={check} />)}
-        </div>
-      ))}
-
+      <MapHoverSurface
+        className="place-findings"
+        itemSelector=".place-check > summary"
+      >
+        {analysis && signalChecks.length > 0 && (
+          <div className="place-signals">
+            <h3>Svarīgākais</h3>
+            {signalChecks.map(({ signal, check }) => (
+              <CheckRow
+                key={signal.id}
+                check={check}
+                signal={signal.level}
+                icon={
+                  signal.level === "attention" ? (
+                    <CircleAlert size={18} aria-hidden="true" />
+                  ) : (
+                    <Info size={18} aria-hidden="true" />
+                  )
+                }
+                heading={signal.title}
+                sub={signal.detail}
+              />
+            ))}
+          </div>
+        )}
+        {groups.length > 0 && (
+          <details className="place-more" open={condensed ? undefined : true}>
+            <summary>
+              Vēl par apkārtni ·{" "}
+              {groups.reduce((sum, group) => sum + group.found.length, 0)}
+            </summary>
+            {groups.map(({ group, found }) => (
+              <div className="place-group" key={group}>
+                <h3>{group}</h3>
+                {found.map((check) => (
+                  <CheckRow key={check.id} check={check} />
+                ))}
+              </div>
+            ))}
+          </details>
+        )}
       </MapHoverSurface>
       {analysis?.finished && (
-        <details className="place-foot">
-          <summary>Par datiem{analysis.coverage.unavailable > 0 ? " · nepilnīgs pārklājums" : ""}</summary>
+        <MapInfoItem title="Vietas analīze · avoti un pārklājums" order={20}>
           <p>
             Pārbaudīti {analysis.coverage.answered} no {analysis.coverage.total}{" "}
             avotiem
@@ -294,9 +352,11 @@ export default function PlaceAnalysisPanel({
               : ""}
             .
           </p>
-          {analysis.checks.filter((check) => check.status === "unavailable").map((check) => (
-            <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
-          ))}
+          {analysis.checks
+            .filter((check) => check.status === "unavailable")
+            .map((check) => (
+              <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
+            ))}
           <p>
             Informatīvs raksturs. Ieraksta neesamība nav apliecinājums, ka nav
             riska vai ierobežojuma; pārbaudi oficiālajā avotā.
@@ -306,7 +366,7 @@ export default function PlaceAnalysisPanel({
               <RefreshCw size={14} aria-hidden="true" /> Pārbaudīt vēlreiz
             </button>
           )}
-        </details>
+        </MapInfoItem>
       )}
     </section>
   );

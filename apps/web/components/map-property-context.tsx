@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import { useEffect, useState } from "react";
 import { House, LandPlot } from "lucide-react";
@@ -16,6 +17,8 @@ import MapCadastralValues from "./map-cadastral-values";
 import MapCadastralEncumbrances from "./map-cadastral-encumbrances";
 import MapMarketContext from "./map-market-context";
 import Select from "./select";
+import MapPropertyCompanies from "./map-property-companies";
+import PlaceAnalysisPanel from "./place-analysis";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 export default function MapPropertyContext({
@@ -106,13 +109,18 @@ export default function MapPropertyContext({
   }, [feature]);
   if (!data)
     return (
-      <p className="map-caption" role="status">
-        {state.key === key && state.error
-          ? state.error
-          : "Ielādē zemes un ēku datus…"}
-      </p>
+      <>
+        <p className="map-caption" role="status">
+          {state.key === key && state.error
+            ? state.error
+            : "Ielādē zemes un ēku datus…"}
+        </p>
+        {state.key === key && state.error && (
+          <PlaceAnalysisPanel point={point} compact />
+        )}
+      </>
     );
-  if (!feature) return null;
+  if (!feature) return <PlaceAnalysisPanel point={point} compact />;
   const p = feature.properties;
   const official = profile.data?.facts;
   const facts = enrichment?.reference === p.reference ? enrichment.facts : null;
@@ -242,13 +250,6 @@ export default function MapPropertyContext({
             <dd>{year}</dd>
           </div>
         )}
-        {!isBuilding &&
-          purposes.map((purpose) => (
-            <div key={purpose.code} className="map-property-wide">
-              <dt>Lietošanas mērķis · {purpose.code}</dt>
-              <dd>{purpose.name}</dd>
-            </div>
-          ))}
       </dl>
       {official?.notExisting && (
         <p className="map-caption">Avotā būve atzīmēta kā neesoša.</p>
@@ -273,8 +274,27 @@ export default function MapPropertyContext({
           </button>
         </p>
       )}
+      <PlaceAnalysisPanel point={p.point} compact hidePropertyFacts condensed />
       {profile.data && <MapCadastralEncumbrances profile={profile.data} />}
+      <MapPropertyCompanies
+        key={`${p.kind}/${p.reference}`}
+        feature={feature}
+      />
       {profile.data && <MapCadastralValues profile={profile.data} />}
+      {!isBuilding && purposes.length > 0 && (
+        <details className="map-property-provenance">
+          <summary>Lietošanas mērķi · {purposes.length}</summary>
+          <dl className="map-property-facts">
+            {!isBuilding &&
+              purposes.map((purpose) => (
+                <div key={purpose.code} className="map-property-wide">
+                  <dt>Lietošanas mērķis · {purpose.code}</dt>
+                  <dd>{purpose.name}</dd>
+                </div>
+              ))}
+          </dl>
+        </details>
+      )}
       {marketKind && !profile.loading && !official?.notExisting && (
         <MapMarketContext
           lng={p.point.lng}
@@ -297,8 +317,7 @@ export default function MapPropertyContext({
         </details>
       )}
       {isBuilding && <MapBuildingEnergy designation={p.reference} />}
-      <details className="map-property-provenance">
-        <summary>Par kadastra datiem</summary>
+      <MapInfoItem title="Zeme un ēkas · kadastra dati" order={10}>
         <p>
           Ēku saraksts rāda kadastra kartes objektus pie šīs zemes vienības. Tas
           neapliecina kopīgu īpašnieku vai viena īpašuma sastāvu.
@@ -324,7 +343,7 @@ export default function MapPropertyContext({
         <a href={data.source.url} target="_blank" rel="noreferrer">
           VZD · CC BY 4.0 ↗
         </a>
-      </details>
+      </MapInfoItem>
     </section>
   );
 }

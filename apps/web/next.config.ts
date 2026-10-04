@@ -11,6 +11,20 @@ const nextConfig: NextConfig = {
     ],
     "/fonts/ABCArealVariable.woff2": ["./assets/fonts/ABCArealVariable.woff2"],
   },
+  async redirects() {
+    return [
+      {
+        source: "/funding/:path*",
+        destination: "/projects/:path*",
+        permanent: false,
+      },
+      {
+        source: "/opportunities",
+        destination: "/projects/opportunities",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {

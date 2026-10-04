@@ -15,6 +15,8 @@ export default function MapHoverSurface({ children, className = "", selectionKey
     function measure() {
       const item = host!.querySelector<HTMLElement>(':scope > button[aria-pressed="true"], :scope > button[aria-expanded="true"]');
       setSelectionVisible(!!item && item.offsetWidth > 0);
+      // A closed tool must not retain the hover fill that made it look selected.
+      if (!item) setHighlight(null);
       if (!item || !item.offsetWidth) return;
       setSelection({ left: item.offsetLeft, top: item.offsetTop, width: item.offsetWidth, height: item.offsetHeight });
     }
@@ -41,8 +43,14 @@ export default function MapHoverSurface({ children, className = "", selectionKey
   }, []);
   function move(target: EventTarget | null) {
     const host = root.current;
+    if (!host) return;
+    // Nested controls own their hover; do not carry a wider row into them.
+    if (target instanceof Element && target.closest(".map-hover-surface") !== host) {
+      clear();
+      return;
+    }
     const item = target instanceof Element ? target.closest(itemSelector) : null;
-    if (!host || !item || !host.contains(item) || item.closest(".map-hover-surface") !== host || item === active.current) return;
+    if (!item || !host.contains(item) || item === active.current) return;
     active.current = item;
     const r = item.getBoundingClientRect(), p = host.getBoundingClientRect();
     setHighlight({ left: r.left - p.left + host.scrollLeft, top: r.top - p.top + host.scrollTop, width: r.width, height: r.height });

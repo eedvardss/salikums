@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import BrowseHeader from "./browse-header";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
@@ -357,9 +358,7 @@ export default function CompanyDiscovery() {
   ]);
   return (
     <main id="main" className="browse-page">
-      <div className="browse-heading">
-        <h1>Uzņēmumi</h1>
-      </div>
+      <BrowseHeader title="Uzņēmumi" />
       <form
         ref={form}
         className="discovery-form"

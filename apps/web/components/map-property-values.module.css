@@ -7,7 +7,7 @@
   font-size: 13px;
   line-height: 1.4;
   font-weight: 600;
-  color: #817e75;
+  color: #3d4039;
 }
 .facts {
   display: grid;
@@ -24,7 +24,7 @@
   margin: 0;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  font-weight: 550;
+  font-weight: 650;
 }
 .note {
   margin: 8px 0 0;
@@ -97,7 +97,7 @@
   font-size: 13px;
 }
 .sale strong {
-  font-weight: 550;
+  font-weight: 650;
 }
 .sale small {
   font-size: 11px;
@@ -130,7 +130,7 @@
 .encumbranceTitle {
   color: #555349;
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 650;
 }
 .encumbrances {
   list-style: none;
@@ -151,4 +151,83 @@
 .encumbrances small {
   color: #888479;
   font-size: 11px;
+}
+
+.businessStats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+}
+.businessStats dt {
+  color: #77746b;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.businessStats dd {
+  margin: 4px 0;
+  font-size: 27px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #293a32;
+}
+.businessStats small {
+  display: block;
+  color: #77746b;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.companyList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.companyList li {
+  min-width: 0;
+}
+.companyList a {
+  display: grid;
+  gap: 2px;
+  padding: 7px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.companyList a:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.companyList strong {
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.companyList small {
+  display: block;
+  color: #7b786f;
+  font-size: 11px;
+  line-height: 1.4;
+}
+.more,
+.pagination button {
+  border: 0;
+  background: transparent;
+  color: #3d6859;
+  padding: 6px 0;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+}
+.pagination button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }

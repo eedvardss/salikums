@@ -1,4 +1,4 @@
-"""Resolve a company's official UR address code against bounded VZD lookups.
+"""Resolve a company's official UR address code against the local VZD snapshot.
 
 Address equality establishes registered co-location only. No ownership facts or
 coordinates are inferred from company names, address text or nearby objects.
@@ -103,7 +103,10 @@ def _record(resource, code, reader):
     result = _action("datastore_search", {
         "resource_id": resource, "filters": json.dumps({"KODS": code}), "limit": 2,
     }, reader)
-    rows, total = result.get("records"), result.get("total")
+    return _validated_record(result.get("records"), result.get("total"), resource, code)
+
+
+def _validated_record(rows, total, resource, code):
     if (not isinstance(rows, list) or isinstance(total, bool)
             or not isinstance(total, int) or total < 0 or len(rows) != min(total, 2)
             or any(not isinstance(row, dict) for row in rows)):
@@ -130,7 +133,7 @@ def _record(resource, code, reader):
 def _public_address(row):
     updated = row.get("DAT_MOD")
     try:
-        updated = date.fromisoformat(str(updated)[:10]).isoformat() if updated else None
+        updated = date.fromisoformat(str(updated)[:10].replace(".", "-")).isoformat() if updated else None
     except ValueError:
         updated = None
     return {
@@ -157,8 +160,8 @@ def _point(row, precision):
 def resolve_address(address_code, *, read_json=None):
     """Resolve an exact address code, optionally following its explicit parent.
 
-    An injected reader keeps tests independent of upstream availability. The
-    production reader checks the current licence and limits every response.
+    Production reads only the durable local snapshot. An injected source reader
+    keeps adapter tests independent of both local data and upstream availability.
     """
     result = {"status": "unresolved", "address": None, "map_point": None,
               "source": _source(), "reason": "missing_address_code", "notes": []}
@@ -166,40 +169,61 @@ def resolve_address(address_code, *, read_json=None):
     if code is None:
         result["notes"] = ["UR avotā nav derīga Valsts adrešu reģistra koda."]
         return result
-    reader = read_json or _read_json
+    if read_json is None:
+        from .address_register import open_snapshot, records, SnapshotUnavailable
+        try:
+            with open_snapshot() as (db, snapshot):
+                result["source"] = {
+                    **_source(snapshot["imported_at"]),
+                    "storage": "local_snapshot",
+                    "source_modified_at": min(r["source_modified_at"] for r in snapshot["resources"]),
+                }
+                def lookup(resource, address):
+                    rows = records(db, resource, address)
+                    return _validated_record(rows, len(rows), resource, address)
+                return _resolve_record(code, result, lookup)
+        except (SnapshotUnavailable, AddressSourceUnavailable, KeyError, ValueError, TypeError):
+            result.update(status="unavailable", map_point=None, reason="local_snapshot_unavailable")
+            result["notes"] = ["VZD adrešu vietējā datu kopija šobrīd nav pieejama."]
+            return result
+    # Explicit readers are used for source-adapter tests, never visitor requests.
     result["source"] = _source(_now())
     try:
-        _verify_source(reader, use_cache=read_json is None)
-        row, reason = _record(BUILDING_RESOURCE, code, reader)
-        precision = "address"
-        if row is None and reason == "not_found":
-            premises, reason = _record(PREMISES_RESOURCE, code, reader)
-            if premises is not None:
-                result["address"] = _public_address(premises)
-                parent = _code(premises.get("VKUR_CD"))
-                if not parent or parent == code or str(premises.get("VKUR_TIPS")) != "108":
-                    result["reason"] = "invalid_parent"
-                    return result
-                result["address"]["parent_code"] = parent
-                row, reason = _record(BUILDING_RESOURCE, parent, reader)
-                precision = "parent_building_address"
-        if row is None:
-            result["reason"] = reason
-            return result
-        if result["address"] is None:
-            result["address"] = _public_address(row)
-        point = _point(row, precision)
-        if point is None:
-            result["reason"] = "missing_or_invalid_coordinates"
-            return result
-        result.update(status="resolved", map_point=point, reason=None)
-        if precision == "parent_building_address":
-            result["notes"].append("Kartes punkts rāda ēkas adresi, nevis atsevišķas telpas atrašanās vietu.")
-        return result
+        _verify_source(read_json, use_cache=False)
+        return _resolve_record(code, result, lambda resource, address: _record(resource, address, read_json))
     except (AddressSourceUnavailable, OSError, ValueError, TypeError, TimeoutError):
         result.update(status="unavailable", map_point=None, reason="source_unavailable")
         result["notes"] = ["VZD adreses datus šobrīd nevar apstiprināt."]
         return result
+
+
+def _resolve_record(code, result, lookup):
+    row, reason = lookup(BUILDING_RESOURCE, code)
+    precision = "address"
+    if row is None and reason == "not_found":
+        premises, reason = lookup(PREMISES_RESOURCE, code)
+        if premises is not None:
+            result["address"] = _public_address(premises)
+            parent = _code(premises.get("VKUR_CD"))
+            if not parent or parent == code or str(premises.get("VKUR_TIPS")) != "108":
+                result["reason"] = "invalid_parent"
+                return result
+            result["address"]["parent_code"] = parent
+            row, reason = lookup(BUILDING_RESOURCE, parent)
+            precision = "parent_building_address"
+    if row is None:
+        result["reason"] = reason
+        return result
+    if result["address"] is None:
+        result["address"] = _public_address(row)
+    point = _point(row, precision)
+    if point is None:
+        result["reason"] = "missing_or_invalid_coordinates"
+        return result
+    result.update(status="resolved", map_point=point, reason=None)
+    if precision == "parent_building_address":
+        result["notes"].append("Kartes punkts rāda ēkas adresi, nevis atsevišķas telpas atrašanās vietu.")
+    return result
 
 
 def _cached_address(code):

@@ -755,6 +755,7 @@
     z-index: -1;
     transition: transform 160ms cubic-bezier(.2,.8,.2,1), width 160ms, height 160ms;
   }
+  .map-base-options > .map-moving-highlight { border-radius: inherit; }
   .map-search-results.map-hover-surface button,
   .map-search-results.map-hover-surface button:hover { background: transparent; }
   button:focus-visible, a:focus-visible,
@@ -1153,3 +1154,27 @@
   .map-property-context > .atlas-select-trigger { background: #f0eee8; color: #58554d; }
   .map-noise-options summary { color: #736f64; }
 }
+
+:root[data-theme="balts"] .map-page {
+  .map-property-context .place { margin-top: 18px; }
+  .map-property-context .place-signals h3 { color: #33392f; font-size: 14px; font-weight: 650; margin-bottom: 8px; }
+  .map-property-context .place-check[data-signal="attention"] > summary { color: #65471f; background: #faf5eb; border-radius: 12px; }
+  .map-property-context .place-check[data-signal] { margin-bottom: 4px; }
+  .place-more { margin-top: 12px; }
+  .place-more > summary { cursor: pointer; font-size: 12px; color: #78756d; }
+  .map-property-context .place-foot { margin-top: 10px; }
+  .map-property-context .map-property-facts { gap: 10px 16px; }
+}
+:root[data-theme="balts"] .map-page .map-property-context .place-check:not([open]) .place-check-text strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+:root .map-page .map-tariff-legend { margin: 4px 10px 12px; font-size: 10px; color: #6f7168; }
+:root .map-page .map-tariff-legend > div:not(.map-tariff-scale) { display: flex; justify-content: space-between; gap: 6px; margin-top: 5px; }
+:root .map-page .map-tariff-scale { height: 6px; border-radius: 3px; background: linear-gradient(to right,#458971 0% 20%,#90a665 20% 40%,#ceb262 40% 60%,#c58254 60% 80%,#a45550 80%); }
+:root .map-page .map-tariff-legend small { display: block; margin: 6px 0 0; font-size: 10px; }
+
+:root .map-page .map-reality-status { font-size: 12px; color: var(--text-secondary, #77776f); line-height: 1.45; margin: 8px 4px 12px; }

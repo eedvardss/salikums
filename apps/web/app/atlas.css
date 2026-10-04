@@ -213,14 +213,28 @@ input[type="number"]::-webkit-outer-spin-button {
 .preview-results [role="listbox"] {
   display: grid;
 }
-.procurement-controls {
+.browse-controls {
   display: flex;
   align-items: center;
   gap: 16px;
+  margin: 0;
 }
-.procurement-controls .discovery-search {
+.browse-controls .discovery-search {
   flex: 1;
   margin: 0;
+}
+.browse-controls > .atlas-select-trigger {
+  flex: 0 0 auto;
+  max-width: 100%;
+}
+@media (max-width: 600px) {
+  .browse-controls {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  .browse-controls .discovery-search {
+    flex-basis: 100%;
+  }
 }
 .procurement-caption,
 .procurement-provenance,
@@ -346,13 +360,6 @@ input[type="number"]::-webkit-outer-spin-button {
   }
 }
 @media (max-width: 520px) {
-  .procurement-controls {
-    align-items: stretch;
-    flex-wrap: wrap;
-  }
-  .procurement-controls .discovery-search {
-    flex-basis: 100%;
-  }
   .procurement-caption {
     line-height: 1.5;
   }

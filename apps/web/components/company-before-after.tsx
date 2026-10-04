@@ -135,7 +135,7 @@ export default function CompanyBeforeAfter({
               {selectedEvent.title || selectedEvent.label}
             </span>
             {selectedEvent.project_id && (
-              <Link href={`/funding/${selectedEvent.project_id}`}>
+              <Link href={`/projects/${selectedEvent.project_id}`}>
                 Projekts <ArrowUpRight size={12} />
               </Link>
             )}
@@ -243,7 +243,7 @@ export default function CompanyBeforeAfter({
         {current?.events_truncated && (
           <p>
             Notikumu izvēlnē redzama ierobežota avota ierakstu izlase.{" "}
-            <Link href={`/funding?company=${company}`}>Projekti</Link> ·{" "}
+            <Link href={`/projects?company=${company}`}>Projekti</Link> ·{" "}
             <Link href={`/procurement?company=${company}`}>
               Līgumu avota ieraksti
             </Link>

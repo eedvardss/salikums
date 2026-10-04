@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import type { CadastralProfile } from "../lib/map-cadastral-profile";
 import { propertyDate } from "./map-cadastral-values";
@@ -47,6 +48,9 @@ export default function MapCadastralEncumbrances({
             ierakstiem.
           </p>
         )}
+      </details>
+      <MapInfoItem title="Apgrūtinājumi · reģistra avots" order={15}>
+        {" "}
         <p>
           Kadastra teksta ieraksti. Plānošanas kartes ierobežojumi ir atsevišķs
           avots.
@@ -63,7 +67,7 @@ export default function MapCadastralEncumbrances({
             <> · dati {propertyDate(profile.sources[0].preparedAt)}</>
           )}
         </p>
-      </details>
+      </MapInfoItem>
     </section>
   );
 }

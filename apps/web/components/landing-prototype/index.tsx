@@ -205,7 +205,7 @@ export default function LandingPrototype({
         >
           Karte
         </Link>
-        <Link href="/funding">Publiskā nauda</Link>
+        <Link href="/projects">Projekti</Link>
         <Link href="/procurement">Iepirkumi</Link>
       </nav>
       {isMap && canFullscreen && (

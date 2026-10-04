@@ -2271,11 +2271,15 @@ table {
   color: var(--green);
 }
 .people-roles {
+  display: grid;
+  grid-template-columns: minmax(145px, 0.85fr) minmax(0, 1.5fr) auto;
+  column-gap: 18px;
   min-width: 0;
 }
 .people-roles li {
   display: grid;
-  grid-template-columns: minmax(145px, 0.85fr) minmax(0, 1.5fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   gap: 8px 18px;
   align-items: baseline;
   padding: 6px 0;
@@ -2302,8 +2306,11 @@ table {
     grid-template-columns: 180px minmax(0, 1fr);
     gap: 20px;
   }
-  .people-roles li {
+  .people-roles {
     grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  .people-roles li {
     gap: 2px 12px;
     padding: 9px 0;
   }
@@ -2828,7 +2835,14 @@ table {
   padding: 12px 0;
 }
 .person-network-section {
-  border-top: 1px solid var(--line);
+  padding: 0 0 24px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.person-network-section > h2 {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
 }
 .person-network {
   position: relative;
@@ -4251,8 +4265,6 @@ table {
 .browse-method summary { cursor: pointer; width: fit-content; }
 .browse-method p { margin-top: 10px; max-width: 850px; line-height: 1.65; }
 .browse-method a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
-.funding-search-form { display: flex; align-items: center; gap: 16px; }
-.funding-search-form .discovery-search { flex: 1; }
 .funding-list > li { display: flex; justify-content: space-between; align-items: flex-start; gap: 30px; padding: 22px 0; border-top: 1px solid var(--line); }
 .funding-row-main { min-width: 0; }
 .funding-project-name { display: inline-flex; align-items: baseline; gap: 10px; font-size: 16px; line-height: 1.5; font-weight: 550; overflow-wrap: anywhere; }
@@ -4337,8 +4349,6 @@ table {
  .discovery-name svg { display: none; }
  .discovery-table td p { font-size: 11px; }
  .browse-pagination { font-size: 11px; gap: 8px; }
- .funding-search-form { flex-wrap: wrap; gap: 12px; }
- .funding-search-form .discovery-search { flex-basis: 100%; }
  .funding-list > li { flex-direction: column; gap: 12px; padding: 20px 0; }
  .funding-project-name { font-size: 15px; }
  .funding-row-amount { text-align: left; display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; }

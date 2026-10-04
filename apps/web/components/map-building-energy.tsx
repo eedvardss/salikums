@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import { Fragment, useEffect, useState } from "react";
 
@@ -152,7 +153,15 @@ export default function MapBuildingEnergy({
       className="map-object-section map-property-energy"
       aria-label="Ēkas energoefektivitāte"
     >
-      <summary>Energoefektivitāte{data?.items[0]?.energyClass && <strong> · {data.items[0].energyClass}</strong>}{data?.items[0]?.validity === "expired" && <small> · termiņš beidzies</small>}</summary>
+      <summary>
+        Energoefektivitāte
+        {data?.items[0]?.energyClass && (
+          <strong> · {data.items[0].energyClass}</strong>
+        )}
+        {data?.items[0]?.validity === "expired" && (
+          <small> · termiņš beidzies</small>
+        )}
+      </summary>
       {!data && !current.error && (
         <p className="map-caption" role="status">
           Ielādē energosertifikātus…
@@ -200,17 +209,19 @@ export default function MapBuildingEnergy({
             neapliecina sertifikāta neesību.
           </p>
         ))}
-      <p className="map-caption">
-        <a
-          className="map-source-link"
-          href={SOURCE}
-          target="_blank"
-          rel="noreferrer"
-        >
-          BIS / BVKB · CC0 ↗
-        </a>
-        {data?.modifiedAt && <> · {date(data.modifiedAt)}</>}
-      </p>
+      <MapInfoItem title="Energoefektivitāte · sertifikātu avots" order={80}>
+        <p className="map-caption">
+          <a
+            className="map-source-link"
+            href={SOURCE}
+            target="_blank"
+            rel="noreferrer"
+          >
+            BIS / BVKB · CC0 ↗
+          </a>
+          {data?.modifiedAt && <> · {date(data.modifiedAt)}</>}
+        </p>
+      </MapInfoItem>
     </details>
   );
 }

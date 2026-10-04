@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoProvider, MapInfoFooter, MapInfoItem } from "./map-info";
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -18,14 +19,13 @@ import {
 import ScrollResults from "./scroll-results";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
+import { useMapReality } from "./use-map-reality";
 import MapBuildingEnergy from "./map-building-energy";
 import MapPropertyContext from "./map-property-context";
 import MapNoiseControl from "./map-noise-control";
 import { RIGA_NOISE_KINDS, RIGA_NOISE_SOURCES, rigaNoiseSelection, selectRigaNoise } from "@/lib/map-noise";
 import type { PropertyFeature } from "@/lib/map-property-context";
-import PlaceAnalysisPanel from "./place-analysis";
 import PlaceUtilities from "./place-utilities";
-import { companyLocationQuery } from "@/lib/place-signals";
 import { pathDistance, polygonArea } from "@/lib/map-measure";
 import {
   cadastralTile,
@@ -39,6 +39,7 @@ import {
   closestPointFeatures,
   groupedPointInspection,
 } from "@/lib/map-point-presentation";
+import { tariffAreaPaint, tariffAreaInspection } from "@/lib/map-tariff-areas";
 import { PHOTO_MAP, photoMapSource } from "@/lib/map-imagery";
 import { loadMapViewports, settleMapSources } from "@/lib/map-loading";
 import { nextDetailTiles, preloadDetailTiles } from "@/lib/map-preload";
@@ -196,6 +197,7 @@ export default function MapExplorer({
     Partial<Record<OverlayKind, OverlayResult>>
   >({});
   const [buildings3d, setBuildings3d] = useState(false);
+  const realityStatus = useMapReality(ready ? map.current : null, photo && buildings3d);
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
@@ -533,7 +535,16 @@ export default function MapExplorer({
             data: empty,
             attribution: layer.attribution,
           });
-          m.addLayer({
+          if (kind === "heatTariffs") {
+            const before = m.getStyle().layers.find(l => l.type === "symbol")?.id;
+            m.addLayer({id:kind, type:"fill", source:kind, minzoom:layer.minzoom,
+              layout:{visibility:"none"}, paint:tariffAreaPaint}, before);
+            m.addLayer({id:`${kind}-labels`, type:"symbol", source:kind, minzoom:8,
+              filter:["==",["get","hasTariff"],true],
+              layout:{visibility:"none", "text-field":["get","label"], "text-font":["Noto Sans Regular"], "text-size":12,
+                "text-allow-overlap":false, "text-padding":5},
+              paint:{"text-color":"#344137","text-halo-color":"#ffffff","text-halo-width":1.5}});
+          } else m.addLayer({
             id: kind,
             type: "circle",
             source: kind,
@@ -714,7 +725,7 @@ export default function MapExplorer({
           m.getZoom() >= MAP_LAYERS[kind].minzoom,
       );
       const visiblePointLayers = pointLayerKinds
-        .filter((kind) => overlaysRef.current[kind])
+        .filter((kind) => overlaysRef.current[kind] && kind !== "heatTariffs")
         .flatMap((kind) => [kind, `${kind}-vector-point`])
         .filter((id) => m.getLayer(id));
       const clickedPoints = closestPointFeatures(visiblePointLayers.length
@@ -726,6 +737,15 @@ export default function MapExplorer({
             { layers: visiblePointLayers },
           )
         : [], event.point, (coordinates) => m.project(coordinates));
+      // Polygons inspect the exact cursor location. A directly clicked
+      // cadastral object at detail zoom retains its existing priority.
+      const cadastreHits = ["cadastre-building-hit", "cadastre-parcel-hit"].filter(id => !!m.getLayer(id));
+      const propertyUnderCursor = m.getZoom() >= 13 && cadastreHits.length > 0 &&
+        m.queryRenderedFeatures(event.point, {layers:cadastreHits}).length > 0;
+      if (!clickedPoints.length && !propertyUnderCursor && overlaysRef.current.heatTariffs && m.getLayer("heatTariffs")) {
+        const area = m.queryRenderedFeatures(event.point, {layers:["heatTariffs"]})[0];
+        if (area) clickedPoints.push(area);
+      }
       const visibleSummaries = [
         "notableTrees",
         "pollutionHistorical",
@@ -798,9 +818,9 @@ export default function MapExplorer({
       const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
       for (const feature of clickedPoints) {
         const kind = String(feature.properties.kind ?? feature.layer.id);
-        const result =
-          groupedPointInspection(feature.properties) ??
-          propertyFeatureInspection(feature.properties);
+        const result = kind === "heatTariffs"
+          ? tariffAreaInspection(feature.properties)
+          : groupedPointInspection(feature.properties) ?? propertyFeatureInspection(feature.properties);
         const previous = pointResults[kind] ?? { items: [], limited: false };
         if (!previous.items.some((item) => item.id === result.items[0].id)) {
           if (previous.items.length < 6) previous.items.push(...result.items);
@@ -1374,15 +1394,15 @@ export default function MapExplorer({
       m.setLayoutProperty(
         "building-3d",
         "visibility",
-        buildings3d ? "visible" : "none",
+        buildings3d && !(photo && realityStatus === "ready") ? "visible" : "none",
       );
     saveView();
-  }, [buildings3d, ready]);
+  }, [buildings3d, photo, realityStatus, ready]);
 
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     for (const kind of overlayKinds) {
-      for (const id of [kind, `${kind}-density`]) {
+      for (const id of [kind, `${kind}-density`, `${kind}-labels`]) {
         if (map.current.getLayer(id))
           map.current.setLayoutProperty(
             id,
@@ -1500,7 +1520,7 @@ export default function MapExplorer({
           source.setData(data);
           setPointLayerStatus((previous) => ({
             ...previous,
-            [kind]: pointLayerSummary(data),
+            [kind]: kind === "heatTariffs" ? "" : pointLayerSummary(data),
           }));
         };
         const cached = findMapViewport(
@@ -1861,6 +1881,7 @@ export default function MapExplorer({
     if (sidebar.current && !searchOpen) sidebar.current.scrollTop = sidebarScroll.current[sidebarView] ?? 0;
   }, [sidebarView, searchOpen]);
   return (
+    <MapInfoProvider>
     <main
       id="main"
       className={`map-page${framed ? " map-page--framed" : ""}`}
@@ -2036,12 +2057,13 @@ export default function MapExplorer({
         if (!searchOpen) sidebarScroll.current[sidebarView] = event.currentTarget.scrollTop;
       }}>
       {layers && (
+        <MapInfoProvider>
         <div className="map-layer-panel map-layer-frame">
         <MapHoverSurface className="map-layer-scroll">
           <h2>Kartes slāņi</h2>
           {layerError && <p role="alert">{layerError}</p>}
           <h3>Kartes skats</h3>
-          <div className="map-base-options" aria-label="Kartes fons">
+          <MapHoverSurface className="map-base-options" aria-label="Kartes fons">
             <button
               aria-pressed={!photo}
               onClick={() => {
@@ -2060,12 +2082,13 @@ export default function MapExplorer({
             >
               <MapLayerIcon kind="photo" /> Foto karte
             </button>
-          </div>
-          <p className="map-caption">
-            {photo
-              ? PHOTO_MAP.description
-              : "Ielas un vietvārdi · OpenStreetMap"}
-          </p>
+          </MapHoverSurface>
+          {photo && buildings3d && <p className="map-reality-status" role="status">{{off: "", zoom: "3D fotomodelis · tuvini karti", outside: "Šeit pieejamas vienkāršotas 3D ēkas", loading: "Ielādē 3D fotomodeli…", ready: "3D fotomodelis · GEO RĪGA", error: "3D fotomodelis nav pieejams — rāda vienkāršotas ēkas"}[realityStatus]}</p>}
+          {photo && buildings3d && <MapInfoItem title="3D fotomodelis · avots un detalizācija" order={11}><p>GEO RĪGA realitātes modelis pieejamajās Rīgas teritorijās. Ģeometrija sagatavota kartes koordinātēs; attēli optimizēti ātrākai ielādei. Detalizācija mainās atbilstoši skatam.</p><a href="https://georiga.eu/atvertie-dati/lidar-punktu-makonis/" target="_blank" rel="noreferrer">GEO RĪGA · Rīgas valstspilsētas pašvaldība</a><p><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p></MapInfoItem>}
+          <MapInfoItem title={photo ? "Foto karte · avots un uzņemšanas laiks" : "Ielu karte · avots"} order={10}>
+            <p>{photo ? PHOTO_MAP.description : "Ielas un vietvārdi · OpenStreetMap"}</p>
+            <a href={photo ? PHOTO_MAP.sourceUrl : "https://www.openstreetmap.org/copyright"} target="_blank" rel="noreferrer">Datu avots ↗</a>
+          </MapInfoItem>
           <label>
             <input
               type="checkbox"
@@ -2073,7 +2096,7 @@ export default function MapExplorer({
               onChange={(e) => setBuildings3d(e.target.checked)}
             />
             <MapLayerIcon kind="buildings3d" />
-            <span>3D ēkas</span>
+            <span>{photo ? "3D fotomodelis" : "3D ēkas"}</span>
           </label>
           <h3>Kadastrs</h3>
           <label>
@@ -2153,9 +2176,15 @@ export default function MapExplorer({
                             {pointLayerStatus[kind]}
                           </p>
                         )}
+                      {kind === "heatTariffs" && overlays[kind] && (
+                        <div className="map-tariff-legend" aria-label="Siltuma tarifi, eiro par megavatstundu">
+                          <div className="map-tariff-scale" aria-hidden="true" />
+                          <div><span>&lt;70</span><span>70–90</span><span>90–110</span><span>110–130</span><span>130+</span></div>
+                          <small>€/MWh · pelēks — nav datu</small>
+                        </div>
+                      )}
                       {overlays[kind] && (
-                        <details className="map-layer-explanation">
-                          <summary>Par slāni</summary>
+                        <MapInfoItem title={`${layer.label} · apzīmējumi un avots`} order={30}>
                           <p>
                             {kind === "forestStands" && vectorOverlays.has(kind)
                               ? "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju."
@@ -2185,7 +2214,7 @@ export default function MapExplorer({
                           >
                             Datu avots ↗
                           </a>
-                        </details>
+                        </MapInfoItem>
                       )}
                     </div>
                   );
@@ -2193,10 +2222,9 @@ export default function MapExplorer({
               </section>
             );
           })}
-          <p className="map-caption">
-            Slāņa tukša vieta nav apliecinājums, ka nav risku vai ierobežojumu.
-            Avotus un pārklājumu skati pie slāņa.
-          </p>
+          <MapInfoItem title="Kartes dati · pārklājums un precizitāte" order={80}>
+          <p>Slāņa tukša vieta nav apliecinājums, ka nav risku vai ierobežojumu.
+            Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
           <button
             className="map-source-link"
             onClick={() => {
@@ -2204,10 +2232,13 @@ export default function MapExplorer({
               setSources(true);
             }}
           >
-            Datu avoti un precizitāte
+            Visi kartes datu avoti ↗
           </button>
+          </MapInfoItem>
+          <MapInfoFooter />
         </MapHoverSurface>
         </div>
+        </MapInfoProvider>
       )}
       {measure && (
         <section className="map-measure-panel" aria-label="Mērījums">
@@ -2289,7 +2320,7 @@ export default function MapExplorer({
             <X size={18} />
           </button>
           <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
-          <PlaceAnalysisPanel point={place} compact hidePropertyFacts={!!propertyFeature} />
+          <MapInfoFooter />
         </section>
       )}
       {(object || objectBusy || objectError) && !selection && (
@@ -2317,8 +2348,7 @@ export default function MapExplorer({
           {place ? (
             <>
               <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
-              <PlaceAnalysisPanel point={place} compact hidePropertyFacts={!!propertyFeature} />
-            </>
+                </>
           ) : (
             <span className="map-eyebrow">Informācija par vietu</span>
           )}
@@ -2400,12 +2430,13 @@ export default function MapExplorer({
                 return (
                   <section className="map-object-section" key={kind}>
                     <h2>{MAP_LAYERS[kind].label}</h2>
+                    {kind === "heatTariffs" && result.items.length === 1 && <p className="map-caption">Nav droši piesaistītu tarifu datu. Tas nenozīmē, ka nav centralizētās apkures.</p>}
                     {result.items.length ? (
                       result.items.map((item) => (
                         <div key={item.id} className="map-planning-record">
                           <h3>{item.title}</h3>
                           <dl className="map-object-facts">
-                            {item.facts.map((fact) => (
+                            {item.facts.filter(fact => kind !== "heatTariffs" || !["SPRK publikācija", "VZD robežu versija", "Tarifa tvērums"].includes(fact.label)).map((fact) => (
                               <Fragment key={fact.label}>
                                 <dt>{fact.label}</dt>
                                 <dd>{fact.value}</dd>
@@ -2435,6 +2466,11 @@ export default function MapExplorer({
                         avotā.
                       </p>
                     )}
+                    {kind === "heatTariffs" && <MapInfoItem title="Siltuma tarifi · teritorijas un krāsu skala" order={70}>
+                      <p>{MAP_LAYERS.heatTariffs.description}</p>
+                      {result.items[0]?.facts.filter(fact => ["SPRK publikācija", "VZD robežu versija"].includes(fact.label)).map(fact => <p key={fact.label}>{fact.label}: {fact.value}</p>)}
+                      <a href="https://data.gov.lv/dati/dataset/varis-atvertie-dati/resource/b643b1b3-223f-4394-9beb-18524f8b0b82" target="_blank" rel="noreferrer">Teritoriju robežas · VZD ↗</a>
+                    </MapInfoItem>}
                     <a
                       className="map-source-link"
                       href={
@@ -2476,6 +2512,7 @@ export default function MapExplorer({
               </a>
             )}
           </details>
+          <MapInfoFooter />
         </section>
       )}
       {selection && (
@@ -2521,11 +2558,6 @@ export default function MapExplorer({
               {!detail.map_point && (
                 <p>Oficiālo adreses punktu nevarējām apstiprināt.</p>
               )}
-              {detail.map_point?.precision === "parent_building_address" && (
-                <p className="map-caption">
-                  Punkts norāda ēkas adresi; uzņēmums reģistrēts telpu grupā.
-                </p>
-              )}
               {selection.kind === "company" && (
                 <Link
                   className="map-profile-link"
@@ -2541,23 +2573,8 @@ export default function MapExplorer({
                   onSelectionChange={setPropertyFeature}
                 />
               )}
-              {detail.map_point && (
-                <PlaceAnalysisPanel
-                  point={{
-                    lng: detail.map_point.longitude,
-                    lat: detail.map_point.latitude,
-                  }}
-                  companyQuery={
-                    selection.kind === "company"
-                      ? detail.company?.address
-                      : companyLocationQuery(detail.address?.label ?? "")
-                  }
-                  compact
-                  hidePropertyFacts={!!propertyFeature}
-                />
-              )}
               <PlaceUtilities address={detail.address?.label || detail.company?.address} />
-              {detail.registered_companies.total > 0 && (
+              {!propertyFeature && detail.registered_companies.total > 0 && (
               <details className="map-address-companies">
               <summary>
                 {detail.registered_companies.total}{" "}
@@ -2610,6 +2627,7 @@ export default function MapExplorer({
                   meklēšanā.
                 </p>
               )}
+              <MapInfoItem title="Juridiskā adrese · saistība un avots" order={60}>
               <p className="map-caption">
                 Juridiskā adrese neapliecina īpašumtiesības vai darbības vietu.
               </p>
@@ -2623,8 +2641,10 @@ export default function MapExplorer({
                   {detail.source.publisher} · {detail.source.licence} ↗
                 </a>
               )}
+              </MapInfoItem>
             </>
           )}
+          <MapInfoFooter />
         </section>
       )}
       {sources && (
@@ -2699,13 +2719,14 @@ export default function MapExplorer({
       </div>
       </div>
       </div>
-      <button
+      {(sources || (!layers && !selection && !place && !object && !objectBusy && !objectError)) && <button
         className="map-about"
         aria-expanded={sources}
         onClick={toggleSources}
       >
         Dati un avoti
-      </button>
+      </button>}
     </main>
+    </MapInfoProvider>
   );
 }

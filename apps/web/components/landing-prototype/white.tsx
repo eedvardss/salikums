@@ -44,10 +44,10 @@ export default function White({ header, footer, mapHref }: LandingDesignProps) {
               </span>
               <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
             </Link>
-            <Link href="/funding">
+            <Link href="/projects">
               <span>
-                <strong>Publiskā nauda</strong>
-                <small>Finansējums un projekti</small>
+                <strong>Projekti</strong>
+                <small>Projektu pārskats un iespējas uzņēmumiem</small>
               </span>
               <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
             </Link>

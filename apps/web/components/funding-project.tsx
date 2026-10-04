@@ -96,9 +96,9 @@ export default function FundingProject({
   };
   return (
     <main id="main" className="browse-page funding-detail">
-      <Link href="/funding" className="browse-back">
+      <Link href="/projects" className="browse-back">
         <ArrowLeft size={15} />
-        Publiskā nauda
+        Projekti
       </Link>
       <p className="funding-detail-kicker">
         {initial.program_label}

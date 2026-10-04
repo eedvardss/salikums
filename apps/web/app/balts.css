@@ -1521,3 +1521,28 @@
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="balts"] .company-data-note summary svg { transition: none; }
 }
+
+/* Listing pages share the same search and filter geometry. */
+:root[data-theme="balts"] .browse-controls .discovery-search {
+  min-height: 56px;
+}
+:root[data-theme="balts"] .browse-controls > .atlas-select-trigger {
+  height: 56px;
+  padding-inline: 20px;
+  border-radius: 28px;
+  background: #eeece7;
+}
+:root[data-theme="balts"] .browse-controls > .atlas-select-trigger:hover {
+  background: #e3e0d8;
+}
+:root[data-theme="balts"] .browse-controls .discovery-search:focus-within {
+  box-shadow: 0 0 0 1px #78756f, 0 1px 2px #0000000a, 0 8px 24px #0000000a;
+}
+:root[data-theme="balts"] .browse-controls .discovery-search button {
+  background: #eeece7;
+  color: #393a33;
+  box-shadow: none;
+}
+:root[data-theme="balts"] .browse-controls .discovery-search button:hover {
+  background: #e3e0d8;
+}

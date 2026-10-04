@@ -11,6 +11,7 @@ import { MAP_ENVIRONMENT } from "@/lib/map-environment";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
 import Select from "./select";
+import { MapInfoItem } from "./map-info";
 
 export default function MapNoiseControl({
   layers,
@@ -81,8 +82,7 @@ export default function MapNoiseControl({
             2021. gada modelis · {selected.period === "day" ? "Lden" : "Lnight"}
             , dB
           </p>
-          <details className="map-layer-explanation">
-            <summary>Apzīmējumi un avots</summary>
+          <MapInfoItem title={`${layer.label} · apzīmējumi un avots`} order={20}>
             <p>{RIGA_NOISE_COVERAGE_NOTE}</p>
             {layer.legendUrl && (
               <div className="map-layer-legend">
@@ -96,7 +96,7 @@ export default function MapNoiseControl({
             <a href={layer.sourceUrl} target="_blank" rel="noreferrer">
               Datu avots ↗
             </a>
-          </details>
+          </MapInfoItem>
         </div>
       )}
     </div>

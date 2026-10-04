@@ -9,9 +9,15 @@
     "typecheck": "tsc --noEmit",
     "format": "prettier --write app components lib next.config.ts tsconfig.json package.json",
     "format:check": "prettier --check app components lib next.config.ts tsconfig.json package.json",
-    "test:network": "node --experimental-strip-types --test tests/network-layout.test.mjs"
+    "test:network": "node --experimental-strip-types --test tests/network-layout.test.mjs",
+    "postinstall": "node scripts/patch-deck-maplibre.mjs"
   },
   "dependencies": {
+    "@deck.gl/core": "^9.4.0",
+    "@deck.gl/geo-layers": "^9.4.0",
+    "@deck.gl/mapbox": "^9.4.0",
+    "@loaders.gl/3d-tiles": "^4.5.2",
+    "@loaders.gl/tiles": "^4.5.2",
     "@radix-ui/react-select": "^2.3.7",
     "elkjs": "^0.12.0",
     "lucide-react": "^0.468.0",
@@ -27,5 +33,9 @@
     "@types/react-dom": "^19.0.0",
     "prettier": "^3.9.8",
     "typescript": "^5.7.0"
+  },
+  "overrides": {
+    "fflate": "^0.8.3",
+    "image-size": "^2.0.4"
   }
 }

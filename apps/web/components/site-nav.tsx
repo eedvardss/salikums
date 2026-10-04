@@ -7,11 +7,14 @@ import { usePathname } from "next/navigation";
 export default function SiteNav() {
   const pathname = usePathname();
   const map = pathname === "/map";
-  const funding = pathname === "/funding" || pathname.startsWith("/funding/");
-  const procurement =
-    pathname === "/procurement" ||
-    pathname.startsWith("/procurement/") ||
+  const projects =
+    pathname === "/projects" ||
+    pathname.startsWith("/projects/") ||
+    pathname === "/funding" ||
+    pathname.startsWith("/funding/") ||
     pathname === "/opportunities";
+  const procurement =
+    pathname === "/procurement" || pathname.startsWith("/procurement/");
   const companies =
     pathname === "/" ||
     pathname === "/companies" ||
@@ -45,7 +48,7 @@ export default function SiteNav() {
     observer.observe(element);
     element.querySelectorAll("a").forEach((link) => observer.observe(link));
     return () => observer.disconnect();
-  }, [funding, companies, procurement, map]);
+  }, [projects, companies, procurement, map]);
   return (
     <nav
       ref={nav}
@@ -68,11 +71,11 @@ export default function SiteNav() {
         Karte
       </Link>
       <Link
-        href="/funding"
+        href="/projects"
         className="header-section"
-        aria-current={funding ? "page" : undefined}
+        aria-current={projects ? "page" : undefined}
       >
-        Publiskā nauda
+        Projekti
       </Link>
       <Link
         href="/procurement"

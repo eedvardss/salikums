@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import { useEffect, useState } from "react";
 import {
@@ -106,18 +107,8 @@ export default function MapMarketContext({
         {data.count} darījumi · {price.format(data.radiusM / 1000)} km · pēdējie
         3 gadi
       </p>
-      <p className={styles.note}>
-        {kind === "house"
-          ? "Cena ietver māju un zemi; €/m² pēc ēkas platības."
-          : kind === "apartment"
-            ? "Apkārtnes dzīvokļu pirkumi."
-            : useCode
-              ? "Ar tādu pašu zemes lietošanas mērķi."
-              : "Apkārtnes zemes pirkumi."}{" "}
-        Nav šī īpašuma vērtējums.
-      </p>
       <details className={styles.disclosure}>
-        <summary>Skatīt darījumus un aprēķinu</summary>
+        <summary>Skatīt darījumus · {data.count}</summary>
         <ul className={styles.sales}>
           {data.items.map((sale) => (
             <li className={styles.sale} key={sale.id}>
@@ -137,6 +128,19 @@ export default function MapMarketContext({
             Parādīti {data.items.length} jaunākie darījumi no {data.count}.
           </p>
         )}
+      </details>
+      <MapInfoItem title="Darījumi tuvumā · atlase un aprēķins" order={40}>
+        {" "}
+        <p className={styles.note}>
+          {kind === "house"
+            ? "Cena ietver māju un zemi; €/m² pēc ēkas platības."
+            : kind === "apartment"
+              ? "Apkārtnes dzīvokļu pirkumi."
+              : useCode
+                ? "Ar tādu pašu zemes lietošanas mērķi."
+                : "Apkārtnes zemes pirkumi."}{" "}
+          Nav šī īpašuma vērtējums.
+        </p>
         <p>
           Periods {propertyDate(data.period.from)}–
           {propertyDate(data.period.to)}.{" "}
@@ -174,7 +178,7 @@ export default function MapMarketContext({
             <> · atjaunots {propertyDate(data.source.modifiedAt)}</>
           )}
         </p>
-      </details>
+      </MapInfoItem>
     </section>
   );
 }

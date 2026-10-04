@@ -8,6 +8,7 @@ import "./map-balts.css";
 // Keep detail styles in the route bundle during dynamic map refreshes.
 import "./map-property-values.module.css";
 import "./place-utilities.module.css";
+import "./map-info.module.css";
 const MapExplorer = dynamic(() => import("./map-explorer"), {
   ssr: false,
   loading: () => (

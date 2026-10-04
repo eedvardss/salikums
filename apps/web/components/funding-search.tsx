@@ -7,7 +7,7 @@ import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { money, number } from "@/lib/format";
 import { FundingResults, fundingRoles, fundingPrograms } from "@/lib/funding";
-import entryStyles from "./feature-entry-points.module.css";
+import ProjectsHeader from "./projects-header";
 const MAX_OFFSET = 10000;
 function startingOffset(query: string) {
   const value = Number(new URLSearchParams(query).get("offset") || 0);
@@ -26,7 +26,7 @@ export function FundingList({
       {data.items.map((p) => (
         <li key={p.id}>
           <div className="funding-row-main">
-            <Link href={`/funding/${p.id}`} className="funding-project-name">
+            <Link href={`/projects/${p.id}`} className="funding-project-name">
               {p.name}
               <ArrowRight size={16} />
             </Link>
@@ -270,7 +270,7 @@ export default function FundingSearch() {
     const p = new URLSearchParams(query);
     value ? p.set(key, value) : p.delete(key);
     if (key !== "offset") p.delete("offset");
-    router.push("/funding" + (p.size ? "?" + p : ""), { scroll: false });
+    router.push("/projects" + (p.size ? "?" + p : ""), { scroll: false });
   }
   const stale = resolvedQuery !== query;
   const hasMore = !stale && more;
@@ -286,15 +286,9 @@ export default function FundingSearch() {
   }, [error, hasMore, loadPage, data, query, stale]);
   return (
     <main id="main" className="browse-page">
-      <div className={entryStyles.sectionIntro}>
-        <h1>Publiskā nauda</h1>
-        <p>
-          ES finansēti projekti. Atver projektu, lai izsekotu finansējumam,
-          maksājumiem un līgumiem.
-        </p>
-      </div>
+      <ProjectsHeader view="overview" />
       <form
-        className="funding-search-form"
+        className="browse-controls"
         role="search"
         onSubmit={(e) => {
           e.preventDefault();
@@ -310,7 +304,7 @@ export default function FundingSearch() {
             onChange={(e) => setQ(e.target.value)}
             maxLength={200}
           />
-          <button type="submit" aria-label="Meklēt finansējumu">
+          <button type="submit" aria-label="Meklēt projektus">
             {loading ? (
               <LoaderCircle size={18} className="spin" />
             ) : (
@@ -334,7 +328,7 @@ export default function FundingSearch() {
               : ""}
         </p>
         {query && (
-          <Link href="/funding" className="text-button" scroll={false}>
+          <Link href="/projects" className="text-button" scroll={false}>
             Notīrīt
           </Link>
         )}
@@ -383,6 +377,7 @@ export default function FundingSearch() {
       <details className="browse-method">
         <summary>Par datiem</summary>
         <p>
+          Kas tiek īstenots, kas to dara un kā izlietots ES finansējums.
           CFLA projektu kopija aptver ES fondus 2014–2020, 2021–2027 un
           Atveseļošanas fondu. Šeit redzami projekti ar vismaz vienu mūsu
           uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai

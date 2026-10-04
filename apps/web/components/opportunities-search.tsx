@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { ArrowUpRight, Search } from "lucide-react";
 import { date, number } from "@/lib/format";
 import type { ProcurementCompany } from "@/lib/procurement";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import styles from "./opportunities.module.css";
+import ProjectsHeader from "./projects-header";
+import projectStyles from "./projects.module.css";
 
 type Plan = {
   id: string;
@@ -76,7 +78,7 @@ function PlanRow({ item }: { item: Plan }) {
         <strong className={styles.title}>{item.subject}</strong>
         <div className={styles.metadata}>
           {item.project ? (
-            <Link href={`/funding/${item.project.id}`}>
+            <Link href={`/projects/${item.project.id}`}>
               {item.project.name || item.project_number}
             </Link>
           ) : (
@@ -223,7 +225,7 @@ export default function OpportunitiesSearch() {
     window.history.replaceState(
       null,
       "",
-      "/opportunities" + (next ? "?" + next : ""),
+      "/projects/opportunities" + (next ? "?" + next : ""),
     );
   }
   const hasMore =
@@ -240,20 +242,12 @@ export default function OpportunitiesSearch() {
     }
   }, [pending, error, hasMore, stale, data, fetchPage]);
   return (
-    <main id="main" className={`browse-page ${styles.page}`}>
-      <div className={styles.heading}>
-        <h1>Iepirkumu plāni</h1>
-        <Link
-          href={`/procurement${selection.company ? `?company=${selection.company}` : ""}`}
-        >
-          Līgumu dokumenti →
-        </Link>
-      </div>
-      <p className={styles.intro}>
-        Atrodi CFLA projektu plānotos iepirkumus pēc tēmas. Plānotais
-        izsludināšanas datums nav piedāvājumu termiņš.
-      </p>
-      <div className={styles.controls} role="search">
+    <main
+      id="main"
+      className={`browse-page ${styles.page}`}
+    >
+      <ProjectsHeader view="business" />
+      <div className="browse-controls" role="search">
         <div className="discovery-search">
           <Search size={18} />
           <input
@@ -278,6 +272,24 @@ export default function OpportunitiesSearch() {
           }
         />
       </div>
+      <div className={projectStyles.businessContext}>
+        <p>Plānotais izsludināšanas datums nav piedāvājumu termiņš.</p>
+        <div className={projectStyles.resources}>
+          <a
+            href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Finansējuma konkursi CFLA{" "}
+            <ArrowUpRight size={14} aria-hidden="true" />
+          </a>
+          <Link
+            href={`/procurement${selection.company ? `?company=${selection.company}` : ""}`}
+          >
+            Līgumu dokumenti →
+          </Link>
+        </div>
+      </div>
       {(selection.company || selection.project) && (
         <div className={styles.context}>
           {selection.company && (
@@ -290,7 +302,7 @@ export default function OpportunitiesSearch() {
             </span>
           )}
           {selection.project && (
-            <Link href={`/funding/${selection.project}`}>
+            <Link href={`/projects/${selection.project}`}>
               Izvēlētais projekts
             </Link>
           )}

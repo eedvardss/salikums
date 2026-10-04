@@ -1,3 +1,4 @@
+import BrowseHeader from "@/components/browse-header";
 import { Suspense } from "react";
 import ProcurementSearch from "@/components/procurement-search";
 
@@ -11,7 +12,7 @@ export default function ProcurementPage() {
     <Suspense
       fallback={
         <main id="main" className="browse-page">
-          <h1>Iepirkumi</h1>
+          <BrowseHeader title="Iepirkumi" />
           <p role="status">Ielādē ierakstus…</p>
         </main>
       }

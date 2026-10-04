@@ -1,3 +1,4 @@
+import BrowseHeader from "@/components/browse-header";
 import { Suspense } from "react";
 import CompanyDiscovery from "@/components/company-discovery";
 export const metadata = {
@@ -9,7 +10,7 @@ export default function Page() {
     <Suspense
       fallback={
         <main id="main" className="browse-page">
-          <h1>Uzņēmumi</h1>
+          <BrowseHeader title="Uzņēmumi" />
           <p role="status">Ielādē atlasi…</p>
         </main>
       }

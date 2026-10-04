@@ -17,16 +17,6 @@
   margin-top: 8px;
   max-width: 850px;
 }
-.controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 12px;
-  margin-top: 24px;
-  align-items: center;
-}
-.controls :global(.discovery-search) {
-  min-height: 40px;
-}
 .context {
   display: flex;
   flex-wrap: wrap;
@@ -168,14 +158,6 @@
   .heading {
     flex-wrap: wrap;
     gap: 5px;
-  }
-  .controls {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 9px;
-    margin-top: 18px;
-  }
-  .controls :global(.atlas-select-trigger) {
-    width: fit-content;
   }
   .row {
     grid-template-columns: minmax(0, 1fr);

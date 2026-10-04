@@ -1,8 +1,9 @@
+import BrowseHeader from "@/components/browse-header";
 import { Suspense } from "react";
 import OpportunitiesSearch from "@/components/opportunities-search";
 
 export const metadata = {
-  title: "Iepirkumu plāni",
+  title: "Projekti uzņēmumiem · Iepirkumu plāni",
   robots: { index: false, follow: true },
 };
 
@@ -11,7 +12,7 @@ export default function OpportunitiesPage() {
     <Suspense
       fallback={
         <main id="main" className="browse-page">
-          <h1>Iepirkumu plāni</h1>
+          <BrowseHeader title="Projekti" />
           <p role="status">Ielādē ierakstus…</p>
         </main>
       }

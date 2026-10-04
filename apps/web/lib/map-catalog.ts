@@ -40,9 +40,9 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...PROPERTY_OVERLAYS,
   heatTariffs: {
     type: "geojson", label: "Siltuma tarifi", group: "Mājokļa izmaksas", minzoom: 4,
-    dataUrl: "/api/v1/map/utilities/tariffs", color: "#a5783d",
-    sourceUrl: "https://www.sprk.gov.lv/lv/tarifi-9", attribution: "SPRK",
-    description: "SPRK publicētie siltumapgādes tarifi. Punkts apzīmē pakalpojuma teritoriju, nevis konkrētas ēkas pieslēgumu. Summa un datu aktualitāte norādīta pie punkta.",
+    dataUrl: "/api/v1/map/utilities/tariff-areas", color: "#a5783d",
+    sourceUrl: "https://www.sprk.gov.lv/lv/tarifi-9", attribution: "SPRK · VZD CC BY 4.0",
+    description: "SPRK tarifi piesaistīti VZD pilsētu un pagastu robežām pēc apdzīvotās vietas. Krāsa rāda augstāko publicēto tarifu teritorijā; uzraksts — diapazonu. Pelēks: nav droši piesaistītu datu. Robežas nav siltumtīkla pārklājums un neapliecina ēkas pieslēgumu.",
   },
 };
 

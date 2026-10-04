@@ -1,7 +1,8 @@
+import BrowseHeader from "@/components/browse-header";
 import { Suspense } from "react";
 import FundingSearch from "@/components/funding-search";
 export const metadata = {
-  title: "Publiskā nauda · ES projekti",
+  title: "Projekti",
   robots: { index: false, follow: true },
 };
 export default function Page() {
@@ -9,7 +10,7 @@ export default function Page() {
     <Suspense
       fallback={
         <main id="main" className="browse-page">
-          <h1>Publiskā nauda</h1>
+          <BrowseHeader title="Projekti" />
           <p role="status">Ielādē projektus…</p>
         </main>
       }

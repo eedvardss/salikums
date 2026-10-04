@@ -28,7 +28,9 @@ type AddressContext = {
     url: string;
     licence: string;
     licence_url: string;
-    observed_at: string;
+    observed_at: string | null;
+    storage?: "local_snapshot";
+    source_modified_at?: string;
   };
   notes: string[];
 };
@@ -111,7 +113,7 @@ export default function CompanyAddress({ company }: { company: string }) {
       </div>
       {busy && !data && (
         <p role="status" className="empty-inline">
-          Pārbaudām adresi VZD reģistrā…
+          Ielādējam adreses datus…
         </p>
       )}
       {error && (!data || !data.company.address_code) && (
@@ -129,7 +131,7 @@ export default function CompanyAddress({ company }: { company: string }) {
         <>
           <p className="address-caption">
             {data.status === "resolved"
-              ? "Adrese pārbaudīta pēc oficiālā UR adreses koda."
+              ? "Adrese sasaistīta ar VZD datu kopiju pēc oficiālā UR adreses koda."
               : data.company.address_code
                 ? "VZD adreses punktu pašlaik nevaram apstiprināt. Uzņēmumu saraksts izmanto UR adreses kodu."
                 : "Šajā UR datu kopijā nav derīga adreses koda. Adreses punktu un citus uzņēmumus nevaram droši pārbaudīt."}
@@ -231,8 +233,22 @@ export default function CompanyAddress({ company }: { company: string }) {
                   >
                     {data.source.licence}
                   </a>{" "}
-                  · Iegūts {date(data.source.observed_at)}
+                  {data.source.observed_at && (
+                    <>
+                      ·{" "}
+                      {data.source.storage === "local_snapshot"
+                        ? "Vietējā kopija iegūta"
+                        : "Iegūts"}{" "}
+                      {date(data.source.observed_at)}
+                    </>
+                  )}
                 </p>
+                {data.source.source_modified_at && (
+                  <p>
+                    VZD avota faili atjaunināti{" "}
+                    {date(data.source.source_modified_at)}
+                  </p>
+                )}
                 {data.address?.updated_at && (
                   <p>
                     Adreses ieraksts atjaunināts {date(data.address.updated_at)}

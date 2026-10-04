@@ -410,3 +410,25 @@ def tariff_points(bbox: str | None = Query(default=None, max_length=150)):
     return JSONResponse({"type": "FeatureCollection", "features": features, "source": data["source"],
                          "aggregates": False, "limited": False, "total": len(features)},
                         headers={"Cache-Control": "no-store" if data["source"].get("stale") else "public, max-age=900"})
+
+
+@router.get('/api/v1/map/utilities/tariff-areas')
+def tariff_areas(bbox: str | None = Query(default=None, max_length=150), zoom: float = Query(default=7, ge=0, le=24)):
+    from .map_tariff_areas import load_boundaries, area_collection
+    bounds = None
+    if bbox:
+        try:
+            bounds = tuple(map(float, bbox.split(',')))
+            if (len(bounds) != 4 or not all(math.isfinite(x) for x in bounds)
+                    or not (-180 <= bounds[0] < bounds[2] <= 180 and -90 <= bounds[1] < bounds[3] <= 90)):
+                raise ValueError
+        except (TypeError, ValueError):
+            raise HTTPException(400, 'Nederīgs kartes apgabals.') from None
+    try:
+        boundaries, geometries = load_boundaries()
+        data = _tariffs()
+        result = area_collection(data, boundaries, geometries, bounds, zoom)
+    except Exception:
+        raise HTTPException(503, 'Tarifu teritoriju dati pašlaik nav pieejami.',
+                            headers={'Cache-Control':'no-store','Retry-After':'10'}) from None
+    return JSONResponse(result, headers={'Cache-Control':'no-store' if data['source'].get('stale') else 'public, max-age=900'})

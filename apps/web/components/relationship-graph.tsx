@@ -54,8 +54,8 @@ function counted(value: number, singular: string, plural: string) {
 }
 
 export default function RelationshipGraph({ id }: { id: string }) {
-  const [showPeople, setShowPeople] = useState(false);
-  const [depth, setDepth] = useState(1);
+  const [showPeople, setShowPeople] = useState(true);
+  const [depth, setDepth] = useState(2);
   return <>
     <div className="preview-network-options">
       <label><input type="checkbox" checked={showPeople} onChange={e => setShowPeople(e.target.checked)} /> Personas</label>

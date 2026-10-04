@@ -201,20 +201,21 @@ export default function PersonProfile({
         {" · "}
         {number(data.role_count)} lomu ieraksti
       </p>
-      {data.professional_matches?.total > 0 && (
-        <ProfessionalMatches
-          reference={data.reference}
-          initial={data.professional_matches}
-        />
-      )}
       <div className="person-card">
+        {data.company_count > 0 && (
+          <section
+            className="person-network-section"
+            aria-labelledby="person-network-heading"
+          >
+            <h2 id="person-network-heading">Saistību grafiks</h2>
+            <PersonNetwork data={{ ...data, associations }} />
+          </section>
+        )}
         <section
           className="person-companies"
           aria-labelledby="person-companies-heading"
         >
-          <h2 id="person-companies-heading" className="sr-only">
-            Uzņēmumi un lomas
-          </h2>
+          <h2 id="person-companies-heading">Uzņēmumi un lomas</h2>
           <ScrollResults
             label="Personas uzņēmumi un lomas"
             hasMore={
@@ -331,6 +332,12 @@ export default function PersonProfile({
               </p>
             )}
         </section>
+        {data.professional_matches?.total > 0 && (
+          <ProfessionalMatches
+            reference={data.reference}
+            initial={data.professional_matches}
+          />
+        )}
         {data.candidates.total > 0 && (
           <details className="disclosure person-candidates">
             <summary>
@@ -385,19 +392,6 @@ export default function PersonProfile({
                     <Link href="/people">personu meklēšanā</Link>.
                   </p>
                 )}
-            </div>
-          </details>
-        )}
-        {data.company_count >= 3 && (
-          <details className="disclosure person-network-section">
-            <summary>
-              <div>
-                <h2>Saistību grafiks</h2>
-              </div>
-              <ChevronDown size={20} />
-            </summary>
-            <div className="disclosure-content">
-              <PersonNetwork data={{ ...data, associations }} />
             </div>
           </details>
         )}

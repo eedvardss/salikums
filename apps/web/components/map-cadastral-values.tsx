@@ -1,4 +1,5 @@
 "use client";
+import { MapInfoItem } from "./map-info";
 
 import { Fragment } from "react";
 import type { CadastralProfile } from "../lib/map-cadastral-profile";
@@ -33,9 +34,8 @@ export default function MapCadastralValues({
           </Fragment>
         ))}
       </dl>
-      <p className={styles.note}>Nav tirgus cenas novērtējums.</p>
-      <details className={styles.disclosure}>
-        <summary>Aprēķina pamats</summary>
+      <MapInfoItem title="Kadastrālās vērtības · datumi un aprēķins" order={30}>
+        <p>Kadastrālā vērtība nav tirgus cenas novērtējums.</p>
         {values.map((value) => (
           <p key={`${value.kind}:${value.date}`}>
             <strong>{value.kind === "fisc" ? "Fiskālā" : "Universālā"}</strong>{" "}
@@ -60,7 +60,7 @@ export default function MapCadastralValues({
             <> · dati {propertyDate(profile.sources[0].preparedAt)}</>
           )}
         </p>
-      </details>
+      </MapInfoItem>
     </section>
   );
 }
