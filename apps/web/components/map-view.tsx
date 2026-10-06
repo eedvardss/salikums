@@ -9,6 +9,11 @@ import "./map-balts.css";
 import "./map-property-values.module.css";
 import "./place-utilities.module.css";
 import "./map-info.module.css";
+// Load travel controls with the route, before the dynamically imported map.
+import "./map-walk.module.css";
+import "./map-travel-controls.module.css";
+import "./map-internet-control.module.css";
+import "./map-time-machine.css";
 const MapExplorer = dynamic(() => import("./map-explorer"), {
   ssr: false,
   loading: () => (

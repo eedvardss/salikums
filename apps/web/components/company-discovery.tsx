@@ -1,6 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { CompanyIcon } from "./company-web";
+import type { WebPresence } from "@/lib/types";
 import BrowseHeader from "./browse-header";
 import { useSearchParams } from "next/navigation";
 import {
@@ -76,6 +78,7 @@ type Options = {
 };
 type Result = {
   items: {
+    web_presence?: WebPresence | null;
     registration_number: string;
     name: string;
     address: string | null;
@@ -590,6 +593,9 @@ export default function CompanyDiscovery() {
                           onFocus={(event) => highlightRow(event.currentTarget)}
                         >
                           <td>
+                            <div className={styles.companyIdentity}>
+                            <CompanyIcon presence={c.web_presence} />
+                            <div className={styles.companyText}>
                             <Link
                               className="discovery-name"
                               href={`/company/${c.registration_number}`}
@@ -608,6 +614,8 @@ export default function CompanyDiscovery() {
                                 mobile
                               />
                             </span>
+                            </div>
+                            </div>
                           </td>
                           <td>
                             {money(c.turnover, "EUR")}

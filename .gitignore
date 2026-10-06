@@ -13,3 +13,4 @@ artifacts/
 *.log
 *.tsbuildinfo
 *.egg-info/
+.next-stale-*/

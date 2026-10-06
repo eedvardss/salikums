@@ -123,7 +123,9 @@ def discover(q='', location='', industry='', year=None, turnover_min=None,turnov
         rows=c.execute(text(f'SELECT c.*,f.turnover,f.employees,f.source_id AS report_id {join} WHERE {where} ORDER BY {ordering},c.registration_number LIMIT :limit OFFSET :offset'),params).mappings()
         items=[{k:v for k,v in dict(r).items() if k not in ('search_name','search_address')} for r in rows]
         wages=latest_for_companies(c,[item['registration_number'] for item in items],at.isoformat())
+        from .company_web_publication import lookup as web_lookup
         for item in items:
+            item["web_presence"]=web_lookup(item["registration_number"])
             item['wage_estimate']=wages[item['registration_number']]
         return {'items':items,'total':total,'year':year,'limit':limit,'offset':offset,'snapshot_at':at.isoformat(),
                 'growth_filters':{'profitable_3y':profitable_3y,'turnover_growing':turnover_growing,

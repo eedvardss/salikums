@@ -1,34 +1,130 @@
 import {
-  Box, LandPlot, Building2, Map, MapPinned, ScanLine, ClipboardList,
-  ShieldAlert, Fence, TriangleAlert, Waves, Droplets, Snowflake,
-  Volume2, Moon, TrainFront, Plane, FlaskConical, Flame, Factory, Route,
-  Leaf, Mountain, TreeDeciduous, Trees, Construction, Hammer,
-  Pickaxe, Building, Sprout, House, Image, Layers,
+  Box,
+  Bike,
+  Gauge,
+  Users,
+  Wifi,
+  LandPlot,
+  Building2,
+  Map,
+  MapPinned,
+  ScanLine,
+  ClipboardList,
+  ShieldAlert,
+  Fence,
+  TriangleAlert,
+  Waves,
+  Droplets,
+  Snowflake,
+  Volume2,
+  Moon,
+  TrainFront,
+  Plane,
+  FlaskConical,
+  Flame,
+  Factory,
+  Route,
+  Leaf,
+  Mountain,
+  TreeDeciduous,
+  Trees,
+  Construction,
+  Hammer,
+  Pickaxe,
+  Building,
+  Sprout,
+  House,
+  Image,
+  Layers,
   type LucideIcon,
 } from "lucide-react";
+import { MAP_MARKER_ICONS, hasMapMarkerIcon } from "@/lib/map-marker-icons";
 
 const icons: Record<string, LucideIcon> = {
-  streets: Map, photo: Image, buildings3d: Box, parcels: LandPlot,
-  buildings: Building2, zoning: MapPinned, restrictions: Fence,
-  specialConditions: ClipboardList, riskZones: ShieldAlert,
-  localPlans: Map, detailedPlans: ScanLine,
-  floodSea: Waves, floodSpring: Droplets, floodIce: Snowflake,
-  noiseRiga: Volume2, noiseRigaNight: Moon, noiseRail: TrainFront,
-  noiseRailNight: TrainFront, noiseAirportNight: Plane,
-  noiseRigaRoad: Route, noiseRigaRoadNight: Route,
-  noiseRigaRail: TrainFront, noiseRigaRailNight: TrainFront,
-  noiseRigaAirport: Plane, noiseRigaAirportNight: Plane,
-  noiseRigaIndustry: Factory, noiseRigaIndustryNight: Factory,
+  cycling: Bike,
+  buildingEnergy: Gauge,
+  populationDensity: Users,
+  internetCoverage: Wifi,
+  internetFixed: Wifi,
+  internetMobile: Wifi,
+  streets: Map,
+  photo: Image,
+  buildings3d: Box,
+  parcels: LandPlot,
+  buildings: Building2,
+  zoning: MapPinned,
+  restrictions: Fence,
+  specialConditions: ClipboardList,
+  riskZones: ShieldAlert,
+  localPlans: Map,
+  detailedPlans: ScanLine,
+  floodSea: Waves,
+  floodSpring: Droplets,
+  floodIce: Snowflake,
+  noiseRiga: Volume2,
+  noiseRigaNight: Moon,
+  noiseRail: TrainFront,
+  noiseRailNight: TrainFront,
+  noiseAirportNight: Plane,
+  noiseRigaRoad: Route,
+  noiseRigaRoadNight: Route,
+  noiseRigaRail: TrainFront,
+  noiseRigaRailNight: TrainFront,
+  noiseRigaAirport: Plane,
+  noiseRigaAirportNight: Plane,
+  noiseRigaIndustry: Factory,
+  noiseRigaIndustryNight: Factory,
   heatTariffs: Flame,
-  noiseAirport: Plane, pollutionHistorical: FlaskConical,
-  degradedBuildings: TriangleAlert, protectedAreas: Leaf,
-  natureMonuments: Mountain, notableTrees: TreeDeciduous, forestStands: Trees,
-  newBuildings: Construction, reconstruction: Hammer, demolition: Pickaxe,
-  apartmentTransactions: Building, landTransactions: Sprout, houseTransactions: House,
+  noiseAirport: Plane,
+  pollutionHistorical: FlaskConical,
+  degradedBuildings: TriangleAlert,
+  protectedAreas: Leaf,
+  natureMonuments: Mountain,
+  notableTrees: TreeDeciduous,
+  forestStands: Trees,
+  newBuildings: Construction,
+  reconstruction: Hammer,
+  demolition: Pickaxe,
+  apartmentTransactions: Building,
+  landTransactions: Sprout,
+  houseTransactions: House,
 };
 
 /** Shared stroke, size and alignment; labels remain the accessible name. */
 export default function MapLayerIcon({ kind }: { kind: string }) {
+  if (hasMapMarkerIcon(kind)) {
+    return (
+      <svg
+        className="map-layer-icon"
+        width={18}
+        height={18}
+        viewBox="0 0 24 24"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {MAP_MARKER_ICONS[kind].paths.map((path, index) => (
+          <path
+            key={index}
+            d={path.d}
+            fill={path.fill}
+            stroke={path.stroke}
+            strokeWidth={path.strokeWidth}
+          />
+        ))}
+      </svg>
+    );
+  }
   const Icon = icons[kind] ?? Layers;
-  return <Icon className="map-layer-icon" size={18} strokeWidth={1.65} aria-hidden="true" focusable="false" />;
+  return (
+    <Icon
+      className="map-layer-icon"
+      size={18}
+      strokeWidth={1.65}
+      aria-hidden="true"
+      focusable="false"
+    />
+  );
 }

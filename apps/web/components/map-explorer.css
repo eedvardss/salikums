@@ -531,3 +531,11 @@ body:has(.map-page) .site-content {
   display: block;
   color: #637068;
 }
+
+/* Keep map-view controls separate from the first layer toggle. */
+.map-layer-panel .map-base-options { margin-bottom: 12px; }
+.map-layer-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.map-layer-panel .map-layer-heading h2 { margin: 0; }
+.map-clear-layers { border: 0; background: transparent; color: var(--ap-blue, #0071e3); padding: 6px 0; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; }
+.map-clear-layers:disabled { color: var(--quiet, #858580); cursor: default; }
+:root[data-theme="balts"] .map-page .map-layer-heading { margin-inline: 10px; }

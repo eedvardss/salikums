@@ -27,6 +27,7 @@ import CompanyAddress from "@/components/company-address";
 import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
+import { CompanyContacts } from "./company-web";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
@@ -503,6 +504,7 @@ export default function Centrs({
                   </>
                 )}
               </p>
+              <CompanyContacts presence={data.web_presence} />
               <div className="centrs-actions">
                 <button
                   className="button"

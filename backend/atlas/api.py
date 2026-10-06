@@ -46,8 +46,19 @@ from .map_market import router as market_router
 app.include_router(market_router)
 from .map_prices import router as prices_router
 app.include_router(prices_router)
+from .map_mobility import router as mobility_router
+app.include_router(mobility_router)
+from .map_community import router as community_router
+app.include_router(community_router)
+from .map_walk import router as walk_router
+app.include_router(walk_router)
+from .map_internet import router as internet_router
+app.include_router(internet_router)
 from .map_planning import router as planning_router
 app.include_router(planning_router)
+
+from .company_web_publication import router as company_web_router, lookup as company_web_lookup
+app.include_router(company_web_router)
 
 from .models import SearchResult, CompanyOverview, Relationships, PersonOverview, PeopleSearchResult, PersonDirectoryResult
 from .professional_models import ProfessionalSearchResult, ProfessionalOverview, ProfessionalMatches
@@ -145,7 +156,10 @@ def company_address(registration_number:str, limit:int=Query(default=10,ge=1,le=
     return get_company_address(registration_number,limit,offset)
 
 @app.get("/api/v1/companies/{registration_number}",response_model=CompanyOverview)
-def overview(registration_number:str): return services.get_company(registration_number)
+def overview(registration_number:str):
+    result=services.get_company(registration_number)
+    result["web_presence"]=company_web_lookup(registration_number)
+    return result
 
 @app.get("/api/v1/people",response_model=PeopleSearchResult)
 def people_search(q:str=Query(default="",max_length=200),limit:int=Query(default=20,ge=1,le=50),offset:int=Query(default=0,ge=0,le=10000)):

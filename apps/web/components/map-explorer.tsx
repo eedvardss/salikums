@@ -1,16 +1,21 @@
 "use client";
+import { createMapSnapshotCache, createSnapshotPublisher } from "@/lib/map-snapshots";
 import { MapInfoProvider, MapInfoFooter, MapInfoItem } from "./map-info";
 
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
+import type { HistoryCamera } from "./map-time-machine";
+const MapTimeMachine = dynamic(() => import("./map-time-machine"), { ssr: false });
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
 import {
   Search,
   X,
   Layers,
-  Share2,
   Ruler,
+  Footprints,
+  History,
   ArrowUpRight,
   ArrowLeft,
   Undo2,
@@ -19,10 +24,13 @@ import {
 import ScrollResults from "./scroll-results";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
+import { useMapWalk } from "./use-map-walk";
 import { useMapPrices } from "./use-map-prices";
 import { useMapReality } from "./use-map-reality";
 import MapBuildingEnergy from "./map-building-energy";
 import MapPropertyContext from "./map-property-context";
+import MapInternetControl from "./map-internet-control";
+import { INTERNET_KINDS } from "@/lib/map-internet";
 import MapNoiseControl from "./map-noise-control";
 import { RIGA_NOISE_KINDS, RIGA_NOISE_SOURCES, rigaNoiseSelection, selectRigaNoise } from "@/lib/map-noise";
 import type { PropertyFeature } from "@/lib/map-property-context";
@@ -40,6 +48,12 @@ import {
   closestPointFeatures,
   groupedPointInspection,
 } from "@/lib/map-point-presentation";
+import { installTransitLayers, isMobilityLayer, mobilityInspection, mobilitySummary, TRANSIT_MODES, type MobilityMetadata } from "@/lib/map-mobility";
+import MapMobilityInfo from "./map-mobility-info";
+import { isCommunityLayer, installCommunityLayers, communityLayerIds, communityInspection, type CommunityMetadata } from "@/lib/map-community";
+import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
+import { registerMapMarkerIcons, installMapMarkerLayer } from "@/lib/map-marker-icons";
+import MapTransitResults from "./map-transit-results";
 import { tariffAreaPaint, tariffAreaInspection } from "@/lib/map-tariff-areas";
 import { absolutizeStyle, BASE_STYLE_URL } from "@/lib/map-basemap";
 import { createTileRetry, recreateSource } from "@/lib/map-tile-retry";
@@ -87,6 +101,14 @@ import { buildingFacts } from "@/lib/map-property";
 type OverlayKind = string;
 type OverlayResult = OverlayInspection;
 const overlayKinds = Object.keys(MAP_LAYERS);
+const nationalSnapshots = createMapSnapshotCache<GeoJSON.FeatureCollection>(async url => {
+  const response = await fetch(url, {signal: AbortSignal.timeout(30000)});
+  if (!response.ok) throw new Error("Layer snapshot unavailable");
+  const data = await response.json();
+  if (data.type !== "FeatureCollection" || !Array.isArray(data.features)) throw new Error("Invalid layer snapshot");
+  return data;
+});
+const publishLayerSnapshot = createSnapshotPublisher<GeoJSON.FeatureCollection>();
 const layerGroups = [
   ...new Set(overlayKinds.map((kind) => MAP_LAYERS[kind].group)),
 ];
@@ -135,6 +157,41 @@ export default function MapExplorer({
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
   const map = useRef<maplibregl.Map | null>(null);
+  const [historyCamera, setHistoryCamera] = useState<HistoryCamera | null>(null);
+  const [historySidebar, setHistorySidebar] = useState<HTMLDivElement | null>(null);
+  const historyTrigger = useRef<HTMLElement | null>(null);
+  const closeHistory = useCallback(() => {
+    setHistoryCamera(null);
+    requestAnimationFrame(() => historyTrigger.current?.focus());
+  }, []);
+  async function openHistory() {
+    const current = map.current;
+    if (!current) return;
+    if (document.fullscreenElement === root.current) await document.exitFullscreen().catch(() => {});
+    if (root.current?.classList.contains("maplibregl-pseudo-fullscreen")) current.getContainer().querySelector<HTMLButtonElement>(".maplibregl-ctrl-shrink")?.click();
+    current.stop();
+    historyTrigger.current = document.activeElement as HTMLElement | null;
+    setSearchActive(false);
+    setHistoryCamera({ center: current.getCenter().toArray(), zoom: current.getZoom() });
+  }
+  useEffect(() => {
+    if (!historyCamera || !map.current) return;
+    const current = map.current;
+    const followSearch = () => setHistoryCamera({ center: current.getCenter().toArray(), zoom: current.getZoom() });
+    current.on("moveend", followSearch);
+    return () => { current.off("moveend", followSearch); };
+  }, [!!historyCamera]);
+  useLayoutEffect(() => {
+    if (!historyCamera || !root.current) return;
+    const page = root.current;
+    const panel = page.querySelector<HTMLElement>(".map-command-panel");
+    if (!panel) return;
+    const size = () => page.style.setProperty("--history-panel-bottom", `${panel.offsetTop + panel.offsetHeight + 12}px`);
+    const observer = new ResizeObserver(size);
+    observer.observe(panel);
+    size();
+    return () => observer.disconnect();
+  }, [!!historyCamera]);
   const canSaveView = useRef(false);
   const mapPerformance = useRef<ReturnType<typeof measureMapReadiness> | null>(
     null,
@@ -185,11 +242,13 @@ export default function MapExplorer({
   const [offset, setOffset] = useState(0);
   const [attempt, setAttempt] = useState(0);
   const [layers, setLayers] = useState(
-    () => framed && typeof window !== "undefined" && window.innerWidth > 800,
+    () => framed && typeof window !== "undefined" && window.innerWidth > 800 && !new URLSearchParams(window.location.search).has("walk"),
   );
   const [layerQuery, setLayerQuery] = useState("");
   const [viewRevision, setViewRevision] = useState(0);
   const [pointRevision, setPointRevision] = useState(0);
+  const [communityMetadata, setCommunityMetadata] = useState<Record<string, CommunityMetadata>>({});
+  const [mobilityMetadata, setMobilityMetadata] = useState<Record<string, MobilityMetadata>>({});
   const retryPoints = useRef<(() => void) | null>(null);
   const [pointLayerStatus, setPointLayerStatus] = useState<
     Record<string, string>
@@ -225,7 +284,17 @@ export default function MapExplorer({
     ready ? map.current : null,
     photo && buildings3d,
   );
-  const priceMapControl = useMapPrices(ready ? map.current : null);
+  const { control: priceMapControl, enabled: pricesEnabled, clear: clearPrices } = useMapPrices(ready ? map.current : null);
+  const hasActiveLayers = parcels || buildings || buildings3d || pricesEnabled || Object.values(overlays).some(Boolean);
+  function clearLayers() {
+    setParcels(false);
+    setBuildings(false);
+    setBuildings3d(false);
+    setOverlays({});
+    setOverlayDetails({});
+    setLayerError("");
+    clearPrices();
+  }
   const buildings3dRef = useRef(buildings3d);
   buildings3dRef.current = buildings3d;
   const buildingsRef = useRef(buildings);
@@ -240,9 +309,9 @@ export default function MapExplorer({
   const [objectError, setObjectError] = useState("");
   const inspectRequest = useRef<AbortController | null>(null);
   const [place, setPlace] = useState<{ lng: number; lat: number } | null>(null);
+  const walk = useMapWalk(ready ? map.current : null);
   const placeMarker = useRef<maplibregl.Marker | null>(null);
   const [sources, setSources] = useState(false);
-  const [shared, setShared] = useState(false);
   const [measure, setMeasure] = useState<"distance" | "area" | null>(null);
   const measureMode = useRef(measure);
   const [measurementFinished, setMeasurementFinished] = useState(false);
@@ -271,6 +340,7 @@ export default function MapExplorer({
 
   useEffect(() => {
     if (framed && selection) {
+      walk.setOpen(false);
       setLayers(false);
       setSources(false);
     }
@@ -316,6 +386,12 @@ export default function MapExplorer({
       b: m.getBearing().toFixed(1),
       p: m.getPitch().toFixed(1),
     });
+    if (walk.active.current && walk.originRef.current) params.set("walk",walk.originRef.current.map(v=>v.toFixed(5)).join(","));
+    if (walk.active.current) {
+      const travel = new URLSearchParams(window.location.search);
+      for (const key of ["minutes", "travel"]) if (travel.has(key)) params.set(key, travel.get(key)!);
+    }
+    if (overlaysRef.current.internetCoverage && overlaysRef.current.internetSlowOnly) params.set("speedFocus", "slow");
     const priceKind = new URLSearchParams(window.location.search).get("prices");
     if (priceKind && ["land", "house", "apartment"].includes(priceKind)) params.set("prices", priceKind);
     const chosen = selectionRef.current;
@@ -372,6 +448,7 @@ export default function MapExplorer({
     const restoredOverlays = Object.fromEntries(
       overlayKinds.map((kind) => [kind, params.get(kind) === "1"]),
     );
+    restoredOverlays.internetSlowOnly = restoredOverlays.internetCoverage && params.get("speedFocus") === "slow";
     const restoredNoise = rigaNoiseSelection(restoredOverlays);
     setOverlays(selectRigaNoise(restoredOverlays, restoredNoise.source, restoredNoise.period, restoredNoise.enabled));
     maplibregl.setMaxParallelImageRequests(32);
@@ -568,6 +645,7 @@ export default function MapExplorer({
               : { "raster-opacity": 0.38 },
         });
       }
+      registerMapMarkerIcons(m);
       for (const kind of overlayKinds) {
         const layer = MAP_LAYERS[kind];
         if (layer.type === "geojson") {
@@ -576,7 +654,14 @@ export default function MapExplorer({
             data: empty,
             attribution: layer.attribution,
           });
-          if (kind === "heatTariffs") {
+          if (isCommunityLayer(kind)) {
+            installCommunityLayers(m, kind);
+          } else if (kind === "publicTransport") {
+            installTransitLayers(m);
+            installMapMarkerLayer(m, kind, { id: `${kind}-stop-icons`, minzoom: 12 });
+          } else if (kind === "evCharging" || kind === "fuelStations") {
+            installMapMarkerLayer(m, kind);
+          } else if (kind === "heatTariffs") {
             const before = m.getStyle().layers.find(l => l.type === "symbol")?.id;
             m.addLayer({id:kind, type:"fill", source:kind, minzoom:layer.minzoom,
               layout:{visibility:"none"}, paint:tariffAreaPaint}, before);
@@ -612,7 +697,7 @@ export default function MapExplorer({
             minzoom: layer.minzoom,
             layout: { visibility: "none" },
             paint: {
-              "raster-opacity": [
+              "raster-opacity": INTERNET_KINDS.some(item => item === kind) ? 0.85 : [
                 "interpolate",
                 ["linear"],
                 ["zoom"],
@@ -629,7 +714,7 @@ export default function MapExplorer({
               "raster-fade-duration": 0,
             },
           },
-          "parcels",
+          INTERNET_KINDS.some(item => item === kind) ? firstLabel : "parcels",
         );
       }
       m.addSource("selected-object", { type: "geojson", data: empty });
@@ -756,6 +841,10 @@ export default function MapExplorer({
     m.on("mouseout", clearPreview);
     m.on("dragstart", clearPreview);
     m.on("click", async (event) => {
+      if (walk.active.current) {
+        (event.originalEvent as MouseEvent & {priceMapSkip?: boolean}).priceMapSkip = true;
+        return;
+      }
       if (measureMode.current) {
         (event.originalEvent as MouseEvent & {priceMapSkip?: boolean}).priceMapSkip = true;
         clearPreview();
@@ -785,7 +874,7 @@ export default function MapExplorer({
       );
       const visiblePointLayers = pointLayerKinds
         .filter((kind) => overlaysRef.current[kind] && kind !== "heatTariffs")
-        .flatMap((kind) => [kind, `${kind}-vector-point`])
+        .flatMap((kind) => [kind, `${kind}-vector-point`, `${kind}-stops`, `${kind}-stop-icons`])
         .filter((id) => m.getLayer(id));
       const clickedPoints = closestPointFeatures(visiblePointLayers.length
         ? m.queryRenderedFeatures(
@@ -801,6 +890,20 @@ export default function MapExplorer({
       const cadastreHits = ["cadastre-building-hit", "cadastre-parcel-hit"].filter(id => !!m.getLayer(id));
       const propertyUnderCursor = m.getZoom() >= 13 && cadastreHits.length > 0 &&
         m.queryRenderedFeatures(event.point, {layers:cadastreHits}).length > 0;
+      if (!clickedPoints.length && overlaysRef.current.publicTransport && m.getLayer("publicTransport")) {
+        clickedPoints.push(...m.queryRenderedFeatures(
+          [[event.point.x - 3, event.point.y - 3], [event.point.x + 3, event.point.y + 3]],
+          {layers: ["publicTransport"]},
+        ));
+      }
+      if (!clickedPoints.length) {
+        const civicLines = ["cycling", "regionalBuses", "trains"].filter(kind => overlaysRef.current[kind]).flatMap(communityLayerIds).filter(id => !!m.getLayer(id));
+        if (civicLines.length) clickedPoints.push(...m.queryRenderedFeatures([[event.point.x-3,event.point.y-3],[event.point.x+3,event.point.y+3]],{layers:civicLines}));
+        if (!clickedPoints.length) {
+          const civicAreas = ["buildingEnergy", "shelters", ...(!propertyUnderCursor ? ["populationDensity"] : [])].filter(kind => overlaysRef.current[kind] && m.getLayer(kind));
+          if (civicAreas.length) clickedPoints.push(...m.queryRenderedFeatures(event.point,{layers:civicAreas}));
+        }
+      }
       if (!clickedPoints.length && !propertyUnderCursor && overlaysRef.current.heatTariffs && m.getLayer("heatTariffs")) {
         const area = m.queryRenderedFeatures(event.point, {layers:["heatTariffs"]})[0];
         if (area) clickedPoints.push(area);
@@ -877,12 +980,12 @@ export default function MapExplorer({
       const pointResults: Partial<Record<OverlayKind, OverlayResult>> = {};
       for (const feature of clickedPoints) {
         const kind = String(feature.properties.kind ?? feature.layer.id);
-        const result = kind === "heatTariffs"
+        const result = isCommunityLayer(kind) ? communityInspection(feature.properties) : isMobilityLayer(kind) ? mobilityInspection(feature.properties) : kind === "heatTariffs"
           ? tariffAreaInspection(feature.properties)
           : groupedPointInspection(feature.properties) ?? propertyFeatureInspection(feature.properties);
         const previous = pointResults[kind] ?? { items: [], limited: false };
         if (!previous.items.some((item) => item.id === result.items[0].id)) {
-          if (previous.items.length < 6) previous.items.push(...result.items);
+          if (kind === "publicTransport" || previous.items.length < 6) previous.items.push(...result.items);
           else previous.limited = true;
         }
         pointResults[kind] = previous;
@@ -1472,10 +1575,20 @@ export default function MapExplorer({
     return () => clearTimeout(timer);
   }, [realityCoverage, photo, buildings3d, ready]);
 
+  const speedFocus = useRef(false);
+  useEffect(() => {
+    const slow = !!overlays.internetSlowOnly;
+    if (!ready || speedFocus.current === slow) return;
+    const source = map.current?.getSource("internetCoverage") as maplibregl.RasterTileSource | undefined;
+    if (!source) return;
+    source.setTiles([`${MAP_LAYERS.internetCoverage.tileUrl}${slow ? "&slow=true" : ""}`]);
+    speedFocus.current = slow;
+  }, [ready, overlays.internetSlowOnly]);
+
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     for (const kind of overlayKinds) {
-      for (const id of [kind, `${kind}-density`, `${kind}-labels`]) {
+      for (const id of [...communityLayerIds(kind), `${kind}-density`, `${kind}-labels`]) {
         if (map.current.getLayer(id))
           map.current.setLayoutProperty(
             id,
@@ -1654,6 +1767,38 @@ export default function MapExplorer({
     };
   }, [photo, ready]);
 
+  // National layers are independent of the camera. Turning them off only hides
+  // the installed source; movement cannot cancel or restart their initial load.
+  useEffect(() => {
+    if (!ready || !map.current) return;
+    const m = map.current;
+    let disposed = false;
+    for (const kind of pointLayerKinds) {
+      const layer = MAP_LAYERS[kind];
+      if (layer.dataScope !== "national" || !overlays[kind] || !layer.dataUrl) continue;
+      const source = m.getSource(kind) as GeoJSONSource | undefined;
+      if (!source) continue;
+      if (!nationalSnapshots.peek(layer.dataUrl)) setPointLayerStatus(previous => ({...previous,[kind]:"Ielādē slāņa datus…"}));
+      void nationalSnapshots.load(layer.dataUrl).then(data => {
+        if (disposed) return;
+        publishLayerSnapshot(source, data);
+        const metadata = (data as GeoJSON.FeatureCollection & {metadata?: MobilityMetadata}).metadata;
+        if (isCommunityLayer(kind) && metadata) {
+          setCommunityMetadata(previous => previous[kind] === metadata ? previous : {...previous, [kind]: metadata as CommunityMetadata});
+        }
+        if (isMobilityLayer(kind) && metadata) {
+          setMobilityMetadata(previous => previous[kind] === metadata ? previous : {...previous, [kind]: metadata});
+        }
+        setPointLayerStatus(previous => previous[kind] ? {...previous, [kind]: ""} : previous);
+      }).catch(() => {
+        if (disposed) return;
+        setPointLayerStatus(previous => ({...previous, [kind]: "Slāni neizdevās ielādēt. Mēģinām vēlreiz…"}));
+        retryPoints.current?.();
+      });
+    }
+    return () => { disposed = true; };
+  }, [overlays, ready, pointRevision]);
+
   useEffect(() => {
     if (!ready || !map.current?.getLayer("parcels")) return;
     const m = map.current;
@@ -1682,10 +1827,10 @@ export default function MapExplorer({
       let needsRetry = false;
       for (const kind of pointLayerKinds) {
         const layer = MAP_LAYERS[kind];
+        if (layer.dataScope === "national") continue;
         const source = m.getSource(kind) as GeoJSONSource | undefined;
         if (!source) continue;
         if (vectorOverlays.has(kind)) {
-          source.setData(empty);
           setPointLayerStatus((previous) => previous[kind] ? { ...previous, [kind]: "" } : previous);
           continue;
         }
@@ -1695,7 +1840,6 @@ export default function MapExplorer({
           plan.status === "outside" ||
           plan.status === "invalid"
         ) {
-          source.setData(empty);
           continue;
         }
         if (plan.status !== "ready") continue;
@@ -1709,7 +1853,7 @@ export default function MapExplorer({
           },
         ) => {
           if (abort.signal.aborted) return;
-          source.setData(data);
+          publishLayerSnapshot(source, data);
           setPointLayerStatus((previous) => ({
             ...previous,
             [kind]: kind === "heatTariffs" ? "" : pointLayerSummary(data),
@@ -2047,6 +2191,7 @@ export default function MapExplorer({
   const searchOpen = searchActive && query.trim().length >= 3;
   const toggleSources = () => {
     setSearchActive(false);
+    walk.setOpen(false);
     setSources(searchOpen || !sources);
     setLayers(false);
     setMeasure(null);
@@ -2057,6 +2202,7 @@ export default function MapExplorer({
     ? detail?.company?.name || selection.id
     : detail?.address?.label || selection?.id;
   const returnToSelection = () => {
+    walk.setOpen(false);
     setSearchActive(false);
     setLayers(false);
     setSources(false);
@@ -2066,21 +2212,25 @@ export default function MapExplorer({
   };
   const sidebar = useRef<HTMLDivElement>(null);
   const sidebarScroll = useRef<Record<string, number>>({});
-  const sidebarView = layers ? "layers" : sources ? "sources" : measure ? "measure"
+  const sidebarView = walk.open ? "walk" : layers ? "layers" : sources ? "sources" : measure ? "measure"
     : selection ? `${selection.kind}:${selection.id}`
     : place ? `place:${place.lng}:${place.lat}` : "empty";
   useLayoutEffect(() => {
     if (sidebar.current && !searchOpen) sidebar.current.scrollTop = sidebarScroll.current[sidebarView] ?? 0;
   }, [sidebarView, searchOpen]);
+  const mobilityOnly = !place && !object?.parcel && !object?.building &&
+    Object.keys(overlayDetails).length > 0 && Object.keys(overlayDetails).every(kind => isMobilityLayer(kind) || isCommunityLayer(kind));
+  const ObjectDetails = mobilityOnly ? "div" : "details";
   return (
     <MapInfoProvider>
     <main
       id="main"
-      className={`map-page${framed ? " map-page--framed" : ""}`}
+      className={`map-page${framed ? " map-page--framed" : ""}${historyCamera ? " map-page--history" : ""}`}
       ref={root}
       aria-label="Latvijas adreses un uzņēmumi kartē"
     >
-      <div ref={canvas} className="map-canvas" />
+      <div ref={canvas} className="map-canvas" inert={!!historyCamera} aria-hidden={historyCamera ? true : undefined} />
+      {historyCamera && historySidebar && <MapTimeMachine initialCamera={historyCamera} sidebar={historySidebar} onClose={closeHistory}/>}
       {!ready && !mapError && (
         <div className="map-loading" role="status">
           Ielādē karti…
@@ -2149,12 +2299,14 @@ export default function MapExplorer({
         </div>
 
       </div>
-      <MapHoverSurface selectionKey={`${layers}:${measure}:${sources}`} className="map-tools">
+      <MapHoverSurface selectionKey={`${!!historyCamera}:${layers}:${measure}:${sources}:${walk.open}`} className="map-tools map-tools--history">
         <button
-          aria-expanded={layers}
+          aria-expanded={!historyCamera && layers}
           onClick={() => {
+            setHistoryCamera(null);
             setSearchActive(false);
-            setLayers(searchOpen || !layers);
+            walk.setOpen(false);
+            setLayers(!!historyCamera || searchOpen || !layers);
             setSources(false);
             setMeasure(null);
             setPoints([]);
@@ -2165,12 +2317,14 @@ export default function MapExplorer({
           <span>Slāņi</span>
         </button>
         <button
-          aria-pressed={!!measure}
+          aria-pressed={!historyCamera && !!measure}
           onClick={() => {
+            setHistoryCamera(null);
             setSearchActive(false);
             setLayers(false);
             setSources(false);
-            setMeasure(searchOpen ? measure ?? "distance" : measure ? null : "distance");
+            walk.setOpen(false);
+            setMeasure(historyCamera || searchOpen ? measure ?? "distance" : measure ? null : "distance");
             setPoints([]);
     setMeasurementFinished(false);
           }}
@@ -2178,34 +2332,28 @@ export default function MapExplorer({
           <Ruler size={17} />
           <span>Mērīt</span>
         </button>
-        <button
-          onClick={async () => {
-            saveView();
-            try {
-              await navigator.clipboard.writeText(window.location.href);
-              setShared(true);
-              setTimeout(() => setShared(false), 2200);
-            } catch {
-              setMapError("Saite ir pārlūka adreses joslā — vari to nokopēt.");
-            }
-          }}
-        >
-          <Share2 size={17} />
-          <span>{shared ? "Nokopēts" : "Dalīties"}</span>
+        <button aria-pressed={!historyCamera && walk.open} onClick={() => {
+          setHistoryCamera(null);
+          setSearchActive(false);setLayers(false);setSources(false);setMeasure(null);setPoints([]);
+          if (walk.open && !historyCamera) walk.setOpen(false);
+          else walk.activate(place ? [place.lng,place.lat] : detail?.map_point ? [detail.map_point.longitude,detail.map_point.latitude] : undefined);
+        }}><Footprints size={17}/><span>15 min</span></button>
+        <button onClick={() => historyCamera ? closeHistory() : openHistory()} aria-label="Laika mašīna" aria-pressed={!!historyCamera} title="Laika mašīna — vietas vēsture" disabled={!ready}>
+          <History size={17}/><span>Laika mašīna</span>
         </button>
         {framed && (
           <button
             className="map-mobile-sources"
             aria-label="Dati un avoti"
             aria-expanded={sources}
-            onClick={toggleSources}
+            onClick={() => { setHistoryCamera(null); toggleSources(); }}
           >
             <Info size={17} />
             <span>Avoti</span>
           </button>
         )}
       </MapHoverSurface>
-      {framed && selection && (layers || sources || measure) && !searchOpen && (
+      {!historyCamera && framed && selection && (layers || sources || measure || walk.open) && !searchOpen && (
         <button
           className="map-selection-context"
           aria-label={`Atgriezties pie ${selection.kind === "company" ? "uzņēmuma" : "adreses"}: ${selectionTitle}`}
@@ -2245,14 +2393,18 @@ export default function MapExplorer({
             )}
           </MapHoverSurface>
         )}
-      <div className="map-sidebar-content" ref={sidebar} inert={searchOpen} onScroll={(event) => {
+      <div className="map-history-sidebar" ref={setHistorySidebar} hidden={!historyCamera} inert={searchOpen} />
+      <div className="map-sidebar-content" hidden={!!historyCamera} ref={sidebar} inert={searchOpen} onScroll={(event) => {
         if (!searchOpen) sidebarScroll.current[sidebarView] = event.currentTarget.scrollTop;
       }}>
       {layers && (
         <MapInfoProvider>
         <div className="map-layer-panel map-layer-frame">
         <MapHoverSurface className="map-layer-scroll">
-          <h2>Kartes slāņi</h2>
+          <div className="map-layer-heading">
+            <h2>Kartes slāņi</h2>
+            <button type="button" className="map-clear-layers" disabled={!hasActiveLayers} onClick={clearLayers}>Notīrīt slāņus</button>
+          </div>
           {layerError && <p role="alert">{layerError}</p>}
           <h3>Kartes skats</h3>
           <MapHoverSurface className="map-base-options" aria-label="Kartes fons">
@@ -2328,6 +2480,7 @@ export default function MapExplorer({
             const matching = overlayKinds.filter(
               (kind) =>
                 (!RIGA_NOISE_KINDS.some(noise => noise === kind) || kind === "noiseRiga") &&
+                (!INTERNET_KINDS.some(item => item === kind) || kind === "internetCoverage") &&
                 MAP_LAYERS[kind].group === group &&
                 `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? RIGA_NOISE_SOURCES.map(source => source.label).join(" ") + " nakts diennakts troksnis" : ""}`
                   .toLocaleLowerCase("lv")
@@ -2338,6 +2491,7 @@ export default function MapExplorer({
               <section className="map-layer-group" key={group}>
                 <h3>{group}</h3>
                 {matching.map((kind) => {
+                  if (kind === "internetCoverage") return <MapInternetControl key={kind} layers={overlays} onChange={setOverlays} zoom={zoom} />;
                   if (kind === "noiseRiga") return <MapNoiseControl key={kind} layers={overlays} onChange={next => { setLayerError(""); setOverlays(next); }} />;
                   const layer = MAP_LAYERS[kind];
                   return (
@@ -2369,6 +2523,23 @@ export default function MapExplorer({
                             {pointLayerStatus[kind]}
                           </p>
                         )}
+                      {isMobilityLayer(kind) && overlays[kind] && mobilityMetadata[kind] && (
+                        <p className="map-caption map-mobility-count">{mobilitySummary(mobilityMetadata[kind])}</p>
+                      )}
+                      {kind === "publicTransport" && overlays[kind] && (
+                        <div className="map-mobility-legend">
+                          <div>{TRANSIT_MODES.map(mode => <span key={mode.type}><i style={{background: mode.color}} aria-hidden="true" />{mode.label}</span>)}</div>
+                          {mobilityMetadata[kind]?.bounds && <button className="map-source-link" onClick={() => {
+                            const [west, south, east, north] = mobilityMetadata[kind].bounds!;
+                            map.current?.fitBounds([[west, south], [east, north]], {padding: 40, duration: 700, maxZoom: 12});
+                          }}>Rādīt Rīgas maršrutus ↗</button>}
+                        </div>
+                      )}
+                      {isCommunityLayer(kind) && overlays[kind] && <MapCommunityLegend kind={kind} metadata={communityMetadata[kind]} onLocate={() => {
+                        const bounds = communityMetadata[kind]?.bounds;
+                        if (bounds) map.current?.fitBounds([[bounds[0],bounds[1]],[bounds[2],bounds[3]]],{padding:40,duration:700,maxZoom:12});
+                        else map.current?.easeTo({center:[24.12,56.96],zoom:11,duration:700});
+                      }}/>}
                       {kind === "heatTariffs" && overlays[kind] && (
                         <div className="map-tariff-legend" aria-label="Siltuma tarifi, eiro par megavatstundu">
                           <div className="map-tariff-scale" aria-hidden="true" />
@@ -2383,6 +2554,8 @@ export default function MapExplorer({
                               ? "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju."
                               : layer.description}
                           </p>
+                          {isCommunityLayer(kind) && <MapCommunitySource kind={kind} metadata={communityMetadata[kind]} />}
+                          {isMobilityLayer(kind) && <MapMobilityInfo kind={kind} metadata={mobilityMetadata[kind]} />}
                           {layer.legendUrl &&
                             !(
                               kind === "forestStands" &&
@@ -2398,7 +2571,7 @@ export default function MapExplorer({
                                 />
                               </div>
                             )}
-                          <a
+                          {!isMobilityLayer(kind) && !isCommunityLayer(kind) && <a
                             href={
                               vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl
                             }
@@ -2406,7 +2579,7 @@ export default function MapExplorer({
                             rel="noreferrer"
                           >
                             Datu avots ↗
-                          </a>
+                          </a>}
                         </MapInfoItem>
                       )}
                     </div>
@@ -2433,6 +2606,7 @@ export default function MapExplorer({
         </div>
         </MapInfoProvider>
       )}
+      {walk.panel}
       {measure && (
         <section className="map-measure-panel" aria-label="Mērījums">
           <div className="map-search-types">
@@ -2502,7 +2676,7 @@ export default function MapExplorer({
       {place && !selection && !(object || objectBusy || objectError) && (
         <section
           className="map-detail-panel map-place-panel"
-          hidden={framed && (layers || sources || !!measure)}
+          hidden={framed && (layers || sources || !!measure || walk.open)}
           aria-label="Vietas analīze"
         >
           <button
@@ -2512,6 +2686,7 @@ export default function MapExplorer({
           >
             <X size={18} />
           </button>
+          <button className="map-history-shortcut" onClick={openHistory}><History size={15}/>Apskatīt vietas vēsturi</button>
           <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
           <MapInfoFooter />
         </section>
@@ -2519,7 +2694,7 @@ export default function MapExplorer({
       {(object || objectBusy || objectError) && !selection && (
         <section
           className="map-detail-panel"
-          hidden={framed && (layers || sources || !!measure)}
+          hidden={framed && (layers || sources || !!measure || walk.open)}
           aria-label="Informācija par vietu"
         >
           <button
@@ -2540,13 +2715,14 @@ export default function MapExplorer({
           </button>
           {place ? (
             <>
-              <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
+              <button className="map-history-shortcut" onClick={openHistory}><History size={15}/>Apskatīt vietas vēsturi</button>
+          <MapPropertyContext point={place} onSelectionChange={setPropertyFeature} />
                 </>
           ) : (
             <span className="map-eyebrow">Informācija par vietu</span>
           )}
-          <details className="map-legacy" open={!place}>
-            <summary>Kadastra un slāņu dati</summary>
+          <ObjectDetails className="map-legacy" {...(!mobilityOnly ? {open: !place} : {})}>
+            {!mobilityOnly && <summary>Kadastra un slāņu dati</summary>}
             {objectBusy && <p role="status">Ielādē objekta datus…</p>}
             {objectError && <p role="alert">{objectError}</p>}
             {object?.parcel && (
@@ -2624,10 +2800,10 @@ export default function MapExplorer({
                   <section className="map-object-section" key={kind}>
                     <h2>{MAP_LAYERS[kind].label}</h2>
                     {kind === "heatTariffs" && result.items.length === 1 && <p className="map-caption">Nav droši piesaistītu tarifu datu. Tas nenozīmē, ka nav centralizētās apkures.</p>}
-                    {result.items.length ? (
+                    {kind === "publicTransport" && result.items.length ? <MapTransitResults items={result.items} /> : result.items.length ? (
                       result.items.map((item) => (
                         <div key={item.id} className="map-planning-record">
-                          <h3>{item.title}</h3>
+                          {(!isMobilityLayer(kind) || item.title !== MAP_LAYERS[kind].label) && <h3>{item.title}</h3>}
                           <dl className="map-object-facts">
                             {item.facts.filter(fact => kind !== "heatTariffs" || !["SPRK publikācija", "VZD robežu versija", "Tarifa tvērums"].includes(fact.label)).map((fact) => (
                               <Fragment key={fact.label}>
@@ -2643,7 +2819,7 @@ export default function MapExplorer({
                               target="_blank"
                               rel="noreferrer"
                             >
-                              Atvērt dokumentu ↗
+                              {kind === "publicTransport" ? "Atvērt kustības sarakstu ↗" : isMobilityLayer(kind) ? "Atvērt OpenStreetMap ↗" : "Atvērt dokumentu ↗"}
                             </a>
                           )}
                         </div>
@@ -2659,12 +2835,17 @@ export default function MapExplorer({
                         avotā.
                       </p>
                     )}
+                    {isCommunityLayer(kind) && <MapInfoItem title={`${MAP_LAYERS[kind].label} · avots un precizitāte`} order={70}><p>{MAP_LAYERS[kind].description}</p><MapCommunitySource kind={kind} metadata={communityMetadata[kind]}/></MapInfoItem>}
+                    {isMobilityLayer(kind) && <MapInfoItem title={`${MAP_LAYERS[kind].label} · avots un aktualitāte`} order={70}>
+                      <p>{MAP_LAYERS[kind].description}</p>
+                      <MapMobilityInfo kind={kind} metadata={mobilityMetadata[kind]} />
+                    </MapInfoItem>}
                     {kind === "heatTariffs" && <MapInfoItem title="Siltuma tarifi · teritorijas un krāsu skala" order={70}>
                       <p>{MAP_LAYERS.heatTariffs.description}</p>
                       {result.items[0]?.facts.filter(fact => ["SPRK publikācija", "VZD robežu versija"].includes(fact.label)).map(fact => <p key={fact.label}>{fact.label}: {fact.value}</p>)}
                       <a href="https://data.gov.lv/dati/dataset/varis-atvertie-dati/resource/b643b1b3-223f-4394-9beb-18524f8b0b82" target="_blank" rel="noreferrer">Teritoriju robežas · VZD ↗</a>
                     </MapInfoItem>}
-                    <a
+                    {!isMobilityLayer(kind) && !isCommunityLayer(kind) && <a
                       className="map-source-link"
                       href={
                         vectorMetadata[kind]?.sourceUrl ??
@@ -2674,7 +2855,7 @@ export default function MapExplorer({
                       rel="noreferrer"
                     >
                       Datu avots ↗
-                    </a>
+                    </a>}
                   </section>
                 );
               })}
@@ -2686,10 +2867,10 @@ export default function MapExplorer({
               !objectError && (
                 <p>Šajā punktā ieslēgtajos slāņos objekts nav atrasts.</p>
               )}
-            <p className="map-caption">
+            {!mobilityOnly && <p className="map-caption">
               Avota dati var būt senāki par aktuālo situāciju. Kontūras
               neaizstāj robežu plānu.
-            </p>
+            </p>}
             {(object?.parcel || object?.building) && (
               <a
                 className="map-source-link"
@@ -2704,7 +2885,7 @@ export default function MapExplorer({
                 VZD · CC BY 4.0 ↗
               </a>
             )}
-          </details>
+          </ObjectDetails>
           <MapInfoFooter />
         </section>
       )}
@@ -2712,7 +2893,7 @@ export default function MapExplorer({
         <section
           id="map-selection-details"
           className="map-detail-panel"
-          hidden={framed && (layers || sources || !!measure)}
+          hidden={framed && (layers || sources || !!measure || walk.open)}
           aria-label={selection.kind === "company" ? "Izvēlētais uzņēmums" : "Izvēlētā adrese"}
           aria-busy={loading}
         >
@@ -2732,6 +2913,7 @@ export default function MapExplorer({
               detail?.company?.address ||
               "Ielādē adresi…"}
           </h1>
+          {detail?.map_point && <button className="map-history-shortcut" onClick={openHistory}><History size={15}/>Apskatīt vietas vēsturi</button>}
           {selection.kind === "company" && detail?.company?.name && (
             <p className="map-caption">
               Juridiskā adrese:{" "}
@@ -2912,10 +3094,10 @@ export default function MapExplorer({
       </div>
       </div>
       </div>
-      {(sources || (!layers && !selection && !place && !object && !objectBusy && !objectError)) && <button
+      {!historyCamera && (sources || (!layers && !selection && !place && !object && !objectBusy && !objectError)) && <button
         className="map-about"
         aria-expanded={sources}
-        onClick={toggleSources}
+        onClick={() => { setHistoryCamera(null); toggleSources(); }}
       >
         Dati un avoti
       </button>}

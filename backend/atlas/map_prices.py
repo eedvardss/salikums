@@ -18,7 +18,7 @@ from urllib.error import URLError
 import uuid
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response
+from fastapi.responses import Response, FileResponse
 from pyproj import Transformer
 from .map_market import _RESOURCES, _positive, _whole, _start, _source
 from .map_property_layers import _fetch_sql
@@ -165,6 +165,16 @@ def build(kind, today=None):
 def read_snapshot(kind, size, version):
     result = json.loads((ROOT / f'{kind}.json').read_bytes())[str(size)]
     return json.dumps(result,ensure_ascii=False,separators=(',',':')).encode()
+
+
+@router.get('/{kind}.json')
+def price_snapshot(kind: str):
+    if kind not in _RESOURCES:
+        raise HTTPException(404)
+    path = ROOT / f'{kind}.json'
+    if not path.is_file():
+        raise HTTPException(503, 'Price snapshot unavailable')
+    return FileResponse(path, media_type='application/json', headers={'Cache-Control': 'public, max-age=300'})
 
 
 @router.get('/{kind}/{size}.json')

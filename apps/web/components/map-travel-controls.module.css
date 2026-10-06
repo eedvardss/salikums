@@ -1,0 +1,10 @@
+
+.controls { margin-top: 20px; display: grid; gap: 18px; }
+.modes { display: flex; gap: 4px; padding: 4px; background: #eeece6; border-radius: 999px; }
+.modes button { display: flex; align-items: center; justify-content: center; gap: 8px; flex: 1; padding: 10px; border: 0; border-radius: 999px; background: transparent; font: inherit; cursor: pointer; color: #5b574e; }
+.modes button[aria-pressed="true"] { background: white; color: #202622; box-shadow: 0 2px 5px #00000015; }
+.duration { display: grid; gap: 8px; font-size: 13px; }
+.duration > span, .duration small { display: flex; justify-content: space-between; }
+.duration strong { font-variant-numeric: tabular-nums; color: #006dd4; }
+.duration input { width: 100%; margin: 0; accent-color: #0071e3; cursor: pointer; }
+.duration small { color: #83857d; font-size: 11px; }

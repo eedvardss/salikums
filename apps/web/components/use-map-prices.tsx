@@ -1,12 +1,17 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
+import {
+  createMapSnapshotCache,
+  createSnapshotPublisher,
+} from "@/lib/map-snapshots";
 import { MapInfoItem } from "./map-info";
 import styles from "./map-prices.module.css";
 
 type Kind = "apartment" | "land" | "house";
 type Data = GeoJSON.FeatureCollection<GeoJSON.Polygon> & {
   metadata: {
+    kind: Kind;
     cellSizeM: number;
     saleCount: number;
     fromDate: string;
@@ -24,9 +29,42 @@ const palettes = {
 const colors = ["#edf0be", "#b3d59b", "#60ad9b", "#367e96", "#354b7d"];
 const fmt = (value: number) =>
   value.toLocaleString("lv-LV", { maximumFractionDigits: 0 });
-const sizeForZoom = (zoom: number) =>
-  zoom < 8 ? 20000 : zoom < 11 ? 5000 : 1000;
+const size = 1000;
 const layerId = "sale-price-cells";
+
+type Bundle = Record<string, Data>;
+const snapshots = createMapSnapshotCache<Bundle>(async (url) => {
+  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error("Price snapshot unavailable");
+  const bundle = (await response.json()) as Bundle;
+  for (const size of [1000, 5000, 20000]) {
+    if (
+      bundle[size]?.type !== "FeatureCollection" ||
+      !Array.isArray(bundle[size]?.features)
+    )
+      throw new Error("Invalid price snapshot");
+  }
+  return bundle;
+});
+const combined = new WeakMap<Bundle, GeoJSON.FeatureCollection>();
+function combinedPrices(bundle: Bundle): GeoJSON.FeatureCollection {
+  let data = combined.get(bundle);
+  if (!data) {
+    data = {
+      type: "FeatureCollection",
+      features: Object.entries(bundle).flatMap(([size, collection]) =>
+        collection.features.map((feature) => ({
+          ...feature,
+          id: `${size}:${feature.id}`,
+          properties: { ...feature.properties, cellSizeM: Number(size) },
+        })),
+      ),
+    };
+    combined.set(bundle, data);
+  }
+  return data;
+}
+const publishPrices = createSnapshotPublisher<GeoJSON.FeatureCollection>();
 
 export function useMapPrices(map: maplibre.Map | null) {
   const [enabled, setEnabled] = useState(false);
@@ -47,108 +85,103 @@ export function useMapPrices(map: maplibre.Map | null) {
     else url.searchParams.delete("prices");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, [enabled, kind, restored]);
-  const [size, setSize] = useState(20000);
-  const [data, setData] = useState<Data | null>(null);
+  const [bundle, setBundle] = useState<Bundle | null>(null);
+  const data = bundle?.[size] ?? null;
+  const activeKind = data?.metadata.kind ?? kind;
   const [status, setStatus] = useState("");
   const [retry, setRetry] = useState(0);
   const popup = useRef<maplibre.Popup | null>(null);
   useEffect(() => {
-    if (!map) return;
-    const update = () => setSize(sizeForZoom(map.getZoom()));
-    update();
-    map.on("zoomend", update);
-    return () => {
-      map.off("zoomend", update);
-    };
-  }, [map]);
-  useEffect(() => {
-    setData(null);
     popup.current?.remove();
     if (!enabled) {
       setStatus("");
       return;
     }
-    const controller = new AbortController();
+    const url = `/api/v1/map/prices/${kind}.json`;
+    const cached = snapshots.peek(url);
+    if (cached) {
+      setBundle(cached);
+      setStatus("");
+      return;
+    }
+    let disposed = false;
     setStatus("Ielādē darījumu cenas…");
-    fetch(`/api/v1/map/prices/${kind}/${size}.json`, {
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        return (await response.json()) as Data;
-      })
+    void snapshots
+      .load(url)
       .then((value) => {
-        if (controller.signal.aborted) return;
-        setData(value);
-        setStatus(
-          value.features.length
-            ? ""
-            : "Šajā mērogā nav pietiekami daudz darījumu.",
-        );
+        if (!disposed) {
+          setBundle(value);
+          setStatus("");
+        }
       })
       .catch(() => {
-        if (!controller.signal.aborted)
-          setStatus("Cenu datus neizdevās ielādēt.");
+        if (!disposed) setStatus("Cenu datus neizdevās ielādēt.");
       });
-    return () => controller.abort();
-  }, [enabled, kind, size, retry]);
-  useEffect(() => {
-    if (!map) return;
-    const remove = () => {
-      if (map.getLayer(layerId)) map.removeLayer(layerId);
-      if (map.getLayer(layerId + "-border"))
-        map.removeLayer(layerId + "-border");
-      if (map.getSource(layerId)) map.removeSource(layerId);
+    return () => {
+      disposed = true;
     };
-    remove();
-    if (!enabled || !data) return;
-    const breaks = palettes[kind];
-    map.addSource(layerId, {
-      type: "geojson",
-      data,
-      attribution:
-        `<a href="${data.metadata.source.url}">VZD darījumi</a> · CC BY 4.0`,
-    });
-    const before = map
-      .getStyle()
-      .layers?.find((layer) => layer.type === "symbol")?.id;
-    map.addLayer(
-      {
-        id: layerId,
-        type: "fill",
-        source: layerId,
-        paint: {
-          "fill-color": [
-            "step",
-            ["get", "median"],
-            colors[0],
-            breaks[0],
-            colors[1],
-            breaks[1],
-            colors[2],
-            breaks[2],
-            colors[3],
-            breaks[3],
-            colors[4],
-          ],
-          "fill-opacity": 0.66,
+  }, [enabled, kind, retry]);
+
+  // Keep the same 1 km cells at every zoom; camera moves do not change
+  // the sample, request data or replace the installed source.
+  useEffect(() => {
+    if (!map || !bundle) return;
+    const breaks = palettes[activeKind];
+    const paint: maplibre.FillLayerSpecification["paint"] = {
+      "fill-color": [
+        "step",
+        ["get", "median"],
+        colors[0],
+        breaks[0],
+        colors[1],
+        breaks[1],
+        colors[2],
+        breaks[2],
+        colors[3],
+        breaks[3],
+        colors[4],
+      ],
+      "fill-opacity": 0.66,
+    };
+    const geometry = combinedPrices(bundle);
+    if (!map.getSource(layerId)) {
+      map.addSource(layerId, {
+        type: "geojson",
+        data: { type: "FeatureCollection", features: [] },
+        attribution:
+          '<a href="https://data.gov.lv">VZD darījumi</a> · CC BY 4.0',
+      });
+      const before = map
+        .getStyle()
+        .layers?.find((layer) => layer.type === "symbol")?.id;
+      map.addLayer(
+        { id: layerId, type: "fill", source: layerId, paint },
+        before,
+      );
+      map.addLayer(
+        {
+          id: layerId + "-border",
+          type: "line",
+          source: layerId,
+          paint: {
+            "line-color": "#ffffff",
+            "line-width": 0.7,
+            "line-opacity": 0.5,
+          },
         },
-      },
-      before,
-    );
-    map.addLayer(
-      {
-        id: layerId + "-border",
-        type: "line",
-        source: layerId,
-        paint: {
-          "line-color": "#ffffff",
-          "line-width": 0.7,
-          "line-opacity": 0.5,
-        },
-      },
-      before,
-    );
+        before,
+      );
+    }
+    publishPrices(map.getSource(layerId) as maplibre.GeoJSONSource, geometry);
+    map.setPaintProperty(layerId, "fill-color", paint!["fill-color"]);
+    for (const id of [layerId, layerId + "-border"]) {
+      map.setFilter(id, ["==", ["get", "cellSizeM"], size]);
+      map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
+    }
+  }, [map, enabled, bundle, activeKind, size]);
+
+  useEffect(() => {
+    if (!map || !enabled || !data) return;
     const click = (event: maplibre.MapMouseEvent) => {
       if (
         (event.originalEvent as MouseEvent & { priceMapSkip?: boolean })
@@ -165,7 +198,7 @@ export function useMapPrices(map: maplibre.Map | null) {
       const title = document.createElement("strong");
       title.textContent = `${fmt(Number(props.median))} €/m²`;
       const subtitle = document.createElement("span");
-      subtitle.textContent = `${names[kind]} · mediāna`;
+      subtitle.textContent = `${names[activeKind]} · mediāna`;
       const count = document.createElement("p");
       count.textContent = `${fmt(Number(props.count))} darījumi · ${size / 1000} × ${size / 1000} km`;
       const period = document.createElement("small");
@@ -180,9 +213,18 @@ export function useMapPrices(map: maplibre.Map | null) {
     return () => {
       map.off("click", click);
       popup.current?.remove();
-      remove();
     };
-  }, [map, enabled, data, kind, size]);
+  }, [map, enabled, data, activeKind, size]);
+
+  useEffect(
+    () => () => {
+      if (!map) return;
+      for (const id of [layerId, layerId + "-border"])
+        if (map.getLayer(id)) map.removeLayer(id);
+      if (map.getSource(layerId)) map.removeSource(layerId);
+    },
+    [map],
+  );
   const control = (
     <section className="map-layer-group">
       <h3>Darījumu cenas</h3>
@@ -233,19 +275,19 @@ export function useMapPrices(map: maplibre.Map | null) {
                     key={color}
                     title={
                       index === 0
-                        ? `< ${fmt(palettes[kind][0])} €/m²`
+                        ? `< ${fmt(palettes[activeKind][0])} €/m²`
                         : index === 4
-                          ? `≥ ${fmt(palettes[kind][3])} €/m²`
-                          : `${fmt(palettes[kind][index - 1])}–${fmt(palettes[kind][index])} €/m²`
+                          ? `≥ ${fmt(palettes[activeKind][3])} €/m²`
+                          : `${fmt(palettes[activeKind][index - 1])}–${fmt(palettes[activeKind][index])} €/m²`
                     }
                     style={{ background: color }}
                   />
                 ))}
               </div>
               <div className={styles.labels}>
-                <span>&lt; {fmt(palettes[kind][0])}</span>
+                <span>&lt; {fmt(palettes[activeKind][0])}</span>
                 <span>€/m²</span>
-                <span>≥ {fmt(palettes[kind][3])}</span>
+                <span>≥ {fmt(palettes[activeKind][3])}</span>
               </div>
               <p className="map-caption">
                 {size / 1000} × {size / 1000} km · vismaz 5 darījumi
@@ -267,8 +309,8 @@ export function useMapPrices(map: maplibre.Map | null) {
                 </p>
                 <p>
                   Šūnas ar mazāk nekā pieciem darījumiem nav iekrāsotas. Krāsa
-                  neapraksta katru īpašumu šūnā. Tuvinot mainās šūnu izmērs un
-                  izlase.
+                  neapraksta katru īpašumu šūnā. Visos tuvinājumos izmantotas
+                  vienas un tās pašas 1 × 1 km šūnas.
                 </p>
                 <p>
                   {fmt(data.metadata.saleCount)} ģeogrāfiski piesaistīti
@@ -290,5 +332,5 @@ export function useMapPrices(map: maplibre.Map | null) {
       )}
     </section>
   );
-  return control;
+  return { control, enabled, clear: () => setEnabled(false) };
 }

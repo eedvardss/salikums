@@ -63,3 +63,17 @@ def test_route_only_serves_supported_local_snapshots(tmp_path,monkeypatch):
     assert err.value.status_code==503
     with pytest.raises(HTTPException) as err: prices.prices('../secret',1000)
     assert err.value.status_code==404
+
+
+def test_bundle_endpoint_contains_all_resolutions_without_new_download(tmp_path, monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(prices, 'ROOT', tmp_path)
+    bundle = {str(size): {'type': 'FeatureCollection', 'features': [], 'metadata': {'cellSizeM': size}} for size in prices.SIZES}
+    (tmp_path / 'apartment.json').write_text(json.dumps(bundle))
+    app = FastAPI(); app.include_router(prices.router)
+    client = TestClient(app)
+    response = client.get('/api/v1/map/prices/apartment.json')
+    assert response.status_code == 200
+    assert response.json() == bundle
+    assert client.get('/api/v1/map/prices/unknown.json').status_code == 404

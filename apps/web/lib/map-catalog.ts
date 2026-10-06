@@ -14,6 +14,9 @@ import {
   inspectEnvironment,
   type EnvironmentLayerKind,
 } from "./map-environment";
+import { INTERNET_LAYERS } from "./map-internet";
+import { COMMUNITY_LAYERS } from "./map-community";
+import { MOBILITY_LAYERS } from "./map-mobility";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
 
 export type MapLayer = {
@@ -30,6 +33,7 @@ export type MapLayer = {
   inspectable?: boolean;
   type?: "geojson";
   dataUrl?: string;
+  dataScope?: "national";
   color?: string;
 };
 
@@ -38,9 +42,12 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...MAP_ENVIRONMENT,
   ...NATURE_OVERLAYS,
   ...PROPERTY_OVERLAYS,
+  ...MOBILITY_LAYERS,
+  ...COMMUNITY_LAYERS,
+  internetCoverage: INTERNET_LAYERS.internetCoverage,
   heatTariffs: {
-    type: "geojson", label: "Siltuma tarifi", group: "Mājokļa izmaksas", minzoom: 4,
-    dataUrl: "/api/v1/map/utilities/tariff-areas", color: "#a5783d",
+    type: "geojson", label: "Siltuma tarifi", group: "Mājokļa izmaksas", minzoom: 0,
+    dataUrl: "/api/v1/map/utilities/tariff-areas?zoom=13", dataScope: "national", color: "#a5783d",
     sourceUrl: "https://www.sprk.gov.lv/lv/tarifi-9", attribution: "SPRK · VZD CC BY 4.0",
     description: "SPRK tarifi piesaistīti VZD pilsētu un pagastu robežām pēc apdzīvotās vietas. Krāsa rāda augstāko publicēto tarifu teritorijā; uzraksts — diapazonu. Pelēks: nav droši piesaistītu datu. Robežas nav siltumtīkla pārklājums un neapliecina ēkas pieslēgumu.",
   },
@@ -52,6 +59,11 @@ export function inspectMapLayer(
   lat: number,
   signal: AbortSignal,
 ): Promise<OverlayInspection> {
+  if (kind === "internetCoverage")
+    return fetch(`/api/v1/map/internet/inspect/${kind}?lng=${lng}&lat=${lat}`, { signal }).then(async response => {
+      if (!response.ok) throw new Error("Ātruma datus pašlaik neizdevās pārbaudīt.");
+      return response.json();
+    });
   if (kind in MAP_OVERLAYS)
     return inspectOverlay(kind as MapOverlayKind, lng, lat, signal);
   if (kind in NATURE_OVERLAYS)

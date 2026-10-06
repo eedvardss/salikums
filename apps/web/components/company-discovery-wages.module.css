@@ -70,3 +70,7 @@ table.table th:last-child {
     font-size: 10px;
   }
 }
+
+.companyIdentity { display:flex; align-items:flex-start; gap:12px; }
+.companyIdentity > span { margin-top:1px; }
+.companyText { min-width:0; }

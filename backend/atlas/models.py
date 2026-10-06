@@ -189,6 +189,7 @@ class Vat(PublicModel):
     raw:dict[str,Any]
 
 class CompanyOverview(BaseModel):
+    web_presence:dict|None=None
     funding_count:int|None=None
     company:Company
     financials:list[Financial]
