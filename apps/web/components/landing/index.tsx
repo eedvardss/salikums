@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Menu, X } from "lucide-react";
+import { RecentCompanyList } from "../recent-companies";
 import { ResultsBody, SearchField } from "./search-panel";
 import { Segmented, useReveal } from "./segmented";
 import { useLandingSearch } from "./use-landing-search";
@@ -129,6 +130,8 @@ export default function Landing() {
               </Link>
             </nav>
           )}
+          {/* After the quick links, so appearing on hydration shifts nothing above it. */}
+          {!mounted && <RecentCompanyList />}
         </main>
         <div className={styles.footer}>
           <footer className="lp-footer">

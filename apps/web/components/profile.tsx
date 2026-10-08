@@ -49,6 +49,7 @@ import { companyTopics, registrySections } from "@/lib/company-topics";
 import entryStyles from "./feature-entry-points.module.css";
 import { useShownRows } from "./use-shown-rows";
 import { animateDialogOpen } from "./dialog-motion";
+import { useRecordCompanyView } from "./use-recent-companies";
 
 // Detail tabs render on demand, so their code loads with the first visit.
 const RelationshipGraph = dynamic(
@@ -289,6 +290,7 @@ export default function CompanyProfile({
   const { company, financials, people, taxes, vat, rating } = data,
     id = company.registration_number;
   const wages = data.wages || { latest: null, history: [] };
+  useRecordCompanyView(id, company.name);
   const types = [...new Set(financials.map((r) => r.type))];
   const [type, setType] = useState(
     types.find((t) => t === "UGP" || t === "individual") || types[0] || "",

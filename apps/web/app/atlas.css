@@ -195,6 +195,26 @@ input[type="number"]::-webkit-outer-spin-button {
 .preview-results [role="listbox"] {
   display: grid;
 }
+.site-search-recent {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 0 16px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+.site-search-recent + .preview-results {
+  margin-top: 2px;
+}
+.site-search-recent p {
+  margin: 0;
+}
+.site-search-recent .text-action {
+  min-height: 32px;
+  font-size: 13px;
+}
 .browse-controls {
   display: flex;
   align-items: center;

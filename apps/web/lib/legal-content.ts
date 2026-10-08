@@ -15,6 +15,8 @@ export type LegalDocument = {
 };
 
 const updatedAt = "2026-09-30";
+/** Privacy and cookies text changed when the recently viewed list was added. */
+const browserStorageUpdatedAt = "2026-10-09";
 const previewIdentity =
   "Šī ir vietnes izstrādes versija. Pirms publiskas palaišanas šeit jānorāda pakalpojuma sniedzēja un personas datu pārziņa identitāte, adrese un saziņas informācija.";
 const previewContact =
@@ -26,7 +28,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
     title: "Privātuma politika",
     description:
       "Kādus personas datus izmanto Salikums, kāpēc tos izmanto un kā īstenot savas tiesības.",
-    updatedAt,
+    updatedAt: browserStorageUpdatedAt,
     sections: [
       {
         id: "operator",
@@ -64,6 +66,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         title: "Apmeklētāju un saziņas dati",
         paragraphs: [
           "Lai atbildētu uz pieprasījumu, serveris apstrādā savienojuma un pieprasījuma datus. Tehniskos žurnālos var būt IP adrese, pieprasītā adrese, pieprasījuma laiks un atbildes kods. Meklēšanas teksts var būt daļa no pieprasījuma adreses. Neievadiet meklētājā privātus identifikatorus vai sensitīvu informāciju.",
+          "Nesen skatīto uzņēmumu sarakstu veido un glabā tikai jūsu pārlūks šajā ierīcē. Tas netiek nosūtīts mūsu serverim, nav sasaistīts ar kontu un netiek sinhronizēts starp ierīcēm. Personu profilu apmeklējumi sarakstā netiek ierakstīti. Sarakstu var notīrīt vai izslēgt; sīkāk tas aprakstīts sīkdatņu lapā.",
           "Sazinoties ar mums, jūs sniedzat atbildes adresi, pieprasījuma saturu un paša pievienotos materiālus. Sūtiet tikai konkrētā jautājuma izskatīšanai vajadzīgo informāciju; personas apliecinoša dokumenta kopija nav parasta prasība kļūdas paziņošanai.",
         ],
         links: [{ label: "Sīkdatnes un pārlūka glabātuve", href: "/cookies" }],
@@ -188,17 +191,25 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
     title: "Sīkdatnes un pārlūka glabātuve",
     description:
       "Kā vietne izmanto pārlūku un kādi izsekošanas rīki ir iespējoti.",
-    updatedAt,
+    updatedAt: browserStorageUpdatedAt,
     sections: [
       {
         id: "current",
         title: "Pašreizējā versija",
         paragraphs: [
-          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Nav ieviesta lietotņu iestatījumu glabāšana localStorage vai sessionStorage. Tādēļ nav izvēles loga piekrišanai neobligātai izsekošanai.",
+          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt (sīkāk zemāk); sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.",
           "Meklēšanas filtri var būt norādīti lapas adresē. Sadaļu, grafiku un izvēļņu stāvoklis tiek uzturēts atvērtās lapas darbībai. Pārlūka parastā satura kešatmiņa un pārlūkošanas vēsture nav reklāmas sīkdatnes.",
           "Servera tehniskie pieprasījumu dati ir atsevišķa datu apstrāde. Informācija par to ir privātuma politikā.",
         ],
         links: [{ label: "Privātuma politika", href: "/privacy" }],
+      },
+      {
+        id: "recent-companies",
+        title: "Nesen skatītie uzņēmumi",
+        paragraphs: [
+          "Atverot uzņēmuma profilu, pārlūks savā localStorage saglabā uzņēmuma reģistrācijas numuru, nosaukumu un apskates laiku, ne vairāk kā 10 pēdējiem uzņēmumiem. Sarakstu redzat sākumlapā un ātrās meklēšanas logā. Personu profilu apmeklējumi netiek ierakstīti.",
+          "Saraksts netiek nosūtīts mūsu serverim, netiek izmantots analītikai vai reklāmai un nav pieejams citās ierīcēs. Tas glabājas, līdz to notīrāt, izslēdzat vai pārlūkā dzēšat šīs vietnes datus; privātās pārlūkošanas logā pārlūks to parasti dzēš, aizverot logu. Izslēdzot vēsturi, saraksts tiek dzēsts, jauni ieraksti netiek veidoti un localStorage paliek tikai atzīme par šo izvēli.",
+        ],
       },
       {
         id: "third-parties",

@@ -4,6 +4,11 @@ import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
 import { animateDialogOpen } from "./dialog-motion";
 import { useCompanySuggestions } from "./use-company-suggestions";
+import { RecentViewTime } from "./recent-companies";
+import {
+  clearRecentCompanies,
+  useRecentCompanies,
+} from "./use-recent-companies";
 import { statusLabel } from "@/lib/format";
 
 export default function SiteSearch() {
@@ -49,6 +54,13 @@ export default function SiteSearch() {
     loading: busy,
     failed,
   } = useCompanySuggestions(query, 12, open);
+  // With an empty field, recently viewed companies stand in as the options.
+  const recent = useRecentCompanies();
+  const recentItems = !query.trim() && recent ? recent.items : [];
+  const options = (recentItems.length ? recentItems : items).map((item) =>
+    "id" in item ? item.id : item.registration_number,
+  );
+  const now = Date.now();
   useEffect(() => setActive(0), [open, query]);
   function choose(id: string) {
     setOpen(false);
@@ -97,12 +109,10 @@ export default function SiteSearch() {
                 ref={searchInput}
                 autoFocus
                 role="combobox"
-                aria-expanded={items.length > 0}
+                aria-expanded={options.length > 0}
                 aria-controls="site-search-results"
                 aria-activedescendant={
-                  items[active]
-                    ? `search-${items[active].registration_number}`
-                    : undefined
+                  options[active] ? `search-${options[active]}` : undefined
                 }
                 aria-autocomplete="list"
                 aria-label="Nosaukums vai reģistrācijas numurs"
@@ -111,27 +121,40 @@ export default function SiteSearch() {
                 onChange={(event) => setQuery(event.target.value)}
                 autoComplete="off"
                 onKeyDown={(event) => {
-                  if (!items.length) return;
+                  if (!options.length) return;
                   if (event.key === "ArrowDown" || event.key === "ArrowUp") {
                     event.preventDefault();
                     const next =
                       (active +
                         (event.key === "ArrowDown" ? 1 : -1) +
-                        items.length) %
-                      items.length;
+                        options.length) %
+                      options.length;
                     setActive(next);
                     document
-                      .getElementById(
-                        `search-${items[next].registration_number}`,
-                      )
+                      .getElementById(`search-${options[next]}`)
                       ?.scrollIntoView({ block: "nearest" });
-                  } else if (event.key === "Enter") {
+                  } else if (event.key === "Enter" && options[active]) {
                     event.preventDefault();
-                    choose(items[active].registration_number);
+                    choose(options[active]);
                   }
                 }}
               />
             </label>
+            {recentItems.length > 0 && (
+              <div className="site-search-recent">
+                <p>Nesen skatītie uzņēmumi</p>
+                <button
+                  type="button"
+                  className="text-action"
+                  onClick={() => {
+                    clearRecentCompanies();
+                    searchInput.current?.focus({ preventScroll: true });
+                  }}
+                >
+                  Notīrīt vēsturi
+                </button>
+              </div>
+            )}
             <div className="preview-results" aria-live="polite">
               {busy ? (
                 <p>Ielādē…</p>
@@ -143,8 +166,28 @@ export default function SiteSearch() {
               <div
                 role="listbox"
                 id="site-search-results"
-                aria-label="Atrasti uzņēmumi"
+                aria-label={
+                  recentItems.length
+                    ? "Nesen skatītie uzņēmumi"
+                    : "Atrasti uzņēmumi"
+                }
               >
+                {recentItems.map((item, index) => (
+                  <button
+                    role="option"
+                    id={`search-${item.id}`}
+                    aria-selected={active === index}
+                    key={item.id}
+                    onMouseEnter={() => setActive(index)}
+                    onClick={() => choose(item.id)}
+                  >
+                    <strong>{item.name}</strong>
+                    <span>
+                      {item.id} · skatīts{" "}
+                      <RecentViewTime item={item} now={now} />
+                    </span>
+                  </button>
+                ))}
                 {items.map((company, index) => (
                   <button
                     role="option"

@@ -12,9 +12,12 @@ const routes = [
 export default function LegalDocument({
   documentKey,
   children,
+  sectionControls,
 }: {
   documentKey: LegalDocumentKey;
   children?: React.ReactNode;
+  /** Interactive controls shown under a section's text, keyed by section id. */
+  sectionControls?: Record<string, React.ReactNode>;
 }) {
   const document = getLegalDocument(documentKey);
   return (
@@ -47,6 +50,7 @@ export default function LegalDocument({
             {section.paragraphs.map((paragraph, index) => (
               <p key={index}>{paragraph}</p>
             ))}
+            {sectionControls?.[section.id]}
             {section.links?.length && (
               <nav className="legal-nav" aria-label={section.title}>
                 {section.links.map((link) => (
