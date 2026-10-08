@@ -1,8 +1,11 @@
 """Read-only, same-year, sortable industry comparison."""
+
 import re
+
 from sqlalchemy import text
+
 from .db import engine
-from .discovery import ready
+from .discovery import INDUSTRY_CODE_SQL, ready
 from .domain import financial_view
 from .peer_benchmarks import peer_benchmarks
 
@@ -19,15 +22,23 @@ def present(row):
     else:
         result.update(turnover=None, profit_after_tax=None, employees=None, report_id=None)
     turnover, profit = result['turnover'], result['profit_after_tax']
-    result['margin'] = profit / turnover * 100 if profit is not None and turnover is not None and turnover > 0 else None
+    result['margin'] = (
+        profit / turnover * 100 if profit is not None and turnover is not None and turnover > 0 else None
+    )
     return result
 
 
 def select_peers(rows, turnover, sort, direction, similar):
     # A size range remains a filter; column sorting applies to the full filtered set.
     if similar:
-        rows = [r for r in rows if turnover is not None and turnover > 0
-                and r['turnover'] is not None and turnover / 2 <= r['turnover'] <= turnover * 2]
+        rows = [
+            r
+            for r in rows
+            if turnover is not None
+            and turnover > 0
+            and r['turnover'] is not None
+            and turnover / 2 <= r['turnover'] <= turnover * 2
+        ]
     sign = -1 if direction == 'desc' else 1
     return sorted(rows, key=lambda r: (r[sort] is None, sign * (r[sort] or 0), r['registration_number']))
 
@@ -53,10 +64,16 @@ def rank_population(company, peers, sort, direction, similar, company_eligible=T
 
 
 def load(reg, year, scope='class', sort='turnover', direction='desc', similar=False, offset=0):
-    if (not re.fullmatch(r'\d{11}', reg) or not 1900 <= year <= 2200
-            or scope not in ('division', 'class') or sort not in SORTS
-            or direction not in ('asc', 'desc') or not isinstance(similar, bool)
-            or not isinstance(offset, int) or not 0 <= offset <= 1000000):
+    if (
+        not re.fullmatch(r'\d{11}', reg)
+        or not 1900 <= year <= 2200
+        or scope not in ('division', 'class')
+        or sort not in SORTS
+        or direction not in ('asc', 'desc')
+        or not isinstance(similar, bool)
+        or not isinstance(offset, int)
+        or not 0 <= offset <= 1000000
+    ):
         raise ValueError('Invalid industry query')
     with engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
@@ -67,31 +84,60 @@ def load(reg, year, scope='class', sort='turnover', direction='desc', similar=Fa
         columns = 'c.registration_number,c.name,c.industry,c.industry_year,c.status,r.metadata,r.income'
         joins = '''FROM discovery_companies c
           LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
-          LEFT JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id'''
-        own = conn.execute(text(f'SELECT {columns} {joins} WHERE c.registration_number=:reg'), {'reg': reg, 'year': year}).mappings().first()
+          LEFT JOIN financial_reports r
+            ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id'''
+        own = (
+            conn.execute(
+                text(f'SELECT {columns} {joins} WHERE c.registration_number=:reg'), {'reg': reg, 'year': year}
+            )
+            .mappings()
+            .first()
+        )
         if own is None:
             return None
         company = dict(present(own), rank=None)
         industry = (own['industry'] or '').replace('.', '')
         prefix = industry[:2] if scope == 'division' else industry
-        response = dict(company=company, items=[], total=0, ranked_total=0, year=year, industry=prefix,
-                        snapshot_at=snapshot.isoformat(), offset=offset, has_more=False,
-                        sort=sort, direction=direction, similar=similar)
+        response = dict(
+            company=company,
+            items=[],
+            total=0,
+            ranked_total=0,
+            year=year,
+            industry=prefix,
+            snapshot_at=snapshot.isoformat(),
+            offset=offset,
+            has_more=False,
+            sort=sort,
+            direction=direction,
+            similar=similar,
+        )
         response['benchmarks'] = peer_benchmarks([], company)
         if not re.fullmatch(r'\d{2,4}', industry):
             return dict(response, reason='missing_industry')
         params = {'reg': reg, 'year': year, 'industry': prefix + '%' if scope == 'division' else prefix}
         operator = 'LIKE' if scope == 'division' else '='
-        condition = f"c.registration_number<>:reg AND c.status='active' AND replace(c.industry,'.','') {operator} :industry AND r.source_id IS NOT NULL"
+        condition = f"""c.registration_number<>:reg AND c.status='active'
+            AND {INDUSTRY_CODE_SQL} {operator} :industry AND r.source_id IS NOT NULL"""
         raw = conn.execute(text(f'SELECT {columns} {joins} WHERE {condition}'), params).mappings()
         eligible = own['status'] == 'active' and company['report_id'] is not None
         company, rows, ranked_total = rank_population(
-            company, [present(r) for r in raw], sort, direction, similar, eligible)
-        response.update(company=company, ranked_total=ranked_total, total=len(rows),
-                        items=rows[offset:offset + PAGE_SIZE], has_more=offset + PAGE_SIZE < len(rows),
-                        benchmarks=peer_benchmarks(rows, company))
+            company, [present(r) for r in raw], sort, direction, similar, eligible
+        )
+        response.update(
+            company=company,
+            ranked_total=ranked_total,
+            total=len(rows),
+            items=rows[offset : offset + PAGE_SIZE],
+            has_more=offset + PAGE_SIZE < len(rows),
+            benchmarks=peer_benchmarks(rows, company),
+        )
         if company['rank'] is None:
             response['company_rank_reason'] = (
-                'inactive' if own['status'] != 'active' else
-                'missing_report' if company['report_id'] is None else 'missing_size_reference')
+                'inactive'
+                if own['status'] != 'active'
+                else 'missing_report'
+                if company['report_id'] is None
+                else 'missing_size_reference'
+            )
         return response

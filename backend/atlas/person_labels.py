@@ -2,8 +2,11 @@
 
 Run: python -m atlas.person_labels
 """
+
 from types import SimpleNamespace
+
 import psycopg
+
 from .db import psycopg_url
 from .person_identity import normalize_display_labels
 
@@ -16,9 +19,13 @@ def main():
         records = [SimpleNamespace(reference=r[0], forename=r[1], surname=r[2]) for r in rows]
         resolved = {r[0]: {'display_name': r[3], 'match_method': r[4]} for r in rows}
         normalize_display_labels(records, resolved)
-        updates = [(r[0], resolved[r[0]]['display_name']) for r in rows
-                   if resolved[r[0]]['display_name'] != r[3]]
-        conn.execute('CREATE TEMP TABLE person_label_updates (reference text PRIMARY KEY,display_name text) ON COMMIT DROP')
+        updates = [
+            (r[0], resolved[r[0]]['display_name']) for r in rows if resolved[r[0]]['display_name'] != r[3]
+        ]
+        conn.execute(
+            '''CREATE TEMP TABLE person_label_updates (reference text PRIMARY KEY,display_name text)
+            ON COMMIT DROP'''
+        )
         with conn.cursor().copy('COPY person_label_updates FROM STDIN') as copy:
             for update in updates:
                 copy.write_row(update)

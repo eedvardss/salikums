@@ -4,11 +4,12 @@ The public files contain paid VSAOI, not declared wages. Dividing those cash
 payments by the standard combined contribution rate is an estimate only; it
 does not resolve payroll timing, different insurance rates or minimum top-ups.
 """
+
 import calendar
 import re
 from collections import defaultdict
 from datetime import date
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import bindparam, text
 
@@ -77,21 +78,31 @@ def _point(row, kind, period, snapshot_at, sources):
         status = 'negative_contributions'
     else:
         status = 'estimated'
-        estimate = rounded(Decimal(str(contributions)) / rate / Decimal(str(employees)) / (3 if quarter else 12))
+        estimate = rounded(
+            Decimal(str(contributions)) / rate / Decimal(str(employees)) / (3 if quarter else 12)
+        )
     return {
         'period': f'{year}-Q{quarter}' if quarter else str(year),
-        'period_kind': kind, 'year': year, 'quarter': quarter,
+        'period_kind': kind,
+        'year': year,
+        'quarter': quarter,
         'period_start': date(year, first_month, 1).isoformat(),
         'period_end': date(year, last_month, calendar.monthrange(year, last_month)[1]).isoformat(),
         'months': 3 if quarter else 12,
-        'estimated_monthly_gross_eur': estimate, 'status': status,
-        'employees': employees, 'social_insurance_paid_eur': contributions,
+        'estimated_monthly_gross_eur': estimate,
+        'status': status,
+        'employees': employees,
+        'social_insurance_paid_eur': contributions,
         'standard_contribution_rate': float(rate) if rate is not None else None,
-        'change_from': None, 'change_amount_eur': None, 'change_percent': None,
+        'change_from': None,
+        'change_amount_eur': None,
+        'change_percent': None,
         'source': 'VID samaksātie nodokļi',
         'source_url': clean(source.get('url')) or SOURCE_URLS[table],
         'source_observed_at': clean(source.get('observed_at')),
-        'snapshot_at': snapshot_at, 'method': METHOD, 'method_source_url': RATE_SOURCE,
+        'snapshot_at': snapshot_at,
+        'method': METHOD,
+        'method_source_url': RATE_SOURCE,
     }
 
 
@@ -116,12 +127,19 @@ def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
         inputs = {(entry['employees'], entry['social_insurance_paid_eur']) for entry in entries}
         if len(inputs) > 1:
             # Source IDs are occurrence IDs, not a reliable revision sequence.
-            point.update(status='conflicting_records', estimated_monthly_gross_eur=None,
-                         employees=None, social_insurance_paid_eur=None)
+            point.update(
+                status='conflicting_records',
+                estimated_monthly_gross_eur=None,
+                employees=None,
+                social_insurance_paid_eur=None,
+            )
         points[key] = point
     for (kind, year, quarter), point in points.items():
-        previous_key = ('annual', year - 1, None) if kind == 'annual' else (
-            'quarter', year if quarter > 1 else year - 1, quarter - 1 if quarter > 1 else 4)
+        previous_key = (
+            ('annual', year - 1, None)
+            if kind == 'annual'
+            else ('quarter', year if quarter > 1 else year - 1, quarter - 1 if quarter > 1 else 4)
+        )
         previous = points.get(previous_key)
         if previous is None:
             continue
@@ -132,9 +150,14 @@ def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
             point['change_amount_eur'] = rounded(change)
             if baseline > 0:
                 point['change_percent'] = rounded(change / Decimal(str(baseline)) * 100)
-    history = sorted(points.values(), key=lambda p: (p['period_end'], p['period_kind'] == 'quarter'), reverse=True)
-    return {'latest': history[0] if history else None, 'history': history,
-            'invalid_period_records': invalid_period_records}
+    history = sorted(
+        points.values(), key=lambda p: (p['period_end'], p['period_kind'] == 'quarter'), reverse=True
+    )
+    return {
+        'latest': history[0] if history else None,
+        'history': history,
+        'invalid_period_records': invalid_period_records,
+    }
 
 
 def latest_for_companies(conn, company_numbers, snapshot_at):
@@ -153,12 +176,20 @@ def latest_for_companies(conn, company_numbers, snapshot_at):
     FROM source_records r LEFT JOIN source_info i ON i.table_name=r.table_name
     WHERE r.company_number IN :numbers AND r.table_name IN :tables
     ORDER BY r.company_number,r.table_name,r.source_id''').bindparams(
-        bindparam('numbers', expanding=True), bindparam('tables', expanding=True))
+        bindparam('numbers', expanding=True), bindparam('tables', expanding=True)
+    )
     grouped = defaultdict(lambda: defaultdict(list))
     sources = {}
     for row in conn.execute(query, {'numbers': numbers, 'tables': [ANNUAL_TAX, QUARTERLY_TAX]}).mappings():
         grouped[row['company_number']][row['table_name']].append(row['data'])
-        sources[row['table_name']] = {'name': row['table_name'], 'url': row['source_url'],
-                                      'observed_at': row['source_observed_at']}
-    return {company: wage_history(grouped[company][ANNUAL_TAX], grouped[company][QUARTERLY_TAX],
-                                  snapshot_at, sources.values())['latest'] for company in numbers}
+        sources[row['table_name']] = {
+            'name': row['table_name'],
+            'url': row['source_url'],
+            'observed_at': row['source_observed_at'],
+        }
+    return {
+        company: wage_history(
+            grouped[company][ANNUAL_TAX], grouped[company][QUARTERLY_TAX], snapshot_at, sources.values()
+        )['latest']
+        for company in numbers
+    }

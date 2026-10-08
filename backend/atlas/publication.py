@@ -4,6 +4,7 @@ These switches record an operator's separate approval decisions. They do not
 replace a lawful basis, source-reuse rights, a DPIA, or a working rights process.
 Local development stays usable; a declared public deployment fails closed.
 """
+
 import os
 
 

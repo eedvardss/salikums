@@ -3,6 +3,7 @@
 Catalogue registration verifies the artwork, not permission for public reuse.
 Unreviewed symbols remain development previews. Company data is never edited.
 """
+
 import argparse
 import hashlib
 import html
@@ -11,9 +12,9 @@ import re
 import shutil
 import ssl
 import subprocess
-from io import BytesIO
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import urlopen
@@ -30,18 +31,38 @@ def fetch(url):
     except URLError as error:
         # System TLS can handle missing Python issuers or a stalled handshake.
         # Curl still verifies the certificate; never bypass TLS verification.
-        if not isinstance(error.reason, (ssl.SSLCertVerificationError, TimeoutError)) or not shutil.which("curl"):
+        if not isinstance(error.reason, (ssl.SSLCertVerificationError, TimeoutError)) or not shutil.which(
+            "curl"
+        ):
             raise
-        return subprocess.run([shutil.which("curl"), "--fail", "--location", "--silent",
-                               "--show-error", "--max-time", "30", "--url", url],
-                              check=True, capture_output=True, timeout=35).stdout
+        return subprocess.run(
+            [
+                shutil.which("curl"),
+                "--fail",
+                "--location",
+                "--silent",
+                "--show-error",
+                "--max-time",
+                "30",
+                "--url",
+                url,
+            ],
+            check=True,
+            capture_output=True,
+            timeout=35,
+        ).stdout
 
 
 def catalogue_cards(content):
     pattern = r'<a href="(/emblem/details/\d+)">\s*<img alt="([^"]*)" src="([^"]*)"'
-    return [{"source_url": CATALOGUE + path, "title": html.unescape(title),
-             "image_url": CATALOGUE + html.unescape(image)}
-            for path, title, image in re.findall(pattern, content)]
+    return [
+        {
+            "source_url": CATALOGUE + path,
+            "title": html.unescape(title),
+            "image_url": CATALOGUE + html.unescape(image),
+        }
+        for path, title, image in re.findall(pattern, content)
+    ]
 
 
 def load_catalogue():
@@ -53,8 +74,12 @@ def load_catalogue():
     if last > 200:
         raise ValueError("Unexpected catalogue pagination")
     with ThreadPoolExecutor(max_workers=4) as pool:
-        contents = list(pool.map(lambda page: fetch(
-            f"{CATALOGUE}/emblem?page={page}&orderBy=nameasc&listtype=grid").decode(), range(2, last + 1)))
+        contents = list(
+            pool.map(
+                lambda page: fetch(f"{CATALOGUE}/emblem?page={page}&orderBy=nameasc&listtype=grid").decode(),
+                range(2, last + 1),
+            )
+        )
     records = catalogue_cards(first)
     for content in contents:
         cards = catalogue_cards(content)
@@ -91,10 +116,13 @@ def match_record(name, records, ambiguous):
 
 
 def ambiguous_locations():
-    from atlas.db import engine
     from sqlalchemy import text
+
+    from atlas.db import engine
+
     with engine().connect() as connection:
-        rows = connection.execute(text("""
+        rows = connection.execute(
+            text("""
             SELECT trim(data->>'Juridiska_adrese_ATVK_nosaukums') AS name,
                    array_agg(DISTINCT data->>'Juridiska_adrese_ATVK_kods') AS codes
             FROM source_records
@@ -104,7 +132,8 @@ def ambiguous_locations():
                   WHERE table_name = 'pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata')
             GROUP BY 1
             HAVING count(DISTINCT data->>'Juridiska_adrese_ATVK_kods') > 1
-        """))
+        """)
+        )
         return {row.name: row.codes for row in rows}
 
 
@@ -145,7 +174,11 @@ def extract_pdf_artwork(payload, selection):
 
 def download_artwork(source, cached_sources, assets, cached_at):
     cached = cached_sources.get(source["name"])
-    if cached and cached["image_url"] == source["image_url"] and cached.get("pdf_image") == source.get("pdf_image"):
+    if (
+        cached
+        and cached["image_url"] == source["image_url"]
+        and cached.get("pdf_image") == source.get("pdf_image")
+    ):
         filename = cached["file"]
         if Path(filename).name != filename:
             raise ValueError("Invalid cached asset path")
@@ -161,20 +194,26 @@ def download_artwork(source, cached_sources, assets, cached_at):
         if source.get("pdf_image"):
             payload = extract_pdf_artwork(payload, source["pdf_image"])
         image_extension(payload)
-        return payload, datetime.now(timezone.utc).isoformat()
+        return payload, datetime.now(UTC).isoformat()
     except Exception as error:
-        raise RuntimeError(f'Artwork download failed for {source["name"]} '
-                           f'({source["image_url"]}): {error}') from error
+        raise RuntimeError(
+            f'Artwork download failed for {source["name"]} ({source["image_url"]}): {error}'
+        ) from error
 
 
 def cached_districts(source, cached, names, symbol):
     previous = next((item for item in cached.get("sources", []) if item["name"] == source["name"]), {})
-    if (previous.get("districts_source") != source["districts_source"]
-            or previous.get("image_url") != source["image_url"]):
+    if (
+        previous.get("districts_source") != source["districts_source"]
+        or previous.get("image_url") != source["image_url"]
+    ):
         return None
     prefix = source["name"] + " · "
-    districts = [(name, place["label"]) for name, place in cached.get("places", {}).items()
-                 if name != source["name"] and place["symbol"] == symbol and place["label"].startswith(prefix)]
+    districts = [
+        (name, place["label"])
+        for name, place in cached.get("places", {}).items()
+        if name != source["name"] and place["symbol"] == symbol and place["label"].startswith(prefix)
+    ]
     if len(districts) != 6 or any(name not in names or label != prefix + name for name, label in districts):
         return None
     return districts
@@ -183,10 +222,16 @@ def cached_districts(source, cached, names, symbol):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalogue-cache", type=Path, help="Previously retrieved official catalogue JSON")
-    parser.add_argument("--reuse-existing-assets", action="store_true",
-                        help="Reuse matching local originals after hash/signature verification; preserve their retrieval dates")
-    parser.add_argument("--artwork-cache", type=Path,
-                        help="Additional verified artwork metadata; referenced hashed files must exist in the local asset folder")
+    parser.add_argument(
+        "--reuse-existing-assets",
+        action="store_true",
+        help="Reuse matching local originals after hash/signature verification; preserve their retrieval dates",
+    )
+    parser.add_argument(
+        "--artwork-cache",
+        type=Path,
+        help="Additional verified artwork metadata; referenced hashed files must exist in the local asset folder",
+    )
     parser.add_argument("--api", default="http://127.0.0.1:8100")
     args = parser.parse_args()
     records = json.loads(args.catalogue_cache.read_text()) if args.catalogue_cache else load_catalogue()
@@ -213,16 +258,27 @@ def main():
             cached_sources[source["name"]] = source
     places, sources, files = {}, [], {}
     with ThreadPoolExecutor(max_workers=4) as pool:
-        payloads = list(pool.map(lambda source: download_artwork(source, cached_sources, assets,
-                                                                cached.get("retrieved_at")), selected.values()))
-    for source, (payload, artwork_retrieved_at) in zip(selected.values(), payloads):
+        payloads = list(
+            pool.map(
+                lambda source: download_artwork(source, cached_sources, assets, cached.get("retrieved_at")),
+                selected.values(),
+            )
+        )
+    for source, (payload, artwork_retrieved_at) in zip(selected.values(), payloads, strict=True):
         digest = hashlib.sha256(payload).hexdigest()
         filename = digest[:16] + "." + image_extension(payload)
-        entry = {"label": source["name"], "symbol": "/location-symbols/" + filename,
-                 "public_use": source["public_use"]}
+        entry = {
+            "label": source["name"],
+            "symbol": "/location-symbols/" + filename,
+            "public_use": source["public_use"],
+        }
         places[source["name"]] = entry
         if source.get("districts_source"):
-            districts = cached_districts(source, cached, names, entry["symbol"]) if args.reuse_existing_assets else None
+            districts = (
+                cached_districts(source, cached, names, entry["symbol"])
+                if args.reuse_existing_assets
+                else None
+            )
             if districts is None:
                 content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
                 match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.S)
@@ -235,18 +291,24 @@ def main():
             for district, label in districts:
                 places[district] = {**entry, "label": label}
         files[filename] = payload
-        sources.append({**source, "file": filename, "sha256": digest,
-                        "artwork_retrieved_at": artwork_retrieved_at})
+        sources.append(
+            {**source, "file": filename, "sha256": digest, "artwork_retrieved_at": artwork_retrieved_at}
+        )
     result = {
-        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "generated_at": datetime.now(UTC).isoformat(),
         "catalogue_input": "cached_snapshot" if args.catalogue_cache else "remote",
-        "catalogue_url": CATALOGUE + "/emblem", "sources": sources, "places": places,
+        "catalogue_url": CATALOGUE + "/emblem",
+        "sources": sources,
+        "places": places,
         "pending_sources": pending,
-        "coverage": {"options": len(names), "matched": sum(name in places for name in names),
-                     "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
-                     "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
-                     "unmatched": [name for name in names if name not in places],
-                     "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names}},
+        "coverage": {
+            "options": len(names),
+            "matched": sum(name in places for name in names),
+            "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
+            "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
+            "unmatched": [name for name in names if name not in places],
+            "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names},
+        },
     }
     # Stage all network reads and validation before replacing the manifest.
     assets.mkdir(parents=True, exist_ok=True)
@@ -255,8 +317,12 @@ def main():
     staged = manifest.with_suffix(".json.tmp")
     staged.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
     staged.replace(manifest)
-    print(f'Imported {len(sources)} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered')
-    print(f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}')
+    print(
+        f'Imported {len(sources)} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered'
+    )
+    print(
+        f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}'
+    )
     print("Unmatched: " + ", ".join(result["coverage"]["unmatched"]))
 
 

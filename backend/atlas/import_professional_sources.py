@@ -5,17 +5,20 @@ python -m atlas.import_professional_sources lad
 python -m atlas.import_professional_sources vid --company 40103900008
 No network requests occur during normal person search or page rendering.
 """
+
 import argparse
 import json
 import time
 
 import psycopg
+
 from .db import psycopg_url
 from .professional_importer import publish_source_snapshot
 
 
 def refresh_surveyors():
     from .additional_professional_sources import fetch_additional_snapshot
+
     snapshot = fetch_additional_snapshot(('lmb',))
     if not snapshot['professional_profiles']:
         return {'status': 'unavailable', 'diagnostics': snapshot['diagnostics']}
@@ -25,7 +28,11 @@ def refresh_surveyors():
 
 
 def refresh_accountants(numbers):
-    from .regulated_professional_sources import corporate_number, lookup_company_accountants
+    from .regulated_professional_sources import (
+        corporate_number,
+        lookup_company_accountants,
+    )
+
     numbers = list(dict.fromkeys(corporate_number(number) for number in numbers))
     if not 1 <= len(numbers) <= 10:
         raise ValueError('Provide between 1 and 10 explicit company numbers')
@@ -54,7 +61,8 @@ def main():
     if args.source != 'vid' and args.company:
         parser.error('--company applies only to VID')
     if args.source == 'lad':
-        from .livestock_source import fetch_snapshot, PREFIX
+        from .livestock_source import PREFIX, fetch_snapshot
+
         snapshot = fetch_snapshot()
         with psycopg.connect(psycopg_url()) as conn:
             result = {'status': 'imported', 'counts': publish_source_snapshot(conn, snapshot, (PREFIX,))}

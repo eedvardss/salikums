@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from atlas.api import app
+from atlas import industry_catalogue
 from atlas import universal_search as search
 from atlas.publication import PublicationUnavailable
 
@@ -90,9 +91,13 @@ def test_projection_excludes_source_data_and_keeps_person_names_separate():
 
 
 def test_industry_search_accepts_dotless_codes_and_latvian_diacritics(monkeypatch):
-    monkeypatch.setattr(search, "catalogue", lambda: {"6920": {"name": "Grāmatvedība"}, "6110": {"name": "Telekomunikācijas"}})
-    assert search.industries("gramatvediba", 20, 0)["items"][0]["code"] == "6920"
-    assert search.industries("69.20", 20, 0)["total"] == 1
+    monkeypatch.setattr(industry_catalogue, "catalogue", lambda: {"6920": {"name": "Grāmatvedība"}, "6110": {"name": "Telekomunikācijas"}})
+    industry_catalogue.search_entries.cache_clear()
+    try:
+        assert search.industries("gramatvediba", 20, 0)["items"][0]["code"] == "6920"
+        assert search.industries("69.20", 20, 0)["total"] == 1
+    finally:
+        industry_catalogue.search_entries.cache_clear()
 
 
 def test_address_links_to_registered_company_context_not_property_ownership():

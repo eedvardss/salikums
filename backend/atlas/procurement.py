@@ -6,6 +6,7 @@ and the buyer/supplier copies. Counts are never unique awards or money received.
 Only counterparties independently present in ``companies`` are exposed. EIS
 counterparty names/codes and unrelated source fields are not public projections.
 """
+
 import math
 import re
 from datetime import datetime
@@ -15,16 +16,21 @@ from urllib.parse import urlsplit
 from sqlalchemy import text
 
 from .db import engine
-from .domain import clean, search_text
+from .domain import clean, contains_pattern, public_name_sql
 from .publication import require_publication
 
 SOURCE_URL = "https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa"
 # IUB's PVS and e-form publication hosts, verified against its official system
 # guidance and published notices on 2026-09-30. Keep exact hosts, not *.iub.gov.lv.
 # https://www.iub.gov.lv/lv/informacijas-sistemas-pvs-eis-ecertis
-IUB_PUBLICATION_HOSTS = frozenset({
-    "iub.gov.lv", "www.iub.gov.lv", "pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv",
-})
+IUB_PUBLICATION_HOSTS = frozenset(
+    {
+        "iub.gov.lv",
+        "www.iub.gov.lv",
+        "pvs.iub.gov.lv",
+        "eformsb.pvs.iub.gov.lv",
+    }
+)
 ROLES = {"buyer": "Pasūtītājs", "supplier": "Piegādātājs"}
 MAX_LIMIT = 50
 MAX_OFFSET = 100_000
@@ -37,12 +43,6 @@ COVERAGE_NOTE = (
     "iestādes un ārvalstu darījuma puses netiek identificētas. "
     "Vietējās kopijas datums neapliecina aktuālo iepirkuma stāvokli."
 )
-
-
-def literal_pattern(value):
-    """Latvian-aware literal substring, never a user-supplied LIKE pattern."""
-    term = search_text(value)
-    return "%" + term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 def source_date(value):
@@ -134,41 +134,76 @@ def present(row):
         "initial_currency": clean(data.get("Sakotneja_liguma_summas_valuta")),
         "source_id": source_id,
         "source_file": clean(data.get("source_file")),
-        "source_url": official_url(data.get("Hipersaite_EIS_kura_pieejams_zinojums"), {"eis.gov.lv", "www.eis.gov.lv"}) or SOURCE_URL,
+        "source_url": official_url(
+            data.get("Hipersaite_EIS_kura_pieejams_zinojums"), {"eis.gov.lv", "www.eis.gov.lv"}
+        )
+        or SOURCE_URL,
         "iub_url": official_url(data.get("Hipersaite_uz_IUB_publikaciju"), IUB_PUBLICATION_HOSTS),
     }
 
 
 # CSV clean() strips surrounding whitespace, including tabs. PostgreSQL's
 # default btrim removes only ASCII spaces; use the source whitespace explicitly.
-_WHITESPACE = r"E' \t\n\r\f' || chr(11) || chr(160)"
-_BUYER_NUMBER = f"btrim(r.data->>'Pasutitaja_registracijas_numurs', {_WHITESPACE})"
-_SUPPLIER_NUMBER = f"btrim(r.data->>'Uzvaretaja_registracijas_numurs', {_WHITESPACE})"
-_SUPPLIER_COUNTRY = f"btrim(r.data->>'Uzvaretaja_valsts', {_WHITESPACE})"
-_FROM = f"""
-    FROM source_records r
-    JOIN companies c ON c.registration_number = r.company_number
+WHITESPACE = r"E' \t\n\r\f' || chr(11) || chr(160)"
+
+
+def source_field(key, alias="r"):
+    """A whitespace-trimmed EIS source field, as clean() reads it from the CSV."""
+    column = f"{alias}.data" if alias else "data"
+    return f"btrim({column}->>'{key}', {WHITESPACE})"
+
+
+_BUYER_NUMBER = source_field("Pasutitaja_registracijas_numurs")
+_SUPPLIER_NUMBER = source_field("Uzvaretaja_registracijas_numurs")
+# Only explicitly identified, independently registered parties are joined.
+_PARTY_JOINS = f"""
     LEFT JOIN companies buyer ON buyer.registration_number = {_BUYER_NUMBER}
     LEFT JOIN companies supplier ON supplier.registration_number = {_SUPPLIER_NUMBER}
-        AND coalesce({_SUPPLIER_COUNTRY}, '') IN ('LVA', 'LV', '')
+        AND coalesce({source_field("Uzvaretaja_valsts")}, '') IN ('LVA', 'LV', '')
 """
-_ASSOCIATION = f"""
+FROM = f"""
+    FROM source_records r
+    JOIN companies c ON c.registration_number = r.company_number
+    {_PARTY_JOINS}
+"""
+# Verified register parties projected by present(); never raw EIS names.
+PARTY_COLUMNS = ",\n".join(
+    f"{alias}.registration_number AS {prefix}_number, {public_name_sql(alias)} AS {prefix}_name"
+    for alias, prefix in (("c", "company"), ("buyer", "buyer"), ("supplier", "supplier"))
+)
+ASSOCIATION = f"""
     ((r.data->>'role' = 'Pasūtītājs' AND r.company_number = {_BUYER_NUMBER})
     OR (r.data->>'role' = 'Piegādātājs' AND r.company_number = {_SUPPLIER_NUMBER}))
 """
-# The local database has C collation: lower() alone leaves uppercase Latvian
-# diacritics untouched. Translate both cases before applying ASCII lower().
-_SEARCH = r"""
-    (c.search_name LIKE :pattern ESCAPE '\'
-    OR buyer.search_name LIKE :pattern ESCAPE '\'
-    OR supplier.search_name LIKE :pattern ESCAPE '\'
-    OR lower(translate(normalize(coalesce(r.data->>'Iepirkuma_nosaukums', ''), NFC), 'ĀČĒĢĪĶĻŅŠŪŽāčēģīķļņšūž', 'ACEGIKLNSUZacegiklnsuz')) LIKE :pattern ESCAPE '\'
-    OR lower(translate(normalize(coalesce(r.data->>'Iepirkuma_dalas_nosaukums', ''), NFC), 'ĀČĒĢĪĶĻŅŠŪŽāčēģīķļņšūž', 'ACEGIKLNSUZacegiklnsuz')) LIKE :pattern ESCAPE '\'
-    OR lower(translate(normalize(coalesce(r.data->>'Iepirkuma_identifikacijas_numurs', ''), NFC), 'ĀČĒĢĪĶĻŅŠŪŽāčēģīķļņšūž', 'ACEGIKLNSUZacegiklnsuz')) LIKE :pattern ESCAPE '\'
-    OR c.registration_number = :exact
-    OR buyer.registration_number = :exact
-    OR supplier.registration_number = :exact)
-"""
+
+
+def _folded_source_field(key):
+    # The local database has C collation: lower() alone leaves uppercase Latvian
+    # diacritics untouched. Translate both cases before applying ASCII lower().
+    return (
+        f"lower(translate(normalize(coalesce(r.data->>'{key}', ''), NFC), "
+        "'ĀČĒĢĪĶĻŅŠŪŽāčēģīķļņšūž', 'ACEGIKLNSUZacegiklnsuz'))"
+    )
+
+
+_SEARCH = (
+    "("
+    + "\n    OR ".join(
+        [
+            *(f"{alias}.search_name LIKE :pattern ESCAPE '\\'" for alias in ("c", "buyer", "supplier")),
+            *(
+                f"{_folded_source_field(key)} LIKE :pattern ESCAPE '\\'"
+                for key in (
+                    "Iepirkuma_nosaukums",
+                    "Iepirkuma_dalas_nosaukums",
+                    "Iepirkuma_identifikacijas_numurs",
+                )
+            ),
+            *(f"{alias}.registration_number = :exact" for alias in ("c", "buyer", "supplier")),
+        ]
+    )
+    + ")"
+)
 _DATE_KEY = """
     CASE
       WHEN r.data->>'Liguma_dok_publicesanas_datums' ~ '^[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}\\.?$'
@@ -194,7 +229,7 @@ def search(q="", company="", role="all", limit=20, offset=0):
         raise ValueError("Unknown procurement role")
     limit = max(1, min(int(limit), MAX_LIMIT))
     offset = max(0, min(int(offset), MAX_OFFSET))
-    conditions = ["r.table_name = 'eis_contracts'", "c.registration_number ~ '^[0-9]{11}$'", _ASSOCIATION]
+    conditions = ["r.table_name = 'eis_contracts'", "c.registration_number ~ '^[0-9]{11}$'", ASSOCIATION]
     params = {"limit": limit, "offset": offset}
     if company:
         conditions.append("r.company_number = :company")
@@ -204,7 +239,7 @@ def search(q="", company="", role="all", limit=20, offset=0):
         params["role"] = ROLES[role]
     if q:
         conditions.append(_SEARCH)
-        params.update(pattern=literal_pattern(q), exact=q)
+        params.update(pattern=contains_pattern(q), exact=q)
     where = " WHERE " + " AND ".join(f"({condition})" for condition in conditions)
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
@@ -212,28 +247,22 @@ def search(q="", company="", role="all", limit=20, offset=0):
         # Match once. The small identity/date projection is shared by the count
         # and the page; only page rows load source JSON and public references.
         # A left join preserves the total even when an offset has no items.
-        rows = conn.execute(text("""
+        query = f"""
             WITH matched AS MATERIALIZED (
-                SELECT r.company_number, r.source_id,
-        """ + _DATE_KEY + " AS publication_key " + _FROM + where + """
+                SELECT r.company_number, r.source_id, {_DATE_KEY} AS publication_key {FROM} {where}
             ), page AS (
-                SELECT * FROM matched ORDER BY
-        """ + _PAGE_ORDER + f""" LIMIT :limit OFFSET :offset
+                SELECT * FROM matched ORDER BY {_PAGE_ORDER} LIMIT :limit OFFSET :offset
             )
-            SELECT totals.total, r.source_id, r.data,
-                c.registration_number AS company_number, coalesce(nullif(c.data->>'name_in_quotes', ''), c.name) AS company_name,
-                buyer.registration_number AS buyer_number, coalesce(nullif(buyer.data->>'name_in_quotes', ''), buyer.name) AS buyer_name,
-                supplier.registration_number AS supplier_number, coalesce(nullif(supplier.data->>'name_in_quotes', ''), supplier.name) AS supplier_name
+            SELECT totals.total, r.source_id, r.data, {PARTY_COLUMNS}
             FROM (SELECT count(*) AS total FROM matched) totals
             LEFT JOIN page ON true
             LEFT JOIN source_records r ON r.company_number=page.company_number
                 AND r.source_id=page.source_id AND r.table_name='eis_contracts'
             LEFT JOIN companies c ON c.registration_number=r.company_number
-            LEFT JOIN companies buyer ON buyer.registration_number={_BUYER_NUMBER}
-            LEFT JOIN companies supplier ON supplier.registration_number={_SUPPLIER_NUMBER}
-                AND coalesce({_SUPPLIER_COUNTRY}, '') IN ('LVA', 'LV', '')
+            {_PARTY_JOINS}
             ORDER BY page.publication_key DESC NULLS LAST, page.source_id DESC, page.company_number
-        """), params).mappings().all()
+        """
+        rows = conn.execute(text(query), params).mappings().all()
         observed_at = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
         total = rows[0]["total"]
         items = [present(row) for row in rows if row["source_id"] is not None]

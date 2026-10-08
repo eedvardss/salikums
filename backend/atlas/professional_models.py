@@ -1,5 +1,6 @@
 from datetime import date, datetime
 from typing import Literal
+
 from pydantic import BaseModel
 
 
@@ -11,7 +12,15 @@ class ProfessionalSource(BaseModel):
 
 class ProfessionalSummary(ProfessionalSource):
     reference: str
-    kind: Literal['construction_specialist', 'construction_inspector', 'energy_expert', 'auditor', 'surveyor', 'responsible_accountant', 'livestock_specialist']
+    kind: Literal[
+        'construction_specialist',
+        'construction_inspector',
+        'energy_expert',
+        'auditor',
+        'surveyor',
+        'responsible_accountant',
+        'livestock_specialist',
+    ]
     source_id: str
     name: str
     status: str | None

@@ -3,14 +3,15 @@
 Address equality establishes registered co-location only. No ownership facts or
 coordinates are inferred from company names, address text or nearby objects.
 """
-from collections import OrderedDict
-from copy import deepcopy
-from datetime import date, datetime, timezone
+
 import json
 import math
 import re
-from threading import Lock
 import time
+from collections import OrderedDict
+from copy import deepcopy
+from datetime import UTC, date, datetime
+from threading import Lock
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -18,7 +19,6 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from .db import engine
-
 
 DATASET_ID = "6b06a7e8-dedf-4705-a47b-2a7c51177473"
 BUILDING_RESOURCE = "a510737a-18ce-400f-ad4b-04fce5228272"
@@ -39,7 +39,7 @@ class AddressSourceUnavailable(Exception):
 
 
 def _now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _source(observed_at=None):
@@ -100,16 +100,27 @@ def _code(value):
 
 
 def _record(resource, code, reader):
-    result = _action("datastore_search", {
-        "resource_id": resource, "filters": json.dumps({"KODS": code}), "limit": 2,
-    }, reader)
+    result = _action(
+        "datastore_search",
+        {
+            "resource_id": resource,
+            "filters": json.dumps({"KODS": code}),
+            "limit": 2,
+        },
+        reader,
+    )
     return _validated_record(result.get("records"), result.get("total"), resource, code)
 
 
 def _validated_record(rows, total, resource, code):
-    if (not isinstance(rows, list) or isinstance(total, bool)
-            or not isinstance(total, int) or total < 0 or len(rows) != min(total, 2)
-            or any(not isinstance(row, dict) for row in rows)):
+    if (
+        not isinstance(rows, list)
+        or isinstance(total, bool)
+        or not isinstance(total, int)
+        or total < 0
+        or len(rows) != min(total, 2)
+        or any(not isinstance(row, dict) for row in rows)
+    ):
         raise AddressSourceUnavailable("Changed lookup schema")
     if total == 0:
         return None, "not_found"
@@ -137,9 +148,11 @@ def _public_address(row):
     except ValueError:
         updated = None
     return {
-        "code": _code(row["KODS"]), "label": row["STD"].strip(),
+        "code": _code(row["KODS"]),
+        "label": row["STD"].strip(),
         "type": "premises" if str(row["TIPS_CD"]) == "109" else "building_or_land_address",
-        "status": row["STATUSS"], "updated_at": updated,
+        "status": row["STATUSS"],
+        "updated_at": updated,
     }
 
 
@@ -150,11 +163,19 @@ def _point(row, precision):
         return None
     # The publisher's register covers Latvia. This broad envelope also catches
     # swapped projected coordinates and longitude/latitude ordering mistakes.
-    if not (math.isfinite(latitude) and math.isfinite(longitude)
-            and 55 <= latitude <= 59 and 20 <= longitude <= 29):
+    if not (
+        math.isfinite(latitude)
+        and math.isfinite(longitude)
+        and 55 <= latitude <= 59
+        and 20 <= longitude <= 29
+    ):
         return None
-    return {"latitude": latitude, "longitude": longitude,
-            "address_code": _code(row["KODS"]), "precision": precision}
+    return {
+        "latitude": latitude,
+        "longitude": longitude,
+        "address_code": _code(row["KODS"]),
+        "precision": precision,
+    }
 
 
 def resolve_address(address_code, *, read_json=None):
@@ -163,14 +184,21 @@ def resolve_address(address_code, *, read_json=None):
     Production reads only the durable local snapshot. An injected source reader
     keeps adapter tests independent of both local data and upstream availability.
     """
-    result = {"status": "unresolved", "address": None, "map_point": None,
-              "source": _source(), "reason": "missing_address_code", "notes": []}
+    result = {
+        "status": "unresolved",
+        "address": None,
+        "map_point": None,
+        "source": _source(),
+        "reason": "missing_address_code",
+        "notes": [],
+    }
     code = _code(address_code)
     if code is None:
         result["notes"] = ["UR avotā nav derīga Valsts adrešu reģistra koda."]
         return result
     if read_json is None:
-        from .address_register import open_snapshot, records, SnapshotUnavailable
+        from .address_register import SnapshotUnavailable, open_snapshot, records
+
         try:
             with open_snapshot() as (db, snapshot):
                 result["source"] = {
@@ -178,9 +206,11 @@ def resolve_address(address_code, *, read_json=None):
                     "storage": "local_snapshot",
                     "source_modified_at": min(r["source_modified_at"] for r in snapshot["resources"]),
                 }
+
                 def lookup(resource, address):
                     rows = records(db, resource, address)
                     return _validated_record(rows, len(rows), resource, address)
+
                 return _resolve_record(code, result, lookup)
         except (SnapshotUnavailable, AddressSourceUnavailable, KeyError, ValueError, TypeError):
             result.update(status="unavailable", map_point=None, reason="local_snapshot_unavailable")
@@ -249,16 +279,29 @@ def get_company_address(registration_number, limit=10, offset=0):
     if not re.fullmatch(r"[0-9]{11}", str(registration_number)):
         raise HTTPException(422, "Nederīgs uzņēmuma reģistrācijas numurs.")
     registration_number = str(registration_number)
-    if (isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50
-            or isinstance(offset, bool) or not isinstance(offset, int) or not 0 <= offset <= 100_000):
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= 50
+        or isinstance(offset, bool)
+        or not isinstance(offset, int)
+        or not 0 <= offset <= 100_000
+    ):
         raise HTTPException(422, "Nederīga lapošanas izvēle.")
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='4s'"))
-        row = conn.execute(text("""SELECT registration_number,
+        row = (
+            conn.execute(
+                text("""SELECT registration_number,
             coalesce(nullif(data->>'name_in_quotes',''), name) AS name,
             address, data->>'addressid' AS address_code
-            FROM companies WHERE registration_number=:reg"""), {"reg": registration_number}).mappings().first()
+            FROM companies WHERE registration_number=:reg"""),
+                {"reg": registration_number},
+            )
+            .mappings()
+            .first()
+        )
         if row is None:
             raise HTTPException(404, "Uzņēmums nav atrasts.")
         company = dict(row)
@@ -266,12 +309,27 @@ def get_company_address(registration_number, limit=10, offset=0):
         company["address_code"] = code
         params = {"code": code, "reg": registration_number, "limit": limit, "offset": offset}
         condition = "data->>'addressid'=:code AND registration_number<>:reg"
-        total = conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"), params).scalar_one() if code else 0
-        rows = conn.execute(text(f"""SELECT registration_number,
+        total = (
+            conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"), params).scalar_one()
+            if code
+            else 0
+        )
+        rows = (
+            conn.execute(
+                text(f"""SELECT registration_number,
             coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
             FROM companies WHERE {condition}
-            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""), params).mappings() if code else []
+            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""),
+                params,
+            ).mappings()
+            if code
+            else []
+        )
         registered = {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
     resolved = _cached_address(code) if code else resolve_address(None)
-    return {**resolved, "company": company, "registered_companies": registered,
-            "notes": [*resolved["notes"], "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības."]}
+    return {
+        **resolved,
+        "company": company,
+        "registered_companies": registered,
+        "notes": [*resolved["notes"], "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības."],
+    }

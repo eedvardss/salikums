@@ -1,4 +1,5 @@
 """CFLA procurement-plan occurrences, never advertised as open tender notices."""
+
 import argparse
 import csv
 import hashlib
@@ -7,7 +8,7 @@ import json
 import re
 import urllib.request
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -17,21 +18,22 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from .db import engine, psycopg_url
-from .domain import clean, search_text
+from .domain import clean, contains_pattern, search_text
 from .funding import project_key, source_date
-from .procurement import literal_pattern
 from .publication import require_publication
 
 RESOURCE_ID = "4f492e16-1d9f-43eb-aa83-16d0d9aadf33"
 PACKAGE_ID = "bfa55ed7-f58c-48c4-bf8e-cb7ff4f12b05"
 SOURCE_URL = (
     "https://data.gov.lv/dati/dataset/"
-    "eiropas-savienibas-fondu-21-27-perioda-lidzfinansetie-projekti/resource/"
-    + RESOURCE_ID
+    "eiropas-savienibas-fondu-21-27-perioda-lidzfinansetie-projekti/resource/" + RESOURCE_ID
 )
 REQUIRED = {
-    "ProjektaNumurs", "IepirkumaLigumaPrieksmets", "TiesiskaisRegulejums",
-    "PlanotaIepirkumaProcedura", "IepirkumaProcedurasIzsludinasanasTermins",
+    "ProjektaNumurs",
+    "IepirkumaLigumaPrieksmets",
+    "TiesiskaisRegulejums",
+    "PlanotaIepirkumaProcedura",
+    "IepirkumaProcedurasIzsludinasanasTermins",
 }
 MAX_BYTES = 5_000_000
 MAX_OFFSET = 10_000
@@ -63,12 +65,12 @@ def _official_bytes(url):
 def download(folder):
     """Verify the exact official resource, package and reuse licence before saving."""
     folder = Path(folder)
-    metadata = json.loads(_official_bytes(
-        f"https://data.gov.lv/dati/api/3/action/resource_show?id={RESOURCE_ID}"
-    ))["result"]
-    package = json.loads(_official_bytes(
-        f"https://data.gov.lv/dati/api/3/action/package_show?id={PACKAGE_ID}"
-    ))["result"]
+    metadata = json.loads(
+        _official_bytes(f"https://data.gov.lv/dati/api/3/action/resource_show?id={RESOURCE_ID}")
+    )["result"]
+    package = json.loads(
+        _official_bytes(f"https://data.gov.lv/dati/api/3/action/package_show?id={PACKAGE_ID}")
+    )["result"]
     if (
         metadata.get("id") != RESOURCE_ID
         or metadata.get("package_id") != PACKAGE_ID
@@ -83,7 +85,7 @@ def download(folder):
     path.write_bytes(payload)
     metadata.update(
         license_id=package["license_id"],
-        observed_at=datetime.now(timezone.utc).isoformat(),
+        observed_at=datetime.now(UTC).isoformat(),
         content_sha256=hashlib.sha256(payload).hexdigest(),
     )
     (folder / "resource.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
@@ -142,7 +144,7 @@ def import_plans(path, metadata, *, allow_coverage_drop=False):
         old = conn.execute("SELECT to_regclass('procurement_opportunities')").fetchone()[0]
         if old and not allow_coverage_drop:
             previous = conn.execute("SELECT count(*) FROM procurement_opportunities").fetchone()[0]
-            if len(records) < previous * .8:
+            if len(records) < previous * 0.8:
                 raise ValueError("Unexpected procurement-plan coverage drop")
         conn.execute("DROP TABLE IF EXISTS procurement_opportunities_next")
         conn.execute("""CREATE TABLE procurement_opportunities_next(
@@ -152,11 +154,19 @@ def import_plans(path, metadata, *, allow_coverage_drop=False):
         )""")
         with conn.cursor().copy("COPY procurement_opportunities_next FROM STDIN") as copy:
             for row in records:
-                copy.write_row((
-                    row["id"], row["project_id"], row["project_number"], row["subject"],
-                    row["planned_on"], row["procedure"], row["legal_framework"],
-                    row["source_row"], search_text(row["subject"] + " " + row["project_number"]),
-                ))
+                copy.write_row(
+                    (
+                        row["id"],
+                        row["project_id"],
+                        row["project_number"],
+                        row["subject"],
+                        row["planned_on"],
+                        row["procedure"],
+                        row["legal_framework"],
+                        row["source_row"],
+                        search_text(row["subject"] + " " + row["project_number"]),
+                    )
+                )
         conn.execute("CREATE INDEX ON procurement_opportunities_next(planned_on,id)")
         conn.execute("CREATE INDEX ON procurement_opportunities_next(project_id)")
         conn.execute("""CREATE TABLE IF NOT EXISTS procurement_plan_source(
@@ -168,14 +178,22 @@ def import_plans(path, metadata, *, allow_coverage_drop=False):
         if old:
             conn.execute("ALTER TABLE procurement_opportunities RENAME TO procurement_opportunities_previous")
         conn.execute("ALTER TABLE procurement_opportunities_next RENAME TO procurement_opportunities")
-        conn.execute("""INSERT INTO procurement_plan_source VALUES(1,%s,%s,%s,%s,%s,%s,%s)
+        conn.execute(
+            """INSERT INTO procurement_plan_source VALUES(1,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT(id) DO UPDATE SET observed_at=EXCLUDED.observed_at,
             source_modified_at=EXCLUDED.source_modified_at,source_url=EXCLUDED.source_url,
             download_url=EXCLUDED.download_url,content_sha256=EXCLUDED.content_sha256,
-            license_id=EXCLUDED.license_id,rows=EXCLUDED.rows""", (
-                observed, metadata.get("last_modified"), SOURCE_URL, metadata["url"],
-                digest, metadata["license_id"], len(records),
-            ))
+            license_id=EXCLUDED.license_id,rows=EXCLUDED.rows""",
+            (
+                observed,
+                metadata.get("last_modified"),
+                SOURCE_URL,
+                metadata["url"],
+                digest,
+                metadata["license_id"],
+                len(records),
+            ),
+        )
         conn.execute("ANALYZE procurement_opportunities")
     return {"plan_occurrences": len(records), "source_url": SOURCE_URL, "observed_at": observed.isoformat()}
 
@@ -190,15 +208,23 @@ def present(row, as_of, *, terms=(), company="", project=""):
     if project:
         reasons.append("Precīza projekta numura saite")
     if terms:
-        reasons.append("Atslēgvārdi iepirkuma priekšmetā" if subject_matches else "Atslēgvārdi projekta vai saņēmēja datos")
+        reasons.append(
+            "Atslēgvārdi iepirkuma priekšmetā"
+            if subject_matches
+            else "Atslēgvārdi projekta vai saņēmēja datos"
+        )
     return {
-        "id": row["id"], "kind": "planned", "subject": row["subject"],
+        "id": row["id"],
+        "kind": "planned",
+        "subject": row["subject"],
         "planned_on": planned,
         "date_state": "undated" if not planned else "upcoming" if planned >= as_of else "date_passed",
-        "procedure": row["procedure"], "legal_framework": row["legal_framework"],
+        "procedure": row["procedure"],
+        "legal_framework": row["legal_framework"],
         "project_number": row["project_number"],
         "project": row["project_data"] if row["project_data"] else None,
-        "source_url": SOURCE_URL, "source_row": row["source_row"],
+        "source_url": SOURCE_URL,
+        "source_row": row["source_row"],
         "match_reason": " · ".join(reasons) if reasons else None,
     }
 
@@ -225,11 +251,16 @@ def search(q="", period="upcoming", company="", project="", limit=20, offset=0, 
         conditions.append("o.project_id=:project")
         params["project"] = project
     if company:
-        conditions.append("EXISTS (SELECT 1 FROM funding_participants fp WHERE fp.project_id=o.project_id AND fp.company_number=:company AND fp.role IN ('recipient','partner'))")
+        conditions.append(
+            """EXISTS (SELECT 1 FROM funding_participants fp WHERE fp.project_id=o.project_id
+            AND fp.company_number=:company AND fp.role IN ('recipient','partner'))"""
+        )
         params["company"] = company
     for index, term in enumerate(terms):
-        conditions.append(f"(o.search_text LIKE :term{index} ESCAPE '\\' OR p.search_text LIKE :term{index} ESCAPE '\\')")
-        params[f"term{index}"] = literal_pattern(term)
+        conditions.append(
+            f"(o.search_text LIKE :term{index} ESCAPE '\\' OR p.search_text LIKE :term{index} ESCAPE '\\')"
+        )
+        params[f"term{index}"] = contains_pattern(term)
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     base = " FROM procurement_opportunities o LEFT JOIN funding_projects p ON p.id=o.project_id"
     with engine().connect() as conn:
@@ -238,18 +269,36 @@ def search(q="", period="upcoming", company="", project="", limit=20, offset=0, 
         if not conn.execute(text("SELECT to_regclass('procurement_opportunities')")).scalar():
             raise HTTPException(503, "Iepirkumu plāna dati vēl nav ielādēti.")
         total = conn.execute(text("SELECT count(*)" + base + where), params).scalar_one()
-        rows = conn.execute(text("""SELECT o.*, CASE WHEN p.id IS NOT NULL THEN
+        rows = (
+            conn.execute(
+                text(
+                    """SELECT o.*, CASE WHEN p.id IS NOT NULL THEN
             jsonb_build_object('id',p.id,'name',p.data->>'name','recipient',p.data->'recipient')
-            END AS project_data""" + base + where + """
+            END AS project_data"""
+                    + base
+                    + where
+                    + """
             ORDER BY o.planned_on ASC NULLS LAST,o.id LIMIT :limit OFFSET :offset
-        """), params).mappings().all()
+        """
+                ),
+                params,
+            )
+            .mappings()
+            .all()
+        )
         source = conn.execute(text("SELECT * FROM procurement_plan_source WHERE id=1")).mappings().one()
     return {
-        "items": [present(row, today, terms=terms, company=company, project=project) for row in rows], "total": total,
-        "limit": limit, "offset": offset, "has_more": offset + len(rows) < total,
-        "as_of": today, "snapshot_at": source["observed_at"].isoformat(),
-        "source_modified_at": source["source_modified_at"], "source_url": SOURCE_URL,
-        "coverage_note": COVERAGE_NOTE, "license_id": source["license_id"],
+        "items": [present(row, today, terms=terms, company=company, project=project) for row in rows],
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(rows) < total,
+        "as_of": today,
+        "snapshot_at": source["observed_at"].isoformat(),
+        "source_modified_at": source["source_modified_at"],
+        "source_url": SOURCE_URL,
+        "coverage_note": COVERAGE_NOTE,
+        "license_id": source["license_id"],
     }
 
 
@@ -259,7 +308,11 @@ def main():
     parser.add_argument("--allow-coverage-drop", action="store_true")
     args = parser.parse_args()
     path, metadata = download(args.folder)
-    print(json.dumps(import_plans(path, metadata, allow_coverage_drop=args.allow_coverage_drop), ensure_ascii=False))
+    print(
+        json.dumps(
+            import_plans(path, metadata, allow_coverage_drop=args.allow_coverage_drop), ensure_ascii=False
+        )
+    )
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ matching keys and resolver internals are never selected or returned.
 
 MCP `search_people(query, limit=20, offset=0)` shares this service and safe response
 model. The private display-name trigram index is built during imports; existing
-snapshots can add it with `python -m atlas.person_index` without reimporting data.
+snapshots can sync it with `python -m atlas.person_index` without reimporting data.
 Both uppercase and lowercase Latvian accents are folded even in PostgreSQL's C
 locale; Unicode-decomposed query input is normalized to NFC.
 

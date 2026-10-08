@@ -1,4 +1,3 @@
-import gzip
 import io
 from warcio.warcwriter import WARCWriter
 from warcio.statusandheaders import StatusAndHeaders
@@ -57,8 +56,7 @@ def test_archive_candidates_do_not_trigger_guessed_or_paid_search(tmp_path,monke
     job=tmp_path/'job.json'
     cc.base.save_json(job,{'company':{'name':'Example','registration_number':'40000000001'},'output':str(tmp_path),'provider':'commoncrawl','candidates':candidate})
     monkeypatch.setattr(cc.pipeline,'search',lambda *a:pytest.fail('No search provider should run'))
-    monkeypatch.setattr(cc.base,'verify_page',cc.base.verify_page)
-    monkeypatch.setattr(cc.base,'enrich',lambda c,found,f,o:{'registration_number':c['registration_number'],'status':'unverified','websites':[],'phones':[]})
+    monkeypatch.setattr(cc.base,'enrich',lambda c,found,f,o,**kwargs:{'registration_number':c['registration_number'],'status':'unverified','websites':[],'phones':[]})
     cc.pipeline.worker(job)
     import json
     assert json.loads((tmp_path/'candidates/40000000001.json').read_text())==candidate

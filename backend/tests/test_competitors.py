@@ -1,8 +1,6 @@
 """Unit checks plus ATLAS_INTEGRATION=1 checks against the read-only local snapshot."""
-import importlib.util
 import os
 import unittest
-from pathlib import Path
 
 from atlas import competitors as module
 

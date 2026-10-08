@@ -1,5 +1,4 @@
 import json
-from pathlib import Path
 import pytest
 from fastapi import HTTPException
 from atlas import company_web_publication as p

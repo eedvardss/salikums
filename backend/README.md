@@ -18,10 +18,12 @@ OpenAPI: `/openapi.json`; interactive docs: `/docs`. Stdio MCP: `.venv/bin/atlas
 
 The existing SQLite snapshot is read-only migration input, not a runtime dependency. Public snapshot tables:
 
-- `companies`: all register records, original public fields in JSONB, indexed normalized search.
+- `companies`: all register records, original public fields in JSONB, indexed normalized search and registered address code.
 - `financial_reports`: source statement metadata and full income/balance/cash-flow records, indexed by registration number/year.
-- `source_records`: source-shaped related public rows, indexed by company/table and exact corporate ownership ID. Personal identity numbers, birth dates and contact fields are removed before public storage.
+- `source_records`: source-shaped related public rows, indexed by company/table/source occurrence, table/occurrence, exact corporate ownership ID and EIS procurement context. Personal identity numbers, birth dates and contact fields are removed before public storage.
 - `snapshots`: counts, acquisition/file timestamps, source URLs, import timestamp and input path.
+
+Read-path indexes are declared once (`atlas.importer.INDEXES`, `atlas.identity_store.EVIDENCE_INDEXES`) with stable names. To bring an older import's indexes in line without reimporting, run `.venv/bin/python -m atlas.person_index`: it creates the named indexes concurrently and drops the unnamed copies earlier imports created.
 
 The importer takes an advisory lock, COPY-streams new staging tables, creates indexes, verifies non-empty essentials, exact report join cardinality and guards against a greater-than-10% unexpected company/report count drop, then replaces the published tables in one transaction. A failure rolls back and leaves the previous snapshot intact. Re-import is the initial schema migration mechanism; retain raw input files outside source control. Production upgrades should introduce numbered schema migrations before independently modifying these tables.
 

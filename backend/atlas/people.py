@@ -1,11 +1,20 @@
 """Public person labels and groups, using the shared evidence resolver."""
-from collections import defaultdict
+
+import re
 import unicodedata
+from collections import defaultdict
+
+PERSON_TABLES = ('officers', 'members', 'stockholders', 'beneficial_owners')
+REFERENCE = re.compile(r"(officers|members|stockholders|beneficial_owners):(\d{11}):([A-Za-z0-9_-]{1,100})")
+
+
+class PersonNotFound(Exception):
+    pass
 
 
 def person_reference(table, company, record):
     """Anchor a public overview to a source occurrence, not an invented global identity."""
-    if table not in ("officers", "members", "stockholders", "beneficial_owners"):
+    if table not in PERSON_TABLES:
         return None
     if table != "beneficial_owners" and record.get("entity_type") != "NATURAL_PERSON":
         return None
@@ -13,6 +22,14 @@ def person_reference(table, company, record):
     if not name.strip() or not company or record.get("id") is None:
         return None
     return f"{table}:{company}:{record['id']}"
+
+
+def parse_reference(reference):
+    """Split a person_reference() back into (table, company, source_id)."""
+    match = REFERENCE.fullmatch(reference)
+    if not match:
+        raise PersonNotFound(reference)
+    return match.groups()
 
 
 def name_key(value):
@@ -51,7 +68,9 @@ def present_people(people, resolutions=None):
             raw = row['raw']
             source = row.get('kind') or kind
             occurrence = f"{source}:{row['id']}"
-            company = raw.get('at_legal_entity_registration_number') or raw.get('legal_entity_registration_number')
+            company = raw.get('at_legal_entity_registration_number') or raw.get(
+                'legal_entity_registration_number'
+            )
             reference = person_reference(source, company, raw)
             resolution = resolutions.get(reference)
             row['name'] = resolution['display_name'] if resolution else display_name(raw, {})
@@ -59,11 +78,18 @@ def present_people(people, resolutions=None):
                 key = f"company:{row['registration_number']}"
             else:
                 key = resolution['resolved_ref'] if resolution else f'record:{occurrence}'
-            group = groups.setdefault(key, {
-                'id': occurrence, 'name':row['name'], 'registration_number':row.get('registration_number'),
-                'person_ref':reference, 'match_method': resolution['match_method'] if resolution else 'source_record', 'roles':[],
-            })
-            group['roles'].append({**row, 'source_kind':source})
+            group = groups.setdefault(
+                key,
+                {
+                    'id': occurrence,
+                    'name': row['name'],
+                    'registration_number': row.get('registration_number'),
+                    'person_ref': reference,
+                    'match_method': resolution['match_method'] if resolution else 'source_record',
+                    'roles': [],
+                },
+            )
+            group['roles'].append({**row, 'source_kind': source})
             # Prefer a structured-name role within this company as the profile origin.
             if reference and source == 'beneficial_owners':
                 group['person_ref'] = reference

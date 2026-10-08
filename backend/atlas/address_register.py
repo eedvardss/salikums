@@ -1,9 +1,10 @@
 """Persistent, atomically published VZD address snapshot for exact-code lookups."""
-from contextlib import contextmanager
+
 import json
 import os
-from pathlib import Path
 import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
 
 DEFAULT_PATH = Path(__file__).resolve().parents[2] / '.runtime/address-register/addresses.sqlite'
 SCHEMA_VERSION = 1

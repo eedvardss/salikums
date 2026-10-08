@@ -1,22 +1,24 @@
 """One bounded directory, grouping uniquely associated professional records for display."""
+
 import unicodedata
+
 from sqlalchemy import text
+
 from .db import engine
-from .domain import search_text
-from .person_search import PERSON_SEARCH_SQL, _LATVIAN, person_summaries
-from .professional_service import PROFILE_COLUMNS, available as professional_available
+from .domain import all_like, search_text
+from .person_search import (
+    FOLDED_GROUP_NAME,
+    PERSON_SEARCH_SQL,
+    name_orders,
+    person_query_words,
+    person_summaries,
+)
+from .professional_service import PROFILE_COLUMNS
+from .professional_service import available as professional_available
 
 
-def _conditions(expression, words, namespace, params):
-    if not words:
-        return 'FALSE'
-    conditions = []
-    for i, word in enumerate(dict.fromkeys(words)):
-        parameter = f'{namespace}{i}'
-        escaped = word.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
-        params[parameter] = f'%{escaped}%'
-        conditions.append(f"{expression} LIKE :{parameter} ESCAPE '\\'")
-    return ' AND '.join(conditions)
+def _all_like(expression, words, prefix, params):
+    return all_like(expression, words, prefix, params) if words else 'FALSE'
 
 
 def search_person_directory(q, limit=20, offset=0):
@@ -26,22 +28,17 @@ def search_person_directory(q, limit=20, offset=0):
     result = {'items': [], 'total': 0, 'limit': limit, 'offset': offset}
     if len(q) < 3:
         return result
-    ur_words = q.lower().translate(_LATVIAN).split()
+    ur_words = person_query_words(q)
     professional_words = search_text(q).split()
     # Keep source-specific discovery normalization without using it as identity evidence.
-    exact_names = set()
-    for words in (ur_words, professional_words):
-        exact_names.add(' '.join(words))
-        if len(words) == 2:
-            exact_names.add(' '.join(reversed(words)))
+    exact_names = {*name_orders(ur_words), *name_orders(professional_words)}
     params = {'limit': limit, 'offset': offset, 'exact_names': sorted(exact_names)}
-    ur_where = _conditions(PERSON_SEARCH_SQL, ur_words, 'ur', params)
-    professional_where = _conditions('p.search_key', professional_words, 'pro', params)
-    folded_ur_name = PERSON_SEARCH_SQL.replace('display_name', 'min(e.display_name)')
+    ur_where = _all_like(PERSON_SEARCH_SQL, ur_words, 'ur', params)
+    professional_where = _all_like('p.search_key', professional_words, 'pro', params)
     matched_ur = f'SELECT DISTINCT resolved_ref FROM atlas_private.person_evidence WHERE {ur_where}'
     ur_candidates = f'''
         SELECT e.resolved_ref AS reference,'ur' AS origin,min(e.display_name) AS name,
-               regexp_replace(btrim({folded_ur_name}),'[[:space:]]+',' ','g') AS sort_name
+               regexp_replace(btrim({FOLDED_GROUP_NAME}),'[[:space:]]+',' ','g') AS sort_name
         FROM atlas_private.person_evidence e
         JOIN ({{matched_ur}}) matched ON matched.resolved_ref=e.resolved_ref
         GROUP BY e.resolved_ref
@@ -77,30 +74,48 @@ def search_person_directory(q, limit=20, offset=0):
             '''
         # Count and paginate the grouped directory once; original source records
         # and confirmed UR company/role counts remain unchanged.
-        result['total'] = conn.execute(text(f'{ctes} SELECT count(*) FROM ({candidates}) directory'), params).scalar_one()
+        result['total'] = conn.execute(
+            text(f'{ctes} SELECT count(*) FROM ({candidates}) directory'), params
+        ).scalar_one()
         if offset >= result['total']:
             return result
-        page = conn.execute(text(f'''
+        page = (
+            conn.execute(
+                text(f'''
             {ctes} SELECT reference,origin FROM ({candidates}) directory
             ORDER BY sort_name=ANY(:exact_names) DESC,sort_name,name,origin,reference
             LIMIT :limit OFFSET :offset
-        '''), params).mappings().all()
+        '''),
+                params,
+            )
+            .mappings()
+            .all()
+        )
         ur_refs = [row['reference'] for row in page if row['origin'] == 'ur']
         pro_refs = [row['reference'] for row in page if row['origin'] == 'professional']
         selected = {('ur', item['reference']): item for item in person_summaries(conn, ur_refs)}
         if has_professionals and ur_refs:
-            grouped = conn.execute(text(f'''{ctes}
+            grouped = conn.execute(
+                text(f'''{ctes}
                 SELECT l.resolved_ref,count(*) AS match_count,
                        array_agg(DISTINCT p.kind ORDER BY p.kind) AS kinds
                 FROM professional_links l JOIN matched_professionals p USING(reference)
                 WHERE l.resolved_ref=ANY(:references) GROUP BY l.resolved_ref
-            '''), {**params, 'references': ur_refs}).mappings()
+            '''),
+                {**params, 'references': ur_refs},
+            ).mappings()
             for row in grouped:
                 selected[('ur', row['resolved_ref'])].update(
-                    professional_match_count=row['match_count'], professional_match_kinds=row['kinds'])
+                    professional_match_count=row['match_count'], professional_match_kinds=row['kinds']
+                )
         if pro_refs:
-            profiles = conn.execute(text(f'SELECT {PROFILE_COLUMNS} FROM professional_profiles p WHERE p.reference=ANY(:references)'),
-                                    {'references': pro_refs}).mappings()
+            profiles = conn.execute(
+                text(
+                    f'''SELECT {PROFILE_COLUMNS} FROM professional_profiles p
+                    WHERE p.reference=ANY(:references)'''
+                ),
+                {'references': pro_refs},
+            ).mappings()
             selected.update({('professional', row['reference']): dict(row) for row in profiles})
         result['items'] = [selected[(row['origin'], row['reference'])] for row in page]
     return result

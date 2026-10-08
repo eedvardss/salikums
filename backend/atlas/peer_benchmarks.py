@@ -1,4 +1,5 @@
 """Explainable metric distributions across comparable other companies."""
+
 import math
 
 METRICS = ('turnover', 'profit_after_tax', 'margin', 'employees')
@@ -35,15 +36,22 @@ def peer_benchmarks(peers, company):
             below = sum(value < own for value in values)
             equal = sum(value == own for value in values)
             percentile = round((below + equal / 2) / len(values) * 100, 1)
-        q1, q3 = quantile(values, .25), quantile(values, .75)
+        q1, q3 = quantile(values, 0.25), quantile(values, 0.75)
         metrics[metric] = {
-            'count': len(values), 'missing_count': len(others) - len(values),
-            'q1': q1, 'median': quantile(values, .5), 'q3': q3,
-            'iqr': q3 - q1 if q1 is not None else None, 'selected_value': own,
+            'count': len(values),
+            'missing_count': len(others) - len(values),
+            'q1': q1,
+            'median': quantile(values, 0.5),
+            'q3': q3,
+            'iqr': q3 - q1 if q1 is not None else None,
+            'selected_value': own,
             'selected_percentile': percentile,
         }
     return {
-        'population_count': len(others), 'selected_excluded': True,
-        'quantile_method': 'linear_n_minus_1', 'percentile_method': 'midrank',
-        'report_basis': 'individual_calendar_year_EUR', 'metrics': metrics,
+        'population_count': len(others),
+        'selected_excluded': True,
+        'quantile_method': 'linear_n_minus_1',
+        'percentile_method': 'midrank',
+        'report_basis': 'individual_calendar_year_EUR',
+        'metrics': metrics,
     }

@@ -1,15 +1,18 @@
 """Generic CC0 LAD professional snapshot; no name-only company affiliation joins."""
+
 import hashlib
 import io
 import json
 import re
 import zipfile
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from urllib.parse import urlparse
-from urllib.request import Request, HTTPRedirectHandler, build_opener
+from urllib.request import HTTPRedirectHandler, Request, build_opener
+
 from openpyxl import load_workbook
-from .domain import search_text
+
 from .people import name_key
+from .professional_importer import profile_record
 
 PACKAGE = 'lopkopiba-sertificeto-personu-sarakstss'
 CATALOG = 'https://data.gov.lv/dati/api/3/action/package_show?id=' + PACKAGE
@@ -24,9 +27,17 @@ class NoRedirect(HTTPRedirectHandler):
 
 def fetch(url, maximum):
     parsed = urlparse(url)
-    if parsed.scheme != 'https' or parsed.hostname != 'data.gov.lv' or parsed.port not in (None, 443) or parsed.username or parsed.password:
+    if (
+        parsed.scheme != 'https'
+        or parsed.hostname != 'data.gov.lv'
+        or parsed.port not in (None, 443)
+        or parsed.username
+        or parsed.password
+    ):
         raise ValueError('Unexpected LAD catalogue/resource host')
-    with build_opener(NoRedirect).open(Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-research/1.0'}), timeout=45) as response:
+    with build_opener(NoRedirect).open(
+        Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-research/1.0'}), timeout=45
+    ) as response:
         body = response.read(maximum + 1)
     if len(body) > maximum:
         raise ValueError('LAD source exceeds size limit')
@@ -37,7 +48,7 @@ def timestamp(value):
     if not value:
         raise ValueError('Missing source publication timestamp')
     result = datetime.fromisoformat(value.replace('Z', '+00:00'))
-    return result.replace(tzinfo=timezone.utc) if result.tzinfo is None else result
+    return result.replace(tzinfo=UTC) if result.tzinfo is None else result
 
 
 def parse_workbook(body, resource, acquired_at):
@@ -75,24 +86,45 @@ def parse_workbook(body, resource, acquired_at):
             identity = hashlib.sha256((certificate + '\0' + name_key(name)).encode()).hexdigest()[:24]
             ref = PREFIX + identity
             # The spreadsheet supplies one name field: preserve it, never guess its order.
-            profiles[ref] = {'reference': ref, 'kind': 'livestock_specialist', 'source_id': certificate,
-                'given_name': '', 'surname': '', 'name': name, 'name_keys': [name_key(name)],
-                'search_key': search_text(name),
-                'status': 'Datu kopija no ' + updated.strftime('%d.%m.%Y.'),
-                'issued_on': None, 'ended_on': None, **provenance}
+            status = 'Datu kopija no ' + updated.strftime('%d.%m.%Y.')
+            profiles[ref] = profile_record(
+                ref, 'livestock_specialist', certificate, name, [name_key(name)], provenance, status=status
+            )
             key = hashlib.sha256((ref + '\0' + activity + '\0' + expiry.isoformat()).encode()).hexdigest()
-            credentials[key] = {'id': PREFIX + key, 'profile_reference': ref, 'scope_number': None,
-                'scope': activity, 'valid_until': expiry, 'status': None, 'issued_on': None,
-                'issuer_name': None, 'issuer_registration_number': None, 'certificate_status': None,
-                'certificate_issued_on': None, **provenance}
+            credentials[key] = {
+                'id': PREFIX + key,
+                'profile_reference': ref,
+                'scope_number': None,
+                'scope': activity,
+                'valid_until': expiry,
+                'status': None,
+                'issued_on': None,
+                'issuer_name': None,
+                'issuer_registration_number': None,
+                'certificate_status': None,
+                'certificate_issued_on': None,
+                **provenance,
+            }
     finally:
         workbook.close()
     if not profiles:
         raise ValueError('Empty LAD snapshot')
-    return {'professional_profiles': list(profiles.values()), 'professional_credentials': list(credentials.values()),
-        'professional_affiliations': [], 'professional_status_history': [],
-        'professional_sources': [{'source_slug': PACKAGE, 'resource_id': resource['id'],
-            'title': 'Lopkopībā sertificēto personu saraksts', 'license': 'CC0-1.0', 'row_count': count, **provenance}]}
+    return {
+        'professional_profiles': list(profiles.values()),
+        'professional_credentials': list(credentials.values()),
+        'professional_affiliations': [],
+        'professional_status_history': [],
+        'professional_sources': [
+            {
+                'source_slug': PACKAGE,
+                'resource_id': resource['id'],
+                'title': 'Lopkopībā sertificēto personu saraksts',
+                'license': 'CC0-1.0',
+                'row_count': count,
+                **provenance,
+            }
+        ],
+    }
 
 
 def fetch_snapshot(read=fetch, acquired_at=None):
@@ -102,10 +134,13 @@ def fetch_snapshot(read=fetch, acquired_at=None):
     package = package['result']
     if str(package.get('license_id', '')).lower() != 'cc0-1.0':
         raise ValueError('LAD licence changed; review required')
-    resources = [r for r in package.get('resources', [])
-                 if str(r.get('format', '')).lower().lstrip('.') == 'xlsx' and r.get('last_modified')]
+    resources = [
+        r
+        for r in package.get('resources', [])
+        if str(r.get('format', '')).lower().lstrip('.') == 'xlsx' and r.get('last_modified')
+    ]
     if not resources:
         raise ValueError('No dated LAD workbook')
     # Resolve the current resource from official metadata, not a dated file name.
     resource = max(resources, key=lambda r: timestamp(r['last_modified']))
-    return parse_workbook(read(resource['url'], 8 * 1024 * 1024), resource, acquired_at or datetime.now(timezone.utc))
+    return parse_workbook(read(resource['url'], 8 * 1024 * 1024), resource, acquired_at or datetime.now(UTC))

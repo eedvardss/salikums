@@ -4,19 +4,26 @@ LMB publishes its complete table on one public page. LZRA's robots policy curren
 excludes its registers: report that restriction without crawling auditor profiles.
 No national identifiers, contact details, addresses or unpublished endpoints are used.
 """
+
 import hashlib
 import re
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.error import HTTPError
 from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
-from .domain import search_text
 from .people import name_key
-from .professional_importer import COLUMNS, clean, source_date, stable_id
+from .professional_importer import (
+    COLUMNS,
+    clean,
+    profile_record,
+    source_date,
+    stable_id,
+    structured_name_keys,
+)
 
 USER_AGENT = 'CompanyAtlas-public-data-import/1.0'
 LMB_URL = 'https://www.lmb.lv/sertificeto-personu-registrs'
@@ -26,11 +33,20 @@ ALLOWED_PATHS = {
     'www.lmb.lv': {'/robots.txt', '/sertificeto-personu-registrs'},
     'lzra.lv': {'/robots.txt'},  # No auditor crawling, including via alternate paths.
 }
-SCOPES = {'pills-cadastral_survey': 'Kadastrālā uzmērīšana',
-          'pills-geodesy': 'Ģeodēzija', 'pills-land_survey': 'Zemes ierīcība'}
-HEADERS = ['Vārds', 'Uzvārds', 'Sertifikāta nr.', 'Komersants',
-           'Komersanta reģistrācijas nr.', 'Darbības reģions']
-DETAIL_HEADERS = HEADERS[:3] + ['Termiņš'] + HEADERS[3:]
+SCOPES = {
+    'pills-cadastral_survey': 'Kadastrālā uzmērīšana',
+    'pills-geodesy': 'Ģeodēzija',
+    'pills-land_survey': 'Zemes ierīcība',
+}
+HEADERS = [
+    'Vārds',
+    'Uzvārds',
+    'Sertifikāta nr.',
+    'Komersants',
+    'Komersanta reģistrācijas nr.',
+    'Darbības reģions',
+]
+DETAIL_HEADERS = [*HEADERS[:3], 'Termiņš', *HEADERS[3:]]
 SOURCE_LICENSE = 'Public register; no open-data licence stated'
 
 
@@ -46,10 +62,16 @@ class _NoRedirect(HTTPRedirectHandler):
 def read_public_url(url, maximum=4 * 1024 * 1024):
     """One bounded public GET, rejecting redirects before sending a second request."""
     parsed = urlparse(url)
-    if (parsed.scheme != 'https' or parsed.hostname not in ALLOWED_PATHS
-            or parsed.path not in ALLOWED_PATHS[parsed.hostname]
-            or parsed.username or parsed.password or parsed.query or parsed.fragment
-            or parsed.port not in (None, 443)):
+    if (
+        parsed.scheme != 'https'
+        or parsed.hostname not in ALLOWED_PATHS
+        or parsed.path not in ALLOWED_PATHS[parsed.hostname]
+        or parsed.username
+        or parsed.password
+        or parsed.query
+        or parsed.fragment
+        or parsed.port not in (None, 443)
+    ):
         raise SourceAccessError('Unapproved professional source URL')
     request = Request(url, headers={'User-Agent': USER_AGENT, 'Accept': 'text/html,text/plain'})
     with build_opener(_NoRedirect).open(request, timeout=30) as response:
@@ -76,13 +98,18 @@ def source_access_status(source, fetch=read_public_url):
     policy = RobotFileParser(robots_url)
     policy.parse(body.splitlines())
     allowed = policy.can_fetch(USER_AGENT, url)
-    return {'source': source, 'source_url': url, 'policy_url': robots_url,
-            'status': 'allowed' if allowed else 'blocked_by_robots',
-            'reason': None if allowed else 'Public robots policy excludes the register path.'}
+    return {
+        'source': source,
+        'source_url': url,
+        'policy_url': robots_url,
+        'status': 'allowed' if allowed else 'blocked_by_robots',
+        'reason': None if allowed else 'Public robots policy excludes the register path.',
+    }
 
 
 class _LmbTables(HTMLParser):
     """Read only the published table cells; never capture unrelated page fields."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.divs = []
@@ -207,16 +234,23 @@ def parse_lmb(body):
         for row in table['rows']:
             if not re.fullmatch(r'[0-9]{1,12}', row['source_id'] or '') or len(row['cells']) != len(headers):
                 raise ValueError('Invalid surveyor source row')
-            cells = dict(zip(headers, row['cells']))
+            cells = dict(zip(headers, row['cells'], strict=True))
             expires = source_date(cells['Termiņš']['text']) if detailed else None
             certificates = _certificate(cells['Sertifikāta nr.'])
             if detailed and len(certificates) != 1:
                 raise ValueError('Unexpected multiple certificates in surveyor scope row')
-            normalized.append({'source_id': row['source_id'], 'given_name': _name(cells['Vārds']['text']),
-                'surname': _name(cells['Uzvārds']['text']), 'certificates': certificates,
-                'scope': SCOPES.get(table['panel']), 'expires_on': expires,
-                'organizations': cells['Komersants']['text'],
-                'organization_numbers': cells['Komersanta reģistrācijas nr.']['text']})
+            normalized.append(
+                {
+                    'source_id': row['source_id'],
+                    'given_name': _name(cells['Vārds']['text']),
+                    'surname': _name(cells['Uzvārds']['text']),
+                    'certificates': certificates,
+                    'scope': SCOPES.get(table['panel']),
+                    'expires_on': expires,
+                    'organizations': cells['Komersants']['text'],
+                    'organization_numbers': cells['Komersanta reģistrācijas nr.']['text'],
+                }
+            )
     # Every detailed certificate must appear in the all-people table, and vice versa.
     general, detailed = set(), set()
     for row in normalized:
@@ -229,7 +263,7 @@ def parse_lmb(body):
 
 
 def normalize_lmb(rows, acquired_at=None):
-    acquired_at = acquired_at or datetime.now(timezone.utc)
+    acquired_at = acquired_at or datetime.now(UTC)
     if acquired_at.tzinfo is None or not rows:
         raise ValueError('Surveyor rows and timezone-aware acquisition required')
     provenance = {'source_url': LMB_URL, 'source_updated_at': None, 'acquired_at': acquired_at}
@@ -247,17 +281,29 @@ def normalize_lmb(rows, acquired_at=None):
         reference = 'lmb:surveyor:' + row['source_id']
         if len(names[row['source_id']]) > 1:
             reference += ':' + hashlib.sha256(name_key(name).encode()).hexdigest()[:12]
-        profiles.setdefault(reference, {'reference': reference, 'kind': 'surveyor',
-            'source_id': row['source_id'], 'given_name': row['given_name'], 'surname': row['surname'],
-            'name': name, 'name_keys': sorted({name_key(name), name_key(row['surname'] + ' ' + row['given_name'])}),
-            'search_key': search_text(name), 'status': None, 'issued_on': None, 'ended_on': None, **provenance})
+        first, last = row['given_name'], row['surname']
+        profiles.setdefault(
+            reference,
+            profile_record(
+                reference, 'surveyor', row['source_id'], name, structured_name_keys(first, last), provenance,
+                given_name=first, surname=last,
+            ),
+        )  # fmt: skip
         for number, status in row['certificates'].items():
             states[reference].add(status)
-            credential = {'profile_reference': reference, 'scope_number': number, 'scope': row['scope'],
-                'status': status, 'issued_on': None, 'valid_until': row['expires_on'],
+            credential = {
+                'profile_reference': reference,
+                'scope_number': number,
+                'scope': row['scope'],
+                'status': status,
+                'issued_on': None,
+                'valid_until': row['expires_on'],
                 'issuer_name': 'Latvijas Mērnieku biedrības Sertifikācijas centrs',
-                'issuer_registration_number': '40008004744', 'certificate_status': status,
-                'certificate_issued_on': None, **provenance}
+                'issuer_registration_number': '40008004744',
+                'certificate_status': status,
+                'certificate_issued_on': None,
+                **provenance,
+            }
             credential['id'] = stable_id('lmb:credential', credential)
             credentials[credential['id']] = credential
         organizations = _split_organizations(row['organizations'])
@@ -265,15 +311,23 @@ def normalize_lmb(rows, acquired_at=None):
         if len(organizations) != len(numbers) or not all(organizations):
             dropped += 1
             continue
-        for organization, number in zip(organizations, numbers):
+        for organization, number in zip(organizations, numbers, strict=True):
             # Strict allowlist: no personal-code-shaped IDs, placeholders or guesses.
             if not number or not re.fullmatch(r'[459][0-9]{10}', number):
                 dropped += 1
                 continue
-            record = {'profile_reference': reference, 'employer_name': organization,
-                'employer_country': 'LV', 'employer_registration_number': number,
-                'company_registration_number': number, 'scope_number': None,
-                'scope': 'Reģistrā norādītais komersants', 'started_on': None, 'ended_on': None, **provenance}
+            record = {
+                'profile_reference': reference,
+                'employer_name': organization,
+                'employer_country': 'LV',
+                'employer_registration_number': number,
+                'company_registration_number': number,
+                'scope_number': None,
+                'scope': 'Reģistrā norādītais komersants',
+                'started_on': None,
+                'ended_on': None,
+                **provenance,
+            }
             record['id'] = stable_id('lmb:affiliation', record)
             affiliations[record['id']] = record
     for reference, profile in profiles.items():
@@ -283,11 +337,21 @@ def normalize_lmb(rows, acquired_at=None):
     snapshot['professional_profiles'] = list(profiles.values())
     snapshot['professional_credentials'] = list(credentials.values())
     snapshot['professional_affiliations'] = list(affiliations.values())
-    snapshot['professional_sources'] = [{'source_slug': 'lmb_certified_surveyors',
-        'resource_id': 'public-register-html', 'title': 'LMB sertificēto personu reģistrs',
-        **provenance, 'row_count': len(profiles), 'license': SOURCE_LICENSE}]
-    snapshot['diagnostics'] = {'source_rows': len(rows), 'ambiguous_source_ids': sum(len(v) > 1 for v in names.values()),
-        'omitted_ambiguous_or_noncorporate_affiliations': dropped}
+    snapshot['professional_sources'] = [
+        {
+            'source_slug': 'lmb_certified_surveyors',
+            'resource_id': 'public-register-html',
+            'title': 'LMB sertificēto personu reģistrs',
+            **provenance,
+            'row_count': len(profiles),
+            'license': SOURCE_LICENSE,
+        }
+    ]
+    snapshot['diagnostics'] = {
+        'source_rows': len(rows),
+        'ambiguous_source_ids': sum(len(v) > 1 for v in names.values()),
+        'omitted_ambiguous_or_noncorporate_affiliations': dropped,
+    }
     return snapshot
 
 
@@ -307,7 +371,7 @@ def fetch_additional_snapshot(sources=('lmb',), fetch=read_public_url):
             access['status'] = 'adapter_requires_review'
             access['reason'] = 'Auditor register was excluded by robots when this adapter was reviewed.'
             continue
-        acquired_at = datetime.now(timezone.utc)
+        acquired_at = datetime.now(UTC)
         snapshot = normalize_lmb(parse_lmb(fetch(LMB_URL)), acquired_at)
         for table in COLUMNS:
             result[table].extend(snapshot[table])

@@ -5,21 +5,36 @@ Exercises every advertised native source across overview/detail zooms, repeated
 tile requests, and all six point layers. It neither imports nor refreshes data.
 Use the web port to include Next's proxy: --base http://127.0.0.1:3000.
 """
+
 import argparse
-from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import math
-from pathlib import Path
 import random
 import time
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
 
-MANIFESTS = ("cadastre/vector", "planning/vector", "nature/vector", "environment/vector", "context-vector", "vector-summaries")
-POINTS = ("newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions")
+MANIFESTS = (
+    "cadastre/vector",
+    "planning/vector",
+    "nature/vector",
+    "environment/vector",
+    "context-vector",
+    "vector-summaries",
+)
+POINTS = (
+    "newBuildings",
+    "reconstruction",
+    "demolition",
+    "apartmentTransactions",
+    "landTransactions",
+    "houseTransactions",
+)
 
 
 def request(base, path):
@@ -27,12 +42,23 @@ def request(base, path):
     try:
         with urlopen(Request(base + path, headers={"Accept-Encoding": "gzip"}), timeout=20) as response:
             data = response.read(24 * 1024 * 1024)
-            return dict(path=path, status=response.status, ms=(time.perf_counter()-started)*1000,
-                        bytes=len(data), digest=hashlib.sha256(data).hexdigest(), timing=response.headers.get("Server-Timing"))
+            return dict(
+                path=path,
+                status=response.status,
+                ms=(time.perf_counter() - started) * 1000,
+                bytes=len(data),
+                digest=hashlib.sha256(data).hexdigest(),
+                timing=response.headers.get("Server-Timing"),
+            )
     except HTTPError as error:
-        return dict(path=path, status=error.code, ms=(time.perf_counter()-started)*1000, error=error.read(400).decode(errors="replace"))
+        return dict(
+            path=path,
+            status=error.code,
+            ms=(time.perf_counter() - started) * 1000,
+            error=error.read(400).decode(errors="replace"),
+        )
     except Exception as error:
-        return dict(path=path, status=0, ms=(time.perf_counter()-started)*1000, error=str(error))
+        return dict(path=path, status=0, ms=(time.perf_counter() - started) * 1000, error=str(error))
 
 
 def urls(base):
@@ -46,25 +72,34 @@ def urls(base):
             missing.append({"manifest": name, "error": str(error)})
             continue
         layers = data.get("layers", [data])
-        if isinstance(layers, dict): layers = list(layers.values())
+        if isinstance(layers, dict):
+            layers = list(layers.values())
         for layer in layers:
             layer = {**data, **layer}
-            if not layer.get("available", layer.get("complete", False)): continue
+            if not layer.get("available", layer.get("complete", False)):
+                continue
             for template in layer.get("tiles", []):
-                if not template.startswith("/api/v1/map/"): continue
+                if not template.startswith("/api/v1/map/"):
+                    continue
                 sources.add(template)
                 w, s, e, n = layer.get("bounds", [20.8, 55.5, 28.4, 58.2])
-                locations = [((w+e)/2, (s+n)/2)]
-                if w <= 24.121 <= e and s <= 56.954 <= n: locations.append((24.121, 56.954))
+                locations = [((w + e) / 2, (s + n) / 2)]
+                if w <= 24.121 <= e and s <= 56.954 <= n:
+                    locations.append((24.121, 56.954))
                 for zoom in (4, 6, 9, 12, 16):
                     z = max(layer.get("minzoom", 4), min(layer.get("maxzoom", 16), zoom))
                     for lng, lat in locations:
-                        x = int((lng+180)/360 * 2**z)
-                        y = int((1-math.asinh(math.tan(math.radians(lat)))/math.pi)/2 * 2**z)
-                        result.add(template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y)))
+                        x = int((lng + 180) / 360 * 2**z)
+                        y = int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2**z)
+                        result.add(
+                            template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+                        )
     for kind in POINTS:
         for box, zoom in (((20.9, 55.6, 28.3, 58.15), 4), ((24.10, 56.94, 24.14, 56.97), 14)):
-            result.add(f"/api/v1/map/property-layers/{kind}?"+urlencode({"bbox": ",".join(map(str, box)), "zoom": zoom, "limit": 500}))
+            result.add(
+                f"/api/v1/map/property-layers/{kind}?"
+                + urlencode({"bbox": ",".join(map(str, box)), "zoom": zoom, "limit": 500})
+            )
     return sorted(result), missing, len(sources)
 
 
@@ -79,8 +114,9 @@ def main():
         parser.error("This stress test only targets a local development server.")
     workers = max(1, min(args.workers, 32))
     paths, missing, sources = urls(args.base.rstrip("/"))
-    if not paths: raise SystemExit("No ready local sources")
-    queue = (paths * math.ceil(max(args.requests, len(paths))/len(paths)))[:max(args.requests, len(paths))]
+    if not paths:
+        raise SystemExit("No ready local sources")
+    queue = (paths * math.ceil(max(args.requests, len(paths)) / len(paths)))[: max(args.requests, len(paths))]
     random.Random(42).shuffle(queue)
     started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -88,16 +124,28 @@ def main():
     durations = sorted(row["ms"] for row in rows)
     digests = defaultdict(set)
     for row in rows:
-        if row["status"] == 200 and ".mvt" in row["path"]: digests[row["path"]].add(row["digest"])
-    report = dict(requests=len(rows), concurrent=workers, sources=sources, uniqueUrls=len(paths),
-                  elapsedSeconds=round(time.perf_counter()-started, 2), statuses=dict(Counter(row["status"] for row in rows)),
-                  p50Ms=round(durations[len(rows)//2], 2), p95Ms=round(durations[int(len(rows)*.95)], 2), maxMs=round(max(durations), 2),
-                  unstableTiles=[path for path, hashes in digests.items() if len(hashes)>1],
-                  missingManifests=missing, failures=[row for row in rows if row["status"]!=200],
-                  slowest=sorted(rows, key=lambda row: row["ms"], reverse=True)[:10])
+        if row["status"] == 200 and ".mvt" in row["path"]:
+            digests[row["path"]].add(row["digest"])
+    report = dict(
+        requests=len(rows),
+        concurrent=workers,
+        sources=sources,
+        uniqueUrls=len(paths),
+        elapsedSeconds=round(time.perf_counter() - started, 2),
+        statuses=dict(Counter(row["status"] for row in rows)),
+        p50Ms=round(durations[len(rows) // 2], 2),
+        p95Ms=round(durations[int(len(rows) * 0.95)], 2),
+        maxMs=round(max(durations), 2),
+        unstableTiles=[path for path, hashes in digests.items() if len(hashes) > 1],
+        missingManifests=missing,
+        failures=[row for row in rows if row["status"] != 200],
+        slowest=sorted(rows, key=lambda row: row["ms"], reverse=True)[:10],
+    )
     print(json.dumps(report, ensure_ascii=False, indent=2))
-    if args.output: args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2)+"\n")
+    if args.output:
+        args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n")
     raise SystemExit(bool(report["failures"] or report["unstableTiles"] or missing))
 
 
-if __name__ == "__main__": main()
+if __name__ == "__main__":
+    main()

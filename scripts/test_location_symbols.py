@@ -8,7 +8,16 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
-from update_location_symbols import cached_districts, catalogue_cards, download_artwork, extract_pdf_artwork, fetch, image_extension, match_record
+
+from update_location_symbols import (
+    cached_districts,
+    catalogue_cards,
+    download_artwork,
+    extract_pdf_artwork,
+    fetch,
+    image_extension,
+    match_record,
+)
 
 
 def record(title, ref="1"):
@@ -25,24 +34,36 @@ class LocationSymbolsTest(unittest.TestCase):
         self.assertIsNone(match_record("Mārupe", [municipality], {}))
 
     def test_ambiguous_geography_never_gets_one_crest(self):
-        self.assertIsNone(match_record("Salas pag.", [record("Salas pagasta ģerbonis")],
-                                       {"Salas pag.": ["031550", "039420"]}))
+        self.assertIsNone(
+            match_record(
+                "Salas pag.", [record("Salas pagasta ģerbonis")], {"Salas pag.": ["031550", "039420"]}
+            )
+        )
 
     def test_duplicate_catalogue_versions_are_not_guessed(self):
-        self.assertIsNone(match_record("Mārupe", [record("Mārupes pilsētas ģerbonis", "1"),
-                                                   record("Mārupes pilsētas ģerbonis", "2")], {}))
+        self.assertIsNone(
+            match_record(
+                "Mārupe",
+                [record("Mārupes pilsētas ģerbonis", "1"), record("Mārupes pilsētas ģerbonis", "2")],
+                {},
+            )
+        )
 
     def test_exact_typed_titles_and_inflection(self):
-        for name, title in [("Ventspils", "Ventspils pilsētas ģerbonis"),
-                            ("Baloži", "Baložu pilsētas ģerbonis"),
-                            ("Tukums", "Tukuma pilsētas ģerbonis"),
-                            ("Jūrmala", "Jūrmalas valstspilsētas  ģerbonis")]:
+        for name, title in [
+            ("Ventspils", "Ventspils pilsētas ģerbonis"),
+            ("Baloži", "Baložu pilsētas ģerbonis"),
+            ("Tukums", "Tukuma pilsētas ģerbonis"),
+            ("Jūrmala", "Jūrmalas valstspilsētas  ģerbonis"),
+        ]:
             with self.subTest(name=name):
                 self.assertIsNotNone(match_record(name, [record(title)], {}))
         self.assertIsNone(match_record("Valka", [record("Valkas pilsētas teātra ģerbonis")], {}))
 
     def test_catalogue_parser_decodes_image_urls(self):
-        cards = catalogue_cards('<a href="/emblem/details/1439"><img alt="Mārupes pilsētas ģerbonis" src="/image.axd?fileId=1456&amp;maxWidth=150">')
+        cards = catalogue_cards(
+            '<a href="/emblem/details/1439"><img alt="Mārupes pilsētas ģerbonis" src="/image.axd?fileId=1456&amp;maxWidth=150">'
+        )
         self.assertEqual(len(cards), 1)
         self.assertIn("&maxWidth", cards[0]["image_url"])
 
@@ -52,9 +73,11 @@ class LocationSymbolsTest(unittest.TestCase):
 
     def test_system_tls_fallback_keeps_certificate_verification(self):
         certificate_error = URLError(ssl.SSLCertVerificationError("Missing issuer in Python trust store"))
-        with patch("update_location_symbols.urlopen", side_effect=certificate_error), \
-             patch("update_location_symbols.shutil.which", return_value="/usr/bin/curl"), \
-             patch("update_location_symbols.subprocess.run") as run:
+        with (
+            patch("update_location_symbols.urlopen", side_effect=certificate_error),
+            patch("update_location_symbols.shutil.which", return_value="/usr/bin/curl"),
+            patch("update_location_symbols.subprocess.run") as run,
+        ):
             run.return_value.stdout = b"verified official artwork"
             self.assertEqual(fetch("https://example.test/crest.png"), b"verified official artwork")
             command = run.call_args.args[0]
@@ -64,8 +87,10 @@ class LocationSymbolsTest(unittest.TestCase):
 
     def test_missing_images_fail_without_transport_fallback(self):
         missing = HTTPError("https://example.test/crest.png", 404, "Not found", {}, None)
-        with patch("update_location_symbols.urlopen", side_effect=missing), \
-             patch("update_location_symbols.subprocess.run") as run:
+        with (
+            patch("update_location_symbols.urlopen", side_effect=missing),
+            patch("update_location_symbols.subprocess.run") as run,
+        ):
             with self.assertRaises(HTTPError):
                 fetch("https://example.test/crest.png")
             run.assert_not_called()
@@ -79,8 +104,10 @@ class LocationSymbolsTest(unittest.TestCase):
         with TemporaryDirectory() as directory, patch("update_location_symbols.fetch") as fetch_image:
             assets = Path(directory)
             (assets / filename).write_bytes(payload)
-            self.assertEqual(download_artwork(source, {source["name"]: cached}, assets, "2026-09-29"),
-                             (payload, "2026-09-29"))
+            self.assertEqual(
+                download_artwork(source, {source["name"]: cached}, assets, "2026-09-29"),
+                (payload, "2026-09-29"),
+            )
             fetch_image.assert_not_called()
             (assets / filename).write_bytes(b"GIF89a different artwork")
             with self.assertRaisesRegex(ValueError, "integrity check"):
@@ -92,21 +119,43 @@ class LocationSymbolsTest(unittest.TestCase):
         self.assertEqual(image_extension(b"GIF89a official artwork"), "gif")
 
     def test_district_cache_requires_same_source_artwork_and_live_options(self):
-        source = {"name": "City", "image_url": "https://example.test/crest.jpg", "districts_source": "https://example.test/districts"}
+        source = {
+            "name": "City",
+            "image_url": "https://example.test/crest.jpg",
+            "districts_source": "https://example.test/districts",
+        }
         names = [f"District {i}" for i in range(6)]
         symbol = "/location-symbols/original.jpg"
-        cached = {"sources": [source], "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names}}
-        self.assertEqual(cached_districts(source, cached, names, symbol), [(name, "City · " + name) for name in names])
-        self.assertIsNone(cached_districts({**source, "districts_source": "https://example.test/new"}, cached, names, symbol))
-        self.assertIsNone(cached_districts({**source, "image_url": "https://example.test/new.jpg"}, cached, names, symbol))
+        cached = {
+            "sources": [source],
+            "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names},
+        }
+        self.assertEqual(
+            cached_districts(source, cached, names, symbol), [(name, "City · " + name) for name in names]
+        )
+        self.assertIsNone(
+            cached_districts(
+                {**source, "districts_source": "https://example.test/new"}, cached, names, symbol
+            )
+        )
+        self.assertIsNone(
+            cached_districts({**source, "image_url": "https://example.test/new.jpg"}, cached, names, symbol)
+        )
         self.assertIsNone(cached_districts(source, cached, names[:-1], symbol))
         self.assertIsNone(cached_districts(source, cached, names, "/location-symbols/different.jpg"))
 
     def test_incomplete_or_mislabelled_district_cache_is_not_reused(self):
-        source = {"name": "City", "image_url": "https://example.test/crest.jpg", "districts_source": "https://example.test/districts"}
+        source = {
+            "name": "City",
+            "image_url": "https://example.test/crest.jpg",
+            "districts_source": "https://example.test/districts",
+        }
         names = [f"District {i}" for i in range(6)]
         symbol = "/location-symbols/original.jpg"
-        cached = {"sources": [source], "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names}}
+        cached = {
+            "sources": [source],
+            "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names},
+        }
         cached["places"][names[0]]["label"] = "City · Wrong district"
         self.assertIsNone(cached_districts(source, cached, names, symbol))
         del cached["places"][names[0]]
@@ -130,7 +179,15 @@ class LocationSymbolsTest(unittest.TestCase):
                 self.assertEqual(filename, digest[:16] + "." + image_extension(payload))
                 if source["public_use"]:
                     self.assertIn("terms_url", source)
-                    self.assertNotIn(source["usage_status"], ("unreviewed", "unreviewed_historical_reference", "municipal_permission_required_for_commercial_use", "informative_use_scope_review_required"))
+                    self.assertNotIn(
+                        source["usage_status"],
+                        (
+                            "unreviewed",
+                            "unreviewed_historical_reference",
+                            "municipal_permission_required_for_commercial_use",
+                            "informative_use_scope_review_required",
+                        ),
+                    )
         for name, place in manifest["places"].items():
             with self.subTest(place=name):
                 filename = place["symbol"].removeprefix("/location-symbols/")
@@ -138,44 +195,76 @@ class LocationSymbolsTest(unittest.TestCase):
                 self.assertEqual(place["public_use"], sources[filename]["public_use"])
 
 
-@unittest.skipUnless(importlib.util.find_spec("pypdf"), "Install scripts/requirements-location-symbols.txt for PDF artwork tests")
+@unittest.skipUnless(
+    importlib.util.find_spec("pypdf"),
+    "Install scripts/requirements-location-symbols.txt for PDF artwork tests",
+)
 class PdfArtworkTest(unittest.TestCase):
     def setUp(self):
         from pypdf import PdfWriter
-        from pypdf.generic import DictionaryObject, NameObject, NumberObject, DecodedStreamObject
+        from pypdf.generic import (
+            DecodedStreamObject,
+            DictionaryObject,
+            NameObject,
+            NumberObject,
+        )
+
         writer = PdfWriter()
         page = writer.add_blank_page(width=300, height=300)
         self.original = b"\xff\xd8 preserved JPEG stream \xff\xd9"
         image = DecodedStreamObject()
         image.set_data(self.original)
-        image.update({NameObject("/Type"): NameObject("/XObject"),
-                      NameObject("/Subtype"): NameObject("/Image"),
-                      NameObject("/Filter"): NameObject("/DCTDecode"),
-                      NameObject("/Width"): NumberObject(1), NameObject("/Height"): NumberObject(1),
-                      NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
-                      NameObject("/BitsPerComponent"): NumberObject(8)})
-        font = DictionaryObject({NameObject("/Type"): NameObject("/Font"),
-                                 NameObject("/Subtype"): NameObject("/Type1"),
-                                 NameObject("/BaseFont"): NameObject("/Helvetica")})
-        page[NameObject("/Resources")] = DictionaryObject({
-            NameObject("/XObject"): DictionaryObject({NameObject("/Reviewed"): writer._add_object(image)}),
-            NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)})})
+        image.update(
+            {
+                NameObject("/Type"): NameObject("/XObject"),
+                NameObject("/Subtype"): NameObject("/Image"),
+                NameObject("/Filter"): NameObject("/DCTDecode"),
+                NameObject("/Width"): NumberObject(1),
+                NameObject("/Height"): NumberObject(1),
+                NameObject("/ColorSpace"): NameObject("/DeviceRGB"),
+                NameObject("/BitsPerComponent"): NumberObject(8),
+            }
+        )
+        font = DictionaryObject(
+            {
+                NameObject("/Type"): NameObject("/Font"),
+                NameObject("/Subtype"): NameObject("/Type1"),
+                NameObject("/BaseFont"): NameObject("/Helvetica"),
+            }
+        )
+        page[NameObject("/Resources")] = DictionaryObject(
+            {
+                NameObject("/XObject"): DictionaryObject(
+                    {NameObject("/Reviewed"): writer._add_object(image)}
+                ),
+                NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
+            }
+        )
         content = DecodedStreamObject()
         content.set_data(b"BT /F1 12 Tf 10 250 Td (Exact parish crest, 2001.) Tj ET")
         page[NameObject("/Contents")] = writer._add_object(content)
         output = BytesIO()
         writer.write(output)
         self.pdf = output.getvalue()
-        self.selection = {"page": 1, "xobject": "/Reviewed", "caption": "Exact parish crest, 2001.",
-                          "document_sha256": hashlib.sha256(self.pdf).hexdigest(),
-                          "sha256": hashlib.sha256(self.original).hexdigest()}
+        self.selection = {
+            "page": 1,
+            "xobject": "/Reviewed",
+            "caption": "Exact parish crest, 2001.",
+            "document_sha256": hashlib.sha256(self.pdf).hexdigest(),
+            "sha256": hashlib.sha256(self.original).hexdigest(),
+        }
 
     def test_embedded_jpeg_is_preserved_byte_for_byte(self):
         self.assertEqual(extract_pdf_artwork(self.pdf, self.selection), self.original)
 
     def test_changed_document_page_caption_or_artwork_is_rejected(self):
-        for change in [{"document_sha256": "0" * 64}, {"page": 0}, {"page": True},
-                       {"caption": "Different parish"}, {"sha256": "0" * 64}]:
+        for change in [
+            {"document_sha256": "0" * 64},
+            {"page": 0},
+            {"page": True},
+            {"caption": "Different parish"},
+            {"sha256": "0" * 64},
+        ]:
             with self.subTest(change=change), self.assertRaises(ValueError):
                 extract_pdf_artwork(self.pdf, {**self.selection, **change})
         with self.assertRaises(KeyError):
@@ -184,7 +273,11 @@ class PdfArtworkTest(unittest.TestCase):
     def test_cached_pdf_image_must_match_reviewed_artwork(self):
         different = b"\xff\xd8 different JPEG stream \xff\xd9"
         digest = hashlib.sha256(different).hexdigest()
-        source = {"name": "Exact parish", "image_url": "https://example.test/source.pdf", "pdf_image": self.selection}
+        source = {
+            "name": "Exact parish",
+            "image_url": "https://example.test/source.pdf",
+            "pdf_image": self.selection,
+        }
         cached = {**source, "file": digest[:16] + ".jpg", "sha256": digest}
         with TemporaryDirectory() as directory:
             assets = Path(directory)
@@ -193,10 +286,24 @@ class PdfArtworkTest(unittest.TestCase):
                 download_artwork(source, {source["name"]: cached}, assets, "2026-10-02")
 
     def test_changed_pdf_selection_does_not_reuse_previous_image(self):
-        source = {"name": "Exact parish", "image_url": "https://example.test/source.pdf", "pdf_image": self.selection}
-        cached = {**source, "pdf_image": {**self.selection, "xobject": "/Old"}, "file": "old.jpg", "sha256": "old"}
-        with TemporaryDirectory() as directory, patch("update_location_symbols.fetch", return_value=self.pdf) as fetch_pdf:
-            original, retrieved = download_artwork(source, {source["name"]: cached}, Path(directory), "2020-01-01")
+        source = {
+            "name": "Exact parish",
+            "image_url": "https://example.test/source.pdf",
+            "pdf_image": self.selection,
+        }
+        cached = {
+            **source,
+            "pdf_image": {**self.selection, "xobject": "/Old"},
+            "file": "old.jpg",
+            "sha256": "old",
+        }
+        with (
+            TemporaryDirectory() as directory,
+            patch("update_location_symbols.fetch", return_value=self.pdf) as fetch_pdf,
+        ):
+            original, retrieved = download_artwork(
+                source, {source["name"]: cached}, Path(directory), "2020-01-01"
+            )
             self.assertEqual(original, self.original)
             self.assertNotEqual(retrieved, "2020-01-01")
             fetch_pdf.assert_called_once_with(source["image_url"])

@@ -37,9 +37,9 @@ REST and MCP, with company-level pagination and explicit source dates. Record
 IDs remain provenance keys, not identity keys; no personal codes or birth dates
 are introduced into the import or response.
 
-The partial PostgreSQL expression index uses normalized, case-insensitive names
-without removing accents. The importer creates it on staging tables. Existing
-installations can run `cd backend && .venv/bin/python -m atlas.person_index` to add
-it concurrently without reimporting the snapshot. The graph and people list use
+Read-path indexes (including the private person-search trigram index) are declared
+once in the importer with stable names and created on staging tables. Existing
+installations can run `cd backend && .venv/bin/python -m atlas.person_index` to bring
+their indexes in line concurrently without reimporting the snapshot. The graph and people list use
 `person_ref` to reach the same overview, preferring a structured-name role within
 the existing company-local presentation group.

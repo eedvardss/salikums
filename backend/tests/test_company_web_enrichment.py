@@ -1,4 +1,3 @@
-from pathlib import Path
 import socket
 import pytest
 from atlas.company_web_enrichment import Page, verify_page, business_phones, candidate_urls, permitted_candidate, SafeFetcher, FetchError

@@ -3,8 +3,8 @@ import pytest
 from fastapi.testclient import TestClient
 from atlas.api import app
 from atlas.people import person_reference
-from atlas.person_lookup import parse_reference, PersonNotFound
-from atlas.person_service import person_spellings, public_role
+from atlas.people import parse_reference, PersonNotFound
+from atlas.person_service import public_role
 
 client = TestClient(app)
 
@@ -41,16 +41,6 @@ def test_reference_is_a_source_anchor_and_rejects_non_people():
     assert parse_reference('beneficial_owners:40103900008:123') == ('beneficial_owners', '40103900008', '123')
     for ref in ['anything', 'officers:wrong:1', 'members:40103900008:1 OR 1=1', 'companies:40103900008:1']:
         with pytest.raises(PersonNotFound): parse_reference(ref)
-
-
-def test_names_use_structured_evidence_and_keep_accents():
-    seed = {'entity_type': 'NATURAL_PERSON', 'name': 'Testiņš Pēteris'}
-    structured = [{'forename': 'Raivo', 'surname': 'Pede'}]
-    assert person_spellings(seed, structured) == ('Pēteris Testiņš', ['pede raivo', 'peteris testins'])
-    # Without structured evidence we do not guess whether the surname comes first.
-    assert person_spellings(seed, []) == ('Testiņš Pēteris', ['pede raivo'])
-    assert person_spellings({'forename': 'Anna', 'surname': 'Paraudziņa'}, [])[1] == ['anna paraudziņa', 'paraudziņa anna']
-    assert 'anna paraudzina' not in person_spellings({'forename': 'Anna', 'surname': 'Paraudziņa'}, [])[1]
 
 
 def test_only_public_business_fields_are_exposed_and_zero_is_kept():

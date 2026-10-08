@@ -6,7 +6,7 @@ from unittest.mock import patch
 from sqlalchemy import text
 
 from atlas import procurement as module
-from atlas.domain import search_text
+from atlas.domain import contains_pattern, search_text
 from atlas.publication import PublicationUnavailable
 
 
@@ -97,8 +97,8 @@ class ProcurementProjectionTest(unittest.TestCase):
         self.assertIsNone(module.present(row)["iub_url"])
 
     def test_literal_search_normalizes_latvian_and_escapes_wildcards(self):
-        self.assertEqual(module.literal_pattern("GRĀMATVEDĪBA"), "%gramatvediba%")
-        self.assertEqual(module.literal_pattern("100%_\\"), "%100\\%\\_\\\\%")
+        self.assertEqual(contains_pattern("GRĀMATVEDĪBA"), "%gramatvediba%")
+        self.assertEqual(contains_pattern("100%_\\"), "%100\\%\\_\\\\%")
 
     def test_official_iub_pvs_and_eform_links_retained_without_wildcard_hosts(self):
         row = verified_row()

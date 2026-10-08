@@ -1,4 +1,5 @@
 """Isolated procurement-plans and explicit contract-lineage REST endpoints."""
+
 from fastapi import APIRouter, HTTPException, Query
 
 from . import contract_history, opportunities

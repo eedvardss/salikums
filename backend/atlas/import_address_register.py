@@ -3,21 +3,28 @@
 Run from backend: .venv/bin/python -m atlas.import_address_register
 Existing CSVs may be supplied with --download-dir; metadata size is verified.
 """
+
 import argparse
 import csv
-from datetime import datetime, timezone
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import sqlite3
 import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from .address_context import API_URL, DATASET_ID, DATASET_URL, BUILDING_RESOURCE, PREMISES_RESOURCE
-from .address_register import SCHEMA_VERSION, snapshot_path, build_spatial_index
+from .address_context import (
+    API_URL,
+    BUILDING_RESOURCE,
+    DATASET_ID,
+    DATASET_URL,
+    PREMISES_RESOURCE,
+)
+from .address_register import SCHEMA_VERSION, build_spatial_index, snapshot_path
 
 RESOURCES = {BUILDING_RESOURCE: ('aw_eka.csv', '108'), PREMISES_RESOURCE: ('aw_dziv.csv', '109')}
 FIELDS = ('KODS', 'TIPS_CD', 'STATUSS', 'STD', 'DAT_MOD', 'DAT_BEIG', 'VKUR_CD', 'VKUR_TIPS', 'DD_N', 'DD_E')
@@ -25,8 +32,12 @@ MAX_DOWNLOAD = 512 * 1024 * 1024
 
 
 def catalogue():
-    with urlopen(Request(API_URL + 'package_show?id=' + DATASET_ID,
-                         headers={'User-Agent': 'Salikums/1.0 address-snapshot'}), timeout=30) as response:
+    with urlopen(
+        Request(
+            API_URL + 'package_show?id=' + DATASET_ID, headers={'User-Agent': 'Salikums/1.0 address-snapshot'}
+        ),
+        timeout=30,
+    ) as response:
         payload = json.load(response)
     if payload.get('success') is not True:
         raise ValueError('VZD catalogue unavailable')
@@ -54,7 +65,12 @@ def download(resource, directory):
     # Always fetch on an explicit refresh; same-sized files can contain changes.
     temporary = target.with_suffix('.part')
     try:
-        with urlopen(Request(resource['url'], headers={'User-Agent': 'Salikums/1.0 address-snapshot'}), timeout=90) as response, temporary.open('wb') as output:
+        with (
+            urlopen(
+                Request(resource['url'], headers={'User-Agent': 'Salikums/1.0 address-snapshot'}), timeout=90
+            ) as response,
+            temporary.open('wb') as output,
+        ):
             if urlparse(response.url).netloc != 'data.gov.lv':
                 raise ValueError('Unexpected download redirect')
             size = 0
@@ -97,7 +113,16 @@ def publish_snapshot(files, metadata, destination, *, min_rows=100_000):
             count = active = 0
             with path.open(encoding='utf-8-sig', newline='') as stream:
                 rows = csv.DictReader(stream, strict=True)
-                required = {'KODS', 'TIPS_CD', 'STATUSS', 'STD', 'DAT_MOD', 'DAT_BEIG', 'VKUR_CD', 'VKUR_TIPS'}
+                required = {
+                    'KODS',
+                    'TIPS_CD',
+                    'STATUSS',
+                    'STD',
+                    'DAT_MOD',
+                    'DAT_BEIG',
+                    'VKUR_CD',
+                    'VKUR_TIPS',
+                }
                 if rid == BUILDING_RESOURCE:
                     required |= {'DD_N', 'DD_E'}
                 if not required <= set(rows.fieldnames or []):
@@ -120,11 +145,25 @@ def publish_snapshot(files, metadata, destination, *, min_rows=100_000):
                 db.executemany('INSERT INTO addresses VALUES (?,?,?)', batch)
             if count < min_rows or active < min_rows:
                 raise ValueError('Address resource is empty or unexpectedly small')
-            evidence.append({'id': rid, 'url': resource['url'], 'source_modified_at': resource['last_modified'],
-                             'bytes': path.stat().st_size, 'sha256': digest, 'rows': count, 'active_rows': active})
+            evidence.append(
+                {
+                    'id': rid,
+                    'url': resource['url'],
+                    'source_modified_at': resource['last_modified'],
+                    'bytes': path.stat().st_size,
+                    'sha256': digest,
+                    'rows': count,
+                    'active_rows': active,
+                }
+            )
         build_spatial_index(db)
-        snapshot = {'schema_version': SCHEMA_VERSION, 'imported_at': datetime.now(timezone.utc).isoformat(),
-                    'source_url': DATASET_URL, 'licence': 'CC-BY-4.0', 'resources': evidence}
+        snapshot = {
+            'schema_version': SCHEMA_VERSION,
+            'imported_at': datetime.now(UTC).isoformat(),
+            'source_url': DATASET_URL,
+            'licence': 'CC-BY-4.0',
+            'resources': evidence,
+        }
         db.execute('INSERT INTO metadata VALUES (?,?)', ('snapshot', json.dumps(snapshot)))
         db.commit()
         if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
@@ -143,7 +182,9 @@ def publish_snapshot(files, metadata, destination, *, min_rows=100_000):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--download-dir', type=Path, help='Use already downloaded CSVs after size/schema validation')
+    parser.add_argument(
+        '--download-dir', type=Path, help='Use already downloaded CSVs after size/schema validation'
+    )
     parser.add_argument('--catalogue', type=Path, help='Saved catalogue JSON matching the supplied CSVs')
     parser.add_argument('--output', type=Path, default=snapshot_path())
     args = parser.parse_args()
@@ -151,8 +192,10 @@ def main():
     resources = resources_from(metadata)
     directory = args.download_dir or args.output.parent / 'downloads'
     directory.mkdir(parents=True, exist_ok=True)
-    files = {rid: directory / RESOURCES[rid][0] if args.download_dir else download(resource, directory)
-             for rid, resource in resources.items()}
+    files = {
+        rid: directory / RESOURCES[rid][0] if args.download_dir else download(resource, directory)
+        for rid, resource in resources.items()
+    }
     print(json.dumps(publish_snapshot(files, metadata, args.output), indent=2))
 
 

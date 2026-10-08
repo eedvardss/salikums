@@ -7,6 +7,7 @@ from sqlalchemy import text
 from atlas.api import app
 from atlas import funding, discovery
 from atlas.db import engine
+from atlas.domain import contains_pattern
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Imported snapshot required')
@@ -48,7 +49,7 @@ def test_funding_invalid_input(query):
     assert client.get('/api/v1/funding?'+query).status_code==422
 
 def test_search_wildcards_are_literals():
-    assert discovery.literal('RĪGA_%') == r'riga\_\%'
+    assert contains_pattern('RĪGA_%') == r'%riga\_\%%'
 
 @integration
 def test_discovery_ranges_and_pagination():

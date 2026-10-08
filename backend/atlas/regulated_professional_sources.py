@@ -4,29 +4,39 @@ VID supports individual corporate searches, with conditional human verification.
 VI currently requires Turnstile; only its official manual lookup is exposed.
 Provider licences are returned separately, never as a person's certificate.
 """
-from datetime import datetime, timezone
-from hashlib import sha256
-from html.parser import HTMLParser
-from http.cookiejar import CookieJar
+
 import re
 import threading
 import time
+from datetime import UTC, datetime
+from hashlib import sha256
+from html.parser import HTMLParser
+from http.cookiejar import CookieJar
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
-from urllib.request import (HTTPCookieProcessor, HTTPRedirectHandler, Request,
-                            build_opener)
+from urllib.request import (
+    HTTPCookieProcessor,
+    HTTPRedirectHandler,
+    Request,
+    build_opener,
+)
 from zoneinfo import ZoneInfo
 
-from .domain import search_text
 from .people import name_key
-from .professional_importer import COLUMNS, clean, stable_id
+from .professional_importer import COLUMNS, clean, profile_record, stable_id
 
 VID_URL = 'https://www6.vid.gov.lv/LAGR'
 VI_URL = 'https://registri.vi.gov.lv/apd'
 VID_TITLE = 'VID licencēto ārpakalpojuma grāmatvežu reģistrs'
-HEADERS = ('Vārds, uzvārds', 'Licences Nr.', 'Licences statuss',
-           'Licences izsniegšanas datums', 'Licence derīga no',
-           'Plānotais licences beigu datums', 'Licences anulēšana')
+HEADERS = (
+    'Vārds, uzvārds',
+    'Licences Nr.',
+    'Licences statuss',
+    'Licences izsniegšanas datums',
+    'Licence derīga no',
+    'Plānotais licences beigu datums',
+    'Licences anulēšana',
+)
 
 
 class SourceUnavailable(ValueError):
@@ -50,6 +60,7 @@ def company_scope(number):
 
 class _Tables(HTMLParser):
     """Read only table cell text, never scripts, links or raw HTML into records."""
+
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.tables, self.text = [], []
@@ -120,18 +131,26 @@ def parse_vid_company(html, number, acquired_at=None):
     parser = _Tables()
     parser.feed(html)
     text = clean(' '.join(parser.text)) or ''
-    acquired_at = acquired_at or datetime.now(timezone.utc)
+    acquired_at = acquired_at or datetime.now(UTC)
     if acquired_at.tzinfo is None:
         raise ValueError('Acquisition time must include a timezone')
     snapshot = _empty_snapshot()
     not_found = 'Ārpakalpojuma grāmatvedim nav izsniegta licence ārpakalpojuma grāmatveža darbībai'
     if not_found in text and not parser.tables:
-        return {'status': 'not_found', 'company_registration_number': number,
-                'scope_prefix': company_scope(number), 'snapshot': snapshot,
-                'provider_licenses': [], 'source_url': VID_URL, 'acquired_at': acquired_at}
-    descriptions = [dict(rows) for rows in parser.tables
-                    if rows and all(len(row) == 2 for row in rows)
-                    and any(row[0] == 'Reģistrācijas kods' for row in rows)]
+        return {
+            'status': 'not_found',
+            'company_registration_number': number,
+            'scope_prefix': company_scope(number),
+            'snapshot': snapshot,
+            'provider_licenses': [],
+            'source_url': VID_URL,
+            'acquired_at': acquired_at,
+        }
+    descriptions = [
+        dict(rows)
+        for rows in parser.tables
+        if rows and all(len(row) == 2 for row in rows) and any(row[0] == 'Reģistrācijas kods' for row in rows)
+    ]
     if len(descriptions) != 1 or descriptions[0].get('Reģistrācijas kods') != number:
         raise SourceUnavailable('VID result does not identify the requested company')
     company_name = descriptions[0].get('Nosaukums')
@@ -141,19 +160,26 @@ def parse_vid_company(html, number, acquired_at=None):
     if len(matched) != 1 or len(matched[0]) < 2:
         raise SourceUnavailable('VID accountant table is missing or changed')
     updated = re.search(r'Informācija atjaunota:\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2})', text)
-    source_updated = (datetime.strptime(updated[1], '%d.%m.%Y %H:%M:%S')
-                      .replace(tzinfo=ZoneInfo('Europe/Riga')) if updated else None)
-    provenance = {'source_url': VID_URL, 'source_updated_at': source_updated,
-                  'acquired_at': acquired_at}
+    source_updated = (
+        datetime.strptime(updated[1], '%d.%m.%Y %H:%M:%S').replace(tzinfo=ZoneInfo('Europe/Riga'))
+        if updated
+        else None
+    )
+    provenance = {'source_url': VID_URL, 'source_updated_at': source_updated, 'acquired_at': acquired_at}
     profiles, affiliations, licenses = {}, {}, {}
     for row in matched[0][1:]:
         if len(row) != len(HEADERS):
             raise SourceUnavailable('VID accountant row shape changed')
         full_name, licence, status, issued, valid_from, expires, _ = row
         # National identifiers/contact strings must never become person names.
-        if (not full_name or len(full_name) > 200 or any(c.isdigit() for c in full_name)
-                or '@' in full_name or not re.fullmatch(r'AGL[0-9]{1,20}', licence)
-                or status not in ('Spēkā', 'Apturēta', 'Anulēta')):
+        if (
+            not full_name
+            or len(full_name) > 200
+            or any(c.isdigit() for c in full_name)
+            or '@' in full_name
+            or not re.fullmatch(r'AGL[0-9]{1,20}', licence)
+            or status not in ('Spēkā', 'Apturēta', 'Anulēta')
+        ):
             raise SourceUnavailable('Unexpected VID accountant or licence fields')
         key = name_key(full_name)
         name_hash = sha256(key.encode()).hexdigest()[:16]
@@ -161,33 +187,55 @@ def parse_vid_company(html, number, acquired_at=None):
         # The source labels combined given-name/surname order but gives no
         # boundary for multipart names. Do not invent structured components.
         display_name = full_name.title() if full_name.isupper() else full_name
-        profiles[reference] = {
-            'reference': reference, 'kind': 'responsible_accountant',
-            'source_id': number, 'given_name': '', 'surname': '',
-            'name': display_name, 'name_keys': [key], 'search_key': search_text(display_name),
-            'status': None, 'issued_on': None, 'ended_on': None, **provenance}
-        affiliation = {'profile_reference': reference, 'employer_name': company_name,
-                       'employer_country': 'LV', 'employer_registration_number': number,
-                       'company_registration_number': number, 'scope_number': None,
-                       'scope': 'Atbildīgais ārpakalpojuma grāmatvedis',
-                       'started_on': None, 'ended_on': None, **provenance}
+        profiles[reference] = profile_record(
+            reference, 'responsible_accountant', number, display_name, [key], provenance
+        )
+        affiliation = {
+            'profile_reference': reference,
+            'employer_name': company_name,
+            'employer_country': 'LV',
+            'employer_registration_number': number,
+            'company_registration_number': number,
+            'scope_number': None,
+            'scope': 'Atbildīgais ārpakalpojuma grāmatvedis',
+            'started_on': None,
+            'ended_on': None,
+            **provenance,
+        }
         affiliation['id'] = stable_id('vid-accountant-affiliation', affiliation)
         affiliations[affiliation['id']] = affiliation
-        provider_licence = {'company_registration_number': number, 'licence_number': licence,
-                           'status': status, 'issued_on': _date(issued),
-                           'valid_from': _date(valid_from), 'expires_on': _date(expires),
-                           'responsible_profile_reference': reference, **provenance}
+        provider_licence = {
+            'company_registration_number': number,
+            'licence_number': licence,
+            'status': status,
+            'issued_on': _date(issued),
+            'valid_from': _date(valid_from),
+            'expires_on': _date(expires),
+            'responsible_profile_reference': reference,
+            **provenance,
+        }
         licenses[(licence, reference)] = provider_licence
     snapshot['professional_profiles'] = list(profiles.values())
     snapshot['professional_affiliations'] = list(affiliations.values())
-    snapshot['professional_sources'] = [{
-        'source_slug': 'vid_' + number + '_accountants', 'resource_id': 'LAGR:company:' + number,
-        'title': VID_TITLE, **provenance, 'row_count': len(profiles),
-        'license': 'Public lookup; no open bulk licence verified'}]
-    return {'status': 'found', 'company_registration_number': number,
-            'scope_prefix': company_scope(number), 'snapshot': snapshot,
-            'provider_licenses': list(licenses.values()), 'source_url': VID_URL,
-            'acquired_at': acquired_at}
+    snapshot['professional_sources'] = [
+        {
+            'source_slug': 'vid_' + number + '_accountants',
+            'resource_id': 'LAGR:company:' + number,
+            'title': VID_TITLE,
+            **provenance,
+            'row_count': len(profiles),
+            'license': 'Public lookup; no open bulk licence verified',
+        }
+    ]
+    return {
+        'status': 'found',
+        'company_registration_number': number,
+        'scope_prefix': company_scope(number),
+        'snapshot': snapshot,
+        'provider_licenses': list(licenses.values()),
+        'source_url': VID_URL,
+        'acquired_at': acquired_at,
+    }
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -201,6 +249,7 @@ class VIDCompanyLookup:
     Reuse this instance. There is no retry/challenge solver or batch enumeration.
     `transport(path, fields)` injection exists for offline contract tests.
     """
+
     def __init__(self, transport=None, clock=time.monotonic, ttl=86400, interval=3):
         self._opener = build_opener(_NoRedirect(), HTTPCookieProcessor(CookieJar()))
         self._transport = transport or self._request
@@ -211,10 +260,16 @@ class VIDCompanyLookup:
         if path not in ('LAGR', 'ReqCode?check=true&pageName=LAGRJP', 'LAGR/Data'):
             raise ValueError('Unrecognised public lookup path')
         body = urlencode(fields).encode() if fields is not None else None
-        request = Request('https://www6.vid.gov.lv/' + path, data=body, headers={
-            'User-Agent': 'CompanyAtlas-public-register-lookup/1.0',
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'X-Requested-With': 'XMLHttpRequest', 'Referer': VID_URL})
+        request = Request(
+            'https://www6.vid.gov.lv/' + path,
+            data=body,
+            headers={
+                'User-Agent': 'CompanyAtlas-public-register-lookup/1.0',
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'X-Requested-With': 'XMLHttpRequest',
+                'Referer': VID_URL,
+            },
+        )
         with self._opener.open(request, timeout=20) as response:
             final = urlsplit(response.geturl())
             if final.scheme != 'https' or final.hostname != 'www6.vid.gov.lv':
@@ -231,8 +286,13 @@ class VIDCompanyLookup:
             cached = self._cache.get(number)
             if cached and now - cached[0] < self._ttl:
                 return cached[1]
-            base = {'company_registration_number': number, 'source_url': VID_URL,
-                    'snapshot': None, 'provider_licenses': [], 'scope_prefix': company_scope(number)}
+            base = {
+                'company_registration_number': number,
+                'source_url': VID_URL,
+                'snapshot': None,
+                'provider_licenses': [],
+                'scope_prefix': company_scope(number),
+            }
             if self._last is not None and now - self._last < self._interval:
                 return {**base, 'status': 'rate_limited'}
             self._last = now
@@ -245,9 +305,18 @@ class VIDCompanyLookup:
                     raise HumanVerificationRequired('Human verification is required')
                 if check != 'false':
                     raise SourceUnavailable('Unknown human-verification response')
-                html = self._transport('LAGR/Data', {'IsPhysicalPerson': 'false',
-                    'IsLegalPerson': 'true', 'Name': '', 'Surname': '', 'Code': number,
-                    'submit': 'yes', 'search': 'Atlasīt'})
+                html = self._transport(
+                    'LAGR/Data',
+                    {
+                        'IsPhysicalPerson': 'false',
+                        'IsLegalPerson': 'true',
+                        'Name': '',
+                        'Surname': '',
+                        'Code': number,
+                        'submit': 'yes',
+                        'search': 'Atlasīt',
+                    },
+                )
                 result = parse_vid_company(html, number)
             except HumanVerificationRequired:
                 result = {**base, 'status': 'human_verification_required'}
@@ -267,6 +336,10 @@ def lookup_company_accountants(number):
 
 def medical_register_access():
     """Honest source capability, not an empty imported medical register."""
-    return {'status': 'manual_lookup_required', 'source_url': VI_URL,
-            'registration_url': 'https://registri.vi.gov.lv/rap',
-            'snapshot': None, 'reason': 'turnstile_required_no_public_bulk_feed_verified'}
+    return {
+        'status': 'manual_lookup_required',
+        'source_url': VI_URL,
+        'registration_url': 'https://registri.vi.gov.lv/rap',
+        'snapshot': None,
+        'reason': 'turnstile_required_no_public_bulk_feed_verified',
+    }

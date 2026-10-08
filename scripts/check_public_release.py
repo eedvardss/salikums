@@ -4,10 +4,11 @@
 No deployment, database access, external requests, or legal approval is made.
 Use the same exported environment as the API and frontend deployment.
 """
+
 import os
-from pathlib import Path
 import re
 import sys
+from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
 
@@ -15,10 +16,17 @@ def blockers(environment):
     problems = []
     if environment.get("ATLAS_PUBLIC_MODE", "").strip().lower() != "true":
         problems.append("ATLAS_PUBLIC_MODE must be true for a public deployment.")
-    for key in ("ATLAS_PUBLIC_LAUNCH_APPROVED", "ATLAS_PERSON_PUBLICATION_APPROVED"):
-        if environment.get(key, "").strip().lower() != "true":
-            problems.append(f"{key} requires a documented operator decision.")
-    for key in ("ATLAS_OPERATOR_NAME", "ATLAS_OPERATOR_ADDRESS", "ATLAS_OPERATOR_EMAIL", "ATLAS_PRIVACY_EMAIL"):
+    problems.extend(
+        f"{key} requires a documented operator decision."
+        for key in ("ATLAS_PUBLIC_LAUNCH_APPROVED", "ATLAS_PERSON_PUBLICATION_APPROVED")
+        if environment.get(key, "").strip().lower() != "true"
+    )
+    for key in (
+        "ATLAS_OPERATOR_NAME",
+        "ATLAS_OPERATOR_ADDRESS",
+        "ATLAS_OPERATOR_EMAIL",
+        "ATLAS_PRIVACY_EMAIL",
+    ):
         value = environment.get(key, "").strip()
         if not value or (key.endswith("EMAIL") and not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value)):
             problems.append(f"{key} is missing or invalid.")
@@ -29,7 +37,8 @@ def blockers(environment):
         database = urlsplit(environment.get("DATABASE_URL", ""))
         valid_database = (
             database.scheme in {"postgresql", "postgresql+psycopg"}
-            and database.hostname and database.username
+            and database.hostname
+            and database.username
             and database.path.strip("/")
             and (database.port is None or 1 <= database.port <= 65535)
         )
@@ -43,7 +52,9 @@ def blockers(environment):
     if environment.get("ATLAS_FONT_LICENSED", "").strip().lower() == "true":
         evidence = environment.get("ATLAS_FONT_LICENSE_EVIDENCE", "")
         if not evidence or not Path(evidence).is_file():
-            problems.append("Licensed Areal publication needs ATLAS_FONT_LICENSE_EVIDENCE; otherwise use the production Arial fallback.")
+            problems.append(
+                "Licensed Areal publication needs ATLAS_FONT_LICENSE_EVIDENCE; otherwise use the production Arial fallback."
+            )
     return problems
 
 

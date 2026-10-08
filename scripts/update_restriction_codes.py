@@ -1,4 +1,5 @@
 """Refresh public restriction labels from the VZD open-data classifier (CC BY 4.0)."""
+
 import argparse
 import csv
 import io
@@ -8,6 +9,7 @@ from urllib.request import urlopen
 
 PACKAGE = "atis-datu-un-kadastra-objektu-apgrutinajumu-klasifikators"
 SOURCE = f"https://data.gov.lv/dati/dataset/{PACKAGE}"
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -34,11 +36,18 @@ def main():
         codes[code] = description
     if len(codes) < 200:
         raise ValueError("Unexpectedly incomplete classifier")
-    output = {"source": SOURCE, "resource": resource["url"], "updated": resource["last_modified"],
-              "publisher": "Valsts zemes dienests", "licence": "CC BY 4.0", "codes": dict(sorted(codes.items()))}
+    output = {
+        "source": SOURCE,
+        "resource": resource["url"],
+        "updated": resource["last_modified"],
+        "publisher": "Valsts zemes dienests",
+        "licence": "CC BY 4.0",
+        "codes": dict(sorted(codes.items())),
+    }
     target = Path(__file__).resolve().parents[1] / "apps/web/lib/restriction-codes.json"
     target.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
     print(f"Saved {len(codes)} official restriction descriptions")
+
 
 if __name__ == "__main__":
     main()
