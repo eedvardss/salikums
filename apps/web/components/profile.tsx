@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { X, ArrowUpRight, ArrowDown, Download } from "lucide-react";
 import {
   AreaChart,
@@ -12,18 +13,25 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
-import type { Company, Financial, Profile } from "@/lib/types";
-import { date, money, number, reportLabel } from "@/lib/format";
-import { fullYear, periodCaption } from "@/lib/financial";
+import type { Financial, Profile } from "@/lib/types";
+import {
+  compactNumber,
+  date,
+  money,
+  number,
+  reportLabel,
+  statusLabel,
+} from "@/lib/format";
+import {
+  fullYear,
+  isCalendarYearEurReport,
+  periodCaption,
+} from "@/lib/financial";
 import { companyInsightName } from "@/lib/financial-insights";
 import Select from "@/components/select";
-import CompleteReports from "@/components/complete-reports";
 import FinancialInsights from "@/components/financial-insights";
 import People from "@/components/people";
-import RelationshipGraph from "@/components/relationship-graph";
-import CompetitorComparison from "@/components/competitor-comparison";
 import RegistryView from "@/components/registry-view";
-import CompanyAddress from "@/components/company-address";
 import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
@@ -36,9 +44,24 @@ import {
   SupplementalSection,
   DataSources,
 } from "@/components/supplemental-sections";
-import { CompanyFunding } from "@/components/funding-search";
 import { quarterSection } from "@/lib/supplemental";
+import { companyTopics, registrySections } from "@/lib/company-topics";
 import entryStyles from "./feature-entry-points.module.css";
+import { useShownRows } from "./use-shown-rows";
+import { animateDialogOpen } from "./dialog-motion";
+
+// Detail tabs render on demand, so their code loads with the first visit.
+const RelationshipGraph = dynamic(
+  () => import("@/components/relationship-graph"),
+);
+const CompleteReports = dynamic(() => import("@/components/complete-reports"));
+const CompetitorComparison = dynamic(
+  () => import("@/components/competitor-comparison"),
+);
+const CompanyAddress = dynamic(() => import("@/components/company-address"));
+const CompanyFunding = dynamic(() =>
+  import("@/components/funding-search").then((module) => module.CompanyFunding),
+);
 
 const metrics = [
   ["turnover", "Apgrozījums"],
@@ -47,12 +70,7 @@ const metrics = [
   ["employees", "Darbinieki"],
 ] as const;
 type Metric = (typeof metrics)[number][0];
-const compact = (n: number) =>
-  Math.abs(n) >= 1e6
-    ? `${number(n / 1e6, 1)} milj.`
-    : Math.abs(n) >= 1000
-      ? `${number(n / 1000)} tūkst.`
-      : number(n);
+const compact = (n: number) => compactNumber(n, [1, 0, 0]);
 const sortReports = (rows: Financial[]) =>
   [...rows].sort((a, b) =>
     String(b.period_end || b.year).localeCompare(
@@ -204,8 +222,10 @@ function ReportTable({
   reports: Financial[];
   company: string;
 }) {
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [company, reports]);
+  const { shown, hasMore, loadMore } = useShownRows(reports, [
+    company,
+    reports,
+  ]);
   return (
     <>
       <div className="section-title">
@@ -221,10 +241,8 @@ function ReportTable({
       </div>
       <ScrollResults
         label="Gada pārskatu tabula"
-        hasMore={shown < reports.length}
-        onLoadMore={() =>
-          setShown((count) => Math.min(count + 10, reports.length))
-        }
+        hasMore={hasMore}
+        onLoadMore={loadMore}
         resetKey={company}
       >
         <table className="annual-table">
@@ -239,7 +257,7 @@ function ReportTable({
             </tr>
           </thead>
           <tbody>
-            {reports.slice(0, shown).map((r) => (
+            {shown.map((r) => (
               <tr key={r.id}>
                 <th scope="row">
                   {r.year}
@@ -261,15 +279,15 @@ function ReportTable({
   );
 }
 
-export default function Centrs({
+export default function CompanyProfile({
   data,
   initialSection = "people",
 }: {
   data: Profile;
   initialSection?: string;
 }) {
-  const { company: c, financials, people, taxes, vat, rating } = data,
-    id = c.registration_number;
+  const { company, financials, people, taxes, vat, rating } = data,
+    id = company.registration_number;
   const wages = data.wages || { latest: null, history: [] };
   const types = [...new Set(financials.map((r) => r.type))];
   const [type, setType] = useState(
@@ -315,11 +333,14 @@ export default function Centrs({
   }, []);
   const [topic, setTopic] = useState(initialSection),
     [visited, setVisited] = useState<string[]>([initialSection]);
+  // Panels stay mounted once opened, so returning to a tab keeps its state.
+  const visit = (key: string) =>
+    setVisited((current) =>
+      current.includes(key) ? current : [...current, key],
+    );
   useEffect(() => {
     setTopic(initialSection);
-    setVisited((current) =>
-      current.includes(initialSection) ? current : [...current, initialSection],
-    );
+    visit(initialSection);
     // Streamed loading shells do not contain the fragment target yet.
     if (window.location.hash === "#details") {
       const target = document.getElementById("details");
@@ -343,81 +364,39 @@ export default function Centrs({
       return stop;
     }
   }, [initialSection]);
-  const [modal, setModal] = useState<"facts" | null>(null),
+  const [factsOpen, setFactsOpen] = useState(false),
     [sources, setSources] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
     opener = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const popup = dialog.current;
     if (!popup) return;
-    if (!modal) {
+    if (!factsOpen) {
       popup.close();
       return;
     }
     const origin = opener.current?.getBoundingClientRect();
     popup.showModal();
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const bounds = popup.getBoundingClientRect();
-    const x = origin
-      ? origin.left + origin.width / 2 - bounds.left - bounds.width / 2
-      : 0;
-    const y = origin
-      ? origin.top + origin.height / 2 - bounds.top - bounds.height / 2
-      : 8;
-    const scale = origin
-      ? Math.max(0.12, Math.min(0.4, origin.width / bounds.width))
-      : 0.96;
-    const animation = popup.animate(
-      [
-        { opacity: 0, transform: `translate(${x}px, ${y}px) scale(${scale})` },
-        { opacity: 1, transform: "translate(0, 0) scale(1)" },
-      ],
-      { duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-    );
-    return () => animation.cancel();
-  }, [modal]);
-  const openModal = (kind: "facts", button: HTMLElement) => {
-    opener.current = button;
-    setModal(kind);
-  };
-  const other = data.sections.filter(
-    (s) =>
-      s.id !== quarterSection &&
-      s.id !== "eis_contracts" &&
-      !(s.id === "eu_projects" && data.funding_count != null),
-  );
+    const width = popup.getBoundingClientRect().width;
+    return animateDialogOpen(popup, origin, {
+      scale: origin
+        ? Math.max(0.12, Math.min(0.4, origin.width / width))
+        : 0.96,
+      duration: 260,
+    });
+  }, [factsOpen]);
+  const other = registrySections(data);
   const contracts = data.sections.find((s) => s.id === "eis_contracts");
-  const hasTaxes =
-    taxes.length ||
-    rating ||
-    data.sections.some((s) => s.id === quarterSection && s.rows.length);
-  const topics = [
-    ["people", "Cilvēki"],
-    ["graph", "Saistības"],
-    ...(financials.length ? [["reports", "Gada pārskati"]] : []),
-    ["competitors", "Konkurenti"],
-    ...(c.address ? [["address", "Adrese"]] : []),
-    ...(hasTaxes ? [["tax", "Nodokļi"]] : []),
-    ...(contracts ? [["contracts", "Iepirkumi"]] : []),
-    ...(data.funding_count ? [["funding", "Finansējums"]] : []),
-    ...(other.length ? [["registry", "Reģistrs"]] : []),
-  ];
+  const topics = companyTopics(data);
   const entryPoints = [
-    ...(c.industry &&
-    financials.some(
-      (report) =>
-        ["UGP", "individual"].includes(report.type) &&
-        report.currency === "EUR" &&
-        report.period_start === `${report.year}-01-01` &&
-        report.period_end === `${report.year}-12-31`,
-    )
+    ...(company.industry && financials.some(isCalendarYearEurReport)
       ? [["competitors", "Salīdzināt ar nozari"]]
       : []),
     ...(data.funding_count ? [["funding", "Sekot publiskajai naudai"]] : []),
   ];
   const chooseTopic = (key: string, reveal = false) => {
     setTopic(key);
-    setVisited((v) => (v.includes(key) ? v : [...v, key]));
+    visit(key);
     const url = new URL(window.location.href);
     url.searchParams.set("section", key);
     if (reveal) url.hash = "details";
@@ -437,7 +416,7 @@ export default function Centrs({
     }
   };
   const facts: [string, string | null | undefined][] = [
-    ["Pilns nosaukums", c.name],
+    ["Pilns nosaukums", company.name],
     ["Reģistrācijas numurs", id],
     ...(vat
       ? ([
@@ -446,19 +425,22 @@ export default function Centrs({
           ...(vat.excluded_on ? [["PVN izslēgts", date(vat.excluded_on)]] : []),
         ] as [string, string][])
       : []),
-    ["Juridiskā forma", c.legal_form],
-    ["Reģistrēts", date(c.registered_on)],
-    ["Juridiskā adrese", c.address],
-    ["Reģistrs", c.register],
-    ["SEPA identifikators", c.sepa],
-    ...(c.terminated_on
-      ? ([["Darbība izbeigta", date(c.terminated_on)]] as [string, string][])
+    ["Juridiskā forma", company.legal_form],
+    ["Reģistrēts", date(company.registered_on)],
+    ["Juridiskā adrese", company.address],
+    ["Reģistrs", company.register],
+    ["SEPA identifikators", company.sepa],
+    ...(company.terminated_on
+      ? ([["Darbība izbeigta", date(company.terminated_on)]] as [
+          string,
+          string,
+        ][])
       : []),
-    ...(c.closed_on && /^\d{4}-\d{2}-\d{2}/.test(c.closed_on)
-      ? ([["Slēgts", date(c.closed_on)]] as [string, string][])
+    ...(company.closed_on && /^\d{4}-\d{2}-\d{2}/.test(company.closed_on)
+      ? ([["Slēgts", date(company.closed_on)]] as [string, string][])
       : []),
   ];
-  const displayName = companyInsightName(c);
+  const displayName = companyInsightName(company);
   return (
     <>
       <main className="centrs" id="main">
@@ -466,9 +448,9 @@ export default function Centrs({
           <div className="centrs-hero">
             <div className="centrs-meta">
               <span
-                className={`centrs-company-status${c.status === "active" ? " active-status" : ""}`}
+                className={`centrs-company-status${company.status === "active" ? " active-status" : ""}`}
               >
-                {c.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                {statusLabel(company.status)}
               </span>
               {vat && (
                 <span>
@@ -487,20 +469,22 @@ export default function Centrs({
             <h1>{displayName}</h1>
             <div className="centrs-hero-bottom">
               <p>
-                {c.address && (
+                {company.address && (
                   <a
                     className="hero-address"
                     href={`?section=address#details`}
                     onClick={() => chooseTopic("address")}
                   >
-                    {c.address}
+                    {company.address}
                   </a>
                 )}
-                {c.industry && (
+                {company.industry && (
                   <>
                     {" "}
-                    · {c.industry_label || `NACE ${c.industry}`}
-                    {c.industry_label && <small> · NACE {c.industry}</small>}
+                    · {company.industry_label || `NACE ${company.industry}`}
+                    {company.industry_label && (
+                      <small> · NACE {company.industry}</small>
+                    )}
                   </>
                 )}
               </p>
@@ -508,7 +492,10 @@ export default function Centrs({
               <div className="centrs-actions">
                 <button
                   className="button"
-                  onClick={(event) => openModal("facts", event.currentTarget)}
+                  onClick={(event) => {
+                    opener.current = event.currentTarget;
+                    setFactsOpen(true);
+                  }}
                 >
                   Rekvizīti
                 </button>
@@ -806,7 +793,7 @@ export default function Centrs({
                 </>
               )}
               {key === "competitors" && (
-                <CompetitorComparison company={c} reports={financials} />
+                <CompetitorComparison company={company} reports={financials} />
               )}
               {key === "address" && <CompanyAddress company={id} />}
               {key === "registry" && <RegistryView sections={other} />}
@@ -840,9 +827,9 @@ export default function Centrs({
         className="centrs-dialog"
         aria-labelledby="dialog-title"
         ref={dialog}
-        onCancel={() => setModal(null)}
+        onCancel={() => setFactsOpen(false)}
         onClose={() => {
-          setModal(null);
+          setFactsOpen(false);
           opener.current?.focus({ preventScroll: true });
         }}
       >
@@ -850,13 +837,13 @@ export default function Centrs({
           <h2 id="dialog-title">Rekvizīti</h2>
           <button
             className="text-action"
-            onClick={() => setModal(null)}
+            onClick={() => setFactsOpen(false)}
             aria-label="Aizvērt"
           >
             <X size={20} />
           </button>
         </div>
-        {modal === "facts" ? (
+        {factsOpen ? (
           <>
             <dl className="facts-list">
               {facts.map(([label, value]) => (

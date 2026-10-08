@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useState, useTransition } from "react";
+import { useId, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -10,8 +10,8 @@ import {
   LoaderCircle,
   ArrowLeftRight,
 } from "lucide-react";
-import type { Company, Financial, Profile } from "@/lib/types";
-import { date, money, number, reportLabel } from "@/lib/format";
+import type { Financial, Profile } from "@/lib/types";
+import { date, money, number, reportLabel, statusLabel } from "@/lib/format";
 import {
   comparisonKinds,
   reportKind,
@@ -19,6 +19,7 @@ import {
   comparisonUrl,
 } from "@/lib/comparison";
 import Select from "./select";
+import { useCompanySuggestions } from "./use-company-suggestions";
 import ComparisonCharts from "./comparison-charts";
 import FinancialInsights from "./financial-insights";
 import {
@@ -40,49 +41,11 @@ function CompanyPicker({
 }) {
   const inputId = useId();
   const [query, setQuery] = useState("");
-  const [items, setItems] = useState<Company[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [finished, setFinished] = useState(false);
-  useEffect(() => {
-    setItems([]);
-    setError("");
-    setFinished(false);
-    const q = query.trim();
-    if (q.length < 2) {
-      setLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const response = await fetch(
-          `/api/v1/companies?q=${encodeURIComponent(q)}&limit=10`,
-          { signal: controller.signal },
-        );
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (!controller.signal.aborted) {
-          setItems(
-            data.items.filter(
-              (c: Company) => c.registration_number !== exclude,
-            ),
-          );
-          setFinished(true);
-        }
-      } catch {
-        if (!controller.signal.aborted) setError("Meklēšana neizdevās.");
-      } finally {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    }, 200);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [query, exclude, attempt]);
+  const suggestions = useCompanySuggestions(query, 10);
+  const items = suggestions.items.filter(
+    (company) => company.registration_number !== exclude,
+  );
+  const { loading, finished } = suggestions;
   return (
     <div className="compare-picker">
       <label className="compare-picker-label" htmlFor={inputId}>
@@ -104,13 +67,10 @@ function CompanyPicker({
       <div className="compare-search-status" role="status">
         {loading ? (
           "Meklē uzņēmumus…"
-        ) : error ? (
+        ) : suggestions.failed ? (
           <>
-            {error}{" "}
-            <button
-              className="text-button"
-              onClick={() => setAttempt(attempt + 1)}
-            >
+            Meklēšana neizdevās.{" "}
+            <button className="text-button" onClick={suggestions.retry}>
               Mēģināt vēlreiz
             </button>
           </>
@@ -134,7 +94,7 @@ function CompanyPicker({
                   <strong>{company.name}</strong>
                   <small>
                     {company.registration_number} ·{" "}
-                    {company.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                    {statusLabel(company.status)}
                   </small>
                 </span>
                 <ArrowRight size={16} />
@@ -215,7 +175,7 @@ function Slot({
                 className={`status ${profile.company.status === "active" ? "active" : "inactive"}`}
               >
                 <i />
-                {profile.company.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                {statusLabel(profile.company.status)}
               </span>
               <button
                 type="button"

@@ -1,13 +1,9 @@
-"use client";
-
 import { useEffect, useState } from "react";
-
-const companyExamples = ["KPMG", "Paraugenergo", "40103900008"];
 
 // Hints stay separate from the query: they never submit or fetch results.
 export function useSearchExample(
   enabled: boolean,
-  examples: readonly string[] = companyExamples,
+  examples: readonly string[],
 ) {
   const [example, setExample] = useState("");
 

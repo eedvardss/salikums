@@ -1,7 +1,7 @@
 "use client";
 import { useMemo } from "react";
 import type { Financial } from "@/lib/types";
-import { money, number } from "@/lib/format";
+import { compactNumber, money } from "@/lib/format";
 import { incomeSankey, type Flow } from "../lib/income-sankey";
 
 const colors = {
@@ -12,12 +12,6 @@ const colors = {
   tax: "#aa8960",
   rounding: "#a9aeb8",
 };
-const compact = (v: number) =>
-  v >= 1e6
-    ? `${number(v / 1e6, 2)} milj.`
-    : v >= 1000
-      ? `${number(v / 1000, 1)} tūkst.`
-      : number(v, 2);
 function grouped(flows: Flow[]): Flow[] {
   const result = flows.filter((f) => f.kind === "profit" || f.kind === "loss");
   const keep = flows
@@ -161,7 +155,7 @@ export default function IncomeSankey({ report }: { report: Financial }) {
                       f.label
                     )}
                     <tspan x={textX} dy="15" className="income-flow-value">
-                      {compact(f.value)}
+                      {compactNumber(f.value, [2, 1, 2])}
                     </tspan>
                   </text>
                 </g>

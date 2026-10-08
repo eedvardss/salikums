@@ -8,13 +8,15 @@ import {
   useState,
 } from "react";
 import type { KeyboardEvent } from "react";
-import { kindKeys, type LandingSearch } from "./use-landing-search";
+import { searchKindKeys, searchKinds } from "../use-universal-search";
+import type { LandingSearch } from "./use-landing-search";
 
 /**
  * Keeps a panel mounted long enough to animate out, and flips `shown` one beat
  * after mounting so the open transition actually runs.
  */
-export function useReveal(open: boolean, closeMs = 480) {
+const revealCloseMs = 480;
+export function useReveal(open: boolean) {
   const [mounted, setMounted] = useState(false);
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -24,10 +26,10 @@ export function useReveal(open: boolean, closeMs = 480) {
       timer = setTimeout(() => setShown(true), 24);
     } else {
       setShown(false);
-      timer = setTimeout(() => setMounted(false), closeMs);
+      timer = setTimeout(() => setMounted(false), revealCloseMs);
     }
     return () => clearTimeout(timer);
-  }, [open, closeMs]);
+  }, [open]);
   return { mounted, shown };
 }
 
@@ -35,13 +37,7 @@ export function useReveal(open: boolean, closeMs = 480) {
  * iOS-style segmented control: one sliding thumb behind equal-weight labels.
  * The thumb is measured, so labels can be any width and the row can scroll.
  */
-export function Segmented({
-  s,
-  className = "",
-}: {
-  s: LandingSearch;
-  className?: string;
-}) {
+export function Segmented({ search }: { search: LandingSearch }) {
   const track = useRef<HTMLDivElement>(null);
   const [thumb, setThumb] = useState({ x: 0, w: 0, ready: false });
 
@@ -57,7 +53,7 @@ export function Segmented({
     }));
   }, []);
 
-  useLayoutEffect(measure, [measure, s.kind]);
+  useLayoutEffect(measure, [measure, search.kind]);
   useEffect(() => {
     const element = track.current;
     if (!element) return;
@@ -79,7 +75,7 @@ export function Segmented({
       left: active.offsetLeft - (scroller.clientWidth - active.offsetWidth) / 2,
       behavior: "smooth",
     });
-  }, [s.kind]);
+  }, [search.kind]);
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const step =
@@ -91,15 +87,16 @@ export function Segmented({
     if (!step) return;
     event.preventDefault();
     const next =
-      kindKeys[
-        (kindKeys.indexOf(s.kind) + step + kindKeys.length) % kindKeys.length
+      searchKindKeys[
+        (searchKindKeys.indexOf(search.kind) + step + searchKindKeys.length) %
+          searchKindKeys.length
       ];
-    s.setKind(next);
+    search.setKind(next);
     track.current?.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
   }
 
   return (
-    <div className={`ap-seg-scroll ${className}`}>
+    <div className="ap-seg-scroll">
       <div
         ref={track}
         className="ap-seg"
@@ -113,17 +110,17 @@ export function Segmented({
           style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }}
           aria-hidden="true"
         />
-        {kindKeys.map((key) => (
+        {searchKindKeys.map((key) => (
           <button
             key={key}
             type="button"
             role="radio"
-            aria-checked={s.kind === key}
-            tabIndex={s.kind === key ? 0 : -1}
+            aria-checked={search.kind === key}
+            tabIndex={search.kind === key ? 0 : -1}
             data-kind={key}
-            onClick={() => s.setKind(key)}
+            onClick={() => search.setKind(key)}
           >
-            {s.kinds[key].label}
+            {searchKinds[key].label}
           </button>
         ))}
       </div>

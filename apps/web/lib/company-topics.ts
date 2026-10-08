@@ -1,0 +1,32 @@
+import type { Profile } from "./types";
+import { quarterSection } from "./supplemental";
+
+/** Register sections without a tab of their own; they share "Reģistrs". */
+export const registrySections = (data: Profile) =>
+  data.sections.filter(
+    (s) =>
+      s.id !== quarterSection &&
+      s.id !== "eis_contracts" &&
+      !(s.id === "eu_projects" && data.funding_count != null),
+  );
+
+/** The company profile's detail tabs as [key, label], in display order. */
+export function companyTopics(data: Profile): [string, string][] {
+  const hasTaxes =
+    data.taxes.length ||
+    data.rating ||
+    data.sections.some((s) => s.id === quarterSection && s.rows.length);
+  return [
+    ["people", "Cilvēki"],
+    ["graph", "Saistības"],
+    ...(data.financials.length ? [["reports", "Gada pārskati"]] : []),
+    ["competitors", "Konkurenti"],
+    ...(data.company.address ? [["address", "Adrese"]] : []),
+    ...(hasTaxes ? [["tax", "Nodokļi"]] : []),
+    ...(data.sections.some((s) => s.id === "eis_contracts")
+      ? [["contracts", "Iepirkumi"]]
+      : []),
+    ...(data.funding_count ? [["funding", "Finansējums"]] : []),
+    ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
+  ] as [string, string][];
+}

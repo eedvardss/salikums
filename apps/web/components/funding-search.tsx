@@ -1,20 +1,21 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Search, ArrowRight, LoaderCircle } from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { money, number } from "@/lib/format";
-import { FundingResults, fundingRoles, fundingPrograms } from "@/lib/funding";
+import {
+  fundingRoles,
+  fundingPrograms,
+  type FundingResults,
+} from "@/lib/funding";
 import ProjectsHeader from "./projects-header";
+import { queryOffset, usePagedResults } from "./use-paged-results";
 const MAX_OFFSET = 10000;
-function startingOffset(query: string) {
-  const value = Number(new URLSearchParams(query).get("offset") || 0);
-  return Number.isInteger(value) ? Math.max(0, Math.min(MAX_OFFSET, value)) : 0;
-}
 
-export function FundingList({
+function FundingList({
   data,
   company = false,
 }: {
@@ -63,67 +64,15 @@ export function CompanyFunding({ company }: { company: string }) {
   return <CompanyFundingResults key={company} company={company} />;
 }
 function CompanyFundingResults({ company }: { company: string }) {
-  const [data, setData] = useState<FundingResults | null>(null);
-  const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [offset, setOffset] = useState(0);
   const [role, setRole] = useState("all");
-  const [retry, setRetry] = useState(0);
-  const [resolvedKey, setResolvedKey] = useState("");
-  const selectionKey = `${company}:${role}`;
-  const stale = resolvedKey !== selectionKey;
-  useEffect(() => {
-    const abort = new AbortController();
-    setLoading(true);
-    setError("");
-    fetch(
-      `/api/v1/funding?company=${company}&role=${role === "all" ? "" : role}&limit=10&offset=${offset}`,
-      { signal: abort.signal },
-    )
-      .then(async (r) => {
-        if (!r.ok) throw Error("Neizdevās ielādēt projektus.");
-        return r.json() as Promise<FundingResults>;
-      })
-      .then((page) => {
-        if (abort.signal.aborted) return;
-        setData((previous) => ({
-          ...page,
-          items:
-            offset && previous
-              ? [
-                  ...previous.items,
-                  ...page.items.filter(
-                    (item) => !previous.items.some((old) => old.id === item.id),
-                  ),
-                ]
-              : page.items,
-        }));
-        setResolvedKey(selectionKey);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setError("Neizdevās ielādēt projektus.");
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setLoading(false);
-      });
-    return () => abort.abort();
-  }, [company, offset, role, retry, selectionKey]);
-  const hasMore =
-    !stale &&
-    !!data &&
-    data.offset + data.limit < data.total &&
-    data.offset + data.limit <= MAX_OFFSET;
-  const capped =
-    !stale &&
-    !!data &&
-    data.offset + data.limit < data.total &&
-    data.offset + data.limit > MAX_OFFSET;
-  const loadMore = useCallback(() => {
-    if (loading) return;
-    setLoading(true);
-    if (error) setRetry((value) => value + 1);
-    else if (hasMore && data) setOffset(data.offset + data.limit);
-  }, [loading, error, hasMore, data]);
+  const { data, busy, error, stale, hasMore, capped, loadMore } =
+    usePagedResults<FundingResults>({
+      endpoint: "/api/v1/funding",
+      query: `company=${company}&role=${role === "all" ? "" : role}`,
+      limit: 10,
+      maxOffset: MAX_OFFSET,
+      errorMessage: "Neizdevās ielādēt projektus.",
+    });
   return (
     <div className="company-funding">
       <div className="browse-results-toolbar">
@@ -146,12 +95,7 @@ function CompanyFundingResults({ company }: { company: string }) {
               label,
             })),
           ]}
-          onValueChange={(value) => {
-            if (value === role) return;
-            setLoading(true);
-            setRole(value);
-            setOffset(0);
-          }}
+          onValueChange={setRole}
         />
       </div>
       <div className="funding-list-label">
@@ -160,10 +104,10 @@ function CompanyFundingResults({ company }: { company: string }) {
       <ScrollResults
         label="Uzņēmuma finansējuma projekti"
         hasMore={hasMore}
-        loading={loading}
+        loading={busy}
         error={error}
         onLoadMore={loadMore}
-        resetKey={selectionKey}
+        resetKey={role}
       >
         <div
           style={{ visibility: stale ? "hidden" : undefined }}
@@ -171,7 +115,7 @@ function CompanyFundingResults({ company }: { company: string }) {
           inert={stale || undefined}
         >
           {data && <FundingList data={data} company />}
-          {data && !data.items.length && !loading && (
+          {data && !data.items.length && !busy && (
             <p className="empty-inline">Šajā lomā projektu nav.</p>
           )}
           {capped && (
@@ -193,97 +137,30 @@ export default function FundingSearch() {
   const params = useSearchParams(),
     router = useRouter(),
     query = params.toString();
-  const [q, setQ] = useState(params.get("q") || ""),
-    [data, setData] = useState<FundingResults | null>(null),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState("");
-  const [resolvedQuery, setResolvedQuery] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
-  const [capped, setCapped] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  const inFlight = useRef(false);
+  const [q, setQ] = useState(params.get("q") || "");
   useEffect(() => setQ(new URLSearchParams(query).get("q") || ""), [query]);
-  const loadPage = useCallback(
-    async (offset: number, append: boolean) => {
-      if (inFlight.current) return;
-      const abort = new AbortController();
-      request.current = abort;
-      inFlight.current = true;
-      setLoading(true);
-      setError("");
-      const pageQuery = new URLSearchParams(query);
-      pageQuery.set("limit", "20");
-      pageQuery.set("offset", String(offset));
-      try {
-        const response = await fetch("/api/v1/funding?" + pageQuery, {
-          signal: abort.signal,
-        });
-        if (!response.ok)
-          throw new Error("Finansējuma dati šobrīd nav pieejami.");
-        const page: FundingResults = await response.json();
-        if (abort.signal.aborted || request.current !== abort) return;
-        if (append && !page.items.length && offset < page.total)
-          throw new Error("Finansējuma dati šobrīd nav pieejami.");
-        setData((previous) => {
-          const items = append && previous ? [...previous.items] : [];
-          const seen = new Set(items.map((item) => item.id));
-          for (const item of page.items) {
-            if (!seen.has(item.id)) {
-              items.push(item);
-              seen.add(item.id);
-            }
-          }
-          return { ...page, items };
-        });
-        const next = page.offset + page.limit;
-        const remaining = page.items.length > 0 && next < page.total;
-        setMore(remaining && next <= MAX_OFFSET);
-        setCapped(remaining && next > MAX_OFFSET);
-        setResolvedQuery(query);
-      } catch (e) {
-        if (!abort.signal.aborted && request.current === abort)
-          setError(
-            e instanceof Error
-              ? e.message
-              : "Finansējuma dati šobrīd nav pieejami.",
-          );
-      } finally {
-        if (!abort.signal.aborted && request.current === abort) {
-          inFlight.current = false;
-          setLoading(false);
-        }
-      }
-    },
-    [query],
-  );
-  useEffect(() => {
-    setResolvedQuery(null);
-    setMore(false);
-    setCapped(false);
-    void loadPage(startingOffset(query), false);
-    return () => {
-      request.current?.abort();
-      inFlight.current = false;
-    };
-  }, [query, loadPage]);
+  const offset = queryOffset(query, MAX_OFFSET);
+  const {
+    data,
+    busy: loading,
+    error,
+    stale,
+    hasMore,
+    capped,
+    loadMore,
+  } = usePagedResults<FundingResults>({
+    endpoint: "/api/v1/funding",
+    query,
+    startOffset: offset,
+    maxOffset: MAX_OFFSET,
+    errorMessage: "Finansējuma dati šobrīd nav pieejami.",
+  });
   function update(key: string, value: string) {
     const p = new URLSearchParams(query);
     value ? p.set(key, value) : p.delete(key);
     if (key !== "offset") p.delete("offset");
     router.push("/projects" + (p.size ? "?" + p : ""), { scroll: false });
   }
-  const stale = resolvedQuery !== query;
-  const hasMore = !stale && more;
-  const loadMore = useCallback(() => {
-    if (inFlight.current) return;
-    if (error || hasMore) {
-      const append = !stale && !!data;
-      void loadPage(
-        append ? data.offset + data.limit : startingOffset(query),
-        append,
-      );
-    }
-  }, [error, hasMore, loadPage, data, query, stale]);
   return (
     <main id="main" className="browse-page">
       <ProjectsHeader view="overview" />
@@ -356,10 +233,9 @@ export default function FundingSearch() {
                 </div>
               ) : (
                 <>
-                  {startingOffset(query) > 0 && (
+                  {offset > 0 && (
                     <p className="funding-context-note">
-                      Rezultāti sākot no {number(startingOffset(query) + 1)}.
-                      ieraksta.
+                      Rezultāti sākot no {number(offset + 1)}. ieraksta.
                     </p>
                   )}
                   <FundingList data={data} />

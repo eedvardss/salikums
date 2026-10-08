@@ -1,89 +1,65 @@
 "use client";
 
-import type { ReactNode } from "react";
+import type { CSSProperties } from "react";
 import Link from "next/link";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 import ScrollResults from "../scroll-results";
 import { splitCompanyTitle } from "../../lib/company-title";
-import {
-  hitId,
-  kindKeys,
-  type LandingSearch,
-  type SearchHit,
-} from "./use-landing-search";
+import { number, plural } from "../../lib/format";
+import { searchKinds, type SearchHit } from "../use-universal-search";
+import { hitId, resultListId, type LandingSearch } from "./use-landing-search";
 
 const statusLabels: Record<string, string> = { inactive: "Neaktīvs" };
 
-export function resultCount(total: number) {
-  const word =
-    total % 10 === 1 && total % 100 !== 11 ? "rezultāts" : "rezultāti";
-  return `${total.toLocaleString("lv-LV")} ${word}`;
-}
-
-/** One search field for every Fokuss design: a combobox over the shared hook. */
-export function SearchField({
-  s,
-  leading,
-  icon = true,
-  asQuestion = false,
-}: {
-  s: LandingSearch;
-  leading?: ReactNode;
-  icon?: boolean;
-  /** Use the category's question as the placeholder (typographic designs). */
-  asQuestion?: boolean;
-}) {
-  const kind = s.kinds[s.kind];
-  const listId = s.idPrefix + "-list";
+/** The homepage search field: a combobox over the results list. */
+export function SearchField({ search }: { search: LandingSearch }) {
+  const kind = searchKinds[search.kind];
   return (
     <form
       role="search"
       className="fl-field"
       onSubmit={(event) => {
         event.preventDefault();
-        s.submit();
+        search.submit();
       }}
     >
-      {leading}
-      {icon && (
-        <Search
-          className="fl-field-icon"
-          size={22}
-          strokeWidth={1.6}
-          aria-hidden="true"
-        />
-      )}
+      <Search
+        className="fl-field-icon"
+        size={22}
+        strokeWidth={1.6}
+        aria-hidden="true"
+      />
       <input
-        ref={s.input}
+        ref={search.input}
         className="fl-input"
         role="combobox"
         aria-label={`${kind.label}: ${kind.placeholder}`}
         aria-autocomplete="list"
-        aria-expanded={s.listReady}
-        aria-controls={s.listReady ? listId : undefined}
+        aria-expanded={search.listReady}
+        aria-controls={search.listReady ? resultListId : undefined}
         aria-activedescendant={
-          s.active >= 0 ? hitId(s.idPrefix, s.active) : undefined
+          search.active >= 0 ? hitId(search.active) : undefined
         }
-        value={s.query}
-        onChange={(event) => s.setQuery(event.target.value)}
-        onKeyDown={s.onKeyDown}
-        placeholder={asQuestion ? kind.question : kind.placeholder}
+        value={search.query}
+        onChange={(event) => search.setQuery(event.target.value)}
+        onKeyDown={search.onKeyDown}
+        placeholder={kind.placeholder}
         autoComplete="off"
         spellCheck={false}
         maxLength={200}
       />
-      {s.query && (
+      {search.query && (
         <button
           type="button"
           className="fl-clear"
           aria-label="Notīrīt meklēšanu"
-          onClick={s.clear}
+          onClick={search.clear}
         >
           <X size={18} />
         </button>
       )}
       <button className="fl-submit" aria-label="Meklēt">
-        {s.busy ? (
+        {search.busy ? (
           <LoaderCircle size={22} className="lp-spin" />
         ) : (
           <ArrowRight size={22} />
@@ -96,11 +72,11 @@ export function SearchField({
 function Hit({
   hit,
   index,
-  s,
+  search,
 }: {
   hit: SearchHit;
   index: number;
-  s: LandingSearch;
+  search: LandingSearch;
 }) {
   const company = hit.kind === "companies";
   const { name, form } = company
@@ -110,15 +86,15 @@ function Hit({
   return (
     <li role="presentation">
       <Link
-        id={hitId(s.idPrefix, index)}
+        id={hitId(index)}
         role="option"
-        aria-selected={index === s.active}
+        aria-selected={index === search.active}
         href={hit.kind === "addresses" ? `/map?address=${hit.id}` : hit.href}
         className="fl-hit"
         tabIndex={-1}
         data-inactive={status ? "" : undefined}
-        style={{ "--i": index } as React.CSSProperties}
-        onMouseMove={() => index !== s.active && s.setActive(index)}
+        style={{ "--i": index } as CSSProperties}
+        onMouseMove={() => index !== search.active && search.setActive(index)}
       >
         <span className="fl-name" title={name}>
           {name}
@@ -134,16 +110,16 @@ function Hit({
 }
 
 /** Count line, messages and the bounded, progressively loaded list. */
-export function ResultsBody({ s }: { s: LandingSearch }) {
-  const stale = !s.settled;
+export function ResultsBody({ search }: { search: LandingSearch }) {
+  const stale = !search.settled;
   const count =
-    s.state === "short"
+    search.state === "short"
       ? "Ievadi vismaz 2 rakstzīmes."
-      : s.state === "loading" || (s.state === "ready" && stale)
+      : search.state === "loading" || (search.state === "ready" && stale)
         ? "Meklē…"
-        : s.state === "ready"
-          ? resultCount(s.data.total)
-          : s.state === "empty"
+        : search.state === "ready"
+          ? `${number(search.data.total)} ${plural(search.data.total, "rezultāts", "rezultāti")}`
+          : search.state === "empty"
             ? "Nekas nav atrasts"
             : "";
   return (
@@ -151,37 +127,44 @@ export function ResultsBody({ s }: { s: LandingSearch }) {
       <p className="fl-count" role="status">
         {count}
       </p>
-      {s.state === "empty" && (
+      {search.state === "empty" && (
         <p className="fl-msg">
           Pamēģini citu rakstību vai citu meklēšanas veidu.
         </p>
       )}
-      {(s.state === "error" || s.state === "unavailable") && (
+      {(search.state === "error" || search.state === "unavailable") && (
         <p className="fl-msg" role="alert">
-          {s.state === "error" ? s.error : "Avots īslaicīgi nav pieejams."}{" "}
-          <button type="button" onClick={s.retry}>
+          {search.state === "error"
+            ? search.error
+            : "Avots īslaicīgi nav pieejams."}{" "}
+          <button type="button" onClick={search.retry}>
             Mēģināt vēlreiz
           </button>
         </p>
       )}
-      {s.data.items.length > 0 && (
+      {search.data.items.length > 0 && (
         <ScrollResults
           label="Meklēšanas rezultāti"
           className="fl-scroll"
-          hasMore={s.data.next_offset != null}
-          loading={s.busy && s.settled}
-          error={s.settled ? s.error : ""}
-          onLoadMore={s.loadMore}
-          resetKey={s.key}
+          hasMore={search.data.next_offset != null}
+          loading={search.busy && search.settled}
+          error={search.settled ? search.error : ""}
+          onLoadMore={search.loadMore}
+          resetKey={search.key}
         >
           <ul
-            id={s.idPrefix + "-list"}
+            id={resultListId}
             role="listbox"
             aria-label="Atrasti ieraksti"
             inert={stale}
           >
-            {s.data.items.map((hit, index) => (
-              <Hit key={hit.kind + hit.id} hit={hit} index={index} s={s} />
+            {search.data.items.map((hit, index) => (
+              <Hit
+                key={hit.kind + hit.id}
+                hit={hit}
+                index={index}
+                search={search}
+              />
             ))}
           </ul>
         </ScrollResults>

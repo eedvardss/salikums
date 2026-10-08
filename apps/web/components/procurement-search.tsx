@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import BrowseHeader from "./browse-header";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useState } from "react";
 import { Search } from "lucide-react";
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import { date, money, number } from "@/lib/format";
 import type { ProcurementOccurrence as Occurrence } from "@/lib/procurement";
+import { queryOffset, usePagedResults } from "./use-paged-results";
+import { useUrlFilters } from "./use-url-filters";
 
 type Results = {
   items: Occurrence[];
@@ -30,17 +31,14 @@ function parse(query: string) {
   const params = new URLSearchParams(query);
   const role = params.get("role") || "all";
   const company = params.get("company") || "";
-  const offset = Number(params.get("offset") || 0);
   return {
     q: (params.get("q") || "").slice(0, 200),
     role: roles.some((r) => r.value === role) ? role : "all",
     company: /^[0-9]{11}$/.test(company) ? company : "",
-    offset: Number.isInteger(offset)
-      ? Math.max(0, Math.min(MAX_OFFSET, offset))
-      : 0,
+    offset: queryOffset(query, MAX_OFFSET),
   };
 }
-function searchQuery(values: ReturnType<typeof parse>) {
+function serialize(values: ReturnType<typeof parse>) {
   const params = new URLSearchParams();
   if (values.q.trim()) params.set("q", values.q.trim());
   if (values.company) params.set("company", values.company);
@@ -168,126 +166,30 @@ function ContractRow({ item }: { item: Occurrence }) {
 }
 
 export default function ProcurementSearch() {
-  const params = useSearchParams();
-  const query = params.toString();
-  const initial = parse(query);
-  const selectionQuery = searchQuery(initial);
-  const [q, setQ] = useState(initial.q);
-  const { role, company } = initial;
-  const [data, setData] = useState<Results | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
+  const { selection, q, pending, edit, apply, reset } = useUrlFilters({
+    path: "/procurement",
+    parse,
+    // Changing any filter starts the results from the first record again.
+    serialize: (values) => serialize({ ...values, offset: 0 }),
+  });
+  const { role, company } = selection;
+  const selectionQuery = serialize(selection);
   const [sources, setSources] = useState(false);
-  const [resolvedQuery, setResolvedQuery] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
-  const [capped, setCapped] = useState(false);
-  const writtenQuery = useRef(query);
-  const draftQ = useRef(q);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const request = useRef<AbortController | null>(null);
-  const inFlight = useRef(false);
-  useEffect(() => {
-    if (query === writtenQuery.current) return;
-    if (timer.current) clearTimeout(timer.current);
-    writtenQuery.current = query;
-    const next = parse(query);
-    draftQ.current = next.q;
-    setQ(next.q);
-  }, [query]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const loadPage = useCallback(
-    async (offset: number, append: boolean) => {
-      if (inFlight.current) return;
-      const abort = new AbortController();
-      request.current = abort;
-      inFlight.current = true;
-      setBusy(true);
-      setError("");
-      const pageQuery = new URLSearchParams(selectionQuery);
-      pageQuery.set("limit", "20");
-      pageQuery.set("offset", String(offset));
-      try {
-        const response = await fetch("/api/v1/procurement?" + pageQuery, {
-          signal: abort.signal,
-        });
-        if (!response.ok)
-          throw new Error("Iepirkumu dati šobrīd nav pieejami.");
-        const page: Results = await response.json();
-        if (abort.signal.aborted || request.current !== abort) return;
-        if (append && !page.items.length && offset < page.total)
-          throw new Error("Iepirkumu dati šobrīd nav pieejami.");
-        setData((previous) => {
-          const items = append && previous ? [...previous.items] : [];
-          const seen = new Set(items.map((item) => item.id));
-          for (const item of page.items) {
-            if (!seen.has(item.id)) {
-              items.push(item);
-              seen.add(item.id);
-            }
-          }
-          return { ...page, items };
-        });
-        const next = page.offset + page.limit;
-        const remaining = page.items.length > 0 && next < page.total;
-        setMore(remaining && next <= MAX_OFFSET);
-        setCapped(remaining && next > MAX_OFFSET);
-        setResolvedQuery(selectionQuery);
-      } catch {
-        if (!abort.signal.aborted && request.current === abort)
-          setError("Iepirkumu dati šobrīd nav pieejami.");
-      } finally {
-        if (!abort.signal.aborted && request.current === abort) {
-          inFlight.current = false;
-          setBusy(false);
-        }
-      }
-    },
-    [selectionQuery],
-  );
-  useEffect(() => {
-    setResolvedQuery(null);
-    setMore(false);
-    setCapped(false);
-    void loadPage(parse(selectionQuery).offset, false);
-    return () => {
-      request.current?.abort();
-      inFlight.current = false;
-    };
-  }, [selectionQuery, loadPage]);
+  const paged = usePagedResults<Results>({
+    endpoint: "/api/v1/procurement",
+    query: selectionQuery,
+    startOffset: selection.offset,
+    maxOffset: MAX_OFFSET,
+    errorMessage: "Iepirkumu dati šobrīd nav pieejami.",
+  });
+  const { data, busy, error, stale, capped } = paged;
+  const hasMore = !pending && paged.hasMore;
+  const loadMore = useCallback(() => {
+    if (!pending) paged.loadMore();
+  }, [pending, paged.loadMore]);
   const selectedCompany = data?.items.find(
     (item) => item.company.registration_number === company,
   )?.company;
-  function apply(values = { q: draftQ.current, role, company, offset: 0 }) {
-    if (timer.current) clearTimeout(timer.current);
-    const next = searchQuery({ ...values, offset: 0 });
-    if (next === new URLSearchParams(window.location.search).toString()) return;
-    writtenQuery.current = next;
-    window.history.replaceState(
-      null,
-      "",
-      "/procurement" + (next ? "?" + next : ""),
-    );
-  }
-  function clear() {
-    draftQ.current = "";
-    setQ("");
-    apply({ q: "", role: "all", company: "", offset: 0 });
-  }
-  const stale = resolvedQuery !== selectionQuery;
-  const pending = q.trim() !== initial.q.trim();
-  const hasMore = !stale && !pending && more;
-  const loadMore = useCallback(() => {
-    if (inFlight.current || pending) return;
-    if (error || hasMore) {
-      const append = !stale && !!data;
-      void loadPage(append ? data.offset + data.limit : initial.offset, append);
-    }
-  }, [pending, error, hasMore, loadPage, data, initial.offset, stale]);
   return (
     <main id="main" className="browse-page procurement-page">
       <BrowseHeader title="Iepirkumi">
@@ -305,22 +207,14 @@ export default function ProcurementSearch() {
             placeholder="Iepirkums, uzņēmums vai reģistrācijas numurs"
             value={q}
             maxLength={200}
-            onChange={(event) => {
-              const value = event.target.value;
-              draftQ.current = value;
-              setQ(value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => apply(), 350);
-            }}
+            onChange={(event) => edit(event.target.value)}
           />
         </div>
         <Select
           label="Uzņēmuma loma iepirkumā"
           value={role}
           options={roles}
-          onValueChange={(value) => {
-            apply({ q: draftQ.current, role: value, company, offset: 0 });
-          }}
+          onValueChange={(value) => apply({ role: value })}
         />
       </div>
       {company && (
@@ -330,9 +224,7 @@ export default function ProcurementSearch() {
           </Link>
           <button
             className="quiet-toggle"
-            onClick={() => {
-              apply({ q: draftQ.current, role, company: "", offset: 0 });
-            }}
+            onClick={() => apply({ company: "" })}
           >
             Visi uzņēmumi
           </button>
@@ -347,7 +239,12 @@ export default function ProcurementSearch() {
               : ""}
         </p>
         {(q || company || role !== "all") && (
-          <button className="quiet-toggle" onClick={clear}>
+          <button
+            className="quiet-toggle"
+            onClick={() =>
+              reset({ q: "", role: "all", company: "", offset: 0 })
+            }
+          >
             Notīrīt
           </button>
         )}
@@ -375,9 +272,10 @@ export default function ProcurementSearch() {
                 </div>
               ) : (
                 <>
-                  {initial.offset > 0 && (
+                  {selection.offset > 0 && (
                     <p className="funding-context-note">
-                      Rezultāti sākot no {number(initial.offset + 1)}. ieraksta.
+                      Rezultāti sākot no {number(selection.offset + 1)}.
+                      ieraksta.
                     </p>
                   )}
                   <ul className="procurement-list">

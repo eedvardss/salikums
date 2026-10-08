@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Info } from "lucide-react";
 import type { Profile } from "@/lib/types";
@@ -18,6 +18,7 @@ import {
 import Select from "./select";
 import ScrollResults from "./scroll-results";
 import styles from "./compact-contracts.module.css";
+import { useShownRows } from "./use-shown-rows";
 
 type Section = Profile["sections"][number];
 function External({
@@ -47,8 +48,6 @@ export function Taxes({
   quarterly?: Section;
 }) {
   const [period, setPeriod] = useState(taxes.length ? "annual" : "quarterly");
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [period, taxes, quarterly?.rows]);
   const quarters = quarterlyTaxes(quarterly?.rows || []);
   const annual = [...taxes]
     .sort((a, b) => b.year - a.year)
@@ -59,6 +58,10 @@ export function Taxes({
       vat_refunded: null,
     }));
   const rows = period === "annual" ? annual : quarters;
+  const { shown, hasMore, loadMore } = useShownRows<(typeof rows)[number]>(
+    rows,
+    [period, taxes, quarterly?.rows],
+  );
   const hasVat =
     period === "quarterly" &&
     rows.some((r) => r.vat_paid !== null || r.vat_refunded !== null);
@@ -83,10 +86,7 @@ export function Taxes({
           <Select
             label="Nodokļu periods"
             value={period}
-            onValueChange={(v) => {
-              setPeriod(v);
-              setShown(10);
-            }}
+            onValueChange={setPeriod}
             options={[
               { value: "annual", label: "Pa gadiem" },
               { value: "quarterly", label: "Pa ceturkšņiem" },
@@ -97,10 +97,8 @@ export function Taxes({
       {rows.length ? (
         <ScrollResults
           label="Nodokļu maksājumi"
-          hasMore={shown < rows.length}
-          onLoadMore={() =>
-            setShown((count) => Math.min(count + 10, rows.length))
-          }
+          hasMore={hasMore}
+          onLoadMore={loadMore}
           resetKey={period}
         >
           <table className="annual-table tax-table">
@@ -128,7 +126,7 @@ export function Taxes({
               </tr>
             </thead>
             <tbody>
-              {rows.slice(0, shown).map((r, i) => (
+              {shown.map((r, i) => (
                 <tr key={`${r.period}-${i}`}>
                   <th scope="row">{r.period}</th>
                   {[
@@ -277,21 +275,23 @@ export function SupplementalSection({
   section: Section;
   company: string;
 }) {
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [company, section.id, section.rows]);
-  const contracts = section.id === "eis_contracts";
   const rows = recentRecords(section.rows);
-  if (contracts)
+  const { shown, hasMore, loadMore } = useShownRows(rows, [
+    company,
+    section.id,
+    section.rows,
+  ]);
+  if (section.id === "eis_contracts")
     return (
       <>
         <ScrollResults
           label="Uzņēmuma iepirkumu līgumi"
-          hasMore={shown < rows.length}
-          onLoadMore={() => setShown((value) => value + 10)}
+          hasMore={hasMore}
+          onLoadMore={loadMore}
           resetKey={`${company}:${section.id}`}
         >
           <div className={styles.list}>
-            {rows.slice(0, shown).map((row, index) => (
+            {shown.map((row, index) => (
               <Contract key={index} row={row} company={company} />
             ))}
           </div>
@@ -312,14 +312,12 @@ export function SupplementalSection({
     <>
       <ScrollResults
         label={section.title}
-        hasMore={shown < rows.length}
-        onLoadMore={() =>
-          setShown((count) => Math.min(count + 10, rows.length))
-        }
+        hasMore={hasMore}
+        onLoadMore={loadMore}
         resetKey={`${company}:${section.id}`}
       >
         <div className="supplemental-records">
-          {rows.slice(0, shown).map((row, i) => {
+          {shown.map((row, i) => {
             const fields = visibleFields(section.id, row);
             return (
               <div className="supplemental-record" key={i}>

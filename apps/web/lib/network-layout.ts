@@ -12,7 +12,7 @@ export function companyLabel(node: Node) {
 
 /** Only explicit membership/shareholder records establish ownership direction.
  * This does not assert majority ownership or control. Person links never rank companies. */
-export function isOwnership(edge: Edge, nodes: Map<string, Node>) {
+function isOwnership(edge: Edge, nodes: Map<string, Node>) {
   return (
     nodes.get(edge.source)?.type === "company" &&
     nodes.get(edge.target)?.type === "company" &&

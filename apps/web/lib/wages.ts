@@ -1,7 +1,4 @@
-const number = (value: number, digits = 0) =>
-  new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(
-    value,
-  );
+import { number } from "./format.ts";
 
 export type WagePoint = {
   period: string;
@@ -102,10 +99,6 @@ export function wageChangeAmount(point: WagePoint | null | undefined): string {
     Math.sign(point.change_amount_eur) *
     Math.round(Math.abs(point.change_amount_eur));
   return `${rounded > 0 ? "+" : ""}${number(rounded || 0)} €`;
-}
-
-export function wageChangePeriod(point: WagePoint | null | undefined): string {
-  return point?.change_from ? wagePeriod(point.change_from) : "";
 }
 
 export function wageUnavailable(point: WagePoint | null | undefined): string {

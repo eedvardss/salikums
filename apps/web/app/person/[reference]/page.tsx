@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import PersonProfile from "@/components/person-profile";
 import type { PersonOverview } from "@/lib/types";
+import { fetchApi } from "@/lib/api";
 
 async function getPerson(reference: string): Promise<PersonOverview | null> {
   // Next 16 can preserve escaped path segments in params. Decode once before encoding for the API.
@@ -16,10 +17,7 @@ async function getPerson(reference: string): Promise<PersonOverview | null> {
     )
   )
     return null;
-  const response = await fetch(
-    `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/people/${encodeURIComponent(reference)}`,
-    { cache: "no-store" },
-  );
+  const response = await fetchApi(`people/${encodeURIComponent(reference)}`);
   if (response.status === 404) return null;
   if (!response.ok) throw new Error("Neizdevās ielādēt personas pārskatu.");
   return response.json();

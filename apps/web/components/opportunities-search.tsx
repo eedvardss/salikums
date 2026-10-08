@@ -1,8 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback } from "react";
 import { ArrowUpRight, Search } from "lucide-react";
 import { date, number } from "@/lib/format";
 import type { ProcurementCompany } from "@/lib/procurement";
@@ -11,6 +10,8 @@ import ScrollResults from "./scroll-results";
 import styles from "./opportunities.module.css";
 import ProjectsHeader from "./projects-header";
 import projectStyles from "./projects.module.css";
+import { usePagedResults } from "./use-paged-results";
+import { useUrlFilters } from "./use-url-filters";
 
 type Plan = {
   id: string;
@@ -63,7 +64,7 @@ function parse(query: string) {
       : "",
   };
 }
-function queryFor(values: ReturnType<typeof parse>) {
+function serialize(values: ReturnType<typeof parse>) {
   const p = new URLSearchParams();
   if (values.q.trim()) p.set("q", values.q.trim());
   if (values.period !== "upcoming") p.set("period", values.period);
@@ -135,112 +136,23 @@ function PlanRow({ item }: { item: Plan }) {
 }
 
 export default function OpportunitiesSearch() {
-  const searchParams = useSearchParams();
-  const rawQuery = searchParams.toString();
-  const selection = parse(rawQuery);
-  const selectionQuery = queryFor(selection);
-  const [q, setQ] = useState(selection.q);
-  const [data, setData] = useState<Results | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [resolved, setResolved] = useState<string | null>(null);
-  const draft = useRef(q);
-  const written = useRef(rawQuery);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const request = useRef<AbortController | null>(null);
-  const inFlight = useRef(false);
-  const stale = resolved !== selectionQuery;
-  const pending = q.trim() !== selection.q.trim();
-  useEffect(() => {
-    if (rawQuery === written.current) return;
-    if (timer.current) clearTimeout(timer.current);
-    written.current = rawQuery;
-    const next = parse(rawQuery);
-    draft.current = next.q;
-    setQ(next.q);
-  }, [rawQuery]);
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current);
-    },
-    [],
-  );
-  const fetchPage = useCallback(
-    async (offset: number, append: boolean) => {
-      if (inFlight.current) return;
-      const abort = new AbortController();
-      request.current = abort;
-      inFlight.current = true;
-      setBusy(true);
-      setError("");
-      const p = new URLSearchParams(selectionQuery);
-      p.set("limit", "20");
-      p.set("offset", String(offset));
-      try {
-        const response = await fetch("/api/v1/opportunities?" + p, {
-          signal: abort.signal,
-        });
-        if (!response.ok) throw Error("Neizdevās ielādēt iepirkumu plānu.");
-        const page: Results = await response.json();
-        if (abort.signal.aborted || request.current !== abort) return;
-        if (append && !page.items.length && page.has_more)
-          throw Error("Avota kopijā nākamie ieraksti nav pieejami.");
-        setData((previous) => {
-          const items = append && previous ? [...previous.items] : [];
-          const seen = new Set(items.map((item) => item.id));
-          for (const item of page.items) {
-            if (!seen.has(item.id)) {
-              items.push(item);
-              seen.add(item.id);
-            }
-          }
-          return { ...page, items };
-        });
-        setResolved(selectionQuery);
-      } catch {
-        if (!abort.signal.aborted && request.current === abort)
-          setError("Neizdevās ielādēt iepirkumu plānu.");
-      } finally {
-        if (!abort.signal.aborted && request.current === abort) {
-          inFlight.current = false;
-          setBusy(false);
-        }
-      }
-    },
-    [selectionQuery],
-  );
-  useEffect(() => {
-    setResolved(null);
-    void fetchPage(0, false);
-    return () => {
-      request.current?.abort();
-      inFlight.current = false;
-    };
-  }, [selectionQuery, fetchPage]);
-  function apply(values = { ...selection, q: draft.current }) {
-    if (timer.current) clearTimeout(timer.current);
-    const next = queryFor(values);
-    if (next === new URLSearchParams(window.location.search).toString()) return;
-    written.current = next;
-    window.history.replaceState(
-      null,
-      "",
-      "/projects/opportunities" + (next ? "?" + next : ""),
-    );
-  }
-  const hasMore =
-    !!data &&
-    !stale &&
-    !pending &&
-    data.has_more &&
-    data.offset + data.limit <= maximumOffset;
+  const { selection, q, pending, edit, apply, reset } = useUrlFilters({
+    path: "/projects/opportunities",
+    parse,
+    serialize,
+  });
+  const selectionQuery = serialize(selection);
+  const paged = usePagedResults<Results>({
+    endpoint: "/api/v1/opportunities",
+    query: selectionQuery,
+    maxOffset: maximumOffset,
+    errorMessage: "Neizdevās ielādēt iepirkumu plānu.",
+  });
+  const { data, busy, error, stale, capped } = paged;
+  const hasMore = !pending && paged.hasMore;
   const loadMore = useCallback(() => {
-    if (inFlight.current || pending) return;
-    if (error || hasMore) {
-      const append = !stale && !!data;
-      void fetchPage(append ? data.offset + data.limit : 0, append);
-    }
-  }, [pending, error, hasMore, stale, data, fetchPage]);
+    if (!pending) paged.loadMore();
+  }, [pending, paged.loadMore]);
   return (
     <main id="main" className={`browse-page ${styles.page}`}>
       <ProjectsHeader view="business" />
@@ -252,21 +164,14 @@ export default function OpportunitiesSearch() {
             placeholder="Iepirkuma tēma, projekts vai saņēmējs"
             maxLength={200}
             value={q}
-            onChange={(event) => {
-              draft.current = event.target.value;
-              setQ(event.target.value);
-              if (timer.current) clearTimeout(timer.current);
-              timer.current = setTimeout(() => apply(), 350);
-            }}
+            onChange={(event) => edit(event.target.value)}
           />
         </div>
         <Select
           label="Plānoto iepirkumu periods"
           value={selection.period}
           options={periods}
-          onValueChange={(period) =>
-            apply({ ...selection, q: draft.current, period })
-          }
+          onValueChange={(period) => apply({ period })}
         />
       </div>
       <div className={projectStyles.businessContext}>
@@ -306,14 +211,7 @@ export default function OpportunitiesSearch() {
           <button
             type="button"
             className="quiet-toggle"
-            onClick={() =>
-              apply({
-                ...selection,
-                q: draft.current,
-                company: "",
-                project: "",
-              })
-            }
+            onClick={() => apply({ company: "", project: "" })}
           >
             Visi projekti
           </button>
@@ -334,11 +232,9 @@ export default function OpportunitiesSearch() {
           selection.period !== "upcoming") && (
           <button
             className="quiet-toggle"
-            onClick={() => {
-              draft.current = "";
-              setQ("");
-              apply({ q: "", period: "upcoming", company: "", project: "" });
-            }}
+            onClick={() =>
+              reset({ q: "", period: "upcoming", company: "", project: "" })
+            }
           >
             Notīrīt
           </button>
@@ -371,7 +267,7 @@ export default function OpportunitiesSearch() {
                 Šajā atlasē plāna ierakstu nav. Izmēģini citu tēmu vai periodu.
               </p>
             ))}
-          {data?.has_more && data.offset + data.limit > maximumOffset && (
+          {capped && (
             <p className={styles.empty}>
               Sašaurini meklējumu, lai apskatītu pārējos ierakstus.
             </p>

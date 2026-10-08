@@ -1,6 +1,3 @@
-.beforeAfter {
-  margin: 0 0 28px;
-}
 .heading {
   display: flex;
   justify-content: space-between;
@@ -13,112 +10,27 @@
   line-height: 1.3;
   margin: 0;
 }
-.heading a,
-.eventCaption a {
+.heading a {
   color: var(--green);
   display: inline-flex;
   align-items: center;
   gap: 4px;
   font-size: 12px;
 }
-.controls {
-  display: flex;
-  gap: 8px;
-  min-width: 0;
-  max-width: 70%;
-}
-.controls > :first-child {
-  min-width: 0;
-  max-width: 520px;
-}
-.controls button {
-  max-width: 100%;
-  min-height: 32px;
-  padding-top: 6px;
-  padding-bottom: 6px;
-  font-size: 12px;
-}
-.controls button > span:first-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.eventCaption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px 14px;
-  color: var(--secondary);
-  font-size: 12px;
-  line-height: 1.5;
-  min-height: 20px;
-  margin-bottom: 7px;
-}
-.comparisonBody {
-  min-height: 150px;
-}
-.eventTitle {
-  max-width: 70ch;
-  overflow-wrap: anywhere;
-}
-.tableScroll {
-  overflow-x: auto;
-}
-.comparisonTable,
 .indicatorTable {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.comparisonTable th,
-.comparisonTable td {
-  padding: 6px 0;
-  vertical-align: middle;
-  text-align: right;
-  white-space: nowrap;
-}
-.comparisonTable th:first-child,
 .indicatorTable th:first-child {
   text-align: left;
 }
-.comparisonTable thead th,
 .indicatorTable thead th {
   font-weight: 400;
   color: var(--secondary);
   border-bottom: 1px solid var(--line);
   padding-bottom: 7px;
-}
-.comparisonTable tbody th {
-  font-weight: 400;
-}
-.comparisonTable td small {
-  color: var(--secondary);
-  font-size: 11px;
-  margin-left: 8px;
-}
-.method {
-  color: var(--secondary);
-  font-size: 12px;
-  line-height: 1.6;
-  margin-top: 6px;
-}
-.method summary {
-  width: fit-content;
-  cursor: pointer;
-  list-style: none;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.method summary::-webkit-details-marker {
-  display: none;
-}
-.method p {
-  margin: 6px 0;
-  max-width: 95ch;
-}
-.method a {
-  color: var(--green);
 }
 .inline {
   color: var(--secondary);
@@ -260,20 +172,6 @@
   .heading {
     flex-wrap: wrap;
     align-items: flex-start;
-  }
-  .controls {
-    max-width: 100%;
-    width: 100%;
-  }
-  .controls > :first-child {
-    flex: 1;
-  }
-  .comparisonTable {
-    min-width: 570px;
-  }
-  .comparisonTable th,
-  .comparisonTable td {
-    padding-right: 15px;
   }
   .amounts {
     grid-template-columns: 1fr;

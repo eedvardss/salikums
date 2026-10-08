@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import ContractHistoryView from "@/components/contract-history";
+import { fetchApi } from "@/lib/api";
 
 export const metadata = {
   title: "Iepirkuma dokumentu vēsture",
@@ -24,9 +25,8 @@ export default async function ContractHistoryPage({
     reference.length > 200
   )
     notFound();
-  const response = await fetch(
-    `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/procurement/contracts/${encodeURIComponent(reference)}`,
-    { cache: "no-store" },
+  const response = await fetchApi(
+    `procurement/contracts/${encodeURIComponent(reference)}`,
   );
   if (response.status === 404) notFound();
   if (!response.ok) throw Error("Neizdevās ielādēt dokumentu vēsturi.");

@@ -1,22 +1,6 @@
 .page {
   font-size: 14px;
 }
-.heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-}
-.heading a {
-  color: var(--green);
-  font-size: 14px;
-  white-space: nowrap;
-}
-.intro {
-  color: var(--secondary);
-  margin-top: 8px;
-  max-width: 850px;
-}
 .context {
   display: flex;
   flex-wrap: wrap;
@@ -155,10 +139,6 @@
   color: var(--green);
 }
 @media (max-width: 600px) {
-  .heading {
-    flex-wrap: wrap;
-    gap: 5px;
-  }
   .row {
     grid-template-columns: minmax(0, 1fr);
     gap: 5px;

@@ -1,5 +1,4 @@
 "use client";
-import { useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -14,6 +13,7 @@ import { date, number } from "@/lib/format";
 import { roleLabel, roleDetails, roleDate, roleDateTitle } from "./people";
 import ProfessionalMatches from "./professional-matches";
 import ScrollResults from "./scroll-results";
+import { useMoreRows } from "./use-more-rows";
 
 function shortCompany(name: string) {
   return name.match(/[“"]([^”"]+)[”"]/)?.[1] || name;
@@ -76,94 +76,29 @@ export default function PersonProfile({
   data: PersonOverview;
   searchQuery?: string;
 }) {
-  const [associations, setAssociations] = useState(data.associations);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [candidates, setCandidates] = useState(data.candidates.items);
-  const [loadingCandidates, setLoadingCandidates] = useState(false);
-  const [candidateError, setCandidateError] = useState("");
-  const associationsPending = useRef(false);
-  const candidatesPending = useRef(false);
-  const associationOffset = useRef(data.offset + data.associations.length);
-  const candidateOffset = useRef(
-    data.candidates.offset + data.candidates.items.length,
-  );
-  const [associationTotal, setAssociationTotal] = useState(data.company_count);
-  const [candidateTotal, setCandidateTotal] = useState(data.candidates.total);
-  async function loadCandidates() {
-    const offset = candidateOffset.current;
-    if (
-      candidatesPending.current ||
-      offset >= 10000 ||
-      offset >= candidateTotal
-    )
-      return;
-    candidatesPending.current = true;
-    setLoadingCandidates(true);
-    setCandidateError("");
-    try {
-      const response = await fetch(
-        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=1&candidate_offset=${offset}`,
-      );
-      if (!response.ok) throw new Error();
-      const next: PersonOverview = await response.json();
-      if (next.candidates.items.length === 0 && next.candidates.total > offset)
-        throw new Error();
-      candidateOffset.current = offset + next.candidates.items.length;
-      setCandidateTotal(next.candidates.total);
-      setCandidates((current) => [
-        ...current,
-        ...next.candidates.items.filter(
-          (item) =>
-            !current.some((existing) => existing.reference === item.reference),
-        ),
-      ]);
-    } catch {
-      setCandidateError("Neizdevās ielādēt sakritības. Mēģini vēlreiz.");
-    } finally {
-      candidatesPending.current = false;
-      setLoadingCandidates(false);
-    }
-  }
-  async function loadMore() {
-    const offset = associationOffset.current;
-    if (
-      associationsPending.current ||
-      offset >= 10000 ||
-      offset >= associationTotal
-    )
-      return;
-    associationsPending.current = true;
-    setLoading(true);
-    setError("");
-    try {
-      const response = await fetch(
-        `/api/v1/people/${encodeURIComponent(data.reference)}?limit=${data.limit}&offset=${offset}`,
-      );
-      if (!response.ok) throw new Error();
-      const next: PersonOverview = await response.json();
-      if (next.associations.length === 0 && next.company_count > offset)
-        throw new Error();
-      associationOffset.current = offset + next.associations.length;
-      setAssociationTotal(next.company_count);
-      setAssociations((current) => [
-        ...current,
-        ...next.associations.filter(
-          (entry) =>
-            !current.some(
-              (item) =>
-                item.company.registration_number ===
-                entry.company.registration_number,
-            ),
-        ),
-      ]);
-    } catch {
-      setError("Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.");
-    } finally {
-      associationsPending.current = false;
-      setLoading(false);
-    }
-  }
+  const personUrl = `/api/v1/people/${encodeURIComponent(data.reference)}`;
+  const companies = useMoreRows({
+    initial: {
+      items: data.associations,
+      total: data.company_count,
+      offset: data.offset,
+    },
+    url: (offset) => `${personUrl}?limit=${data.limit}&offset=${offset}`,
+    pageOf: (next: PersonOverview) => ({
+      items: next.associations,
+      total: next.company_count,
+    }),
+    itemKey: (entry) => entry.company.registration_number,
+    errorMessage: "Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.",
+  });
+  const associations = companies.items;
+  const candidates = useMoreRows({
+    initial: data.candidates,
+    url: (offset) => `${personUrl}?limit=1&candidate_offset=${offset}`,
+    pageOf: (next: PersonOverview) => next.candidates,
+    itemKey: (candidate) => candidate.reference,
+    errorMessage: "Neizdevās ielādēt sakritības. Mēģini vēlreiz.",
+  });
   return (
     <main id="main" className="profile person-profile">
       <nav className="profile-breadcrumb" aria-label="Atpakaļ">
@@ -218,13 +153,10 @@ export default function PersonProfile({
           <h2 id="person-companies-heading">Uzņēmumi un lomas</h2>
           <ScrollResults
             label="Personas uzņēmumi un lomas"
-            hasMore={
-              associationOffset.current < associationTotal &&
-              associationOffset.current < 10000
-            }
-            loading={loading}
-            error={error}
-            onLoadMore={loadMore}
+            hasMore={companies.hasMore}
+            loading={companies.loading}
+            error={companies.error}
+            onLoadMore={companies.loadMore}
             resetKey={data.reference}
           >
             <ul className="person-company-list">
@@ -324,13 +256,12 @@ export default function PersonProfile({
               ))}
             </ul>
           </ScrollResults>
-          {associationOffset.current >= 10000 &&
-            associationOffset.current < associationTotal && (
-              <p className="source-note">
-                Pārējos uzņēmumus atrodi{" "}
-                <Link href="/companies">uzņēmumu meklēšanā</Link>.
-              </p>
-            )}
+          {companies.capped && (
+            <p className="source-note">
+              Pārējos uzņēmumus atrodi{" "}
+              <Link href="/companies">uzņēmumu meklēšanā</Link>.
+            </p>
+          )}
         </section>
         {data.professional_matches?.total > 0 && (
           <ProfessionalMatches
@@ -355,17 +286,14 @@ export default function PersonProfile({
               </p>
               <ScrollResults
                 label="Iespējamās personas vārda sakritības"
-                hasMore={
-                  candidateOffset.current < candidateTotal &&
-                  candidateOffset.current < 10000
-                }
-                loading={loadingCandidates}
-                error={candidateError}
-                onLoadMore={loadCandidates}
+                hasMore={candidates.hasMore}
+                loading={candidates.loading}
+                error={candidates.error}
+                onLoadMore={candidates.loadMore}
                 resetKey={data.reference}
               >
                 <ul className="person-candidate-list">
-                  {candidates.map((candidate) => (
+                  {candidates.items.map((candidate) => (
                     <li key={candidate.reference}>
                       <Link
                         href={`/person/${encodeURIComponent(candidate.reference)}`}
@@ -385,13 +313,12 @@ export default function PersonProfile({
                   ))}
                 </ul>
               </ScrollResults>
-              {candidateOffset.current >= 10000 &&
-                candidateOffset.current < candidateTotal && (
-                  <p className="source-note">
-                    Precizē meklējumu{" "}
-                    <Link href="/people">personu meklēšanā</Link>.
-                  </p>
-                )}
+              {candidates.capped && (
+                <p className="source-note">
+                  Precizē meklējumu{" "}
+                  <Link href="/people">personu meklēšanā</Link>.
+                </p>
+              )}
             </div>
           </details>
         )}

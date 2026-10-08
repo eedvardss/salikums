@@ -33,7 +33,7 @@ import {
   expandedCardHeight,
   type OwnershipLayout,
 } from "../lib/network-layout";
-import { position, date } from "@/lib/format";
+import { position, date, plural } from "@/lib/format";
 
 // Reuse source data when switching presentation or collapsing a loaded level.
 const sourceCache = new Map<
@@ -58,9 +58,8 @@ function fetchNetwork(url: string) {
   return request;
 }
 
-function counted(value: number, singular: string, plural: string) {
-  return `${value} ${value % 10 === 1 && value % 100 !== 11 ? singular : plural}`;
-}
+const counted = (value: number, one: string, other: string) =>
+  `${value} ${plural(value, one, other)}`;
 
 export default function RelationshipGraph({ id }: { id: string }) {
   const [showPeople, setShowPeople] = useState(true);
@@ -248,6 +247,66 @@ function GraphView({
     }
     return counts;
   }, [data]);
+  // Derived once per source/layout: scrolling re-renders on every frame.
+  const nodes = useMemo(
+    () => new Map(data?.nodes.map((n) => [n.id, n])),
+    [data],
+  );
+  const connections = useMemo(() => {
+    const byPair = new Map<string, Network["edges"]>();
+    for (const edge of data?.edges || []) {
+      const key = [edge.source, edge.target].sort().join("|");
+      const edges = byPair.get(key);
+      if (edges) edges.push(edge);
+      else byPair.set(key, [edge]);
+    }
+    return byPair;
+  }, [data]);
+  const nodeCounts = useMemo(
+    () => ({
+      companies: data?.nodes.filter((n) => n.type === "company").length || 0,
+      people: data?.nodes.filter((n) => n.type === "person").length || 0,
+    }),
+    [data],
+  );
+  const pathBounds = useMemo(
+    () =>
+      new Map(
+        layout?.paths.map((path) => {
+          const xs = path.points.map((p) => p.x),
+            ys = path.points.map((p) => p.y);
+          const x = Math.min(...xs),
+            y = Math.min(...ys);
+          return [
+            path.key,
+            { x, y, width: Math.max(...xs) - x, height: Math.max(...ys) - y },
+          ];
+        }),
+      ),
+    [layout],
+  );
+  // These are corroborated shared source identities, never inferred from names.
+  const shared = useMemo(() => {
+    const companies = new Map<string, Set<string>>();
+    const selectedPeople = new Set(people.map((p) => p.node.id));
+    for (const edge of data?.edges || []) {
+      const person = selectedPeople.has(edge.source)
+        ? edge.source
+        : selectedPeople.has(edge.target)
+          ? edge.target
+          : null;
+      const company = person === edge.source ? edge.target : edge.source;
+      if (
+        !person ||
+        company === selected ||
+        nodes.get(company)?.type !== "company"
+      )
+        continue;
+      if (!companies.has(company)) companies.set(company, new Set());
+      companies.get(company)!.add(person);
+    }
+    return companies;
+  }, [data, people, selected, nodes]);
   const setScale = (scale: number) => {
     const canvas = canvasRef.current;
     const next = Math.max(0.0002, Math.min(1.6, scale));
@@ -322,13 +381,6 @@ function GraphView({
     (y + height) * zoom >= viewport.top - 100 &&
     y * zoom <= viewport.top + viewport.height + 100;
   const network = data;
-  const nodes = new Map(network.nodes.map((n) => [n.id, n]));
-
-  const connections = new Map<string, Network["edges"]>();
-  network.edges.forEach((edge) => {
-    const key = [edge.source, edge.target].sort().join("|");
-    connections.set(key, [...(connections.get(key) || []), edge]);
-  });
   const entityLink = (node: Network["nodes"][number]) => {
     const href = node.registration_number
       ? `/company/${node.registration_number}`
@@ -347,25 +399,6 @@ function GraphView({
   const ownership = layout.paths.filter(
     (p) => p.source === selected || p.target === selected,
   );
-  // These are corroborated shared source identities, never inferred from names.
-  const shared = new Map<string, Set<string>>();
-  const selectedPeople = new Set(people.map((p) => p.node.id));
-  network.edges.forEach((edge) => {
-    const person = selectedPeople.has(edge.source)
-      ? edge.source
-      : selectedPeople.has(edge.target)
-        ? edge.target
-        : null;
-    const company = person === edge.source ? edge.target : edge.source;
-    if (
-      !person ||
-      company === selected ||
-      nodes.get(company)?.type !== "company"
-    )
-      return;
-    if (!shared.has(company)) shared.set(company, new Set());
-    shared.get(company)!.add(person);
-  });
   const choose = async (company: string) => {
     const request = ++selectionRequest.current;
     const next = selected === company ? null : company;
@@ -408,9 +441,6 @@ function GraphView({
     setSelected(next);
     setView({ data: network, layout: nextLayout });
   };
-  const focusCompany = (company: string) => {
-    void choose(company);
-  };
 
   return (
     <>
@@ -452,7 +482,7 @@ function GraphView({
               <LoaderCircle size={13} className="spin" /> Ielādē…
             </>
           ) : (
-            `${counted(network.nodes.filter((n) => n.type === "company").length, "uzņēmums", "uzņēmumi")} · ${counted(network.nodes.filter((n) => n.type === "person").length, "persona", "personas")}`
+            `${counted(nodeCounts.companies, "uzņēmums", "uzņēmumi")} · ${counted(nodeCounts.people, "persona", "personas")}`
           )}
         </span>
         <div
@@ -613,13 +643,12 @@ function GraphView({
               </defs>
               {layout.paths
                 .filter((path) => {
-                  const xs = path.points.map((p) => p.x),
-                    ys = path.points.map((p) => p.y);
+                  const bounds = pathBounds.get(path.key)!;
                   return visible(
-                    Math.min(...xs),
-                    Math.min(...ys),
-                    Math.max(...xs) - Math.min(...xs),
-                    Math.max(...ys) - Math.min(...ys),
+                    bounds.x,
+                    bounds.y,
+                    bounds.width,
+                    bounds.height,
                   );
                 })
                 .map((path) => (
@@ -832,7 +861,7 @@ function GraphView({
                                   <button
                                     key={path.key}
                                     type="button"
-                                    onClick={() => focusCompany(peer.id)}
+                                    onClick={() => void choose(peer.id)}
                                   >
                                     <span>
                                       {path.records
@@ -863,7 +892,7 @@ function GraphView({
                                     <li key={company}>
                                       <button
                                         className="text-button"
-                                        onClick={() => focusCompany(company)}
+                                        onClick={() => void choose(company)}
                                       >
                                         {companyLabel(nodes.get(company)!)}
                                         <ArrowRight size={13} />

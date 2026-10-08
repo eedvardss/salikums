@@ -1,5 +1,5 @@
 import type { IndustrySort } from "@/lib/industry-comparison";
-import type { PeerBenchmarks as Benchmarks } from "@/lib/peer-benchmarks";
+import type { PeerBenchmarks as Benchmarks } from "@/lib/industry-comparison";
 import { number } from "@/lib/format";
 import styles from "./peer-benchmarks.module.css";
 

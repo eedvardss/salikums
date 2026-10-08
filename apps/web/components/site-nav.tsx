@@ -7,14 +7,11 @@ import { usePathname } from "next/navigation";
 export default function SiteNav() {
   const pathname = usePathname();
   const map = pathname === "/map";
-  const projects =
-    pathname === "/projects" ||
-    pathname.startsWith("/projects/") ||
-    pathname === "/funding" ||
-    pathname.startsWith("/funding/") ||
-    pathname === "/opportunities";
-  const procurement =
-    pathname === "/procurement" || pathname.startsWith("/procurement/");
+  // /funding and /opportunities redirect to /projects before rendering.
+  const within = (section: string) =>
+    pathname === section || pathname.startsWith(`${section}/`);
+  const projects = within("/projects");
+  const procurement = within("/procurement");
   const companies =
     pathname === "/" ||
     pathname === "/companies" ||

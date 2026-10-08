@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import type { Profile } from "@/lib/types";
 import { date, money, number } from "@/lib/format";
 import {
@@ -13,6 +12,7 @@ import {
   type Row,
 } from "@/lib/supplemental";
 import ScrollResults from "./scroll-results";
+import { useShownRows } from "./use-shown-rows";
 
 type Field = ReturnType<typeof visibleFields>[number];
 function value(field: Field, row: Row) {
@@ -33,12 +33,15 @@ export default function RegistryRecords({
   section: Profile["sections"][number];
   showSource?: boolean;
 }) {
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [section.id, section.rows]);
   const rows = recentRecords(section.rows);
-  const records = rows
-    .slice(0, shown)
-    .map((row) => ({ row, fields: visibleFields(section.id, row) }));
+  const { shown, hasMore, loadMore } = useShownRows(rows, [
+    section.id,
+    section.rows,
+  ]);
+  const records = shown.map((row) => ({
+    row,
+    fields: visibleFields(section.id, row),
+  }));
   const schema = sectionFields[section.id] || [];
   const columns = schema.filter(([key]) =>
     records.some((r) => r.fields.some((f) => f.key === key)),
@@ -53,10 +56,8 @@ export default function RegistryRecords({
     <div className="registry-records">
       <ScrollResults
         label={section.title}
-        hasMore={shown < rows.length}
-        onLoadMore={() =>
-          setShown((count) => Math.min(count + 10, rows.length))
-        }
+        hasMore={hasMore}
+        onLoadMore={loadMore}
         resetKey={section.id}
       >
         {history ? (

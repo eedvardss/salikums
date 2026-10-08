@@ -5,6 +5,7 @@ import { Info } from "lucide-react";
 import Select from "./select";
 import type { Financial } from "@/lib/types";
 import { date, money, reportLabel } from "@/lib/format";
+import { coversCalendarYear } from "@/lib/financial";
 import {
   statementGroups,
   statementScale,
@@ -38,9 +39,7 @@ export default function CompleteReports({ reports }: { reports: Financial[] }) {
   const period = `${date(report.period_start)}–${date(report.period_end)}`;
   const multipleTypes = new Set(reports.map((r) => r.type)).size > 1;
   const multipleCurrencies = new Set(reports.map((r) => r.currency)).size > 1;
-  const needsContext =
-    report.period_start !== `${report.year}-01-01` ||
-    report.period_end !== `${report.year}-12-31`;
+  const needsContext = !coversCalendarYear(report);
   const currency =
     report.currency === "UNKNOWN" ? "Valūta nav norādīta" : report.currency;
 
@@ -53,8 +52,7 @@ export default function CompleteReports({ reports }: { reports: Financial[] }) {
           onValueChange={setSelected}
           options={reports.map((r) => {
             const showPeriod =
-              r.period_start !== `${r.year}-01-01` ||
-              r.period_end !== `${r.year}-12-31` ||
+              !coversCalendarYear(r) ||
               reports.filter(
                 (other) =>
                   other.year === r.year &&

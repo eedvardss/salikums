@@ -1,12 +1,11 @@
 import type { Financial } from "./types";
+import { reportKind as kind } from "./comparison.ts";
+import { number } from "./format.ts";
 
 export const INSIGHT_VERSION = 2;
-const n = (v: number, digits = 1) =>
-  new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(v);
+const n = (v: number, digits = 1) => number(v, digits);
 const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
-const kind = (v: string) =>
-  ({ UGP: "individual", UKGP: "consolidated" })[v] || v;
 const quote = (name: string) => `“${name.replace(/["“”]/g, "")}”`;
 const pct = (v: number) => `${n(Math.abs(v))}%`;
 const amount = (v: number, currency: string) => `${n(v, 2)} ${currency}`;

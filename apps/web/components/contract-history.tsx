@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import type {
   ContractEvent,
@@ -10,6 +9,7 @@ import type {
 } from "@/lib/procurement";
 import { date, money, number } from "@/lib/format";
 import ScrollResults from "./scroll-results";
+import { useShownRows } from "./use-shown-rows";
 import styles from "./contract-history.module.css";
 
 function Company({ company }: { company: ProcurementCompany | null }) {
@@ -119,8 +119,9 @@ export default function ContractHistoryView({
 }: {
   initial: ContractHistory;
 }) {
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [initial.reference]);
+  const { shown, hasMore, loadMore } = useShownRows(initial.events, [
+    initial.reference,
+  ]);
   const anchor = initial.anchor;
   return (
     <main id="main" className={`browse-page ${styles.page}`}>
@@ -163,12 +164,12 @@ export default function ContractHistoryView({
       <ScrollResults
         label="Saistīto iepirkuma dokumentu vēsture"
         resetKey={initial.reference}
-        hasMore={shown < initial.events.length}
-        onLoadMore={() => setShown((n) => n + 10)}
+        hasMore={hasMore}
+        onLoadMore={loadMore}
         className={styles.scroll}
       >
         <ol className={styles.events}>
-          {initial.events.slice(0, shown).map((item) => (
+          {shown.map((item) => (
             <HistoryEvent item={item} key={item.id} />
           ))}
         </ol>

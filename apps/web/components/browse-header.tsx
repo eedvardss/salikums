@@ -15,3 +15,19 @@ export default function BrowseHeader({
     </header>
   );
 }
+
+/** Suspense fallback for a browse page while its client view loads. */
+export function BrowseLoading({
+  title,
+  message,
+}: {
+  title: string;
+  message: string;
+}) {
+  return (
+    <main id="main" className="browse-page">
+      <BrowseHeader title={title} />
+      <p role="status">{message}</p>
+    </main>
+  );
+}

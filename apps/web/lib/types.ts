@@ -187,10 +187,3 @@ export type PersonSearchItem = {
   role_kinds: ("officers" | "members" | "stockholders" | "beneficial_owners")[];
   companies: { registration_number: string; name: string }[];
 };
-
-export type PersonSearchResult = {
-  items: PersonSearchItem[];
-  total: number;
-  limit: number;
-  offset: number;
-};

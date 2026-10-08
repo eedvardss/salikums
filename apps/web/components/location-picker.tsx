@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { Check, ChevronDown, MapPin, X } from "lucide-react";
 import symbols from "@/lib/location-symbols.json";
+import { foldText, useOptionHighlight } from "./use-option-highlight";
 
 type PlaceSymbol = { label: string; symbol: string; public_use: boolean };
 const places: Record<string, PlaceSymbol> = symbols.places;
@@ -30,12 +31,6 @@ function LocationSymbol({ name }: { name: string }) {
   );
 }
 
-const normalize = (value: string) =>
-  value
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("lv");
-
 export default function LocationPicker({
   value,
   options,
@@ -47,21 +42,12 @@ export default function LocationPicker({
 }) {
   const id = useId();
   const input = useRef<HTMLInputElement>(null);
-  const list = useRef<HTMLDivElement>(null);
-  const keyboard = useRef(false);
   const [open, setOpen] = useState(false);
-  const [active, setActive] = useState(-1);
-  const term = normalize(value.trim());
+  const { list, active, setActive, step, hover } = useOptionHighlight(open);
+  const term = foldText(value.trim());
   const matches = options.filter(({ municipality }) =>
-    normalize(placeLabel(municipality)).includes(term),
+    foldText(placeLabel(municipality)).includes(term),
   );
-
-  useEffect(() => {
-    if (keyboard.current && open && active >= 0)
-      list.current
-        ?.querySelector(`[data-index="${active}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [active, open]);
 
   function choose(location: string) {
     onChange(location);
@@ -105,15 +91,8 @@ export default function LocationPicker({
           onKeyDown={(event) => {
             if (event.key === "ArrowDown" || event.key === "ArrowUp") {
               event.preventDefault();
-              keyboard.current = true;
               setOpen(true);
-              setActive((index) =>
-                matches.length
-                  ? event.key === "ArrowDown"
-                    ? Math.min(index + 1, matches.length - 1)
-                    : Math.max(index - 1, 0)
-                  : -1,
-              );
+              step(event.key, matches.length);
             } else if (
               event.key === "Enter" &&
               open &&
@@ -163,10 +142,7 @@ export default function LocationPicker({
                 className="industry-option"
                 data-index={index}
                 data-highlighted={active === index || undefined}
-                onMouseEnter={() => {
-                  keyboard.current = false;
-                  setActive(index);
-                }}
+                onMouseEnter={() => hover(index)}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() => choose(municipality)}
               >

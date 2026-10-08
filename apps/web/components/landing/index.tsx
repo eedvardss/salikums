@@ -3,12 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Menu, X } from "lucide-react";
-import { ResultsBody, SearchField } from "./landing-parts";
-import { Segmented, useReveal } from "./apple-kit";
+import { ResultsBody, SearchField } from "./search-panel";
+import { Segmented, useReveal } from "./segmented";
 import { useLandingSearch } from "./use-landing-search";
-import "./apple-kit.css";
 import "./landing.css";
-import "./focus-family.css";
 import styles from "./landing.module.css";
 
 const MAP_HREF = "/map";
@@ -17,8 +15,8 @@ const MAP_HREF = "/map";
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
-  const s = useLandingSearch("wh");
-  const { mounted, shown } = useReveal(!!s.trimmed);
+  const search = useLandingSearch();
+  const { mounted, shown } = useReveal(!!search.trimmed);
 
   useEffect(() => {
     if (!menu) return;
@@ -89,10 +87,10 @@ export default function Landing() {
             Latvijas dati. <span>Atvērti un skaidri.</span>
           </h1>
           <div className={styles.field}>
-            <SearchField s={s} />
+            <SearchField search={search} />
           </div>
           <div className={styles.controls}>
-            <Segmented s={s} />
+            <Segmented search={search} />
           </div>
           <div
             className={`${styles.reveal} ap-reveal`}
@@ -101,7 +99,7 @@ export default function Landing() {
             <div>
               {mounted && (
                 <div className={styles.card}>
-                  <ResultsBody s={s} />
+                  <ResultsBody search={search} />
                 </div>
               )}
             </div>

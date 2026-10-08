@@ -1,4 +1,4 @@
-import BrowseHeader from "@/components/browse-header";
+import { BrowseLoading } from "@/components/browse-header";
 import { Suspense } from "react";
 import ProcurementSearch from "@/components/procurement-search";
 
@@ -10,12 +10,7 @@ export const metadata = {
 export default function ProcurementPage() {
   return (
     <Suspense
-      fallback={
-        <main id="main" className="browse-page">
-          <BrowseHeader title="Iepirkumi" />
-          <p role="status">Ielādē ierakstus…</p>
-        </main>
-      }
+      fallback={<BrowseLoading title="Iepirkumi" message="Ielādē ierakstus…" />}
     >
       <ProcurementSearch />
     </Suspense>

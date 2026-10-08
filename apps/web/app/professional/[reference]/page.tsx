@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import ProfessionalProfile from "@/components/professional-profile";
 import type { ProfessionalOverview } from "@/lib/professional";
+import { fetchApi } from "@/lib/api";
 
 export const metadata: Metadata = {
   title: "Profesionālais pārskats",
@@ -27,9 +28,8 @@ export default async function ProfessionalPage({
     )
   )
     notFound();
-  const response = await fetch(
-    `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/professionals/${encodeURIComponent(reference)}?limit=10`,
-    { cache: "no-store" },
+  const response = await fetchApi(
+    `professionals/${encodeURIComponent(reference)}?limit=10`,
   );
   if (response.status === 404) notFound();
   if (!response.ok) throw new Error("Neizdevās ielādēt profesionālo pārskatu.");

@@ -64,13 +64,11 @@ export default function CopyButton({
   label = "Kopēt",
   compact = false,
   row = false,
-  onCopied,
 }: {
   value: string;
   label?: string;
   compact?: boolean;
   row?: boolean;
-  onCopied?: () => void;
 }) {
   const id = useId();
   const current = useSyncExternalStore(
@@ -122,7 +120,6 @@ export default function CopyButton({
         // A slower, earlier clipboard request must never reclaim feedback.
         if (attempt !== latestAttempt) return;
         publishFeedback(id, phase);
-        if (phase === "copied") onCopied?.();
         resetTimer = setTimeout(() => publishFeedback(null, "idle"), 2000);
       }}
     >

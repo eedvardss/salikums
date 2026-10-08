@@ -21,7 +21,7 @@ const previewContact =
   "Šajā izstrādes versijā saziņas adrese vēl nav konfigurēta. Publiskā pakalpojumā pirms palaišanas jābūt pieejamam strādājošam saziņas kanālam.";
 
 /** Copy for the current public-data product. This is not a legal launch approval. */
-export const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
+const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
   privacy: {
     title: "Privātuma politika",
     description:
@@ -343,14 +343,3 @@ export function getLegalDocument(key: LegalDocumentKey): LegalDocument {
     }),
   };
 }
-
-/** Remaining operational decisions; these are deliberately not invented policy facts. */
-export const legalLaunchPrerequisites = [
-  "Pakalpojuma sniedzēja un pārziņa identitāte, adrese un pārbaudīts saziņas kanāls.",
-  "Dokumentēti personas datu apstrādes pamati un interešu līdzsvara izvērtējumi; NIDA un VDAR 14. panta informēšanas risinājums.",
-  "Personu pieprasījumu izskatīšana, avota aizklāšanas pārņemšana un atkārtota importa aizsardzība.",
-  "Faktisko mitināšanas un saziņas apstrādātāju, datu atrašanās vietu un pārrobežu nosūtīšanas pārbaude.",
-  "Apstiprināti un īstenoti glabāšanas termiņi, piekļuves kontrole, rezerves kopiju un incidentu kārtība.",
-  "Katra publicētā avota licence un atkārtotas izplatīšanas nosacījumi; Areal webfonta tiesību apliecinājums.",
-  "Publiskās mitināšanas vides sīkdatņu, tīkla pieprasījumu, žurnālu un kešatmiņas pārbaude.",
-] as const;

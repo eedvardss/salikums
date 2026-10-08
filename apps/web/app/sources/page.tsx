@@ -1,13 +1,11 @@
 import Link from "next/link";
 import { DataSources } from "@/components/supplemental-sections";
 import type { Profile } from "@/lib/types";
+import { fetchApi } from "@/lib/api";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Datu avoti un aktualitāte" };
 export default async function SourcesPage() {
-  const response = await fetch(
-    `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/sources`,
-    { cache: "no-store" },
-  ).catch(() => null);
+  const response = await fetchApi("sources").catch(() => null);
   const data = response?.ok
     ? ((await response.json()) as {
         sources: Profile["sources"];

@@ -1,7 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import ScrollResults from "./scroll-results";
+import { useShownRows } from "./use-shown-rows";
 import { ArrowUpRight } from "lucide-react";
 import type { PersonGroup } from "@/lib/types";
 import { date, money, number } from "@/lib/format";
@@ -96,18 +96,17 @@ export function roleDetails(role: Role) {
 }
 
 export default function People({ groups }: { groups: PersonGroup[] }) {
-  const [shown, setShown] = useState(10);
-  useEffect(() => setShown(10), [groups]);
+  const { shown, hasMore, loadMore } = useShownRows(groups || [], [groups]);
   if (!groups?.length)
     return <p className="empty-inline">Šajā datu kopijā nav ierakstu.</p>;
   return (
     <ScrollResults
       label="Cilvēki un īpašnieki"
-      hasMore={shown < groups.length}
-      onLoadMore={() => setShown((value) => value + 10)}
+      hasMore={hasMore}
+      onLoadMore={loadMore}
     >
       <ul className="people-overview">
-        {groups.slice(0, shown).map((person) => (
+        {shown.map((person) => (
           <li className="people-entry" key={person.id}>
             <h3>
               {person.registration_number &&

@@ -25,7 +25,7 @@ import {
   wageUnavailable,
 } from "@/lib/wages";
 import styles from "./company-discovery-wages.module.css";
-import { discoverySignals } from "@/lib/discovery-signals";
+import { queryOffset, usePagedResults } from "./use-paged-results";
 
 function WageSnapshot({ point }: { point: WagePoint | null }) {
   const change = wageChange(point);
@@ -94,10 +94,17 @@ const fields = [
   "status",
   "sort",
 ] as const;
-// Older saved links may still request alphabetical sorting.
+// Older saved links may still carry the retired signal filters or request
+// alphabetical sorting; both are dropped.
+const retiredSignals = [
+  "profitable_3y",
+  "turnover_growing",
+  "employees_growing",
+  "margin_falling",
+];
 const supportedQuery = (query: string) => {
   const next = new URLSearchParams(query);
-  for (const key of discoverySignals) {
+  for (const key of retiredSignals) {
     if (next.has(key)) next.delete("offset");
     next.delete(key);
   }
@@ -129,10 +136,6 @@ const invalidRange = (draft: ReturnType<typeof initial>) =>
     draft.employees_max !== "" &&
     Number(draft.employees_min) > Number(draft.employees_max));
 const MAX_OFFSET = 10000;
-function startingOffset(query: string) {
-  const value = Number(new URLSearchParams(query).get("offset") || 0);
-  return Number.isInteger(value) ? Math.max(0, Math.min(MAX_OFFSET, value)) : 0;
-}
 
 export default function CompanyDiscovery() {
   const params = useSearchParams();
@@ -163,18 +166,24 @@ export default function CompanyDiscovery() {
   const ownQuery = useRef<string | null>(null);
   const form = useRef<HTMLFormElement>(null);
   const [optionsError, setOptionsError] = useState("");
-  const [options, setOptions] = useState<Options | null>(null),
-    [data, setData] = useState<Result | null>(null),
-    [loading, setLoading] = useState(true),
-    [error, setError] = useState(""),
-    [retry, setRetry] = useState(0);
-  const [resolvedQuery, setResolvedQuery] = useState<string | null>(null);
-  const [more, setMore] = useState(false);
-  const [capped, setCapped] = useState(false);
-  const request = useRef<AbortController | null>(null);
-  const inFlight = useRef(false);
+  const [options, setOptions] = useState<Options | null>(null);
+  const [optionsAttempt, setOptionsAttempt] = useState(0);
   const rawQuery = params.toString();
   const query = supportedQuery(rawQuery);
+  const offset = queryOffset(query, MAX_OFFSET);
+  const paged = usePagedResults<Result>({
+    endpoint: "/api/v1/discovery",
+    query,
+    startOffset: offset,
+    limit: 25,
+    maxOffset: MAX_OFFSET,
+    itemKey: "registration_number",
+    errorMessage: "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
+    invalidQueryMessage: "Pārbaudi ievadītos filtrus un diapazonus.",
+    nextPageErrorMessage:
+      "Neizdevās ielādēt nākamos uzņēmumus. Mēģini vēlreiz.",
+  });
+  const { data, busy: loading, error, stale, capped } = paged;
   useEffect(() => setRowHighlight(null), [query]);
   useEffect(() => {
     if (rawQuery !== query)
@@ -214,74 +223,7 @@ export default function CompanyDiscovery() {
         if (!abort.signal.aborted) setOptionsError(error.message);
       });
     return () => abort.abort();
-  }, [retry]);
-  const loadPage = useCallback(
-    async (offset: number, append: boolean) => {
-      if (inFlight.current) return;
-      const abort = new AbortController();
-      request.current = abort;
-      inFlight.current = true;
-      setLoading(true);
-      setError("");
-      const pageQuery = new URLSearchParams(query);
-      pageQuery.set("limit", "25");
-      pageQuery.set("offset", String(offset));
-      try {
-        const response = await fetch(`/api/v1/discovery?${pageQuery}`, {
-          signal: abort.signal,
-        });
-        if (!response.ok)
-          throw new Error(
-            response.status === 422
-              ? "Pārbaudi ievadītos filtrus un diapazonus."
-              : "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
-          );
-        const page: Result = await response.json();
-        if (abort.signal.aborted || request.current !== abort) return;
-        if (append && !page.items.length && offset < page.total)
-          throw new Error(
-            "Neizdevās ielādēt nākamos uzņēmumus. Mēģini vēlreiz.",
-          );
-        setData((previous) => {
-          const items = append && previous ? [...previous.items] : [];
-          const seen = new Set(items.map((item) => item.registration_number));
-          for (const item of page.items) {
-            if (!seen.has(item.registration_number)) {
-              items.push(item);
-              seen.add(item.registration_number);
-            }
-          }
-          return { ...page, items };
-        });
-        const next = page.offset + page.limit;
-        const remaining = page.items.length > 0 && next < page.total;
-        setMore(remaining && next <= MAX_OFFSET);
-        setCapped(remaining && next > MAX_OFFSET);
-        setResolvedQuery(query);
-      } catch (e) {
-        if (!abort.signal.aborted && request.current === abort)
-          setError(
-            e instanceof Error ? e.message : "Neizdevās ielādēt uzņēmumus.",
-          );
-      } finally {
-        if (!abort.signal.aborted && request.current === abort) {
-          inFlight.current = false;
-          setLoading(false);
-        }
-      }
-    },
-    [query],
-  );
-  useEffect(() => {
-    setResolvedQuery(null);
-    setMore(false);
-    setCapped(false);
-    void loadPage(startingOffset(query), false);
-    return () => {
-      request.current?.abort();
-      inFlight.current = false;
-    };
-  }, [query, retry, loadPage]);
+  }, [optionsAttempt]);
   function apply(values = draftRef.current) {
     if (timer.current) clearTimeout(timer.current);
     if (invalidRange(values) || !form.current?.checkValidity()) return;
@@ -330,29 +272,12 @@ export default function CompanyDiscovery() {
       key !== "sort" &&
       draft[key] !== initial(new URLSearchParams())[key],
   );
-  const stale = resolvedQuery !== query;
-  const hasMore = !stale && !pending && !invalid && more;
+  const hasMore = !pending && !invalid && paged.hasMore;
   const loadMore = useCallback(() => {
-    if (inFlight.current || pending || invalid) return;
-    if (optionsError) setRetry((value) => value + 1);
-    else if (error || hasMore) {
-      const append = !stale && !!data;
-      void loadPage(
-        append ? data.offset + data.limit : startingOffset(query),
-        append,
-      );
-    }
-  }, [
-    pending,
-    invalid,
-    optionsError,
-    error,
-    hasMore,
-    loadPage,
-    data,
-    query,
-    stale,
-  ]);
+    if (pending || invalid) return;
+    if (optionsError) setOptionsAttempt((value) => value + 1);
+    else paged.loadMore();
+  }, [pending, invalid, optionsError, paged.loadMore]);
   return (
     <main id="main" className="browse-page">
       <BrowseHeader title="Uzņēmumi" />
@@ -542,10 +467,9 @@ export default function CompanyDiscovery() {
             ) : (
               data && (
                 <div>
-                  {startingOffset(query) > 0 && (
+                  {offset > 0 && (
                     <p className="funding-context-note">
-                      Rezultāti sākot no {number(startingOffset(query) + 1)}.
-                      ieraksta.
+                      Rezultāti sākot no {number(offset + 1)}. ieraksta.
                     </p>
                   )}
                   <div

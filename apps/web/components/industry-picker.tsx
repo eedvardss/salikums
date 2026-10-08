@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
+import { foldText, useOptionHighlight } from "./use-option-highlight";
 
 export type IndustryOption = {
   industry: string;
@@ -9,11 +10,6 @@ export type IndustryOption = {
   name: string | null;
   count: number;
 };
-const normalize = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLocaleLowerCase("lv");
 const isCode = (s: string) =>
   /^[0-9]{1,4}(?:\.[0-9]{1,2})?$/.test(s) && s.replaceAll(".", "").length <= 4;
 
@@ -28,10 +24,8 @@ export default function IndustryPicker({
   options: IndustryOption[];
   onChange: (value: string) => void;
 }) {
-  const keyboardNavigation = useRef(false);
   const id = useId(),
-    input = useRef<HTMLInputElement>(null),
-    list = useRef<HTMLDivElement>(null);
+    input = useRef<HTMLInputElement>(null);
   const selected = options.find(
     (o) => o.industry === value.replaceAll(".", ""),
   );
@@ -41,8 +35,8 @@ export default function IndustryPicker({
       : selected.industry
     : value.replaceAll(".", "");
   const [query, setQuery] = useState(display),
-    [open, setOpen] = useState(false),
-    [active, setActive] = useState(-1);
+    [open, setOpen] = useState(false);
+  const { list, active, setActive, step, hover } = useOptionHighlight(open);
   useEffect(() => {
     setQuery(display);
   }, [display]);
@@ -53,7 +47,7 @@ export default function IndustryPicker({
         : "",
     );
   }, [query, display]);
-  const term = query === display ? "" : normalize(query.trim());
+  const term = query === display ? "" : foldText(query.trim());
   const matches = options.filter(
     (o) =>
       !term ||
@@ -61,14 +55,8 @@ export default function IndustryPicker({
         ? o.industry.startsWith(term.replaceAll(".", ""))
         : term
             .split(/\s+/)
-            .every((t) => normalize(`${o.name || ""} ${o.code}`).includes(t))),
+            .every((t) => foldText(`${o.name || ""} ${o.code}`).includes(t))),
   );
-  useEffect(() => {
-    if (keyboardNavigation.current && open && active >= 0)
-      list.current
-        ?.querySelector(`[data-index="${active}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-  }, [active, open]);
   const choose = (option: IndustryOption) => {
     onChange(option.industry);
     setQuery(
@@ -120,15 +108,8 @@ export default function IndustryPicker({
           onKeyDown={(e) => {
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              keyboardNavigation.current = true;
               setOpen(true);
-              setActive((i) =>
-                matches.length
-                  ? e.key === "ArrowDown"
-                    ? Math.min(i + 1, matches.length - 1)
-                    : Math.max(i - 1, 0)
-                  : -1,
-              );
+              step(e.key, matches.length);
             } else if (e.key === "Enter" && open) {
               e.preventDefault();
               if (active >= 0 && matches[active]) choose(matches[active]);
@@ -172,10 +153,7 @@ export default function IndustryPicker({
                 className="industry-option"
                 data-index={i}
                 data-highlighted={active === i || undefined}
-                onMouseEnter={() => {
-                  keyboardNavigation.current = false;
-                  setActive(i);
-                }}
+                onMouseEnter={() => hover(i)}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(o)}
               >

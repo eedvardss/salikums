@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
-import { date, number } from "@/lib/format";
+import { date, number, statusLabel } from "@/lib/format";
 import ScrollResults from "./scroll-results";
 
 type Neighbor = {
@@ -183,7 +183,7 @@ export default function CompanyAddress({ company }: { company: string }) {
                         </Link>
                         <span className="address-company-meta">
                           {item.registration_number} ·{" "}
-                          {item.status === "active" ? "Aktīvs" : "Neaktīvs"}
+                          {statusLabel(item.status)}
                         </span>
                         <Link
                           className="text-action address-compare"

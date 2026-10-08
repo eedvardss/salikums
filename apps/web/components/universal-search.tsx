@@ -1,170 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 import ScrollResults from "./scroll-results";
+import { number, plural } from "@/lib/format";
+import {
+  searchKindKeys,
+  searchKinds,
+  useUniversalSearch,
+} from "./use-universal-search";
 import styles from "./universal-search.module.css";
 
-const kinds = {
-  companies: "Uzņēmumi",
-  people: "Cilvēki",
-  projects: "Projekti",
-  procurement: "Līgumi",
-  addresses: "Adreses",
-  industries: "Nozares",
-} as const;
-type Kind = keyof typeof kinds;
-type Hit = {
-  id: string;
-  kind: Kind;
-  title: string;
-  description: string;
-  href: string;
-  status?: string;
-};
-type Results = {
-  items: Hit[];
-  total: number;
-  counts: Partial<Record<Kind, number | null>>;
-  unavailable: Kind[];
-  next_offset: number | null;
-  limited?: boolean;
-};
-const empty: Results = {
-  items: [],
-  total: 0,
-  counts: {},
-  unavailable: [],
-  next_offset: null,
-};
-function parseKind(value: string | null): Kind {
-  return value && Object.hasOwn(kinds, value) ? (value as Kind) : "companies";
-}
-
 export default function UniversalSearch() {
-  const params = useSearchParams();
-  const [query, setQuery] = useState(params.get("q") || "");
-  const [kind, setKind] = useState<Kind>(parseKind(params.get("kind")));
-  const [data, setData] = useState<Results>(empty);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [retry, setRetry] = useState(0);
-  const [settled, setSettled] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const pending = useRef<AbortController | null>(null);
-  const current = useRef("");
-  const key = `${kind}:${query.trim()}`;
-  current.current = key;
-
-  useEffect(() => {
-    setQuery(params.get("q") || "");
-    setKind(parseKind(params.get("kind")));
-  }, [params]);
-
-  async function request(
-    offset: number,
-    controller: AbortController,
-    requestedKey: string,
-  ) {
-    const response = await fetch(
-      `/api/v1/search?${new URLSearchParams({ q: query.trim(), kind, offset: String(offset) })}`,
-      { signal: controller.signal },
-    );
-    if (!response.ok)
-      throw new Error("Neizdevās ielādēt rezultātus. Mēģini vēlreiz.");
-    const result: Results = await response.json();
-    if (controller.signal.aborted || current.current !== requestedKey) return;
-    if (offset > 0 && result.unavailable.length)
-      throw new Error(
+  const {
+    query,
+    setQuery,
+    kind,
+    setKind,
+    trimmed,
+    key,
+    data,
+    busy,
+    settled,
+    error,
+    retry,
+    loadMore,
+  } = useUniversalSearch({
+    debounceMs: 250,
+    messages: {
+      failed: "Neizdevās ielādēt rezultātus. Mēģini vēlreiz.",
+      unavailable:
         "Daļa avotu īslaicīgi nav pieejama. Mēģini ielādēt šo daļu vēlreiz.",
-      );
-    if (!result.items.length && result.next_offset != null)
-      throw new Error("Neizdevās ielādēt nākamos rezultātus.");
-    setData((previous) => ({
-      ...result,
-      items:
-        offset === 0
-          ? result.items
-          : Array.from(
-              new Map(
-                [...previous.items, ...result.items].map((item) => [
-                  `${item.kind}:${item.id}`,
-                  item,
-                ]),
-              ).values(),
-            ),
-    }));
-    setSettled(true);
-  }
-
-  useEffect(() => {
-    pending.current?.abort();
-    const controller = new AbortController();
-    pending.current = controller;
-    const q = query.trim();
-    setError("");
-    // Keep the previous panel's geometry while changing categories, so the
-    // document does not collapse and pull the viewport upward during loading.
-    if (q.length < 2) setData(empty);
-    setSettled(false);
-    setBusy(q.length >= 2);
-    const timer = setTimeout(async () => {
-      const url = new URL(window.location.href);
-      if (q) url.searchParams.set("q", q);
-      else url.searchParams.delete("q");
-      if (kind !== "companies") url.searchParams.set("kind", kind);
-      else url.searchParams.delete("kind");
-      if (url.href !== window.location.href)
-        window.history.replaceState(null, "", url);
-      if (q.length < 2) {
-        pending.current = null;
-        return;
-      }
-      try {
-        await request(0, controller, key);
-      } catch (e) {
-        if (!controller.signal.aborted) {
-          setData(empty);
-          setError(e instanceof Error ? e.message : "Meklēšana nav pieejama.");
-        }
-      } finally {
-        if (pending.current === controller) {
-          pending.current = null;
-          setBusy(false);
-        }
-      }
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-      pending.current?.abort();
-    };
-    // request uses the query/kind captured by this effect; stale results are rejected.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, retry]);
-
-  async function loadMore() {
-    if (pending.current || data.next_offset == null) return;
-    const controller = new AbortController();
-    pending.current = controller;
-    setBusy(true);
-    setError("");
-    try {
-      await request(data.next_offset, controller, key);
-    } catch (e) {
-      if (!controller.signal.aborted && current.current === key)
-        setError(
-          e instanceof Error ? e.message : "Neizdevās ielādēt rezultātus.",
-        );
-    } finally {
-      if (pending.current === controller) {
-        pending.current = null;
-        setBusy(false);
-      }
-    }
-  }
+    },
+  });
 
   return (
     <div className={`search-area ${styles.search}`}>
@@ -173,7 +43,7 @@ export default function UniversalSearch() {
         onSubmit={(event) => {
           event.preventDefault();
           input.current?.focus();
-          if (error) setRetry((value) => value + 1);
+          if (error) retry();
         }}
       >
         <label htmlFor="atlas-search" className="sr-only">
@@ -214,37 +84,36 @@ export default function UniversalSearch() {
         </div>
       </form>
       <div className={styles.kinds} aria-label="Meklēšanas veids">
-        {(Object.entries(kinds) as [Kind, string][]).map(([value, label]) => (
+        {searchKindKeys.map((value) => (
           <button
             key={value}
             type="button"
             aria-pressed={kind === value}
             onClick={() => setKind(value)}
           >
-            {label}
+            {searchKinds[value].label}
           </button>
         ))}
       </div>
-      {query.trim().length > 0 && (
+      {trimmed.length > 0 && (
         <div className={styles.results}>
           <div className={styles.meta} aria-live="polite">
             {busy && !settled
               ? "Meklē…"
               : settled
-                ? `${data.total.toLocaleString("lv-LV")} ${new Intl.PluralRules("lv-LV").select(data.total) === "one" ? "ieraksts" : "ieraksti"}${data.unavailable.length ? " pieejamajās sadaļās" : ""}`
-                : query.trim().length < 2
+                ? `${number(data.total)} ${plural(data.total, "ieraksts", "ieraksti")}${data.unavailable.length ? " pieejamajās sadaļās" : ""}`
+                : trimmed.length < 2
                   ? "Ievadi vismaz 2 rakstzīmes."
                   : ""}
           </div>
           {settled && !!data.unavailable.length && (
             <p className={styles.notice}>
               Šobrīd nav pieejams:{" "}
-              {data.unavailable.map((value) => kinds[value]).join(", ")}.{" "}
-              Izvēlies pieejamu sadaļu vai{" "}
-              <button
-                className="text-button"
-                onClick={() => setRetry((value) => value + 1)}
-              >
+              {data.unavailable
+                .map((value) => searchKinds[value].label)
+                .join(", ")}
+              . Izvēlies pieejamu sadaļu vai{" "}
+              <button className="text-button" onClick={retry}>
                 Mēģināt vēlreiz
               </button>
             </p>
@@ -252,10 +121,7 @@ export default function UniversalSearch() {
           {error && !data.items.length && (
             <p className={styles.notice} role="alert">
               {error}{" "}
-              <button
-                className="text-button"
-                onClick={() => setRetry((value) => value + 1)}
-              >
+              <button className="text-button" onClick={retry}>
                 Mēģināt vēlreiz
               </button>
             </p>

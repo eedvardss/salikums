@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { Profile } from "@/lib/types";
 import CompanyComparison from "@/components/company-comparison";
+import { fetchApi } from "@/lib/api";
 export const metadata: Metadata = {
   title: "Uzņēmumu salīdzinājums",
   robots: { index: false, follow: true },
@@ -10,10 +11,7 @@ async function load(id: string | undefined) {
   if (!/^\d{11}$/.test(id))
     return { data: null, error: "Pārbaudi uzņēmuma reģistrācijas numuru." };
   try {
-    const response = await fetch(
-      `${process.env.API_URL || "http://127.0.0.1:8100"}/api/v1/companies/${id}`,
-      { cache: "no-store" },
-    );
+    const response = await fetchApi(`companies/${id}`);
     if (response.status === 404)
       return { data: null, error: "Uzņēmums nav atrasts. Izvēlies citu." };
     if (!response.ok) throw new Error();

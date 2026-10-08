@@ -4,9 +4,11 @@ import type { Company, Financial } from "@/lib/types";
 import { date, number } from "@/lib/format";
 import {
   industryDisplayRows,
+  type IndustryComparison,
   type IndustrySort,
 } from "@/lib/industry-comparison";
-import type { BenchmarkedIndustryComparison } from "@/lib/peer-benchmarks";
+import { isCalendarYearEurReport } from "@/lib/financial";
+import { comparisonUrl } from "@/lib/comparison";
 import Select from "@/components/select";
 import ScrollResults from "./scroll-results";
 import PeerBenchmarks from "./peer-benchmarks";
@@ -26,17 +28,7 @@ export default function CompetitorComparison({
   reports: Financial[];
 }) {
   const years = [
-    ...new Set(
-      reports
-        .filter(
-          (r) =>
-            ["UGP", "individual"].includes(r.type) &&
-            r.currency === "EUR" &&
-            r.period_start === `${r.year}-01-01` &&
-            r.period_end === `${r.year}-12-31`,
-        )
-        .map((r) => r.year),
-    ),
+    ...new Set(reports.filter(isCalendarYearEurReport).map((r) => r.year)),
   ].sort((a, b) => b - a);
   const [query, setQuery] = useState({
     year: years[0],
@@ -46,9 +38,7 @@ export default function CompetitorComparison({
     similar: false,
     offset: 0,
   });
-  const [result, setResult] = useState<BenchmarkedIndustryComparison | null>(
-    null,
-  );
+  const [result, setResult] = useState<IndustryComparison | null>(null);
   const [resultKey, setResultKey] = useState("");
   const [resultScope, setResultScope] = useState("class");
   const [busy, setBusy] = useState(true),
@@ -84,7 +74,7 @@ export default function CompetitorComparison({
     })
       .then(async (r) => {
         if (!r.ok) throw Error("Neizdevās ielādēt uzņēmumus.");
-        return r.json() as Promise<BenchmarkedIndustryComparison>;
+        return r.json() as Promise<IndustryComparison>;
       })
       .then((data) => {
         if (offset > 0 && data.has_more && data.items.length === 0)
@@ -125,18 +115,11 @@ export default function CompetitorComparison({
   }
   const rows = result ? industryDisplayRows(result) : [];
   const annual = reports.find(
-    (r) =>
-      r.year === year &&
-      ["UGP", "individual"].includes(r.type) &&
-      r.currency === "EUR" &&
-      r.period_start === `${year}-01-01` &&
-      r.period_end === `${year}-12-31`,
+    (r) => r.year === year && isCalendarYearEurReport(r),
   );
   const ownTurnover =
     (!stale ? result?.company.turnover : null) ?? annual?.turnover;
   const canFilterSize = ownTurnover != null && ownTurnover > 0;
-  const compare = (right?: string) =>
-    `/compare?left=${id}${right ? `&right=${right}` : ""}`;
   return (
     <section
       className="competitor-comparison"
@@ -349,7 +332,10 @@ export default function CompetitorComparison({
                               {!own && (
                                 <a
                                   className="competitor-compare"
-                                  href={compare(r.registration_number)}
+                                  href={comparisonUrl(
+                                    id,
+                                    r.registration_number,
+                                  )}
                                   aria-label={`Salīdzināt ar ${r.name}`}
                                 >
                                   Salīdzināt ↗
@@ -391,7 +377,7 @@ export default function CompetitorComparison({
         aria-hidden={stale || undefined}
         inert={stale || undefined}
       >
-        <a className="text-action" href={compare()}>
+        <a className="text-action" href={comparisonUrl(id)}>
           Izvēlēties citu uzņēmumu ↗
         </a>
         {result && (

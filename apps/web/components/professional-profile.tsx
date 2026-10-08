@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight, ChevronDown, Info } from "lucide-react";
 import { date } from "@/lib/format";
 import ScrollResults from "./scroll-results";
+import { useMoreRows } from "./use-more-rows";
 import {
   professionalKinds,
   professionalIdLabel,
@@ -12,7 +13,6 @@ import {
   type ProfessionalSource,
 } from "@/lib/professional";
 
-type Section = "credentials" | "affiliations" | "status_history";
 function period(start: string | null, end: string | null) {
   if (start && end) return `${date(start)}–${date(end)}`;
   if (start) return `No ${date(start)}`;
@@ -26,26 +26,40 @@ export default function ProfessionalProfile({
   data: ProfessionalOverview;
   searchQuery: string;
 }) {
-  const [detail, setDetail] = useState(data);
-  const [loading, setLoading] = useState<Section | null>(null);
-  const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
-  const pending = useRef(false);
-  const nextOffsets = useRef<Record<Section, number>>({
-    credentials: data.credentials.offset + data.credentials.items.length,
-    affiliations: data.affiliations.offset + data.affiliations.items.length,
-    status_history:
-      data.status_history.offset + data.status_history.items.length,
+  const profile = data.profile;
+  const pageUrl = (parameter: string) => (offset: number) =>
+    `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${offset}`;
+  const errorMessage = "Neizdevās ielādēt ierakstus.";
+  const credentials = useMoreRows({
+    initial: data.credentials,
+    url: pageUrl("credential_offset"),
+    pageOf: (next: ProfessionalOverview) => next.credentials,
+    itemKey: (item) => item.id,
+    errorMessage,
   });
-  const profile = detail.profile;
+  const affiliations = useMoreRows({
+    initial: data.affiliations,
+    url: pageUrl("affiliation_offset"),
+    pageOf: (next: ProfessionalOverview) => next.affiliations,
+    itemKey: (item) => item.id,
+    errorMessage,
+  });
+  const history = useMoreRows({
+    initial: data.status_history,
+    url: pageUrl("history_offset"),
+    pageOf: (next: ProfessionalOverview) => next.status_history,
+    itemKey: (item) => item.id,
+    errorMessage,
+  });
   const sourcePage = profile.source_url.split("/resource/")[0];
   const sourceMap = new Map<
     string,
     { source: ProfessionalSource; label: string }
   >();
   for (const [label, items] of [
-    ["Reģistrs un kvalifikācija", [profile, ...detail.credentials.items]],
-    ["Profesionālā darbība", detail.affiliations.items],
-    ["Statusa vēsture", detail.status_history.items],
+    ["Reģistrs un kvalifikācija", [profile, ...credentials.items]],
+    ["Profesionālā darbība", affiliations.items],
+    ["Statusa vēsture", history.items],
   ] as const) {
     for (const source of items) {
       if (!sourceMap.has(source.source_url))
@@ -53,68 +67,24 @@ export default function ProfessionalProfile({
     }
   }
   const sources = [...sourceMap.values()];
-  async function more(section: Section) {
-    const offset = nextOffsets.current[section];
-    if (pending.current || offset >= 10000 || offset >= detail[section].total)
-      return;
-    pending.current = true;
-    setLoading(section);
-    setErrors((current) => ({ ...current, [section]: "" }));
-    const parameter = {
-      credentials: "credential_offset",
-      affiliations: "affiliation_offset",
-      status_history: "history_offset",
-    }[section];
-    try {
-      const response = await fetch(
-        `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${offset}`,
-      );
-      if (!response.ok) throw new Error();
-      const next: ProfessionalOverview = await response.json();
-      if (next[section].items.length === 0 && next[section].total > offset)
-        throw new Error();
-      nextOffsets.current[section] = offset + next[section].items.length;
-      setDetail((current) => ({
-        ...current,
-        [section]: {
-          ...next[section],
-          items: [
-            ...current[section].items,
-            ...next[section].items.filter(
-              (item) =>
-                !current[section].items.some(
-                  (existing) => existing.id === item.id,
-                ),
-            ),
-          ],
-        },
-      }));
-    } catch {
-      setErrors((current) => ({
-        ...current,
-        [section]: "Neizdevās ielādēt ierakstus.",
-      }));
-    } finally {
-      pending.current = false;
-      setLoading(null);
-    }
-  }
-  function results(section: Section, label: string, children: ReactNode) {
-    const page = detail[section];
-    const offset = nextOffsets.current[section];
+  function results(
+    rows: ReturnType<typeof useMoreRows>,
+    label: string,
+    children: ReactNode,
+  ) {
     return (
       <>
         <ScrollResults
           label={label}
-          hasMore={offset < page.total && offset < 10000}
-          loading={loading !== null}
-          error={errors[section] || ""}
-          onLoadMore={() => more(section)}
+          hasMore={rows.hasMore}
+          loading={rows.loading}
+          error={rows.error}
+          onLoadMore={rows.loadMore}
           resetKey={profile.reference}
         >
           {children}
         </ScrollResults>
-        {offset >= 10000 && offset < page.total && (
+        {rows.capped && (
           <p className="source-note">
             Pilns saraksts pieejams{" "}
             <a href={sourcePage} target="_blank" rel="noreferrer">
@@ -169,17 +139,17 @@ export default function ProfessionalProfile({
           )}
         </div>
       </section>
-      {detail.credentials.total > 0 && (
+      {credentials.total > 0 && (
         <section
           className="professional-section"
           aria-labelledby="qualification-title"
         >
           <h2 id="qualification-title">Kvalifikācija</h2>
           {results(
-            "credentials",
+            credentials,
             "Kvalifikācijas ieraksti",
             <ul className="professional-record-list">
-              {detail.credentials.items.map((item) => (
+              {credentials.items.map((item) => (
                 <li key={item.id}>
                   <div>
                     <h3>{item.scope || "Sertifikāts"}</h3>
@@ -204,17 +174,17 @@ export default function ProfessionalProfile({
           )}
         </section>
       )}
-      {detail.affiliations.total > 0 && (
+      {affiliations.total > 0 && (
         <section
           className="professional-section"
           aria-labelledby="employment-title"
         >
           <h2 id="employment-title">Profesionālā darbība</h2>
           {results(
-            "affiliations",
+            affiliations,
             "Profesionālās darbības ieraksti",
             <ul className="professional-record-list">
-              {detail.affiliations.items.map((item) => {
+              {affiliations.items.map((item) => {
                 const employerDetails = [
                   profile.kind === "responsible_accountant" &&
                   item.employer_registration_number === profile.source_id
@@ -253,25 +223,23 @@ export default function ProfessionalProfile({
           )}
         </section>
       )}
-      {detail.status_history.total > 0 && (
+      {history.total > 0 && (
         <details className="disclosure professional-history">
           <summary>
             <div>
               <h2>
                 Statusa vēsture{" "}
-                <span className="count-badge">
-                  {detail.status_history.total}
-                </span>
+                <span className="count-badge">{history.total}</span>
               </h2>
             </div>
             <ChevronDown size={20} />
           </summary>
           <div className="disclosure-content">
             {results(
-              "status_history",
+              history,
               "Profesionālā statusa vēsture",
               <ul className="professional-record-list">
-                {detail.status_history.items.map((item) => (
+                {history.items.map((item) => (
                   <li key={item.id}>
                     <div>
                       <h3>{item.status || "Statusa ieraksts"}</h3>

@@ -1,9 +1,28 @@
-export const number = (value: number | null | undefined, digits = 0) =>
-  value == null
-    ? "—"
-    : new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(
-        value,
-      );
+const numberFormats = new Map<number, Intl.NumberFormat>();
+export function number(value: number | null | undefined, digits = 0) {
+  if (value == null) return "—";
+  let format = numberFormats.get(digits);
+  if (!format) {
+    format = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits });
+    numberFormats.set(digits, format);
+  }
+  return format.format(value);
+}
+/** Short chart label ("1,2 milj.", "350 tūkst.") with fraction digits per scale. */
+export function compactNumber(
+  value: number,
+  [millions, thousands, units]: [number, number, number],
+) {
+  const size = Math.abs(value);
+  return size >= 1e6
+    ? `${number(value / 1e6, millions)} milj.`
+    : size >= 1e3
+      ? `${number(value / 1e3, thousands)} tūkst.`
+      : number(value, units);
+}
+/** Latvian count noun: "one" covers 1, 21, 31… but not 11. */
+export const plural = (count: number, one: string, other: string) =>
+  count % 10 === 1 && count % 100 !== 11 ? one : other;
 export const money = (value: number | null | undefined, currency = "EUR") =>
   value == null
     ? "—"
@@ -14,6 +33,8 @@ export const date = (value: string | null | undefined) =>
     : /^\d{4}-\d{2}-\d{2}/.test(value)
       ? `${value.slice(8, 10)}.${value.slice(5, 7)}.${value.slice(0, 4)}.`
       : value;
+export const statusLabel = (status: string) =>
+  status === "active" ? "Aktīvs" : "Neaktīvs";
 export const reportLabel = (type: string) =>
   ({
     UGP: "Individuālie",
@@ -34,32 +55,3 @@ export const position = (value?: string) =>
         JOINTLY: "Tiesības pārstāvēt kopīgi",
       }[value] || value
     : "—";
-export const fieldLabel = (key: string) =>
-  ({
-    year: "Gads",
-    name: "Nosaukums",
-    date: "Datums",
-    status: "Statuss",
-    amount: "Summa",
-    registration_number: "Reģistrācijas numurs",
-    registered_on: "Reģistrēts",
-    since: "Kopš",
-    currency: "Valūta",
-    source: "Avots",
-    description: "Apraksts",
-    turnover: "Apgrozījums",
-    profit: "Peļņa",
-    assets: "Aktīvi",
-    equity: "Pašu kapitāls",
-    employees: "Darbinieki",
-    cash: "Nauda",
-    current_assets: "Apgrozāmie līdzekļi",
-    current_liabilities: "Īstermiņa saistības",
-    liabilities: "Saistības",
-    operating_cash_flow: "Pamatdarbības naudas plūsma",
-    investing_cash_flow: "Ieguldīšanas naudas plūsma",
-    financing_cash_flow: "Finansēšanas naudas plūsma",
-    income: "Peļņas vai zaudējumu aprēķins",
-    balance: "Bilance",
-    cash_flow: "Naudas plūsma",
-  })[key] || key.replaceAll("_", " ");
