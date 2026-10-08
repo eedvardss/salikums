@@ -98,7 +98,7 @@ No person/company facts or special-case identity overrides may be hardcoded. Fac
 
 The accepted Centrs design is now the main `/company/[id]` view: centered hero, compact year/type/currency selectors, full financial reports and Sankey, compact registry records, taxes, people, procurement and funding. Topic URLs are shareable through `?section=...#details`. Industry comparison defaults to the exact NACE class, ten companies, turnover sorting and same-year individual EUR reports; broader industry and similar-size filtering are explicit options. Relationship expansion is bounded at four levels, 120 total nodes and 400 edges, with a persons toggle. The unlimited prototype API has been removed.
 
-The prior frontend is preserved in [prototypes/atlas-original](prototypes/atlas-original/README.md), including its original Uzņēmumi screen. It is a separate preview, not another production route.
+Earlier design prototypes were removed from the tree; they remain available in git history before the `cleanup/codebase-refactor` branch.
 
 Company address context resolves the exact UR address code through licensed VZD records, and displays other organisations registered at that exact code. A premises record follows its explicit building parent for a map point; the map action opens an external site only when selected. This is registration/location context, not ownership. Address unavailability is distinct from a valid empty co-location result.
 

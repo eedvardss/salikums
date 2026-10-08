@@ -24,8 +24,6 @@ const MapExplorer = dynamic(() => import("./map-explorer"), {
     </main>
   ),
 });
-export default function MapView({
-  previewVariant,
-}: { previewVariant?: string } = {}) {
-  return <MapExplorer previewVariant={previewVariant} />;
+export default function MapView() {
+  return <MapExplorer />;
 }

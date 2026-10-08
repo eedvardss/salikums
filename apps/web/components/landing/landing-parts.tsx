@@ -93,39 +93,6 @@ export function SearchField({
   );
 }
 
-/** Text-only category switch; the selected one is marked by weight and an underline. */
-export function CategoryRow({
-  s,
-  mapHref,
-  className = "",
-}: {
-  s: LandingSearch;
-  mapHref?: string;
-  className?: string;
-}) {
-  return (
-    <div className={`fl-cats ${className}`}>
-      <div role="group" aria-label="Meklēšanas veids" className="fl-cats-group">
-        {kindKeys.map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={s.kind === key}
-            onClick={() => s.setKind(key)}
-          >
-            {s.kinds[key].label}
-          </button>
-        ))}
-      </div>
-      {mapHref && (
-        <Link href={mapHref} className="fl-cats-map">
-          Karte <ArrowRight size={15} aria-hidden="true" />
-        </Link>
-      )}
-    </div>
-  );
-}
-
 function Hit({
   hit,
   index,
