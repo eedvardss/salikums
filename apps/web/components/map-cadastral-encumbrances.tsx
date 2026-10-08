@@ -2,8 +2,8 @@
 import { MapInfoItem } from "./map-info";
 
 import type { CadastralProfile } from "../lib/map-cadastral-profile";
-import { propertyDate } from "./map-cadastral-values";
 import styles from "./map-property-values.module.css";
+import { formatDate } from "@/lib/map-format";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 4 });
 export default function MapCadastralEncumbrances({
@@ -37,7 +37,7 @@ export default function MapCadastralEncumbrances({
                     {item.unit === "ha" ? "m²" : item.unit}
                   </>
                 )}
-                {item.date && <> · {propertyDate(item.date)}</>}
+                {item.date && <> · {formatDate(item.date)}</>}
               </small>
             </li>
           ))}
@@ -64,7 +64,7 @@ export default function MapCadastralEncumbrances({
             VZD · CC BY 4.0
           </a>
           {profile.sources[0]?.preparedAt && (
-            <> · dati {propertyDate(profile.sources[0].preparedAt)}</>
+            <> · dati {formatDate(profile.sources[0].preparedAt)}</>
           )}
         </p>
       </MapInfoItem>

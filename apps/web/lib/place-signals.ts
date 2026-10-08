@@ -1,4 +1,5 @@
 /** Pure rules for turning point checks into a short, honest read-out. No network access. */
+import { formatDate } from "./map-format.ts";
 
 export type Fact = { label: string; value: string };
 export type CheckStatus = "found" | "clear" | "outside" | "unavailable";
@@ -77,7 +78,7 @@ export function parseNoiseCategory(
   return null;
 }
 
-export function noiseLowerBound(category: string): number | null {
+function noiseLowerBound(category: string): number | null {
   return parseNoiseCategory(category)?.lower ?? null;
 }
 
@@ -90,11 +91,6 @@ export function noiseSeverity(
   // Day: 55 dB WHO guideline; night: 45 dB. Two levels above is worth flagging.
   const limit = kind === "night" ? 45 : 55;
   return lower >= limit + 10 ? 2 : lower >= limit ? 1 : 0;
-}
-
-export function formatDate(value: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[3]}.${match[2]}.${match[1]}.` : value;
 }
 
 export type Transaction = { id: string; date: string; amount: number | null };

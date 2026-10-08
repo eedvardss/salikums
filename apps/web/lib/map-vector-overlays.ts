@@ -139,7 +139,7 @@ export function vectorLayers(
 export const vectorLayerIds = (kind: string) =>
   ["fill", "line", "point"].map((part) => `${kind}-vector-${part}`);
 
-const colors: Record<string, string> = {
+export const VECTOR_COLORS: Record<string, string> = {
   newBuildings: "#426d78",
   reconstruction: "#547b71",
   demolition: "#94655f",
@@ -236,7 +236,7 @@ export function installVectorLayers(
       const color: ExpressionSpecification = [
         "coalesce",
         ["get", "color"],
-        colors[kind] ?? "#88664c",
+        VECTOR_COLORS[kind] ?? "#88664c",
       ];
       const common = {
         source,

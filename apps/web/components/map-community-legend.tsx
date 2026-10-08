@@ -5,7 +5,9 @@ import {
   type CommunityKind,
   type CommunityMetadata,
 } from "@/lib/map-community";
-import { mobilityDate } from "@/lib/map-mobility";
+import { formatDate } from "@/lib/map-format";
+
+const format = new Intl.NumberFormat("lv-LV");
 
 export default function MapCommunityLegend({
   kind,
@@ -16,7 +18,6 @@ export default function MapCommunityLegend({
   metadata?: CommunityMetadata;
   onLocate: () => void;
 }) {
-  const format = new Intl.NumberFormat("lv-LV");
   return (
     <div className="map-community-legend">
       {kind === "buildingEnergy" && (
@@ -97,9 +98,9 @@ export function MapCommunitySource({
           {source.publisher} · {source.licence}
           <br />
           Avota aktualizācija:{" "}
-          {mobilityDate(source.updatedAt || source.publishedAt)}
+          {formatDate(source.updatedAt || source.publishedAt, "")}
           <br />
-          Datu kopija: {mobilityDate(source.fetchedAt)}
+          Datu kopija: {formatDate(source.fetchedAt, "")}
         </p>
       )}
       {metadata?.geometrySource && (
@@ -120,13 +121,13 @@ export function MapCommunitySource({
           <a href={source.mirrorUrl} target="_blank" rel="noreferrer">
             {source.mirror}
           </a>{" "}
-          · {mobilityDate(source.archiveDownloadedAt)}
+          · {formatDate(source.archiveDownloadedAt, "")}
         </p>
       )}
       {metadata?.serviceFrom && (
         <p>
-          Saraksta aptvertais periods: {mobilityDate(metadata.serviceFrom)}–
-          {mobilityDate(metadata.serviceUntil)} Ne visi maršruti kursē katru
+          Saraksta aptvertais periods: {formatDate(metadata.serviceFrom, "")}–
+          {formatDate(metadata.serviceUntil, "")} Ne visi maršruti kursē katru
           dienu.
         </p>
       )}

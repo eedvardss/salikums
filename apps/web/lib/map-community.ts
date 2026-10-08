@@ -1,6 +1,7 @@
 import type { Map, ExpressionSpecification } from "maplibre-gl";
 import type { OverlayInspection } from "./map-overlays";
 import { installMapMarkerLayer } from "./map-marker-icons";
+import { firstLabelLayerId } from "./map-basemap";
 
 const snapshot = (
   kind: string,
@@ -135,7 +136,7 @@ export function communityLayerIds(kind: string) {
   ];
 }
 export function installCommunityLayers(map: Map, kind: CommunityKind) {
-  const before = map.getStyle().layers.find((l) => l.type === "symbol")?.id;
+  const before = firstLabelLayerId(map);
   const polygon: ExpressionSpecification = ["==", ["geometry-type"], "Polygon"];
   const line: ExpressionSpecification = ["==", ["geometry-type"], "LineString"];
   const color = COMMUNITY_LAYERS[kind].color;

@@ -1,5 +1,11 @@
 import cityCoverage from "./map-history-city-coverage.json" with { type: "json" };
-import { toLks, fromLks, HISTORY_RESOLUTIONS } from "./map-history.ts";
+import {
+  fromLks,
+  historyTileAt,
+  historyTilePosition,
+  historyTileSpan,
+  toLks,
+} from "./map-history.ts";
 import archives from "./map-history-archives.json" with { type: "json" };
 export type MapBounds = [number, number, number, number];
 export type HistoricMap = {
@@ -126,35 +132,30 @@ export const HISTORIC_MAPS: HistoricMap[] = (
 export function getHistoricMap(id: string) {
   return HISTORIC_MAPS.find((m) => m.id === id);
 }
-const citySpan = HISTORY_RESOLUTIONS[cityCoverage.level] * 512;
+const citySpan = historyTileSpan(cityCoverage.level);
 const cityCells = new Set(cityCoverage.cells.map(([x, y]) => `${x}:${y}`));
+const coversCity = (point: [number, number]) =>
+  cityCells.has(historyTileAt(...toLks(...point), citySpan).join(":"));
+const cityCellCenter = ([column, row]: number[]) =>
+  historyTilePosition(column + 0.5, row + 0.5, citySpan);
 export function cityCoverageTarget(point: [number, number]): [number, number] {
+  if (coversCity(point)) return point;
   const [x, y] = toLks(...point);
-  const column = Math.floor((x + 5120900) / citySpan);
-  const row = Math.floor((3998100 - y) / citySpan);
-  if (cityCells.has(`${column}:${row}`)) return point;
   let nearest = cityCoverage.cells[0],
     distance = Infinity;
   for (const cell of cityCoverage.cells) {
-    const dx = (cell[0] + 0.5) * citySpan - 5120900 - x;
-    const dy = 3998100 - (cell[1] + 0.5) * citySpan - y;
+    const [cx, cy] = cityCellCenter(cell);
+    const dx = cx - x;
+    const dy = cy - y;
     if (dx * dx + dy * dy < distance) {
       nearest = cell;
       distance = dx * dx + dy * dy;
     }
   }
-  return fromLks(
-    (nearest[0] + 0.5) * citySpan - 5120900,
-    3998100 - (nearest[1] + 0.5) * citySpan,
-  );
+  return fromLks(...cityCellCenter(nearest));
 }
 export function coversPoint(map: HistoricMap, point: [number, number]) {
-  if (map.id === "cities") {
-    const [x, y] = toLks(...point);
-    return cityCells.has(
-      `${Math.floor((x + 5120900) / citySpan)}:${Math.floor((3998100 - y) / citySpan)}`,
-    );
-  }
+  if (map.id === "cities") return coversCity(point);
   return (
     point[0] >= map.bounds[0] &&
     point[0] <= map.bounds[2] &&

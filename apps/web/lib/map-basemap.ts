@@ -1,4 +1,4 @@
-import type { StyleSpecification } from "maplibre-gl";
+import type { Map as MapLibreMap, StyleSpecification } from "maplibre-gl";
 
 /** First-party street basemap: a persistent local mirror of OpenFreeMap. */
 export const BASE_STYLE_URL = "/api/v1/map/base/style.json";
@@ -29,4 +29,9 @@ export function absolutizeStyle(
     }),
   );
   return next as unknown as StyleSpecification;
+}
+
+/** The basemap's first label layer; overlays inserted below it keep labels readable. */
+export function firstLabelLayerId(map: Pick<MapLibreMap, "getStyle">) {
+  return map.getStyle().layers?.find((layer) => layer.type === "symbol")?.id;
 }

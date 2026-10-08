@@ -1,4 +1,8 @@
-import type { OverlayInspection } from "./map-overlays";
+import {
+  assertMercatorPoint,
+  featureInfoQuery,
+  type OverlayInspection,
+} from "./map-overlays.ts";
 
 const GATEWAY = "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/";
 const FLOOD = `${GATEWAY}3._cikla_L_556_karVbb/cc6f2ed3-dbfb-42d0-98e1-4d9f10f57fea`;
@@ -248,13 +252,7 @@ export async function inspectEnvironment(
   lat: number,
   signal: AbortSignal,
 ): Promise<OverlayInspection> {
-  if (
-    !Number.isFinite(lng) ||
-    !Number.isFinite(lat) ||
-    Math.abs(lng) > 180 ||
-    Math.abs(lat) >= 85.051129
-  )
-    throw new Error("Nederīgas koordinātas");
+  assertMercatorPoint(lng, lat);
   const source = MAP_ENVIRONMENT[kind];
   if (!source.endpoint) {
     const response = await fetch(
@@ -264,23 +262,11 @@ export async function inspectEnvironment(
     if (!response.ok) throw new Error("Vides dati pašlaik nav pieejami");
     return response.json();
   }
-  const x = (lng * 20037508.342789244) / 180;
-  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const params = new URLSearchParams({
-    SERVICE: "WMS",
-    VERSION: "1.1.1",
-    REQUEST: "GetFeatureInfo",
-    LAYERS: source.layer,
-    QUERY_LAYERS: source.layer,
-    STYLES: "",
-    SRS: "EPSG:3857",
-    BBOX: [x - 32, y - 32, x + 32, y + 32].join(","),
-    WIDTH: "256",
-    HEIGHT: "256",
-    X: "128",
-    Y: "128",
-    INFO_FORMAT: "application/geojson",
-    FEATURE_COUNT: "7",
+  const params = featureInfoQuery(source.layer, lng, lat, {
+    srs: "EPSG:3857",
+    halfSize: 32,
+    infoFormat: "application/geojson",
+    featureCount: 7,
   });
   const response = await fetch(`${source.endpoint}?${params}`, { signal });
   if (!response.ok) throw new Error("Vides dati pašlaik nav pieejami");

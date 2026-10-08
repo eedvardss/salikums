@@ -1,16 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { registerHooks } from "node:module";
-registerHooks({
-  resolve(specifier, context, next) {
-    return next(
-      specifier === "./map-vector-overlays" ? specifier + ".ts" : specifier,
-      context,
-    );
-  },
-});
-const { summaryLayers, installVectorSummaries } =
-  await import("../lib/map-vector-summaries.ts");
+import {
+  summaryLayers,
+  installVectorSummaries,
+} from "../lib/map-vector-summaries.ts";
 const entry = (kind, extra = {}) => ({
   complete: true,
   available: true,
@@ -160,19 +153,32 @@ test("one source failure never suppresses a working summary sibling", () => {
 });
 
 test("rejects old centroid manifests and leaves real point layers native", () => {
-  assert.deepEqual(summaryLayers({layers: {
-    notableTrees: entry("notableTrees"),
-    pollutionHistorical: entry("pollutionHistorical"),
-    natureMonuments: entry("natureMonuments", {representation: "counted-object-centres", anchors: "object_bounds_centres"}),
-    degradedBuildings: entry("degradedBuildings", {replaceNativePointsBelow: 11}),
-  }}), []);
+  assert.deepEqual(
+    summaryLayers({
+      layers: {
+        notableTrees: entry("notableTrees"),
+        pollutionHistorical: entry("pollutionHistorical"),
+        natureMonuments: entry("natureMonuments", {
+          representation: "counted-object-centres",
+          anchors: "object_bounds_centres",
+        }),
+        degradedBuildings: entry("degradedBuildings", {
+          replaceNativePointsBelow: 11,
+        }),
+      },
+    }),
+    [],
+  );
 });
 
 test("retiring summaries removes their old sources so native points stay visible", () => {
   const map = mapMock();
-  map.addSource("summary-vector-notableTrees", {type: "vector"});
-  map.addLayer({id: "notableTrees-vector-summary", source: "summary-vector-notableTrees"});
-  installVectorSummaries(map, [], {notableTrees: true});
+  map.addSource("summary-vector-notableTrees", { type: "vector" });
+  map.addLayer({
+    id: "notableTrees-vector-summary",
+    source: "summary-vector-notableTrees",
+  });
+  installVectorSummaries(map, [], { notableTrees: true });
   assert.equal(map.sources.size, 0);
   assert.equal(map.layers.size, 0);
 });

@@ -1,5 +1,6 @@
 import type { FillLayerSpecification } from "maplibre-gl";
 import type { OverlayInspection } from "./map-overlays";
+import { formatDate } from "./map-format";
 
 export const tariffAreaPaint: FillLayerSpecification["paint"] = {
   "fill-color": [
@@ -31,12 +32,7 @@ export const tariffAreaPaint: FillLayerSpecification["paint"] = {
   ],
   "fill-outline-color": "rgba(255,255,255,0.65)",
 };
-const date = (value: unknown) => {
-  const parts = String(value || "")
-    .slice(0, 10)
-    .split("-");
-  return parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}.` : "";
-};
+const date = (value: unknown) => formatDate(String(value || ""), "");
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 2 });
 export function tariffAreaInspection(
   p: Record<string, unknown>,

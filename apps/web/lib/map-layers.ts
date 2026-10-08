@@ -11,6 +11,10 @@ export const CADASTRAL_LAYERS = {
       "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/aa10065e-0b8f-43b9-a40e-4834058ae5c4",
   },
 };
+/** Raster tile coverage of the official Latvian services. */
+export const LATVIA_TILE_BOUNDS: [number, number, number, number] = [
+  20.9, 55.6, 28.3, 58.15,
+];
 export function cadastralTile(kind: keyof typeof CADASTRAL_LAYERS) {
   return `/api/v1/map/cadastre/${kind}/{z}/{x}/{y}.png?v=256`;
 }
@@ -61,19 +65,4 @@ export function mercatorGeometry(geometry: unknown): GeoJSON.Geometry | null {
   } catch {
     return null;
   }
-}
-
-/** Local official snapshot: geometry is already WGS84, not the WMS CRS. */
-export async function inspectVectorCadastre(
-  kind: "parcels" | "buildings",
-  reference: string,
-  signal: AbortSignal,
-): Promise<Record<string, unknown> | null> {
-  const response = await fetch(
-    `/api/v1/map/cadastre/vector/object/${kind}/${encodeURIComponent(reference)}`,
-    { signal },
-  );
-  if (!response.ok) throw new Error("VZD snapshot unavailable");
-  const feature = await response.json();
-  return { ...feature.properties, _geometry: feature.geometry };
 }

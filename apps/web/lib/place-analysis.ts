@@ -4,11 +4,12 @@ import { NATURE_OVERLAYS, type NatureOverlayKind } from "./map-nature";
 import { inspectMapLayer } from "./map-catalog";
 import { inspectCadastre } from "./map-layers";
 import { buildingFacts } from "./map-property";
+import { formatDate } from "./map-format";
+import { PROPERTY_OVERLAYS } from "./map-property-layers";
 import {
   bboxAround,
   buildSignals,
   coverage,
-  formatDate,
   noiseSeverity,
   parseNoiseCategory,
   parseTransactions,
@@ -74,23 +75,26 @@ function inside(bounds: number[] | undefined, p: PlacePoint) {
   );
 }
 
+const count = new Intl.NumberFormat("lv-LV");
 const fact = (item: CheckItem, label: string) =>
   item.facts.find((f) => f.label === label)?.value;
 
-const planning = (
-  kind: MapOverlayKind,
+/** One map layer's records at the point; no records means "clear". */
+const layerCheck = (
+  kind: string,
+  group: Check["group"],
   label: string,
+  sourceName: string,
+  layer: { sourceUrl: string; description: string },
   severity: Check["severity"],
   summarise: (items: CheckItem[]) => string,
+  clearSummary?: string,
 ): Definition => ({
   id: kind,
-  group: "Plānojums",
+  group,
   label,
-  source: {
-    name: "TAPIS / VDAA",
-    url: MAP_OVERLAYS[kind].sourceUrl,
-  },
-  caveat: MAP_OVERLAYS[kind].description,
+  source: { name: sourceName, url: layer.sourceUrl },
+  caveat: layer.description,
   run: async (point, signal) => {
     const { items, limited } = await inspectMapLayer(
       kind,
@@ -100,33 +104,37 @@ const planning = (
     );
     return items.length
       ? found(summarise(items), items, severity, limited)
-      : clear();
+      : clear(clearSummary);
   },
 });
 
-const flood = (kind: EnvironmentLayerKind, label: string): Definition => ({
-  id: kind,
-  group: "Vide un riski",
-  label,
-  source: { name: "LVĢMC", url: MAP_ENVIRONMENT[kind].sourceUrl },
-  caveat: MAP_ENVIRONMENT[kind].description,
-  run: async (point, signal) => {
-    const { items, limited } = await inspectMapLayer(
-      kind,
-      point.lng,
-      point.lat,
-      signal,
-    );
-    return items.length
-      ? found(
-          `Atrodas applūstošā teritorijā — ${label.toLowerCase()}`,
-          items,
-          3,
-          limited,
-        )
-      : clear("Šajā punktā modelētu plūdu nav");
-  },
-});
+const planning = (
+  kind: MapOverlayKind,
+  label: string,
+  severity: Check["severity"],
+  summarise: (items: CheckItem[]) => string,
+) =>
+  layerCheck(
+    kind,
+    "Plānojums",
+    label,
+    "TAPIS / VDAA",
+    MAP_OVERLAYS[kind],
+    severity,
+    summarise,
+  );
+
+const flood = (kind: EnvironmentLayerKind, label: string) =>
+  layerCheck(
+    kind,
+    "Vide un riski",
+    label,
+    "LVĢMC",
+    MAP_ENVIRONMENT[kind],
+    3,
+    () => `Atrodas applūstošā teritorijā — ${label.toLowerCase()}`,
+    "Šajā punktā modelētu plūdu nav",
+  );
 
 const noise = (
   kind: EnvironmentLayerKind,
@@ -169,51 +177,32 @@ const environmentPoint = (
   label: string,
   foundSummary: string,
   severity: Check["severity"],
-): Definition => ({
-  id: kind,
-  group: "Vide un riski",
-  label,
-  source: {
-    name: "VVD / Rīgas pašvaldība",
-    url: MAP_ENVIRONMENT[kind].sourceUrl,
-  },
-  caveat: MAP_ENVIRONMENT[kind].description,
-  run: async (point, signal) => {
-    const { items, limited } = await inspectMapLayer(
-      kind,
-      point.lng,
-      point.lat,
-      signal,
-    );
-    return items.length
-      ? found(foundSummary, items, severity, limited)
-      : clear();
-  },
-});
+) =>
+  layerCheck(
+    kind,
+    "Vide un riski",
+    label,
+    "VVD / Rīgas pašvaldība",
+    MAP_ENVIRONMENT[kind],
+    severity,
+    () => foundSummary,
+  );
 
 const nature = (
   kind: NatureOverlayKind,
   label: string,
   foundSummary: string,
   severity: Check["severity"],
-): Definition => ({
-  id: kind,
-  group: "Daba un mežs",
-  label,
-  source: { name: "DAP / VMD", url: NATURE_OVERLAYS[kind].sourceUrl },
-  caveat: NATURE_OVERLAYS[kind].description,
-  run: async (point, signal) => {
-    const { items, limited } = await inspectMapLayer(
-      kind,
-      point.lng,
-      point.lat,
-      signal,
-    );
-    return items.length
-      ? found(foundSummary, items, severity, limited)
-      : clear();
-  },
-});
+) =>
+  layerCheck(
+    kind,
+    "Daba un mežs",
+    label,
+    "DAP / VMD",
+    NATURE_OVERLAYS[kind],
+    severity,
+    () => foundSummary,
+  );
 
 async function propertyLayer(
   kind: string,
@@ -237,12 +226,11 @@ async function propertyLayer(
 const transactions = (
   kind: "apartmentTransactions" | "houseTransactions" | "landTransactions",
   label: string,
-  source: string,
 ): Definition => ({
   id: kind,
   group: "Darījumi",
   label,
-  source: { name: "VZD", url: source },
+  source: { name: "VZD", url: PROPERTY_OVERLAYS[kind].sourceUrl },
   caveat:
     "Reģistrēti pirkuma darījumi; summa attiecas uz visu darījumu, arī ja tajā ir vairāki objekti vai domājamās daļas.",
   run: async (point, signal) => {
@@ -262,14 +250,11 @@ const transactions = (
         1,
         signal,
       );
-      return wide.total
-        ? {
-            status: "clear" as const,
-            summary: `Šajā ēkā nav; apkārtnē (300 m) — ${new Intl.NumberFormat("lv-LV").format(wide.total)}`,
-            items: [],
-            severity: 0 as const,
-          }
-        : clear("Ēkā un apkārtnē nav reģistrētu darījumu");
+      return clear(
+        wide.total
+          ? `Šajā ēkā nav; apkārtnē (300 m) — ${count.format(wide.total)}`
+          : "Ēkā un apkārtnē nav reģistrētu darījumu",
+      );
     }
     return found(
       summariseTransactions(items),
@@ -279,9 +264,7 @@ const transactions = (
         facts: [
           {
             label: "Summa",
-            value: t.amount
-              ? `${new Intl.NumberFormat("lv-LV").format(t.amount)} €`
-              : "nav norādīta",
+            value: t.amount ? `${count.format(t.amount)} €` : "nav norādīta",
           },
         ],
       })),
@@ -344,14 +327,11 @@ const construction = (
       1,
       signal,
     );
-    return wide.total
-      ? {
-          status: "clear",
-          summary: `Šajā punktā nav; ${new Intl.NumberFormat("lv-LV").format(wide.total)} apkārtnē (250 m)`,
-          items: [],
-          severity: 0,
-        }
-      : clear("Līdz 250 m nav lietu");
+    return clear(
+      wide.total
+        ? `Šajā punktā nav; ${count.format(wide.total)} apkārtnē (250 m)`
+        : "Līdz 250 m nav lietu",
+    );
   },
 });
 
@@ -436,21 +416,9 @@ export const CHECKS: Definition[] = [
   construction("newBuildings", "Jaunbūves", 1),
   construction("reconstruction", "Pārbūves", 1),
   construction("demolition", "Nojaukšana", 2),
-  transactions(
-    "apartmentTransactions",
-    "Dzīvokļu darījumi",
-    "https://data.gov.lv/dati/dataset/darijumi-ar-telpu-grupam",
-  ),
-  transactions(
-    "houseTransactions",
-    "Zemes un ēku darījumi",
-    "https://data.gov.lv/dati/dataset/darijumi-ar-zemes-vienibam-un-buvem",
-  ),
-  transactions(
-    "landTransactions",
-    "Zemes darījumi",
-    "https://data.gov.lv/dati/dataset/darijumi-ar-zemes-vienibam",
-  ),
+  transactions("apartmentTransactions", "Dzīvokļu darījumi"),
+  transactions("houseTransactions", "Zemes un ēku darījumi"),
+  transactions("landTransactions", "Zemes darījumi"),
 ];
 
 /** The map services answer a few requests at once; more and they return 503. */
@@ -498,7 +466,8 @@ export async function analysePlace(
     checks: [],
     signals: [],
     coverage: coverage([]),
-    pending: CHECKS.length + 3,
+    // The cadastre job reports twice (facts, then the optional certificate).
+    pending: CHECKS.length + 2,
     finished: false,
   };
   const publish = () => {
@@ -562,7 +531,7 @@ export async function analysePlace(
       let result: Result;
       try {
         result = await withRetry(() => definition.run(point, signal), signal);
-      } catch (error) {
+      } catch {
         if (signal.aborted) return;
         result = {
           status: "unavailable",
@@ -570,7 +539,6 @@ export async function analysePlace(
           items: [],
           severity: 0,
         };
-        void error;
       }
       state.checks.push({
         id: definition.id,
@@ -583,8 +551,6 @@ export async function analysePlace(
       done();
     }),
   ];
-  // The cadastre job reports twice (facts, then the optional certificate).
-  state.pending = CHECKS.length + 2;
   await pool(jobs, 4, signal);
   if (!signal.aborted) {
     state.pending = 0;

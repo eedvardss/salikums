@@ -1,6 +1,4 @@
 "use client";
-import { MapInfoItem } from "./map-info";
-
 import { useEffect, useState } from "react";
 import { House, LandPlot } from "lucide-react";
 import {
@@ -12,6 +10,7 @@ import {
 import { buildingFacts } from "@/lib/map-property";
 import { useCadastralProfile } from "@/lib/map-cadastral-profile";
 import MapHoverSurface from "./map-hover-surface";
+import { MapInfoItem } from "./map-info";
 import MapBuildingEnergy from "./map-building-energy";
 import MapCadastralValues from "./map-cadastral-values";
 import MapCadastralEncumbrances from "./map-cadastral-encumbrances";

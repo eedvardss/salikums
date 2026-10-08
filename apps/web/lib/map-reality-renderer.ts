@@ -3,6 +3,7 @@ import { Tile3DLayer } from "@deck.gl/geo-layers";
 import { Tiles3DLoader } from "@loaders.gl/3d-tiles";
 import type { Tileset3D } from "@loaders.gl/tiles";
 import type { Map as MapLibreMap } from "maplibre-gl";
+import { firstLabelLayerId } from "./map-basemap";
 import {
   MIN_REALITY_ZOOM,
   paddedViewBounds,
@@ -82,7 +83,7 @@ export function attachReality(
   let refineTimer: ReturnType<typeof setTimeout> | undefined;
   let activeKey = "",
     timer: ReturnType<typeof setTimeout> | undefined;
-  const beforeId = map.getStyle().layers?.find((l) => l.type === "symbol")?.id;
+  const beforeId = firstLabelLayerId(map);
   const targetSse = () => sseForZoom(map.getZoom(), FINAL_SSE);
   const applySse = () => {
     const sse = targetSse();

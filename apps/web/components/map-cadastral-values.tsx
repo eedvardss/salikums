@@ -4,16 +4,13 @@ import { MapInfoItem } from "./map-info";
 import { Fragment } from "react";
 import type { CadastralProfile } from "../lib/map-cadastral-profile";
 import styles from "./map-property-values.module.css";
+import { formatDate } from "@/lib/map-format";
 
 const euros = new Intl.NumberFormat("lv-LV", {
   style: "currency",
   currency: "EUR",
   maximumFractionDigits: 0,
 });
-export function propertyDate(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  return match ? `${match[3]}.${match[2]}.${match[1]}.` : value;
-}
 export default function MapCadastralValues({
   profile,
 }: {
@@ -39,7 +36,7 @@ export default function MapCadastralValues({
         {values.map((value) => (
           <p key={`${value.kind}:${value.date}`}>
             <strong>{value.kind === "fisc" ? "Fiskālā" : "Universālā"}</strong>{" "}
-            · {propertyDate(value.date)}
+            · {formatDate(value.date)}
             {value.description && (
               <>
                 <br />
@@ -57,7 +54,7 @@ export default function MapCadastralValues({
             VZD · CC BY 4.0
           </a>
           {profile.sources[0]?.preparedAt && (
-            <> · dati {propertyDate(profile.sources[0].preparedAt)}</>
+            <> · dati {formatDate(profile.sources[0].preparedAt)}</>
           )}
         </p>
       </MapInfoItem>

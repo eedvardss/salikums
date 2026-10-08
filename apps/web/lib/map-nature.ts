@@ -1,4 +1,4 @@
-import type { OverlayInspection } from "./map-overlays";
+import { featureInfoQuery, type OverlayInspection } from "./map-overlays";
 
 const FOREST =
   "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f";
@@ -83,23 +83,11 @@ export async function inspectNature(
     if (!response.ok) throw new Error("DAP dati pašlaik nav pieejami");
     return response.json();
   }
-  const x = (lng * 20037508.342789244) / 180;
-  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const params = new URLSearchParams({
-    SERVICE: "WMS",
-    VERSION: "1.1.1",
-    REQUEST: "GetFeatureInfo",
-    LAYERS: "vmd_lc_values",
-    QUERY_LAYERS: "vmd_lc_values",
-    STYLES: "",
-    SRS: "EPSG:900913",
-    BBOX: [x - 15, y - 15, x + 15, y + 15].join(","),
-    WIDTH: "256",
-    HEIGHT: "256",
-    X: "128",
-    Y: "128",
-    INFO_FORMAT: "application/json",
-    FEATURE_COUNT: "7",
+  const params = featureInfoQuery("vmd_lc_values", lng, lat, {
+    srs: "EPSG:900913",
+    halfSize: 15,
+    infoFormat: "application/json",
+    featureCount: 7,
   });
   const response = await fetch(`${FOREST}?${params}`, { signal });
   if (!response.ok) throw new Error("VMD dati pašlaik nav pieejami");

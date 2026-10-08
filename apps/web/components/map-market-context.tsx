@@ -7,8 +7,8 @@ import {
   type MarketContext,
   type MarketKind,
 } from "../lib/map-market";
-import { propertyDate } from "./map-cadastral-values";
 import styles from "./map-property-values.module.css";
+import { formatDate } from "@/lib/map-format";
 
 const price = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 const money = new Intl.NumberFormat("lv-LV", {
@@ -117,7 +117,7 @@ export default function MapMarketContext({
                 {money.format(sale.amount)}
               </strong>
               <small className={styles.secondary}>
-                {propertyDate(sale.date)} · {price.format(sale.areaM2)} m² ·{" "}
+                {formatDate(sale.date)} · {price.format(sale.areaM2)} m² ·{" "}
                 {price.format(sale.priceM2)} €/m² · {sale.distanceM} m
               </small>
             </li>
@@ -142,8 +142,7 @@ export default function MapMarketContext({
           Nav šī īpašuma vērtējums.
         </p>
         <p>
-          Periods {propertyDate(data.period.from)}–
-          {propertyDate(data.period.to)}.{" "}
+          Periods {formatDate(data.period.from)}–{formatDate(data.period.to)}.{" "}
           {kind === "house"
             ? "Viena māja un viena zemes vienība darījumā."
             : kind === "land"
@@ -175,7 +174,7 @@ export default function MapMarketContext({
             VZD · CC BY 4.0
           </a>
           {data.source.modifiedAt && (
-            <> · atjaunots {propertyDate(data.source.modifiedAt)}</>
+            <> · atjaunots {formatDate(data.source.modifiedAt)}</>
           )}
         </p>
       </MapInfoItem>

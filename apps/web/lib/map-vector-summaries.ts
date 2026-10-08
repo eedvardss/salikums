@@ -1,5 +1,9 @@
 import type { Map as MapLibreMap, VectorTileSource } from "maplibre-gl";
-import { vectorLayers, type VectorLayer } from "./map-vector-overlays";
+import {
+  VECTOR_COLORS,
+  vectorLayers,
+  type VectorLayer,
+} from "./map-vector-overlays.ts";
 
 export const SUMMARY_KINDS = [
   "notableTrees",
@@ -20,10 +24,7 @@ export type VectorSummaryLayer = VectorLayer & {
   replaceNativePointsBelow: number | null;
 };
 const colors: Record<string, string> = {
-  notableTrees: "#2a734f",
-  pollutionHistorical: "#b42318",
-  natureMonuments: "#3e7d51",
-  degradedBuildings: "#ac2323",
+  ...VECTOR_COLORS,
   buildings: "#526e68",
 };
 export const summaryLayerId = (kind: string) => `${kind}-vector-summary`;

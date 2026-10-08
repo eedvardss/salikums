@@ -1,4 +1,4 @@
-/* Shared by the live map and the accepted Focus map preview. */
+/* The map page layout: a sidebar rail beside one inset, rounded canvas. */
 .map-page.map-page--framed {
   --map-rail: 346px;
   --map-inset: 12px;

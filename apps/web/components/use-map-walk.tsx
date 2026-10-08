@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   Map as MapLibreMap,
   GeoJSONSource,
@@ -107,10 +107,6 @@ export function useMapWalk(map: MapLibreMap | null) {
   const [selected, setSelected] = useState<Place | null>(null);
   const [limit, setLimit] = useState(10);
   const [compact, setCompact] = useState(false);
-  const active = useRef(open);
-  active.current = open;
-  const originRef = useRef(origin);
-  originRef.current = origin;
   useEffect(() => {
     const url = new URL(window.location.href);
     if (open && origin)
@@ -579,5 +575,5 @@ export function useMapWalk(map: MapLibreMap | null) {
       </section>
     </MapInfoProvider>
   );
-  return { open, setOpen, activate, panel, active, originRef };
+  return { open, setOpen, activate, panel, origin };
 }

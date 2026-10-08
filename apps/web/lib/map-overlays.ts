@@ -163,12 +163,8 @@ export function parseOverlayInspection(
   return { items, limited: features.length > LIMIT };
 }
 
-export async function inspectOverlay(
-  kind: MapOverlayKind,
-  lng: number,
-  lat: number,
-  signal: AbortSignal,
-): Promise<OverlayInspection> {
+/** Reject points outside the Web Mercator world before querying a WMS. */
+export function assertMercatorPoint(lng: number, lat: number) {
   if (
     !Number.isFinite(lng) ||
     !Number.isFinite(lat) ||
@@ -176,24 +172,55 @@ export async function inspectOverlay(
     Math.abs(lat) >= 85.051129
   )
     throw new Error("Nederīgas koordinātas");
-  const { layer, filter } = MAP_OVERLAYS[kind];
+}
+
+/** WMS 1.1.1 GetFeatureInfo at the centre of a 256px box around a point. */
+export function featureInfoQuery(
+  layer: string,
+  lng: number,
+  lat: number,
+  options: {
+    srs: string;
+    /** Half the box width, Web Mercator metres. */
+    halfSize: number;
+    infoFormat: string;
+    featureCount: number;
+  },
+) {
   const x = (lng * 20037508.342789244) / 180;
   const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const params = new URLSearchParams({
+  const half = options.halfSize;
+  return new URLSearchParams({
     SERVICE: "WMS",
     VERSION: "1.1.1",
     REQUEST: "GetFeatureInfo",
     LAYERS: layer,
     QUERY_LAYERS: layer,
     STYLES: "",
-    SRS: "EPSG:900913",
-    BBOX: [x - 32, y - 32, x + 32, y + 32].join(","),
+    SRS: options.srs,
+    BBOX: [x - half, y - half, x + half, y + half].join(","),
     WIDTH: "256",
     HEIGHT: "256",
     X: "128",
     Y: "128",
-    INFO_FORMAT: "application/json",
-    FEATURE_COUNT: String(LIMIT + 1),
+    INFO_FORMAT: options.infoFormat,
+    FEATURE_COUNT: String(options.featureCount),
+  });
+}
+
+export async function inspectOverlay(
+  kind: MapOverlayKind,
+  lng: number,
+  lat: number,
+  signal: AbortSignal,
+): Promise<OverlayInspection> {
+  assertMercatorPoint(lng, lat);
+  const { layer, filter } = MAP_OVERLAYS[kind];
+  const params = featureInfoQuery(layer, lng, lat, {
+    srs: "EPSG:900913",
+    halfSize: 32,
+    infoFormat: "application/json",
+    featureCount: LIMIT + 1,
   });
   if (filter) params.set("CQL_FILTER", filter);
   const response = await fetch(`${TAPIS_ENDPOINT}?${params}`, { signal });

@@ -22,7 +22,7 @@ export type PropertyContext = {
   source: { name: string; url: string; licence: string };
 };
 
-export function isPropertyFeature(value: unknown): value is PropertyFeature {
+function isPropertyFeature(value: unknown): value is PropertyFeature {
   if (!value || typeof value !== "object") return false;
   const f = value as PropertyFeature;
   const p = f.properties;

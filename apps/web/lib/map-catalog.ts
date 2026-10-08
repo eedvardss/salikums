@@ -60,6 +60,15 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   },
 };
 
+export const MAP_LAYER_KINDS = Object.keys(MAP_LAYERS);
+export const MAP_LAYER_GROUPS = [
+  ...new Set(MAP_LAYER_KINDS.map((kind) => MAP_LAYERS[kind].group)),
+];
+/** Layers drawn from GeoJSON data rather than server-rendered raster tiles. */
+export const POINT_LAYER_KINDS = MAP_LAYER_KINDS.filter(
+  (kind) => MAP_LAYERS[kind].type === "geojson",
+);
+
 export function inspectMapLayer(
   kind: string,
   lng: number,

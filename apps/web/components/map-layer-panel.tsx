@@ -1,0 +1,433 @@
+"use client";
+import type { ReactNode } from "react";
+import type { Map as MapLibreMap } from "maplibre-gl";
+import MapHoverSurface from "./map-hover-surface";
+import MapLayerIcon from "./map-layer-icon";
+import MapInternetControl from "./map-internet-control";
+import MapNoiseControl from "./map-noise-control";
+import MapMobilityInfo from "./map-mobility-info";
+import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
+import { MapInfoFooter, MapInfoItem, MapInfoProvider } from "./map-info";
+import {
+  MAP_LAYERS,
+  MAP_LAYER_GROUPS,
+  MAP_LAYER_KINDS,
+} from "@/lib/map-catalog";
+import { isCommunityLayer, type CommunityMetadata } from "@/lib/map-community";
+import { PHOTO_MAP } from "@/lib/map-imagery";
+import { INTERNET_KINDS } from "@/lib/map-internet";
+import {
+  isMobilityLayer,
+  mobilitySummary,
+  TRANSIT_MODES,
+  type MobilityMetadata,
+} from "@/lib/map-mobility";
+import { RIGA_NOISE_KINDS, RIGA_NOISE_SOURCES } from "@/lib/map-noise";
+import type { RealityStatus } from "@/lib/map-reality";
+import type { VectorLayer } from "@/lib/map-vector-overlays";
+
+export type Overlays = Partial<Record<string, boolean>>;
+export type LayerData = {
+  status: Record<string, string>;
+  communityMetadata: Record<string, CommunityMetadata>;
+  mobilityMetadata: Record<string, MobilityMetadata>;
+  vectorOverlays: Set<string>;
+  vectorMetadata: Record<string, VectorLayer>;
+};
+
+const REALITY_STATUS: Record<RealityStatus, string> = {
+  off: "",
+  zoom: "3D fotomodelis · tuvini karti",
+  outside: "Šeit pieejamas vienkāršotas 3D ēkas",
+  loading: "Ielādē 3D fotomodeli…",
+  ready: "3D fotomodelis · GEO RĪGA",
+  error: "3D fotomodelis nav pieejams — rāda vienkāršotas ēkas",
+};
+const FOREST_VECTOR_DESCRIPTION =
+  "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju.";
+const RIGA_CENTER: [number, number] = [24.12, 56.96];
+const PRICE_SEARCH_TEXT = "cenu karte darījumu cenas price";
+const NOISE_SEARCH_TEXT = `${RIGA_NOISE_SOURCES.map((source) => source.label).join(" ")} nakts diennakts troksnis`;
+
+const lower = (text: string) => text.toLocaleLowerCase("lv");
+/** Riga noise and internet variants are chosen inside their one control. */
+const listed = (kind: string) =>
+  (!RIGA_NOISE_KINDS.some((noise) => noise === kind) || kind === "noiseRiga") &&
+  (!INTERNET_KINDS.some((item) => item === kind) ||
+    kind === "internetCoverage");
+
+function fitBounds(
+  map: MapLibreMap | null,
+  [west, south, east, north]: [number, number, number, number],
+) {
+  map?.fitBounds(
+    [
+      [west, south],
+      [east, north],
+    ],
+    { padding: 40, duration: 700, maxZoom: 12 },
+  );
+}
+
+function LayerOption({
+  kind,
+  map,
+  zoom,
+  data,
+  overlays,
+  onToggle,
+}: {
+  kind: string;
+  map: MapLibreMap | null;
+  zoom: number;
+  data: LayerData;
+  overlays: Overlays;
+  onToggle: (kind: string, on: boolean) => void;
+}) {
+  const layer = MAP_LAYERS[kind];
+  const on = !!overlays[kind];
+  const community = isCommunityLayer(kind);
+  const mobility = isMobilityLayer(kind);
+  const mobilityMetadata = data.mobilityMetadata[kind];
+  const forestVector = kind === "forestStands" && data.vectorOverlays.has(kind);
+  return (
+    <div className="map-layer-option">
+      <label>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(event) => onToggle(kind, event.target.checked)}
+        />
+        <MapLayerIcon kind={kind} />
+        <span className="map-layer-name">{layer.label}</span>
+      </label>
+      {on && zoom < layer.minzoom && (
+        <p className="map-caption">Pietuvini karti, lai redzētu šo slāni.</p>
+      )}
+      {on && zoom >= layer.minzoom && data.status[kind] && (
+        <p className="map-caption" role="status">
+          {data.status[kind]}
+        </p>
+      )}
+      {mobility && on && mobilityMetadata && (
+        <p className="map-caption map-mobility-count">
+          {mobilitySummary(mobilityMetadata)}
+        </p>
+      )}
+      {kind === "publicTransport" && on && (
+        <div className="map-mobility-legend">
+          <div>
+            {TRANSIT_MODES.map((mode) => (
+              <span key={mode.type}>
+                <i style={{ background: mode.color }} aria-hidden="true" />
+                {mode.label}
+              </span>
+            ))}
+          </div>
+          {mobilityMetadata?.bounds && (
+            <button
+              className="map-source-link"
+              onClick={() => fitBounds(map, mobilityMetadata.bounds!)}
+            >
+              Rādīt Rīgas maršrutus ↗
+            </button>
+          )}
+        </div>
+      )}
+      {community && on && (
+        <MapCommunityLegend
+          kind={kind}
+          metadata={data.communityMetadata[kind]}
+          onLocate={() => {
+            const bounds = data.communityMetadata[kind]?.bounds;
+            if (bounds) fitBounds(map, bounds);
+            else map?.easeTo({ center: RIGA_CENTER, zoom: 11, duration: 700 });
+          }}
+        />
+      )}
+      {kind === "heatTariffs" && on && (
+        <div
+          className="map-tariff-legend"
+          aria-label="Siltuma tarifi, eiro par megavatstundu"
+        >
+          <div className="map-tariff-scale" aria-hidden="true" />
+          <div>
+            <span>&lt;70</span>
+            <span>70–90</span>
+            <span>90–110</span>
+            <span>110–130</span>
+            <span>130+</span>
+          </div>
+          <small>€/MWh · pelēks — nav datu</small>
+        </div>
+      )}
+      {on && (
+        <MapInfoItem title={`${layer.label} · apzīmējumi un avots`} order={30}>
+          <p>{forestVector ? FOREST_VECTOR_DESCRIPTION : layer.description}</p>
+          {community && (
+            <MapCommunitySource
+              kind={kind}
+              metadata={data.communityMetadata[kind]}
+            />
+          )}
+          {mobility && (
+            <MapMobilityInfo kind={kind} metadata={mobilityMetadata} />
+          )}
+          {layer.legendUrl &&
+            !forestVector &&
+            (layer.group !== "Teritorijas plānojums" || zoom >= 13) && (
+              <div className="map-layer-legend">
+                <img
+                  src={layer.legendUrl}
+                  alt={`${layer.label}: apzīmējumi`}
+                  loading="lazy"
+                />
+              </div>
+            )}
+          {!mobility && !community && (
+            <a
+              href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Datu avots ↗
+            </a>
+          )}
+        </MapInfoItem>
+      )}
+    </div>
+  );
+}
+
+export default function MapLayerPanel({
+  map,
+  zoom,
+  photo,
+  buildings3d,
+  parcels,
+  buildings,
+  overlays,
+  query,
+  error,
+  realityStatus,
+  priceControl,
+  data,
+  canClear,
+  onPhotoChange,
+  onBuildings3dChange,
+  onParcelsChange,
+  onBuildingsChange,
+  onOverlaysChange,
+  onQueryChange,
+  onClear,
+  onShowSources,
+}: {
+  map: MapLibreMap | null;
+  zoom: number;
+  photo: boolean;
+  buildings3d: boolean;
+  parcels: boolean;
+  buildings: boolean;
+  overlays: Overlays;
+  query: string;
+  error: string;
+  realityStatus: RealityStatus;
+  priceControl: ReactNode;
+  data: LayerData;
+  canClear: boolean;
+  onPhotoChange: (photo: boolean) => void;
+  onBuildings3dChange: (on: boolean) => void;
+  onParcelsChange: (on: boolean) => void;
+  onBuildingsChange: (on: boolean) => void;
+  /** Internet speed variants are switched without clearing a layer error. */
+  onOverlaysChange: (next: Overlays, clearError?: boolean) => void;
+  onQueryChange: (query: string) => void;
+  onClear: () => void;
+  onShowSources: () => void;
+}) {
+  const search = lower(query);
+  return (
+    <MapInfoProvider>
+      <div className="map-layer-panel map-layer-frame">
+        <MapHoverSurface className="map-layer-scroll">
+          <div className="map-layer-heading">
+            <h2>Kartes slāņi</h2>
+            <button
+              type="button"
+              className="map-clear-layers"
+              disabled={!canClear}
+              onClick={onClear}
+            >
+              Notīrīt slāņus
+            </button>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <h3>Kartes skats</h3>
+          <MapHoverSurface
+            className="map-base-options"
+            aria-label="Kartes fons"
+          >
+            <button aria-pressed={!photo} onClick={() => onPhotoChange(false)}>
+              <MapLayerIcon kind="streets" /> Ielu karte
+            </button>
+            <button aria-pressed={photo} onClick={() => onPhotoChange(true)}>
+              <MapLayerIcon kind="photo" /> Foto karte
+            </button>
+          </MapHoverSurface>
+          {photo && buildings3d && (
+            <>
+              <p className="map-reality-status" role="status">
+                {REALITY_STATUS[realityStatus]}
+              </p>
+              <MapInfoItem
+                title="3D fotomodelis · avots un detalizācija"
+                order={11}
+              >
+                <p>
+                  GEO RĪGA realitātes modelis pieejamajās Rīgas teritorijās.
+                  Ģeometrija sagatavota kartes koordinātēs; attēli optimizēti
+                  ātrākai ielādei. Detalizācija mainās atbilstoši skatam.
+                </p>
+                <a
+                  href="https://georiga.eu/atvertie-dati/lidar-punktu-makonis/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GEO RĪGA · Rīgas valstspilsētas pašvaldība
+                </a>
+                <p>
+                  <a
+                    href="https://creativecommons.org/licenses/by/4.0/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    CC BY 4.0
+                  </a>
+                </p>
+              </MapInfoItem>
+            </>
+          )}
+          <MapInfoItem
+            title={
+              photo
+                ? "Foto karte · avots un uzņemšanas laiks"
+                : "Ielu karte · avots"
+            }
+            order={10}
+          >
+            <p>
+              {photo
+                ? PHOTO_MAP.description
+                : "Ielas un vietvārdi · OpenStreetMap"}
+            </p>
+            <a
+              href={
+                photo
+                  ? PHOTO_MAP.sourceUrl
+                  : "https://www.openstreetmap.org/copyright"
+              }
+              target="_blank"
+              rel="noreferrer"
+            >
+              Datu avots ↗
+            </a>
+          </MapInfoItem>
+          <label>
+            <input
+              type="checkbox"
+              checked={buildings3d}
+              onChange={(e) => onBuildings3dChange(e.target.checked)}
+            />
+            <MapLayerIcon kind="buildings3d" />
+            <span>{photo ? "3D fotomodelis" : "3D ēkas"}</span>
+          </label>
+          <h3>Kadastrs</h3>
+          <label>
+            <input
+              type="checkbox"
+              checked={parcels}
+              onChange={(e) => onParcelsChange(e.target.checked)}
+            />{" "}
+            <MapLayerIcon kind="parcels" />
+            <span>Zemes vienības</span>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={buildings}
+              onChange={(e) => onBuildingsChange(e.target.checked)}
+            />{" "}
+            <MapLayerIcon kind="buildings" />
+            <span>Ēkas</span>
+          </label>
+          <input
+            className="map-layer-search"
+            type="search"
+            aria-label="Meklēt slāni"
+            placeholder="Meklē slāni…"
+            value={query}
+            onChange={(event) => onQueryChange(event.target.value)}
+          />
+          {(!query || PRICE_SEARCH_TEXT.includes(search)) && priceControl}
+          {MAP_LAYER_GROUPS.map((group) => {
+            const matching = MAP_LAYER_KINDS.filter(
+              (kind) =>
+                listed(kind) &&
+                MAP_LAYERS[kind].group === group &&
+                lower(
+                  `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? NOISE_SEARCH_TEXT : ""}`,
+                ).includes(search),
+            );
+            if (!matching.length) return null;
+            return (
+              <section className="map-layer-group" key={group}>
+                <h3>{group}</h3>
+                {matching.map((kind) =>
+                  kind === "internetCoverage" ? (
+                    <MapInternetControl
+                      key={kind}
+                      layers={overlays}
+                      onChange={(next) => onOverlaysChange(next, false)}
+                    />
+                  ) : kind === "noiseRiga" ? (
+                    <MapNoiseControl
+                      key={kind}
+                      layers={overlays}
+                      onChange={(next) => onOverlaysChange(next)}
+                    />
+                  ) : (
+                    <LayerOption
+                      key={kind}
+                      kind={kind}
+                      map={map}
+                      zoom={zoom}
+                      data={data}
+                      overlays={overlays}
+                      onToggle={(kind, on) =>
+                        onOverlaysChange({ ...overlays, [kind]: on })
+                      }
+                    />
+                  ),
+                )}
+              </section>
+            );
+          })}
+          <MapInfoItem
+            title="Kartes dati · pārklājums un precizitāte"
+            order={80}
+          >
+            <p>
+              Slāņa tukša vieta nav apliecinājums, ka nav risku vai
+              ierobežojumu. Mērījumi ir aptuveni. Kartes kontūras neaizstāj
+              zemes robežu plānu.
+            </p>
+            <button className="map-source-link" onClick={onShowSources}>
+              Visi kartes datu avoti ↗
+            </button>
+          </MapInfoItem>
+          <MapInfoFooter />
+        </MapHoverSurface>
+      </div>
+    </MapInfoProvider>
+  );
+}

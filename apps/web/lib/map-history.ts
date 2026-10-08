@@ -75,14 +75,38 @@ export function fromLks(x: number, y: number): [number, number] {
       Math.cos(p);
   return [lon / RAD, lat / RAD];
 }
+// Top-left origin of the LĢIA cached tile grid, LKS-92 metres.
+const GRID_LEFT = -5120900;
+const GRID_TOP = 3998100;
+/** Ground width of one 512px tile at a cache level, metres. */
+export const historyTileSpan = (level: number) =>
+  HISTORY_RESOLUTIONS[level] * 512;
+/** Column and row of the tile containing an LKS-92 point. */
+export function historyTileAt(
+  x: number,
+  y: number,
+  span: number,
+): [number, number] {
+  return [
+    Math.floor((x - GRID_LEFT) / span),
+    Math.floor((GRID_TOP - y) / span),
+  ];
+}
+/** LKS-92 position of a (possibly fractional) tile column and row. */
+export function historyTilePosition(
+  column: number,
+  row: number,
+  span: number,
+): [number, number] {
+  return [GRID_LEFT + column * span, GRID_TOP - row * span];
+}
 export function historyTileCorners(
   level: number,
   row: number,
   column: number,
 ): [[number, number], [number, number], [number, number], [number, number]] {
-  const span = HISTORY_RESOLUTIONS[level] * 512;
-  const x = -5120900 + column * span,
-    y = 3998100 - row * span;
+  const span = historyTileSpan(level);
+  const [x, y] = historyTilePosition(column, row, span);
   return [
     fromLks(x, y),
     fromLks(x + span, y),
@@ -90,20 +114,3 @@ export function historyTileCorners(
     fromLks(x, y - span),
   ];
 }
-export const HISTORY_PERIODS = {
-  first: {
-    label: "1994–1999",
-    service: "Ortofoto1_bw",
-    name: "Melnbaltā ortofotokarte",
-    exception: "Austrumu pierobežā: 2000–2001.",
-    url: "https://www.lgia.gov.lv/lv/melnbalta-ortofotokarte-1994-1999-g-1-cikls-0",
-  },
-  second: {
-    label: "2003–2005",
-    service: "Ortofoto2_rgb",
-    name: "Krāsainā ortofotokarte",
-    exception: "Austrumu pierobežā: 2004–2006.",
-    url: "https://www.lgia.gov.lv/lv/krasaina-ortofotokarte-2003-2005-g-2-cikls-0",
-  },
-} as const;
-export type HistoryPeriod = keyof typeof HISTORY_PERIODS;

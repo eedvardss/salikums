@@ -5,6 +5,7 @@ import {
   createMapSnapshotCache,
   createSnapshotPublisher,
 } from "@/lib/map-snapshots";
+import { firstLabelLayerId } from "@/lib/map-basemap";
 import { MapInfoItem } from "./map-info";
 import styles from "./map-prices.module.css";
 
@@ -29,6 +30,7 @@ const palettes = {
 const colors = ["#edf0be", "#b3d59b", "#60ad9b", "#367e96", "#354b7d"];
 const fmt = (value: number) =>
   value.toLocaleString("lv-LV", { maximumFractionDigits: 0 });
+/** Every zoom shows the same 1 km cells; the bundle's coarser grids are unused. */
 const size = 1000;
 const layerId = "sale-price-cells";
 
@@ -46,24 +48,6 @@ const snapshots = createMapSnapshotCache<Bundle>(async (url) => {
   }
   return bundle;
 });
-const combined = new WeakMap<Bundle, GeoJSON.FeatureCollection>();
-function combinedPrices(bundle: Bundle): GeoJSON.FeatureCollection {
-  let data = combined.get(bundle);
-  if (!data) {
-    data = {
-      type: "FeatureCollection",
-      features: Object.entries(bundle).flatMap(([size, collection]) =>
-        collection.features.map((feature) => ({
-          ...feature,
-          id: `${size}:${feature.id}`,
-          properties: { ...feature.properties, cellSizeM: Number(size) },
-        })),
-      ),
-    };
-    combined.set(bundle, data);
-  }
-  return data;
-}
 const publishPrices = createSnapshotPublisher<GeoJSON.FeatureCollection>();
 
 export function useMapPrices(map: maplibre.Map | null) {
@@ -143,7 +127,6 @@ export function useMapPrices(map: maplibre.Map | null) {
       ],
       "fill-opacity": 0.66,
     };
-    const geometry = combinedPrices(bundle);
     if (!map.getSource(layerId)) {
       map.addSource(layerId, {
         type: "geojson",
@@ -151,9 +134,7 @@ export function useMapPrices(map: maplibre.Map | null) {
         attribution:
           '<a href="https://data.gov.lv">VZD darījumi</a> · CC BY 4.0',
       });
-      const before = map
-        .getStyle()
-        .layers?.find((layer) => layer.type === "symbol")?.id;
+      const before = firstLabelLayerId(map);
       map.addLayer(
         { id: layerId, type: "fill", source: layerId, paint },
         before,
@@ -172,13 +153,14 @@ export function useMapPrices(map: maplibre.Map | null) {
         before,
       );
     }
-    publishPrices(map.getSource(layerId) as maplibre.GeoJSONSource, geometry);
+    publishPrices(
+      map.getSource(layerId) as maplibre.GeoJSONSource,
+      bundle[size],
+    );
     map.setPaintProperty(layerId, "fill-color", paint!["fill-color"]);
-    for (const id of [layerId, layerId + "-border"]) {
-      map.setFilter(id, ["==", ["get", "cellSizeM"], size]);
+    for (const id of [layerId, layerId + "-border"])
       map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
-    }
-  }, [map, enabled, bundle, activeKind, size]);
+  }, [map, enabled, bundle, activeKind]);
 
   useEffect(() => {
     if (!map || !enabled || !data) return;
@@ -214,7 +196,7 @@ export function useMapPrices(map: maplibre.Map | null) {
       map.off("click", click);
       popup.current?.remove();
     };
-  }, [map, enabled, data, activeKind, size]);
+  }, [map, enabled, data, activeKind]);
 
   useEffect(
     () => () => {

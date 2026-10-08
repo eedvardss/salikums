@@ -7,7 +7,9 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { ArrowLeftRight, BookOpen, Info, Minus, Plus, X } from "lucide-react";
 import {
   HISTORY_RESOLUTIONS,
+  historyTileAt,
   historyTileCorners,
+  historyTileSpan,
   toLks,
 } from "@/lib/map-history";
 import {
@@ -17,7 +19,7 @@ import {
   cityCoverageTarget,
   type HistoricMap,
 } from "@/lib/map-history-catalog";
-import { createTileRetry, recreateSource } from "@/lib/map-tile-retry";
+import { createTileRetry, recreateSource } from "@/lib/map-retry";
 import { photoMapSource } from "@/lib/map-imagery";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-time-machine.css";
@@ -223,20 +225,27 @@ export default function TimeMachine({
               HISTORY_RESOLUTIONS[level] > target
             )
               level++;
-            let span = HISTORY_RESOLUTIONS[level] * 512;
-            const range = () => ({
-              left: Math.floor((Math.min(...xs) + 5120900) / span),
-              right: Math.floor((Math.max(...xs) + 5120900) / span),
-              top: Math.floor((3998100 - Math.max(...ys)) / span),
-              bottom: Math.floor((3998100 - Math.min(...ys)) / span),
-            });
+            let span = historyTileSpan(level);
+            const range = () => {
+              const [left, top] = historyTileAt(
+                Math.min(...xs),
+                Math.max(...ys),
+                span,
+              );
+              const [right, bottom] = historyTileAt(
+                Math.max(...xs),
+                Math.min(...ys),
+                span,
+              );
+              return { left, right, top, bottom };
+            };
             let box = range();
             while (
               (box.right - box.left + 1) * (box.bottom - box.top + 1) > 32 &&
               level > 0
             ) {
               level--;
-              span = HISTORY_RESOLUTIONS[level] * 512;
+              span = historyTileSpan(level);
               box = range();
             }
             const next = new Set<string>();

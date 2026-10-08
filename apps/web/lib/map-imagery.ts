@@ -12,7 +12,7 @@ export const PHOTO_MAP = {
 
 /** Same imagery, served from the local persistent cache (instant when warm). */
 export const PHOTO_TILE_URL = "/api/v1/map/photo/{z}/{x}/{y}.webp";
-export const PHOTO_MAX_ZOOM = 17;
+const PHOTO_MAX_ZOOM = 17;
 
 /**
  * Tiles are 512px images. MapLibre picks the source zoom round(zoom + log2(512 /

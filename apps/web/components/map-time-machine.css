@@ -13,71 +13,6 @@
   font: inherit;
   color: inherit;
 }
-.tm-toolbar {
-  height: 78px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 0 26px;
-  background: #fff;
-  border-bottom: 1px solid #dce4db;
-  z-index: 4;
-}
-.tm-back {
-  color: inherit;
-  width: 32px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-}
-.tm-back:hover,
-.tm-info-button:hover {
-  background: #f0f4ee;
-}
-.tm-title h1 {
-  font-size: 21px;
-  letter-spacing: -0.65px;
-  margin: 0;
-  font-weight: 600;
-  line-height: 1.25;
-}
-.tm-title > span {
-  display: block;
-  font-size: 12px;
-  color: #778078;
-  margin-top: 3px;
-}
-.tm-place {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.tm-place select {
-  background: #f3f6f1;
-  border: 0;
-  padding: 10px 30px 10px 8px;
-  border-radius: 6px;
-  cursor: pointer;
-  max-width: 160px;
-  font-size: 14px;
-}
-.tm-info-button {
-  border: 0;
-  background: none;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 10px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-size: 13px !important;
-}
-.tm-info-button.active {
-  background: #eef3e9;
-}
 .tm-map {
   position: relative;
   flex: 1;
@@ -91,48 +26,6 @@
 }
 .tm-old-clip {
   z-index: 1;
-}
-.tm-period {
-  position: absolute;
-  top: 22px;
-  z-index: 3;
-  background: white;
-  border-radius: 8px;
-  padding: 11px 16px;
-  box-shadow: 0 2px 14px #00000016;
-  min-width: 148px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.tm-period > span {
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  color: #6e7971;
-}
-.tm-period-old {
-  left: 24px;
-}
-.tm-period-new {
-  right: 24px;
-}
-.tm-period select {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  cursor: pointer;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  line-height: 1.5;
-  outline-offset: 3px;
-}
-.tm-period strong {
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: -0.5px;
-  line-height: 1.5;
 }
 .tm-divider {
   position: absolute;
@@ -292,52 +185,6 @@
   outline: none;
 }
 @media (max-width: 600px) {
-  .tm-toolbar {
-    height: 72px;
-    padding: 0 12px;
-    gap: 9px;
-  }
-  .tm-title h1 {
-    font-size: 18px;
-  }
-  .tm-title > span {
-    font-size: 10px;
-  }
-  .tm-back {
-    width: 22px;
-  }
-  .tm-info-button {
-    padding: 7px;
-  }
-  .tm-info-button > span {
-    display: none;
-  }
-  .tm-place {
-    gap: 2px;
-  }
-  .tm-place > svg {
-    display: none;
-  }
-  .tm-place select {
-    font-size: 12px;
-    padding: 9px 3px;
-    max-width: 105px;
-  }
-  .tm-period {
-    top: 14px;
-    padding: 9px 11px;
-    min-width: 125px;
-  }
-  .tm-period-old {
-    left: 12px;
-  }
-  .tm-period-new {
-    right: 12px;
-  }
-  .tm-period select,
-  .tm-period strong {
-    font-size: 17px;
-  }
   .tm-bottom {
     padding: 7px 12px;
     gap: 8px;
@@ -364,41 +211,6 @@
   .tm-map .maplibregl-ctrl-bottom-right {
     bottom: 54px;
   }
-}
-.tm-toolbar {
-  gap: 14px;
-  height: 72px;
-}
-.tm-title {
-  min-width: 150px;
-}
-.tm-catalog-button {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: #eef3e9;
-  border: 0;
-  border-radius: 7px;
-  padding: 10px 12px;
-  font-size: 13px !important;
-  cursor: pointer;
-}
-.tm-period {
-  max-width: calc(50% - 35px);
-  min-width: 190px;
-}
-.tm-period small {
-  font-size: 10px;
-  color: #6e7971;
-  max-width: 230px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.tm-period select {
-  font-size: 17px;
-  width: 100%;
-  max-width: 255px;
 }
 .tm-sources {
   width: 370px;
@@ -569,65 +381,6 @@
   outline-offset: 3px;
 }
 @media (max-width: 700px) {
-  .tm-toolbar {
-    height: 68px;
-    padding: 0 12px;
-    gap: 8px;
-  }
-  .tm-title {
-    min-width: 0;
-    flex-shrink: 0;
-  }
-  .tm-title h1 {
-    font-size: 17px;
-  }
-  .tm-title > span {
-    font-size: 9px;
-  }
-  .tm-catalog-button {
-    padding: 9px;
-  }
-  .tm-catalog-button > span {
-    display: none;
-  }
-  .tm-place > svg {
-    display: none;
-  }
-  .tm-info-button > span {
-    display: none;
-  }
-  .tm-place select {
-    max-width: 96px;
-    font-size: 11px;
-    padding: 9px 1px;
-  }
-  .tm-period {
-    left: auto;
-    right: auto;
-    top: 12px;
-    min-width: 0;
-    width: calc(50% - 35px);
-    max-width: none;
-    padding: 9px 10px;
-  }
-  .tm-period-old {
-    left: 12px;
-  }
-  .tm-period-new {
-    right: 12px;
-  }
-  .tm-period select {
-    font-size: 12px;
-    letter-spacing: -0.2px;
-    line-height: 1.8;
-  }
-  .tm-period > span {
-    font-size: 9px;
-    letter-spacing: 0.5px;
-  }
-  .tm-period small {
-    font-size: 8px;
-  }
   .tm-catalog {
     left: 12px;
     right: 12px;
@@ -653,17 +406,6 @@
 
 .tm-integrated {
   z-index: 100;
-}
-.tm-integrated .tm-back {
-  width: auto;
-  display: flex;
-  gap: 7px;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  padding: 8px;
-  font-size: 12px;
-  white-space: nowrap;
 }
 .map-command-panel .map-tools.map-tools--history {
   display: grid;
@@ -691,11 +433,6 @@
   cursor: pointer;
   font: inherit;
   font-size: 13px;
-}
-@media (max-width: 700px) {
-  .tm-integrated .tm-back span {
-    display: none;
-  }
 }
 
 .map-page .map-command-panel .map-tools.map-tools--history {

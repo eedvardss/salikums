@@ -1,49 +1,55 @@
 import type { Map, ExpressionSpecification } from "maplibre-gl";
 import type { OverlayInspection } from "./map-overlays";
+import { firstLabelLayerId } from "./map-basemap.ts";
+
+const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
+const OSM_ATTRIBUTION =
+  '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>';
+const mobilityLayer = (
+  kind: string,
+  label: string,
+  color: string,
+  sourceUrl: string,
+  attribution: string,
+  description: string,
+) => ({
+  type: "geojson" as const,
+  dataScope: "national" as const,
+  label,
+  group: "Transports",
+  minzoom: 0,
+  dataUrl: `/api/v1/map/mobility/${kind}.geojson`,
+  color,
+  sourceUrl,
+  attribution,
+  description,
+});
 
 export const MOBILITY_LAYERS = {
-  publicTransport: {
-    type: "geojson" as const,
-    dataScope: "national" as const,
-    label: "Rīgas satiksme",
-    group: "Transports",
-    minzoom: 0,
-    dataUrl: "/api/v1/map/mobility/publicTransport.geojson",
-    color: "#326fa8",
-    sourceUrl:
-      "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam",
-    attribution: "Rīgas satiksme · CC0",
-    description:
-      "Rīgas satiksmes publicētā GTFS maršrutu un pieturu shēma. Parādīti arī virzienu un reisu varianti; konkrētās dienas kustību pārbaudi sarakstā. Šī nav transportlīdzekļu atrašanās vietu vai pienākšanas laiku tiešraide.",
-  },
-  evCharging: {
-    type: "geojson" as const,
-    dataScope: "national" as const,
-    label: "Elektroauto uzlāde",
-    group: "Transports",
-    minzoom: 0,
-    dataUrl: "/api/v1/map/mobility/evCharging.geojson",
-    color: "#f3c52c",
-    sourceUrl: "https://www.openstreetmap.org/copyright",
-    attribution:
-      '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>',
-    description:
-      "OpenStreetMap atzīmētās uzlādes vietas Latvijā. Izslēgtas kā privātas, slēgtas vai automašīnām nepieejamas atzīmētās vietas. Klientu piekļuve norādīta, ja tā zināma. Savienojumi, jauda un darba laiks redzami tikai tad, ja tie ierakstīti avotā. Nav tiešraides par brīvām vietām vai cenām; pārklājums var būt nepilnīgs. Teritorijas objektiem punkts ir avota kontūras centrs.",
-  },
-  fuelStations: {
-    type: "geojson" as const,
-    dataScope: "national" as const,
-    label: "DUS · degvielas uzpilde",
-    group: "Transports",
-    minzoom: 0,
-    dataUrl: "/api/v1/map/mobility/fuelStations.geojson",
-    color: "#df742b",
-    sourceUrl: "https://www.openstreetmap.org/copyright",
-    attribution:
-      '<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors · ODbL</a>',
-    description:
-      "OpenStreetMap atzīmētās DUS Latvijā. Izslēgtas kā privātas, slēgtas vai automašīnām nepieejamas atzīmētās vietas. Degvielas veidi un darba laiks redzami tikai tad, ja tie ierakstīti avotā. Nav degvielas cenu tiešraides; pārklājums var būt nepilnīgs. Teritorijas objektiem punkts ir avota kontūras centrs.",
-  },
+  publicTransport: mobilityLayer(
+    "publicTransport",
+    "Rīgas satiksme",
+    "#326fa8",
+    "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam",
+    "Rīgas satiksme · CC0",
+    "Rīgas satiksmes publicētā GTFS maršrutu un pieturu shēma. Parādīti arī virzienu un reisu varianti; konkrētās dienas kustību pārbaudi sarakstā. Šī nav transportlīdzekļu atrašanās vietu vai pienākšanas laiku tiešraide.",
+  ),
+  evCharging: mobilityLayer(
+    "evCharging",
+    "Elektroauto uzlāde",
+    "#f3c52c",
+    OSM_COPYRIGHT,
+    OSM_ATTRIBUTION,
+    "OpenStreetMap atzīmētās uzlādes vietas Latvijā. Izslēgtas kā privātas, slēgtas vai automašīnām nepieejamas atzīmētās vietas. Klientu piekļuve norādīta, ja tā zināma. Savienojumi, jauda un darba laiks redzami tikai tad, ja tie ierakstīti avotā. Nav tiešraides par brīvām vietām vai cenām; pārklājums var būt nepilnīgs. Teritorijas objektiem punkts ir avota kontūras centrs.",
+  ),
+  fuelStations: mobilityLayer(
+    "fuelStations",
+    "DUS · degvielas uzpilde",
+    "#df742b",
+    OSM_COPYRIGHT,
+    OSM_ATTRIBUTION,
+    "OpenStreetMap atzīmētās DUS Latvijā. Izslēgtas kā privātas, slēgtas vai automašīnām nepieejamas atzīmētās vietas. Degvielas veidi un darba laiks redzami tikai tad, ja tie ierakstīti avotā. Nav degvielas cenu tiešraides; pārklājums var būt nepilnīgs. Teritorijas objektiem punkts ir avota kontūras centrs.",
+  ),
 };
 
 export const TRANSIT_MODES = [
@@ -69,10 +75,6 @@ export function isMobilityLayer(
 ): kind is keyof typeof MOBILITY_LAYERS {
   return Object.hasOwn(MOBILITY_LAYERS, kind);
 }
-export function mobilityDate(value?: string) {
-  const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  return match ? `${match[3]}.${match[2]}.${match[1]}.` : "";
-}
 const count = new Intl.NumberFormat("lv-LV");
 export function mobilitySummary(metadata?: MobilityMetadata) {
   if (!metadata) return "";
@@ -91,9 +93,7 @@ export function installTransitLayers(map: Map) {
     ...TRANSIT_MODES.slice(1).flatMap((mode) => [mode.type, mode.color]),
     "#677d83",
   ];
-  const before = map
-    .getStyle()
-    .layers.find((layer) => layer.type === "symbol")?.id;
+  const before = firstLabelLayerId(map);
   map.addLayer(
     {
       id: kind,

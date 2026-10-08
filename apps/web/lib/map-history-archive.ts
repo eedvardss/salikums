@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { mercatorTileBounds } from "./map-history-catalog.ts";
 
-export const ARCHIVE_TILE_SIZE = 512;
+const ARCHIVE_TILE_SIZE = 512;
 export const ARCHIVE_GUTTER = 16;
 
 /** WMS clips/antialiases its outer pixels. Render beyond the tile and crop that

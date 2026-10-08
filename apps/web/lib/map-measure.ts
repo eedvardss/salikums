@@ -162,3 +162,68 @@ export function polygonArea(points: readonly Point[]): number {
   }
   return NaN;
 }
+
+export type MeasureMode = "distance" | "area";
+const measurementFormat = new Intl.NumberFormat("lv-LV", {
+  maximumFractionDigits: 1,
+});
+
+/** Distance in m/km or area in m²/ha; "—" when the shape has no defined size. */
+export function formatMeasurement(mode: MeasureMode, points: readonly Point[]) {
+  const value =
+    mode === "distance" ? pathDistance(points) : polygonArea(points);
+  if (!Number.isFinite(value)) return "—";
+  if (mode === "distance")
+    return value < 1000
+      ? `${measurementFormat.format(value)} m`
+      : `${measurementFormat.format(value / 1000)} km`;
+  return value < 10000
+    ? `${measurementFormat.format(value)} m²`
+    : `${measurementFormat.format(value / 10000)} ha`;
+}
+
+/** Vertices, the measured line/area and the dashed segment to the cursor. */
+export function measurementFeatures(
+  mode: MeasureMode,
+  points: readonly Point[],
+  cursor: Point | null,
+  finished: boolean,
+): GeoJSON.Feature[] {
+  const feature = (
+    geometry: GeoJSON.Geometry,
+    properties: GeoJSON.GeoJsonProperties = {},
+  ): GeoJSON.Feature => ({ type: "Feature", properties, geometry });
+  const features = points.map((point) =>
+    feature({ type: "Point", coordinates: [...point] }),
+  );
+  const first = points[0];
+  const last = points[points.length - 1];
+  const live = points.length && cursor ? [...points, cursor] : [...points];
+  if (mode === "area" && live.length > 2)
+    features.push(
+      feature({ type: "Polygon", coordinates: [[...live, live[0]]] }),
+    );
+  if (points.length > 1)
+    features.push(feature({ type: "LineString", coordinates: [...points] }));
+  if (points.length && cursor)
+    features.push(
+      feature(
+        {
+          type: "LineString",
+          coordinates:
+            mode === "area" && points.length > 1
+              ? [last, cursor, first]
+              : [last, cursor],
+        },
+        { preview: true },
+      ),
+    );
+  else if (mode === "area" && points.length > 2)
+    features.push(
+      feature(
+        { type: "LineString", coordinates: [last, first] },
+        { preview: !finished },
+      ),
+    );
+  return features;
+}

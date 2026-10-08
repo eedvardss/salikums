@@ -1,9 +1,9 @@
 import {
   MOBILITY_LAYERS,
   isMobilityLayer,
-  mobilityDate,
   type MobilityMetadata,
 } from "@/lib/map-mobility";
+import { formatDate } from "@/lib/map-format";
 
 export default function MapMobilityInfo({
   kind,
@@ -18,12 +18,12 @@ export default function MapMobilityInfo({
     <>
       {source.publishedAt && (
         <p>
-          Avota publikācija: {mobilityDate(source.publishedAt)}
+          Avota publikācija: {formatDate(source.publishedAt, "")}
           {source.resourceName && ` · ${source.resourceName}`}
         </p>
       )}
       {source.updatedAt && (
-        <p>Avota datu kopija: {mobilityDate(source.updatedAt)}</p>
+        <p>Avota datu kopija: {formatDate(source.updatedAt, "")}</p>
       )}
       <p>Licence: {source.licence}</p>
       {isMobilityLayer(kind) && (

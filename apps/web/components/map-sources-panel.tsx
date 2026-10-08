@@ -1,0 +1,70 @@
+import Link from "next/link";
+import { MAP_LAYERS } from "@/lib/map-catalog";
+import { PHOTO_MAP } from "@/lib/map-imagery";
+
+const external = { target: "_blank", rel: "noreferrer" } as const;
+
+/** Provenance of every map layer source; `vectorCadastre` picks the VZD dataset. */
+export default function MapSourcesPanel({
+  vectorCadastre,
+}: {
+  vectorCadastre: boolean;
+}) {
+  return (
+    <section className="map-sources-panel">
+      <h2>Dati un avoti</h2>
+      <p>
+        <a href={PHOTO_MAP.sourceUrl} {...external}>
+          VersaTiles foto karte
+        </a>{" "}
+        — Latvijā LĢIA 2016–2018 aerofoto, CC BY 4.0. Ārpus Latvijas attēlu
+        avoti un uzņemšanas laiks atšķiras.
+      </p>
+      <p>
+        <a href={MAP_LAYERS.zoning.sourceUrl} {...external}>
+          TAPIS
+        </a>{" "}
+        — zonējums, plānojuma apgrūtinājumi un teritorijas ar īpašiem
+        noteikumiem. Pārbaudi konkrētā dokumenta statusu un noteikumus. Slāņa
+        tukšums neapliecina ierobežojumu neesamību.
+      </p>
+      <p>
+        <a href="https://openfreemap.org/" {...external}>
+          OpenFreeMap
+        </a>{" "}
+        un{" "}
+        <a href="https://www.openstreetmap.org/copyright" {...external}>
+          OpenStreetMap
+        </a>{" "}
+        — kartes fons.
+      </p>
+      <p>
+        <a
+          href="https://data.gov.lv/dati/dataset/varis-atvertie-dati"
+          {...external}
+        >
+          VZD adrešu reģistrs
+        </a>{" "}
+        — oficiālie adrešu punkti, CC BY 4.0. Uzņēmumi piesaistīti pēc UR
+        adreses koda.
+      </p>
+      <p>
+        <a
+          href={
+            vectorCadastre
+              ? "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+              : "https://www.vzd.gov.lv/lv/inspire"
+          }
+          {...external}
+        >
+          VZD INSPIRE
+        </a>{" "}
+        — zemes vienību un ēku slāņi, CC BY 4.0. Objekta panelī norādīta
+        ieraksta versija; dati var būt senāki par pašreizējo situāciju.
+      </p>
+      <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
+      <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
+      <Link href="/privacy">Privātums</Link>
+    </section>
+  );
+}

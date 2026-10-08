@@ -7,7 +7,7 @@ export type RealityScene = {
 export type RealityStatus =
   "off" | "zoom" | "outside" | "loading" | "ready" | "error";
 
-export const MAX_REALITY_SCENES = 16;
+const MAX_REALITY_SCENES = 16;
 /** Riga is under ~45px wide below this; the overview model covers everything above it. */
 export const MIN_REALITY_ZOOM = 7;
 const DETAILED_ZOOM = 13;

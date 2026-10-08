@@ -1,6 +1,4 @@
 "use client";
-import { MapInfoItem } from "./map-info";
-
 import { useEffect, useMemo, useState } from "react";
 import {
   ArrowUpRight,
@@ -11,6 +9,7 @@ import {
 } from "lucide-react";
 import {
   analysePlace,
+  CHECKS,
   type PlaceAnalysis,
   type PlacePoint,
 } from "@/lib/place-analysis";
@@ -20,9 +19,13 @@ import {
   type Check,
 } from "@/lib/place-signals";
 import MapHoverSurface from "./map-hover-surface";
-import { CHECKS } from "@/lib/place-analysis";
+import { MapInfoItem } from "./map-info";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
+const compactNumber = new Intl.NumberFormat("lv-LV", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
 
 function CheckRow({
   check,
@@ -241,10 +244,6 @@ export default function PlaceAnalysisPanel({
         : "sertifikāts nav spēkā",
     });
   if (companies && companies.total > 0) {
-    const compact = new Intl.NumberFormat("lv-LV", {
-      notation: "compact",
-      maximumFractionDigits: 1,
-    });
     const approx = companies.complete ? "" : "≥ ";
     if (companies.employees != null)
       facts.push({
@@ -255,7 +254,7 @@ export default function PlaceAnalysisPanel({
     if (companies.turnover != null)
       facts.push({
         label: "Apgrozījums adresē",
-        value: `${approx}${compact.format(companies.turnover)} €`,
+        value: `${approx}${compactNumber.format(companies.turnover)} €`,
         hint: "aktīvie, pēc pārskatiem",
       });
   }

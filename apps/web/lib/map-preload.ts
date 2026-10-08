@@ -1,3 +1,15 @@
+import { LATVIA_TILE_BOUNDS } from "./map-layers.ts";
+
+/** Fractional Web Mercator tile coordinates at `n` tiles per axis. */
+const tileX = (lng: number, n: number) => ((lng + 180) / 360) * n;
+const tileY = (lat: number, n: number) =>
+  ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+const fillTemplate = (template: string, z: number, x: number, y: number) =>
+  template
+    .replace("{z}", String(z))
+    .replace("{x}", String(x))
+    .replace("{y}", String(y));
+
 type RasterLayer = {
   tileUrl?: string;
   minzoom: number;
@@ -23,12 +35,9 @@ export function nextDetailTiles(
     const z = Math.min(current + 1, layer.maxzoom ?? 20);
     if (z <= current) continue;
     const n = 2 ** z;
-    const tx = ((lng + 180) / 360) * n;
-    const ty =
-      ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
-    const [west, south, east, north] = layer.bounds ?? [
-      20.9, 55.6, 28.3, 58.15,
-    ];
+    const tx = tileX(lng, n);
+    const ty = tileY(lat, n);
+    const [west, south, east, north] = layer.bounds ?? LATVIA_TILE_BOUNDS;
     const tileLat = (y: number) =>
       (Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n))) * 180) / Math.PI;
     for (let x = Math.floor(tx - 0.5); x <= Math.floor(tx - 0.5) + 1; x++) {
@@ -44,12 +53,7 @@ export function nextDetailTiles(
           tileLat(y + 1) > north
         )
           continue;
-        urls.push(
-          layer.tileUrl
-            .replace("{z}", String(z))
-            .replace("{x}", String(x))
-            .replace("{y}", String(y)),
-        );
+        urls.push(fillTemplate(layer.tileUrl, z, x, y));
       }
     }
   }
@@ -86,10 +90,6 @@ export async function preloadDetailTiles(
   );
 }
 
-const tileX = (lng: number, n: number) => ((lng + 180) / 360) * n;
-const tileY = (lat: number, n: number) =>
-  ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n;
-
 /**
  * Every tile of one source zoom that covers `bounds`, widened by `ring` tiles,
  * nearest the view center first, so a toggle or pan finds them in cache.
@@ -119,12 +119,7 @@ export function viewportTiles(
   return tiles
     .sort((a, b) => a[2] - b[2])
     .slice(0, limit)
-    .map(([x, y]) =>
-      template
-        .replace("{z}", String(z))
-        .replace("{x}", String(x))
-        .replace("{y}", String(y)),
-    );
+    .map(([x, y]) => fillTemplate(template, z, x, y));
 }
 
 type StyleLike = {

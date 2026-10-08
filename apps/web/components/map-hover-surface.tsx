@@ -7,6 +7,20 @@ import {
   type HTMLAttributes,
 } from "react";
 
+type Box = { left: number; top: number; width: number; height: number };
+
+/** An item's box in the scrolling host's content coordinates. */
+function boxWithin(item: Element, host: HTMLElement): Box {
+  const r = item.getBoundingClientRect(),
+    p = host.getBoundingClientRect();
+  return {
+    left: r.left - p.left + host.scrollLeft,
+    top: r.top - p.top + host.scrollTop,
+    width: r.width,
+    height: r.height,
+  };
+}
+
 /** One moving highlight without rerendering the map when the pointer moves. */
 export default function MapHoverSurface({
   children,
@@ -20,18 +34,8 @@ export default function MapHoverSurface({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const active = useRef<Element | null>(null);
-  const [highlight, setHighlight] = useState<{
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null>(null);
-  const [selection, setSelection] = useState<{
-    left: number;
-    top: number;
-    width: number;
-    height: number;
-  } | null>(null);
+  const [highlight, setHighlight] = useState<Box | null>(null);
+  const [selection, setSelection] = useState<Box | null>(null);
   const [selectionVisible, setSelectionVisible] = useState(false);
   useLayoutEffect(() => {
     if (selectionKey === undefined) return;
@@ -65,15 +69,7 @@ export default function MapHoverSurface({
     if (!host) return;
     const measure = () => {
       const item = active.current;
-      if (!item || !host.contains(item)) return;
-      const r = item.getBoundingClientRect(),
-        p = host.getBoundingClientRect();
-      setHighlight({
-        left: r.left - p.left + host.scrollLeft,
-        top: r.top - p.top + host.scrollTop,
-        width: r.width,
-        height: r.height,
-      });
+      if (item && host.contains(item)) setHighlight(boxWithin(item, host));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(host);
@@ -98,14 +94,7 @@ export default function MapHoverSurface({
       target instanceof Element ? target.closest(itemSelector) : null;
     if (!item || !host.contains(item) || item === active.current) return;
     active.current = item;
-    const r = item.getBoundingClientRect(),
-      p = host.getBoundingClientRect();
-    setHighlight({
-      left: r.left - p.left + host.scrollLeft,
-      top: r.top - p.top + host.scrollTop,
-      width: r.width,
-      height: r.height,
-    });
+    setHighlight(boxWithin(item, host));
   }
   function clear() {
     active.current = null;

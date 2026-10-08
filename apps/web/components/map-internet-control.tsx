@@ -18,7 +18,6 @@ export default function MapInternetControl({
 }: {
   layers: Partial<Record<string, boolean>>;
   onChange: (layers: Partial<Record<string, boolean>>) => void;
-  zoom: number;
 }) {
   const selected = !!layers.internetCoverage;
   const [ready, setReady] = useState(false);
