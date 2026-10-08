@@ -4,13 +4,15 @@ import logging
 import re
 from typing import Annotated, Literal
 
-from fastapi import FastAPI, HTTPException, Query, Response
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.background import BackgroundTask
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import (
     company_web_publication,
     discovery,
+    discovery_export,
     funding,
     insights_api,
     map_api,
@@ -269,11 +271,10 @@ def person_overview(reference: str, limit: Limit = 20, offset: Offset = 0, candi
 @app.get("/api/v1/discovery/options")
 def discovery_options():
     require_publication()
-    return discovery.options()
+    return {**discovery.options(), "export_limit": discovery_export.EXPORT_LIMIT}
 
 
-@app.get("/api/v1/discovery")
-def company_discovery(
+def discovery_selection(
     q: SearchText = "",
     location: Annotated[str, Query(max_length=120)] = "",
     industry: Annotated[str, Query(pattern=r"^[0-9.]{0,6}$")] = "",
@@ -284,17 +285,48 @@ def company_discovery(
     employees_max: Headcount = None,
     status: Literal["active", "inactive", "all"] = "active",
     sort: Literal["turnover", "employees", "wage", "name"] = "turnover",
-    limit: Annotated[int, Query(ge=1, le=50)] = 25,
-    offset: Offset = 0,
     profitable_3y: bool = False,
     turnover_growing: bool = False,
     employees_growing: bool = False,
     margin_falling: bool = False,
 ):
-    require_publication()
+    """The discovery filters and sort shared by the list and its CSV export."""
     filters = (q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max)
     growth = (profitable_3y, turnover_growing, employees_growing, margin_falling)
+    return filters, status, sort, growth
+
+
+DiscoverySelection = Annotated[tuple, Depends(discovery_selection)]
+
+
+@app.get("/api/v1/discovery")
+def company_discovery(
+    selection: DiscoverySelection,
+    limit: Annotated[int, Query(ge=1, le=50)] = 25,
+    offset: Offset = 0,
+):
+    require_publication()
+    filters, status, sort, growth = selection
     return discovery.discover(*filters, status, sort, limit, offset, *growth)
+
+
+@app.get("/api/v1/discovery.csv")
+def company_discovery_export(selection: DiscoverySelection):
+    require_publication()
+    filters, status, sort, growth = selection
+    total, filename, chunks, close = discovery_export.export(*filters, status, sort, *growth)
+    return StreamingResponse(
+        chunks,
+        media_type="text/csv; charset=utf-8",
+        headers={
+            # Built from the validated year and snapshot date only.
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "X-Total-Count": str(total),
+            "Cache-Control": "no-store",
+        },
+        # Releases the connection even when the body is never iterated.
+        background=BackgroundTask(close),
+    )
 
 
 @app.get("/api/v1/funding")

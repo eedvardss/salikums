@@ -1,0 +1,64 @@
+/* Matches the neighbouring sort select trigger in the results toolbar. */
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: #f0eee8;
+  color: #49463e;
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+.button:hover {
+  background: #eae7df;
+}
+.button[aria-disabled="true"] {
+  color: #8a857b;
+  cursor: not-allowed;
+}
+.button[aria-disabled="true"]:hover {
+  background: #f0eee8;
+}
+.button[aria-busy="true"] {
+  cursor: progress;
+}
+.button svg {
+  flex: none;
+}
+.message {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.message:not(:empty) {
+  margin-bottom: 8px;
+}
+.message[data-tone="error"] {
+  color: var(--red);
+}
+@media (max-width: 600px) {
+  .verb {
+    display: none;
+  }
+  .button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .message {
+    padding: 0;
+  }
+}

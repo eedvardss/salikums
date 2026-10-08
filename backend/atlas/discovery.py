@@ -148,7 +148,7 @@ def options():
     return {**copy.deepcopy(cached), 'snapshot_at': state.observed_at.isoformat()}
 
 
-def discover(
+def _selection(
     q='',
     location='',
     industry='',
@@ -158,21 +158,22 @@ def discover(
     employees_min=None,
     employees_max=None,
     status='active',
-    sort='turnover',
-    limit=25,
-    offset=0,
     profitable_3y=False,
     turnover_growing=False,
     employees_growing=False,
     margin_falling=False,
 ):
+    """The shared discovery rules: (FROM/JOIN clause, WHERE clause, bind params, year).
+
+    The list endpoint and the CSV export both select through this one builder.
+    """
     if (turnover_min is not None and turnover_max is not None and turnover_min > turnover_max) or (
         employees_min is not None and employees_max is not None and employees_min > employees_max
     ):
         raise HTTPException(422, 'Diapazona sākums pārsniedz beigas.')
     if year is None:
         year = options()['default_year']
-    params = {'year': year, 'limit': limit, 'offset': offset}
+    params = {'year': year}
     conditions = []
     if status != 'all':
         conditions.append('c.status=:status')
@@ -200,21 +201,52 @@ def discover(
     )
     conditions.extend(growth_conditions)
     where = ' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
-    ordering = ORDERING.get(sort, ORDERING['turnover'])
     join = (
         '''FROM discovery_companies c
         LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'''
         + growth_joins
     )
+    return join, where, params, year
+
+
+def _sorted(conn, join, sort):
+    """The ordered join for one sort key; the wage sort needs its published index."""
+    if sort == 'wage':
+        wage_index.ready(conn)
+        join += ' LEFT JOIN discovery_wages w ON w.company_number=c.registration_number'
+    return join, f'{ORDERING.get(sort, ORDERING["turnover"])},c.registration_number'
+
+
+def discover(
+    q='',
+    location='',
+    industry='',
+    year=None,
+    turnover_min=None,
+    turnover_max=None,
+    employees_min=None,
+    employees_max=None,
+    status='active',
+    sort='turnover',
+    limit=25,
+    offset=0,
+    profitable_3y=False,
+    turnover_growing=False,
+    employees_growing=False,
+    margin_falling=False,
+):
+    join, where, params, year = _selection(
+        q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max, status,
+        profitable_3y, turnover_growing, employees_growing, margin_falling,
+    )  # fmt: skip
+    params.update(limit=limit, offset=offset)
     with engine().connect() as c:
         at = ready(c)
         total = c.execute(text(f'SELECT count(*) {join} WHERE {where}'), params).scalar_one()
-        if sort == 'wage':
-            wage_index.ready(c)
-            join += ' LEFT JOIN discovery_wages w ON w.company_number=c.registration_number'
+        join, ordering = _sorted(c, join, sort)
         rows = c.execute(
             text(f'''SELECT c.*,f.turnover,f.employees,f.source_id AS report_id {join} WHERE {where}
-                ORDER BY {ordering},c.registration_number LIMIT :limit OFFSET :offset'''),
+                ORDER BY {ordering} LIMIT :limit OFFSET :offset'''),
             params,
         ).mappings()
         items = [

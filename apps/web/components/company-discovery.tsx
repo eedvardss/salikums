@@ -26,6 +26,12 @@ import {
 } from "@/lib/wages";
 import styles from "./company-discovery-wages.module.css";
 import { queryOffset, usePagedResults } from "./use-paged-results";
+import {
+  DiscoveryExportButton,
+  DiscoveryExportMessage,
+  useDiscoveryExport,
+} from "./discovery-export";
+import exportStyles from "./discovery-export.module.css";
 
 function WageSnapshot({ point }: { point: WagePoint | null }) {
   const change = wageChange(point);
@@ -63,6 +69,7 @@ type Options = {
   industry_source_url: string;
   places: { municipality: string; count: number }[];
   snapshot_at: string;
+  export_limit?: number;
 };
 type Result = {
   items: {
@@ -273,6 +280,13 @@ export default function CompanyDiscovery() {
       draft[key] !== initial(new URLSearchParams())[key],
   );
   const hasMore = !pending && !invalid && paged.hasMore;
+  const total = !stale && data ? data.total : null;
+  const exporter = useDiscoveryExport({
+    query,
+    total,
+    limit: options?.export_limit,
+    ready: !pending && !invalid && total != null,
+  });
   const loadMore = useCallback(() => {
     if (pending || invalid) return;
     if (optionsError) setOptionsAttempt((value) => value + 1);
@@ -431,17 +445,21 @@ export default function CompanyDiscovery() {
                 ? `${number(data.total)} uzņēmumi`
                 : ""}
           </p>
-          <Select
-            label="Kārtot uzņēmumus"
-            value={draft.sort}
-            options={[
-              { value: "turnover", label: "Pēc apgrozījuma" },
-              { value: "employees", label: "Pēc darbinieku skaita" },
-              { value: "wage", label: "Pēc vidējās algas" },
-            ]}
-            onValueChange={(v) => set("sort", v, 0)}
-          />
+          <div className={exportStyles.actions}>
+            <DiscoveryExportButton exporter={exporter} total={total} />
+            <Select
+              label="Kārtot uzņēmumus"
+              value={draft.sort}
+              options={[
+                { value: "turnover", label: "Pēc apgrozījuma" },
+                { value: "employees", label: "Pēc darbinieku skaita" },
+                { value: "wage", label: "Pēc vidējās algas" },
+              ]}
+              onValueChange={(v) => set("sort", v, 0)}
+            />
+          </div>
         </div>
+        <DiscoveryExportMessage exporter={exporter} />
         <ScrollResults
           label="Uzņēmumu atlases rezultāti"
           initialLoading={!data}
@@ -634,6 +652,15 @@ export default function CompanyDiscovery() {
           </a>
           . Atlase salīdzina avotā norādītos kodus, nepārveidojot to redakciju.
           Var ievadīt arī koda sākumu.
+        </p>
+        <p>
+          CSV lejupielāde ietver visus atlases uzņēmumus, ne tikai redzamos,
+          tajā pašā secībā (līdz {number(options?.export_limit ?? 50000)}{" "}
+          uzņēmumiem). Kolonnās ir pārskata gads un pamats, izvēlētā UR pārskata
+          ID un ieraksta izveides datums, VID algas aplēse ar periodu un
+          statusu, avota failu kopiju datumi un atlases saite. Nezināmas
+          vērtības paliek tukšas, nevis 0. Atsevišķa uzņēmuma visu gadu pārskati
+          pieejami uzņēmuma profilā.
         </p>
         <p>
           Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}.{" "}
