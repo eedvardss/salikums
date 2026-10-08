@@ -8,7 +8,14 @@ import type {
 export const VECTOR_MANIFESTS = [
   {
     url: "/api/v1/map/property-points/manifest",
-    kinds: ["newBuildings", "reconstruction", "demolition", "apartmentTransactions", "landTransactions", "houseTransactions"],
+    kinds: [
+      "newBuildings",
+      "reconstruction",
+      "demolition",
+      "apartmentTransactions",
+      "landTransactions",
+      "houseTransactions",
+    ],
   },
   {
     url: "/api/v1/map/planning/vector/manifest",
@@ -309,7 +316,17 @@ export function installVectorLayers(
             ],
             "circle-opacity": 0.85,
             "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 4, 0, 10, 0.3, 15, 0.7],
+            "circle-stroke-width": [
+              "interpolate",
+              ["linear"],
+              ["zoom"],
+              4,
+              0,
+              10,
+              0.3,
+              15,
+              0.7,
+            ],
           },
         },
       ];

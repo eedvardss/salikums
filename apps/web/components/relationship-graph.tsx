@@ -36,16 +36,25 @@ import {
 import { position, date } from "@/lib/format";
 
 // Reuse source data when switching presentation or collapsing a loaded level.
-const sourceCache = new Map<string, {at: number; request: Promise<Network>}>();
+const sourceCache = new Map<
+  string,
+  { at: number; request: Promise<Network> }
+>();
 function fetchNetwork(url: string) {
   const cached = sourceCache.get(url);
   if (cached && Date.now() - cached.at < 300000) return cached.request;
-  const request = fetch(url).then(r => {
-    if (!r.ok) throw new Error("Neizdevās ielādēt grafiku.");
-    return r.json() as Promise<Network>;
-  }).catch(error => { sourceCache.delete(url); throw error; });
-  if (sourceCache.size >= 24) sourceCache.delete(sourceCache.keys().next().value!);
-  sourceCache.set(url, {at: Date.now(), request});
+  const request = fetch(url)
+    .then((r) => {
+      if (!r.ok) throw new Error("Neizdevās ielādēt grafiku.");
+      return r.json() as Promise<Network>;
+    })
+    .catch((error) => {
+      sourceCache.delete(url);
+      throw error;
+    });
+  if (sourceCache.size >= 24)
+    sourceCache.delete(sourceCache.keys().next().value!);
+  sourceCache.set(url, { at: Date.now(), request });
   return request;
 }
 
@@ -56,16 +65,39 @@ function counted(value: number, singular: string, plural: string) {
 export default function RelationshipGraph({ id }: { id: string }) {
   const [showPeople, setShowPeople] = useState(true);
   const [depth, setDepth] = useState(2);
-  return <>
-    <div className="preview-network-options">
-      <label><input type="checkbox" checked={showPeople} onChange={e => setShowPeople(e.target.checked)} /> Personas</label>
-    </div>
-    <GraphView key={`${id}:${showPeople}`} id={id} showPeople={showPeople} depth={depth} setDepth={setDepth} />
-  </>;
+  return (
+    <>
+      <div className="preview-network-options">
+        <label>
+          <input
+            type="checkbox"
+            checked={showPeople}
+            onChange={(e) => setShowPeople(e.target.checked)}
+          />{" "}
+          Personas
+        </label>
+      </div>
+      <GraphView
+        key={`${id}:${showPeople}`}
+        id={id}
+        showPeople={showPeople}
+        depth={depth}
+        setDepth={setDepth}
+      />
+    </>
+  );
 }
 
-function GraphView({ id, showPeople, depth, setDepth }: {
-  id: string; showPeople: boolean; depth: number; setDepth: (depth: number) => void;
+function GraphView({
+  id,
+  showPeople,
+  depth,
+  setDepth,
+}: {
+  id: string;
+  showPeople: boolean;
+  depth: number;
+  setDepth: (depth: number) => void;
 }) {
   const root = `company:${id}`;
   const marker = useId().replace(/:/g, "");
@@ -79,7 +111,12 @@ function GraphView({ id, showPeople, depth, setDepth }: {
   } | null>(null);
   const data = view?.data || null;
   const layout = view?.layout || null;
-  const [viewport, setViewport] = useState({ left: 0, top: 0, width: 1200, height: 600 });
+  const [viewport, setViewport] = useState({
+    left: 0,
+    top: 0,
+    width: 1200,
+    height: 600,
+  });
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [attempt, setAttempt] = useState(0);
@@ -99,14 +136,17 @@ function GraphView({ id, showPeople, depth, setDepth }: {
     (level: number) => {
       let pending = cache.current.get(level);
       if (!pending) {
-        pending = fetchNetwork(`/api/v1/companies/${id}/relationships?depth=${level}`)
+        pending = fetchNetwork(
+          `/api/v1/companies/${id}/relationships?depth=${level}`,
+        )
           .then(async (data) => ({
             data,
             layout: await ownershipLayout(
               data,
               root,
               canvasRef.current?.clientWidth || window.innerWidth,
-              null, showPeople,
+              null,
+              showPeople,
             ),
           }))
           .catch((error) => {
@@ -174,18 +214,33 @@ function GraphView({ id, showPeople, depth, setDepth }: {
   useLayoutEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
-    const update = () => setViewport({ left: canvas.scrollLeft, top: canvas.scrollTop, width: canvas.clientWidth, height: canvas.clientHeight });
+    const update = () =>
+      setViewport({
+        left: canvas.scrollLeft,
+        top: canvas.scrollTop,
+        width: canvas.clientWidth,
+        height: canvas.clientHeight,
+      });
     update();
     const observer = new ResizeObserver(update);
     observer.observe(canvas);
-    canvas.addEventListener("scroll", update, {passive: true});
-    return () => { observer.disconnect(); canvas.removeEventListener("scroll", update); };
+    canvas.addEventListener("scroll", update, { passive: true });
+    return () => {
+      observer.disconnect();
+      canvas.removeEventListener("scroll", update);
+    };
   }, [layout, zoom]);
   const personCounts = useMemo(() => {
     const counts = new Map<string, Set<string>>();
-    const persons = new Set(data?.nodes.filter(n => n.type === "person").map(n => n.id));
+    const persons = new Set(
+      data?.nodes.filter((n) => n.type === "person").map((n) => n.id),
+    );
     for (const edge of data?.edges || []) {
-      const person = persons.has(edge.source) ? edge.source : persons.has(edge.target) ? edge.target : null;
+      const person = persons.has(edge.source)
+        ? edge.source
+        : persons.has(edge.target)
+          ? edge.target
+          : null;
       if (!person) continue;
       const company = person === edge.source ? edge.target : edge.source;
       if (!counts.has(company)) counts.set(company, new Set());
@@ -262,8 +317,10 @@ function GraphView({ id, showPeople, depth, setDepth }: {
     );
 
   const visible = (x: number, y: number, width: number, height: number) =>
-    (x + width) * zoom >= viewport.left - 100 && x * zoom <= viewport.left + viewport.width + 100 &&
-    (y + height) * zoom >= viewport.top - 100 && y * zoom <= viewport.top + viewport.height + 100;
+    (x + width) * zoom >= viewport.left - 100 &&
+    x * zoom <= viewport.left + viewport.width + 100 &&
+    (y + height) * zoom >= viewport.top - 100 &&
+    y * zoom <= viewport.top + viewport.height + 100;
   const network = data;
   const nodes = new Map(network.nodes.map((n) => [n.id, n]));
 
@@ -395,7 +452,7 @@ function GraphView({ id, showPeople, depth, setDepth }: {
               <LoaderCircle size={13} className="spin" /> Ielādē…
             </>
           ) : (
-            `${counted(network.nodes.filter(n => n.type === "company").length, "uzņēmums", "uzņēmumi")} · ${counted(network.nodes.filter(n => n.type === "person").length, "persona", "personas")}`
+            `${counted(network.nodes.filter((n) => n.type === "company").length, "uzņēmums", "uzņēmumi")} · ${counted(network.nodes.filter((n) => n.type === "person").length, "persona", "personas")}`
           )}
         </span>
         <div
@@ -418,7 +475,10 @@ function GraphView({ id, showPeople, depth, setDepth }: {
             aria-label="Atjaunot 100% mērogu"
             onClick={() => setScale(1)}
           >
-            {zoom < 0.1 ? (zoom * 100).toFixed(zoom < 0.01 ? 2 : 1) : Math.round(zoom * 100)}%
+            {zoom < 0.1
+              ? (zoom * 100).toFixed(zoom < 0.01 ? 2 : 1)
+              : Math.round(zoom * 100)}
+            %
           </button>
           <button
             type="button"
@@ -447,7 +507,12 @@ function GraphView({ id, showPeople, depth, setDepth }: {
           </button>
         </div>
       </div>
-      {network.truncated && <p className="network-limit">Šajā līmenī parādīti līdz 120 uzņēmumu un personu ierakstiem un 400 savienojumiem. Atveriet saistīto uzņēmumu, lai turpinātu no tā.</p>}
+      {network.truncated && (
+        <p className="network-limit">
+          Šajā līmenī parādīti līdz 120 uzņēmumu un personu ierakstiem un 400
+          savienojumiem. Atveriet saistīto uzņēmumu, lai turpinātu no tā.
+        </p>
+      )}
       {error && (
         <p className="network-error" role="alert">
           {error}{" "}
@@ -546,35 +611,57 @@ function GraphView({ id, showPeople, depth, setDepth }: {
                   />
                 </marker>
               </defs>
-              {layout.paths.filter(path => {
-                const xs = path.points.map(p => p.x), ys = path.points.map(p => p.y);
-                return visible(Math.min(...xs), Math.min(...ys), Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
-              }).map((path) => (
-                <path
-                  key={path.key}
-                  d={path.d}
-                  fill="none"
-                  stroke={
-                    path.source === selected || path.target === selected
-                      ? "#528273"
-                      : (nodes.get(path.source)?.type === "person" ? "#b8b4ad" : "#d9e2dc")
-                  }
-                  opacity={
-                    selected &&
-                    path.source !== selected &&
-                    path.target !== selected
-                      ? 0.25
-                      : 1
-                  }
-                  strokeWidth={
-                    path.source === selected || path.target === selected
-                      ? 1.8
-                      : 1.3
-                  }
-                  strokeLinejoin="round"
-                  markerEnd={path.records.some(e => nodes.get(e.source)?.type === "person" || nodes.get(e.target)?.type === "person") ? undefined : `url(#${marker})`}
-                  ><title>{path.records.map(e => position(e.label)).join(" · ")}</title></path>
-              ))}
+              {layout.paths
+                .filter((path) => {
+                  const xs = path.points.map((p) => p.x),
+                    ys = path.points.map((p) => p.y);
+                  return visible(
+                    Math.min(...xs),
+                    Math.min(...ys),
+                    Math.max(...xs) - Math.min(...xs),
+                    Math.max(...ys) - Math.min(...ys),
+                  );
+                })
+                .map((path) => (
+                  <path
+                    key={path.key}
+                    d={path.d}
+                    fill="none"
+                    stroke={
+                      path.source === selected || path.target === selected
+                        ? "#528273"
+                        : nodes.get(path.source)?.type === "person"
+                          ? "#b8b4ad"
+                          : "#d9e2dc"
+                    }
+                    opacity={
+                      selected &&
+                      path.source !== selected &&
+                      path.target !== selected
+                        ? 0.25
+                        : 1
+                    }
+                    strokeWidth={
+                      path.source === selected || path.target === selected
+                        ? 1.8
+                        : 1.3
+                    }
+                    strokeLinejoin="round"
+                    markerEnd={
+                      path.records.some(
+                        (e) =>
+                          nodes.get(e.source)?.type === "person" ||
+                          nodes.get(e.target)?.type === "person",
+                      )
+                        ? undefined
+                        : `url(#${marker})`
+                    }
+                  >
+                    <title>
+                      {path.records.map((e) => position(e.label)).join(" · ")}
+                    </title>
+                  </path>
+                ))}
             </svg>
             {layout.sections.map((section) => (
               <div
@@ -585,176 +672,256 @@ function GraphView({ id, showPeople, depth, setDepth }: {
                 {section.label}
               </div>
             ))}
-            {zoom < 0.3 && <svg className="ownership-lines" width={layout.width} height={layout.height} aria-hidden="true">
-              {layout.companies.filter(node => {const p = layout.coords.get(node.id)!; return visible(p.x, p.y, CARD_WIDTH, CARD_HEIGHT);}).map(node => {
-                const p = layout.coords.get(node.id)!;
-                return <rect key={node.id} x={p.x} y={p.y} width={CARD_WIDTH} height={CARD_HEIGHT} rx={8} fill={node.id === root ? "#1c6c57" : node.type === "person" ? "#ece9e3" : "#e2ece7"} stroke="#97a89d" />;
-              })}
-            </svg>}
-            {zoom >= 0.3 && layout.companies.filter(node => {const p = layout.coords.get(node.id)!; return visible(p.x, p.y, CARD_WIDTH, selected === node.id ? 340 : CARD_HEIGHT);}).map((node) => {
-              const p = layout.coords.get(node.id)!,
-                count = personCounts.get(node.id)?.size || 0;
-              return (
-                <div
-                  key={node.id}
-                  className={`ownership-card${node.type === "person" ? " ownership-person" : ""}${node.id === root ? " ownership-root" : ""}${selected === node.id ? " is-expanded" : ""}`}
-                  style={{
-                    left: p.x,
-                    top: p.y,
-                    width: CARD_WIDTH,
-                    height:
-                      selected === node.id
-                        ? expandedCardHeight(network, node.id)
-                        : CARD_HEIGHT,
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="ownership-node"
-                    aria-label={`${node.label}: parādīt saistības`}
-                    aria-expanded={selected === node.id}
-                    onClick={() => void choose(node.id)}
-                    title={node.label}
-                  >
-                    {node.type === "person" ? <UserRound size={17} strokeWidth={1.6} /> : <Building2 size={17} strokeWidth={1.6} />}
-                    <span className="ownership-node-label">
-                      {node.type === "person" ? node.label : companyLabel(node)}
-                    </span>
-                    <span className="ownership-node-meta">
-                      {count > 0 ? (
-                        <>
-                          <UserRound size={12} />
-                          {counted(count, "persona", "personas")}
-                        </>
-                      ) : (
-                        node.type === "person" ? "Persona" : node.registration_number || ""
-                      )}
-                      <ChevronDown size={12} />
-                    </span>
-                  </button>
-                  {selected === node.id && (
-                    <div className="ownership-inline">
-                      {node.person_ref && <Link className="ownership-open" href={`/person/${encodeURIComponent(node.person_ref)}`}>Atvērt personu <ArrowUpRight size={13} /></Link>}
-                      {node.registration_number && (
-                        <Link
-                          className="ownership-open"
-                          href={`/company/${node.registration_number}`}
-                        >
-                          Atvērt uzņēmumu <ArrowUpRight size={13} />
-                        </Link>
-                      )}
-                      {people.length > 0 && (
-                        <div className="ownership-people">
-                          <div className="ownership-subheading">
-                            Personas <span>{people.length}</span>
-                          </div>
-                          <ScrollResults label="Saistītās personas" hasMore={shownPeople < people.length} onLoadMore={() => setShownPeople(value => value + 10)} resetKey={selected || ""}>
-                          <ul>
-                            {people.slice(0, shownPeople).map(
-                              ({ node, edges }) => (
-                                <li key={node.id}>
-                                  <div>
-                                    {entityLink(node)}
-                                    <small>
-                                      {[
-                                        ...new Set(
-                                          edges.map((e) => position(e.label)),
-                                        ),
-                                      ].join(" · ")}
-                                    </small>
-                                  </div>
-                                </li>
-                              ),
-                            )}
-                          </ul>
-                          </ScrollResults>
-                        </div>
-                      )}
-                      {ownership.length > 0 && (
-                        <div className="ownership-relations">
-                          {ownership.map((path) => {
-                            const incoming = path.target === selected;
-                            const peer = nodes.get(
-                              incoming ? path.source : path.target,
-                            )!;
-                            return (
-                              <button
-                                key={path.key}
-                                type="button"
-                                onClick={() => focusCompany(peer.id)}
+            {zoom < 0.3 && (
+              <svg
+                className="ownership-lines"
+                width={layout.width}
+                height={layout.height}
+                aria-hidden="true"
+              >
+                {layout.companies
+                  .filter((node) => {
+                    const p = layout.coords.get(node.id)!;
+                    return visible(p.x, p.y, CARD_WIDTH, CARD_HEIGHT);
+                  })
+                  .map((node) => {
+                    const p = layout.coords.get(node.id)!;
+                    return (
+                      <rect
+                        key={node.id}
+                        x={p.x}
+                        y={p.y}
+                        width={CARD_WIDTH}
+                        height={CARD_HEIGHT}
+                        rx={8}
+                        fill={
+                          node.id === root
+                            ? "#1c6c57"
+                            : node.type === "person"
+                              ? "#ece9e3"
+                              : "#e2ece7"
+                        }
+                        stroke="#97a89d"
+                      />
+                    );
+                  })}
+              </svg>
+            )}
+            {zoom >= 0.3 &&
+              layout.companies
+                .filter((node) => {
+                  const p = layout.coords.get(node.id)!;
+                  return visible(
+                    p.x,
+                    p.y,
+                    CARD_WIDTH,
+                    selected === node.id ? 340 : CARD_HEIGHT,
+                  );
+                })
+                .map((node) => {
+                  const p = layout.coords.get(node.id)!,
+                    count = personCounts.get(node.id)?.size || 0;
+                  return (
+                    <div
+                      key={node.id}
+                      className={`ownership-card${node.type === "person" ? " ownership-person" : ""}${node.id === root ? " ownership-root" : ""}${selected === node.id ? " is-expanded" : ""}`}
+                      style={{
+                        left: p.x,
+                        top: p.y,
+                        width: CARD_WIDTH,
+                        height:
+                          selected === node.id
+                            ? expandedCardHeight(network, node.id)
+                            : CARD_HEIGHT,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="ownership-node"
+                        aria-label={`${node.label}: parādīt saistības`}
+                        aria-expanded={selected === node.id}
+                        onClick={() => void choose(node.id)}
+                        title={node.label}
+                      >
+                        {node.type === "person" ? (
+                          <UserRound size={17} strokeWidth={1.6} />
+                        ) : (
+                          <Building2 size={17} strokeWidth={1.6} />
+                        )}
+                        <span className="ownership-node-label">
+                          {node.type === "person"
+                            ? node.label
+                            : companyLabel(node)}
+                        </span>
+                        <span className="ownership-node-meta">
+                          {count > 0 ? (
+                            <>
+                              <UserRound size={12} />
+                              {counted(count, "persona", "personas")}
+                            </>
+                          ) : node.type === "person" ? (
+                            "Persona"
+                          ) : (
+                            node.registration_number || ""
+                          )}
+                          <ChevronDown size={12} />
+                        </span>
+                      </button>
+                      {selected === node.id && (
+                        <div className="ownership-inline">
+                          {node.person_ref && (
+                            <Link
+                              className="ownership-open"
+                              href={`/person/${encodeURIComponent(node.person_ref)}`}
+                            >
+                              Atvērt personu <ArrowUpRight size={13} />
+                            </Link>
+                          )}
+                          {node.registration_number && (
+                            <Link
+                              className="ownership-open"
+                              href={`/company/${node.registration_number}`}
+                            >
+                              Atvērt uzņēmumu <ArrowUpRight size={13} />
+                            </Link>
+                          )}
+                          {people.length > 0 && (
+                            <div className="ownership-people">
+                              <div className="ownership-subheading">
+                                Personas <span>{people.length}</span>
+                              </div>
+                              <ScrollResults
+                                label="Saistītās personas"
+                                hasMore={shownPeople < people.length}
+                                onLoadMore={() =>
+                                  setShownPeople((value) => value + 10)
+                                }
+                                resetKey={selected || ""}
                               >
-                                <span>
-                                  {path.records.map(e => position(e.label)).filter((v, i, a) => a.indexOf(v) === i).join(" · ")}
-                                </span>
-                                <strong>{peer.type === "person" ? peer.label : companyLabel(peer)}</strong>
-                                <ArrowRight size={13} />
-                              </button>
-                            );
-                          })}
+                                <ul>
+                                  {people
+                                    .slice(0, shownPeople)
+                                    .map(({ node, edges }) => (
+                                      <li key={node.id}>
+                                        <div>
+                                          {entityLink(node)}
+                                          <small>
+                                            {[
+                                              ...new Set(
+                                                edges.map((e) =>
+                                                  position(e.label),
+                                                ),
+                                              ),
+                                            ].join(" · ")}
+                                          </small>
+                                        </div>
+                                      </li>
+                                    ))}
+                                </ul>
+                              </ScrollResults>
+                            </div>
+                          )}
+                          {ownership.length > 0 && (
+                            <div className="ownership-relations">
+                              {ownership.map((path) => {
+                                const incoming = path.target === selected;
+                                const peer = nodes.get(
+                                  incoming ? path.source : path.target,
+                                )!;
+                                return (
+                                  <button
+                                    key={path.key}
+                                    type="button"
+                                    onClick={() => focusCompany(peer.id)}
+                                  >
+                                    <span>
+                                      {path.records
+                                        .map((e) => position(e.label))
+                                        .filter((v, i, a) => a.indexOf(v) === i)
+                                        .join(" · ")}
+                                    </span>
+                                    <strong>
+                                      {peer.type === "person"
+                                        ? peer.label
+                                        : companyLabel(peer)}
+                                    </strong>
+                                    <ArrowRight size={13} />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                          {shared.size > 0 && (
+                            <details className="ownership-shared">
+                              <summary>
+                                Kopīgas personas ar citiem uzņēmumiem{" "}
+                                <span>{shared.size}</span>
+                              </summary>
+                              <ul>
+                                {[...shared.entries()].map(
+                                  ([company, persons]) => (
+                                    <li key={company}>
+                                      <button
+                                        className="text-button"
+                                        onClick={() => focusCompany(company)}
+                                      >
+                                        {companyLabel(nodes.get(company)!)}
+                                        <ArrowRight size={13} />
+                                      </button>
+                                      <small>
+                                        {[...persons]
+                                          .map(
+                                            (person) =>
+                                              nodes.get(person)!.label,
+                                          )
+                                          .join(" · ")}
+                                      </small>
+                                    </li>
+                                  ),
+                                )}
+                              </ul>
+                            </details>
+                          )}
+                          {!people.length && !ownership.length && (
+                            <p className="network-limit">
+                              Saistību informācija pieejama pilnajā sarakstā.
+                            </p>
+                          )}
                         </div>
-                      )}
-                      {shared.size > 0 && (
-                        <details className="ownership-shared">
-                          <summary>
-                            Kopīgas personas ar citiem uzņēmumiem{" "}
-                            <span>{shared.size}</span>
-                          </summary>
-                          <ul>
-                            {[...shared.entries()].map(([company, persons]) => (
-                              <li key={company}>
-                                <button
-                                  className="text-button"
-                                  onClick={() => focusCompany(company)}
-                                >
-                                  {companyLabel(nodes.get(company)!)}
-                                  <ArrowRight size={13} />
-                                </button>
-                                <small>
-                                  {[...persons]
-                                    .map((person) => nodes.get(person)!.label)
-                                    .join(" · ")}
-                                </small>
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                      {!people.length && !ownership.length && (
-                        <p className="network-limit">
-                          Saistību informācija pieejama pilnajā sarakstā.
-                        </p>
                       )}
                     </div>
-                  )}
-                </div>
-              );
-            })}
+                  );
+                })}
           </div>
         </div>
       </div>
       <div className="network-footer">
-        <details className="network-list" onToggle={e => setListOpen(e.currentTarget.open)}>
+        <details
+          className="network-list"
+          onToggle={(e) => setListOpen(e.currentTarget.open)}
+        >
           <summary>Saistību saraksts</summary>
           <ul className="network-connections">
-            {listOpen && [...connections.entries()].map(([key, edges]) => (
-              <li key={key}>
-                <strong>
-                  {entityLink(nodes.get(edges[0].source)!)}{" "}
-                  <span aria-label="saistīts ar">→</span>{" "}
-                  {entityLink(nodes.get(edges[0].target)!)}
-                </strong>
-                <ul className="network-role-list">
-                  {edges.map((edge) => (
-                    <li key={edge.id}>
-                      <span>{position(edge.label)}</span>
-                      <small>
-                        {edge.since ? `Kopš ${date(edge.since)}` : ""}
-                      </small>
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            ))}
+            {listOpen &&
+              [...connections.entries()].map(([key, edges]) => (
+                <li key={key}>
+                  <strong>
+                    {entityLink(nodes.get(edges[0].source)!)}{" "}
+                    <span aria-label="saistīts ar">→</span>{" "}
+                    {entityLink(nodes.get(edges[0].target)!)}
+                  </strong>
+                  <ul className="network-role-list">
+                    {edges.map((edge) => (
+                      <li key={edge.id}>
+                        <span>{position(edge.label)}</span>
+                        <small>
+                          {edge.since ? `Kopš ${date(edge.since)}` : ""}
+                        </small>
+                      </li>
+                    ))}
+                  </ul>
+                </li>
+              ))}
           </ul>
         </details>
         <details className="statement-info network-info">
@@ -763,11 +930,19 @@ function GraphView({ id, showPeople, depth, setDepth }: {
           </summary>
           <p>
             Bultas rāda reģistrētu dalību uzņēmumā, nevis obligāti kontroli.
-            Personu līnijas rāda reģistrētas lomas; tās pašas par sevi nenozīmē īpašumtiesības.
+            Personu līnijas rāda reģistrētas lomas; tās pašas par sevi nenozīmē
+            īpašumtiesības.
           </p>
-          {layout.companies.length > 500 && <p>Lielā grafika mezgli izvietoti grupās pēc saistību soļiem. Novietojums nenorāda uzņēmumu hierarhiju. Attālinātā skatā nosaukumi paslēpti; pietuvini, lai tos lasītu.</p>}
+          {layout.companies.length > 500 && (
+            <p>
+              Lielā grafika mezgli izvietoti grupās pēc saistību soļiem.
+              Novietojums nenorāda uzņēmumu hierarhiju. Attālinātā skatā
+              nosaukumi paslēpti; pietuvini, lai tos lasītu.
+            </p>
+          )}
           <p>
-            {network.max_depth} līmeņi. Līdz 120 mezgliem un 400 saišu ierakstiem.
+            {network.max_depth} līmeņi. Līdz 120 mezgliem un 400 saišu
+            ierakstiem.
             {network.truncated
               ? " Sasniegts mezglu ierobežojums; izvēršanai atver saistītā uzņēmuma profilu."
               : ""}

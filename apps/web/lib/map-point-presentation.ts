@@ -77,7 +77,6 @@ export function groupedPointInspection(properties: Record<string, unknown>) {
   };
 }
 
-
 /** Inspect the marker actually hit, retaining records at the same drawn location. */
 export function closestPointFeatures<T extends { geometry: GeoJSON.Geometry }>(
   features: T[],
@@ -96,6 +95,12 @@ export function closestPointFeatures<T extends { geometry: GeoJSON.Geometry }>(
       nearest = coordinates;
     }
   }
-  return nearest ? features.filter((feature) => feature.geometry.type === "Point" &&
-    feature.geometry.coordinates[0] === nearest[0] && feature.geometry.coordinates[1] === nearest[1]) : [];
+  return nearest
+    ? features.filter(
+        (feature) =>
+          feature.geometry.type === "Point" &&
+          feature.geometry.coordinates[0] === nearest[0] &&
+          feature.geometry.coordinates[1] === nearest[1],
+      )
+    : [];
 }

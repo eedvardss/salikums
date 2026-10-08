@@ -1,7 +1,5 @@
 import { archiveTileRequest, cropArchiveTile } from "@/lib/map-history-archive";
-import {
-  getHistoricMap,
-} from "@/lib/map-history-catalog";
+import { getHistoricMap } from "@/lib/map-history-catalog";
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string; z: string; x: string; y: string }> },
@@ -37,7 +35,10 @@ export async function GET(
       { next: { revalidate: 86400 }, signal: AbortSignal.timeout(25000) },
     );
     if (!r.ok || !r.headers.get("content-type")?.startsWith("image/"))
-      return new Response("Archive image unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+      return new Response("Archive image unavailable", {
+        status: 502,
+        headers: { "Cache-Control": "no-store" },
+      });
     const image = await cropArchiveTile(new Uint8Array(await r.arrayBuffer()));
     return new Response(new Uint8Array(image), {
       headers: {
@@ -46,6 +47,9 @@ export async function GET(
       },
     });
   } catch {
-    return new Response("Archive image unavailable", { status: 502, headers: { "Cache-Control": "no-store" } });
+    return new Response("Archive image unavailable", {
+      status: 502,
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 }

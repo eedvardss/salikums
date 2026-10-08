@@ -1,8 +1,50 @@
-.icon { display:inline-flex; flex:0 0 24px; width:24px; height:24px; align-items:center; justify-content:center; color:var(--muted, #858b86); }
-.icon img { width:24px; height:24px; object-fit:contain; border-radius:4px; }
-.contacts { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:10px 22px; margin:14px 0 20px; font-size:14px; line-height:1.5; }
-.contacts a { display:inline-flex; align-items:center; gap:7px; color:inherit; text-decoration:none; min-width:0; }
-.contacts a span { overflow-wrap:anywhere; }
-.contacts a svg { flex-shrink:0; color:var(--muted, #858b86); }
-.contacts a:hover { color:var(--accent, #0071e3); text-decoration:underline; text-underline-offset:3px; }
-.contacts a:focus-visible { outline:2px solid var(--accent, #0071e3); outline-offset:5px; border-radius:2px; }
+.icon {
+  display: inline-flex;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  color: var(--muted, #858b86);
+}
+.icon img {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 4px;
+}
+.contacts {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 14px 0 20px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.contacts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+.contacts a span {
+  overflow-wrap: anywhere;
+}
+.contacts a svg {
+  flex-shrink: 0;
+  color: var(--muted, #858b86);
+}
+.contacts a:hover {
+  color: var(--accent, #0071e3);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.contacts a:focus-visible {
+  outline: 2px solid var(--accent, #0071e3);
+  outline-offset: 5px;
+  border-radius: 2px;
+}

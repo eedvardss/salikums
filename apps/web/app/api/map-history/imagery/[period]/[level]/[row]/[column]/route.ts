@@ -30,8 +30,16 @@ export async function GET(
     );
     // An absent cached tile is a normal coverage edge, not a service failure.
     if (upstream.status === 404 || upstream.status === 204) {
-      const empty = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=", "base64");
-      return new Response(empty, {headers: {"Content-Type": "image/png", "Cache-Control": "public, max-age=86400"}});
+      const empty = Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+        "base64",
+      );
+      return new Response(empty, {
+        headers: {
+          "Content-Type": "image/png",
+          "Cache-Control": "public, max-age=86400",
+        },
+      });
     }
     const contentType = upstream.headers.get("content-type") || "";
     if (!upstream.ok || !contentType.startsWith("image/"))

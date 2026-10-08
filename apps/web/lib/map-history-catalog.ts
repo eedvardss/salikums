@@ -133,18 +133,27 @@ export function cityCoverageTarget(point: [number, number]): [number, number] {
   const column = Math.floor((x + 5120900) / citySpan);
   const row = Math.floor((3998100 - y) / citySpan);
   if (cityCells.has(`${column}:${row}`)) return point;
-  let nearest = cityCoverage.cells[0], distance = Infinity;
+  let nearest = cityCoverage.cells[0],
+    distance = Infinity;
   for (const cell of cityCoverage.cells) {
-    const dx = (cell[0] + .5) * citySpan - 5120900 - x;
-    const dy = 3998100 - (cell[1] + .5) * citySpan - y;
-    if (dx * dx + dy * dy < distance) { nearest = cell; distance = dx * dx + dy * dy; }
+    const dx = (cell[0] + 0.5) * citySpan - 5120900 - x;
+    const dy = 3998100 - (cell[1] + 0.5) * citySpan - y;
+    if (dx * dx + dy * dy < distance) {
+      nearest = cell;
+      distance = dx * dx + dy * dy;
+    }
   }
-  return fromLks((nearest[0] + .5) * citySpan - 5120900, 3998100 - (nearest[1] + .5) * citySpan);
+  return fromLks(
+    (nearest[0] + 0.5) * citySpan - 5120900,
+    3998100 - (nearest[1] + 0.5) * citySpan,
+  );
 }
 export function coversPoint(map: HistoricMap, point: [number, number]) {
   if (map.id === "cities") {
     const [x, y] = toLks(...point);
-    return cityCells.has(`${Math.floor((x + 5120900) / citySpan)}:${Math.floor((3998100 - y) / citySpan)}`);
+    return cityCells.has(
+      `${Math.floor((x + 5120900) / citySpan)}:${Math.floor((3998100 - y) / citySpan)}`,
+    );
   }
   return (
     point[0] >= map.bounds[0] &&

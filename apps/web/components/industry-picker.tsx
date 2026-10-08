@@ -71,7 +71,9 @@ export default function IndustryPicker({
   }, [active, open]);
   const choose = (option: IndustryOption) => {
     onChange(option.industry);
-    setQuery(option.name ? `${option.name} · ${option.industry}` : option.industry);
+    setQuery(
+      option.name ? `${option.name} · ${option.industry}` : option.industry,
+    );
     setOpen(false);
     setActive(-1);
   };

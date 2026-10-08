@@ -81,10 +81,22 @@ export function useMapWalk(map: MapLibreMap | null) {
       : null;
   });
   const [minutes, setMinutes] = useState(() => {
-    const value = typeof window !== "undefined" ? Number(new URLSearchParams(window.location.search).get("minutes") || 15) : 15;
-    return Number.isFinite(value) ? Math.max(5, Math.min(30, Math.round(value))) : 15;
+    const value =
+      typeof window !== "undefined"
+        ? Number(
+            new URLSearchParams(window.location.search).get("minutes") || 15,
+          )
+        : 15;
+    return Number.isFinite(value)
+      ? Math.max(5, Math.min(30, Math.round(value)))
+      : 15;
   });
-  const [mode, setMode] = useState<"foot" | "car">(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("travel") === "car" ? "car" : "foot");
+  const [mode, setMode] = useState<"foot" | "car">(() =>
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("travel") === "car"
+      ? "car"
+      : "foot",
+  );
   const [open, setOpen] = useState(!!initial);
   const [origin, setOrigin] = useState<Position | null>(initial);
   const [result, setResult] = useState<Result | null>(null);
@@ -104,8 +116,13 @@ export function useMapWalk(map: MapLibreMap | null) {
     if (open && origin)
       url.searchParams.set("walk", origin.map((v) => v.toFixed(5)).join(","));
     else url.searchParams.delete("walk");
-    if (open) { url.searchParams.set("minutes", String(minutes)); url.searchParams.set("travel", mode); }
-    else { url.searchParams.delete("minutes"); url.searchParams.delete("travel"); }
+    if (open) {
+      url.searchParams.set("minutes", String(minutes));
+      url.searchParams.set("travel", mode);
+    } else {
+      url.searchParams.delete("minutes");
+      url.searchParams.delete("travel");
+    }
     window.history.replaceState(null, "", url.pathname + url.search);
   }, [open, origin, minutes, mode]);
   const [attempt, setAttempt] = useState(0);
@@ -272,31 +289,33 @@ export function useMapWalk(map: MapLibreMap | null) {
     }
     setBusy(true);
     setResult(null);
-    const timer = window.setTimeout(() => { void (async () => {
-      try {
-        const response = await fetch(
-          `/api/v1/map/walk?lng=${origin[0]}&lat=${origin[1]}&minutes=${minutes}&mode=${mode}`,
-          { signal: controller.signal },
-        );
-        const body = await response.json();
-        if (!response.ok)
-          throw new Error(
-            typeof body.detail === "string"
-              ? body.detail
-              : "Aprēķins neizdevās.",
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const response = await fetch(
+            `/api/v1/map/walk?lng=${origin[0]}&lat=${origin[1]}&minutes=${minutes}&mode=${mode}`,
+            { signal: controller.signal },
           );
-        if (!Array.isArray(body.items) || !body.network)
-          throw new Error("Aprēķins neizdevās.");
-        if (cache.size >= 32) cache.delete(cache.keys().next().value!);
-        cache.set(key, body);
-        if (live) setResult(body);
-      } catch (e) {
-        if (live)
-          setError(e instanceof Error ? e.message : "Aprēķins neizdevās.");
-      } finally {
-        if (live) setBusy(false);
-      }
-    })(); }, 250);
+          const body = await response.json();
+          if (!response.ok)
+            throw new Error(
+              typeof body.detail === "string"
+                ? body.detail
+                : "Aprēķins neizdevās.",
+            );
+          if (!Array.isArray(body.items) || !body.network)
+            throw new Error("Aprēķins neizdevās.");
+          if (cache.size >= 32) cache.delete(cache.keys().next().value!);
+          cache.set(key, body);
+          if (live) setResult(body);
+        } catch (e) {
+          if (live)
+            setError(e instanceof Error ? e.message : "Aprēķins neizdevās.");
+        } finally {
+          if (live) setBusy(false);
+        }
+      })();
+    }, 250);
     return () => {
       window.clearTimeout(timer);
       live = false;
@@ -399,13 +418,20 @@ export function useMapWalk(map: MapLibreMap | null) {
             </button>
           </div>
         </header>
-        <MapTravelControls minutes={minutes} mode={mode} onMinutesChange={setMinutes} onModeChange={setMode} />
+        <MapTravelControls
+          minutes={minutes}
+          mode={mode}
+          onMinutesChange={setMinutes}
+          onModeChange={setMode}
+        />
         <div className={styles.origin}>
           <button aria-pressed={picking} onClick={() => setPicking(!picking)}>
             <MapPin size={15} />
             {picking ? "Atzīmē sākumu kartē" : "Mainīt sākumpunktu"}
           </button>
-          {result && <span>{mode === "foot" ? "~4,8 km/h" : "Bez sastrēgumiem"}</span>}
+          {result && (
+            <span>{mode === "foot" ? "~4,8 km/h" : "Bez sastrēgumiem"}</span>
+          )}
         </div>
         {result && (
           <div className={styles.compactSummary}>
@@ -472,8 +498,8 @@ export function useMapWalk(map: MapLibreMap | null) {
                 ))}
               </div>
               <p className={styles.networkNote}>
-                Zaļie ceļi — sasniedzami {minutes} minūtēs. Izvēlies vietu, lai redzētu
-                ceļu līdz tai.
+                Zaļie ceļi — sasniedzami {minutes} minūtēs. Izvēlies vietu, lai
+                redzētu ceļu līdz tai.
               </p>
               {!items.length && (
                 <p className="map-caption">
@@ -518,15 +544,19 @@ export function useMapWalk(map: MapLibreMap | null) {
               {result.limited && (
                 <p className="map-caption">Parādītas 400 tuvākās vietas.</p>
               )}
-              <MapInfoItem
-                title="15 min · maršruts un precizitāte"
-                order={20}
-              >
+              <MapInfoItem title="15 min · maršruts un precizitāte" order={20}>
                 <p>
-                  {mode === "car" ? "Aprēķins pa OpenStreetMap autoceļu tīklu, ņemot vērā ceļu veidu, norādīto ātrumu un vienvirziena ielas. Bez satiksmes, luksoforu, pagriezienu aizliegumu un stāvvietas meklēšanas modelēšanas. Pēdējais posms līdz vietai — kājām." : <>Aprēķins pa vietējo OpenStreetMap gājēju ceļu tīklu ar ātrumu
-                  4,8 km/h; kāpnes lēnāk. Izslēgti kā gājējiem aizliegti vai
-                  privāti atzīmētie ceļi. Pārvietošanās ierobežojumi, luksofori,
-                  reljefs un vietu darba laiks pilnībā netiek modelēti.</>}
+                  {mode === "car" ? (
+                    "Aprēķins pa OpenStreetMap autoceļu tīklu, ņemot vērā ceļu veidu, norādīto ātrumu un vienvirziena ielas. Bez satiksmes, luksoforu, pagriezienu aizliegumu un stāvvietas meklēšanas modelēšanas. Pēdējais posms līdz vietai — kājām."
+                  ) : (
+                    <>
+                      Aprēķins pa vietējo OpenStreetMap gājēju ceļu tīklu ar
+                      ātrumu 4,8 km/h; kāpnes lēnāk. Izslēgti kā gājējiem
+                      aizliegti vai privāti atzīmētie ceļi. Pārvietošanās
+                      ierobežojumi, luksofori, reljefs un vietu darba laiks
+                      pilnībā netiek modelēti.
+                    </>
+                  )}
                 </p>
                 <p>
                   Sākumpunkta piesaiste ceļam: {result.connectorMeters} m.

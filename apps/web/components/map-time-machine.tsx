@@ -4,14 +4,7 @@ import { createPortal } from "react-dom";
 import Select from "./select";
 import HistoryTimeline from "./map-history-timeline";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import {
-  ArrowLeftRight,
-  BookOpen,
-  Info,
-  Minus,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowLeftRight, BookOpen, Info, Minus, Plus, X } from "lucide-react";
 import {
   HISTORY_RESOLUTIONS,
   historyTileCorners,
@@ -41,7 +34,11 @@ export default function TimeMachine({
 }) {
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !(event.target instanceof HTMLInputElement)) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !(event.target instanceof HTMLInputElement)
+      ) {
         onClose();
       }
     };
@@ -92,7 +89,9 @@ export default function TimeMachine({
       ),
     [center, kind, nearby, query],
   );
-  const timeline = HISTORIC_MAPS.filter((m) => m.id === left || coversPoint(m, center));
+  const timeline = HISTORIC_MAPS.filter(
+    (m) => m.id === left || coversPoint(m, center),
+  );
   function choose(id: string, target: Side = side) {
     const chosen = getHistoricMap(id)!;
     const current = maps.current?.[0];
@@ -100,13 +99,26 @@ export default function TimeMachine({
       if (chosen.id === "cities") {
         const center = cityCoverageTarget(camera.current.center);
         current.jumpTo({ center, zoom: Math.max(12.5, camera.current.zoom) });
-      } else if (!coversPoint(chosen, camera.current.center) ||
-        (chosen.type === "archive" && chosen.place !== "Latvija" && camera.current.zoom < 11)) {
-        const fit = current.cameraForBounds([[chosen.bounds[0], chosen.bounds[1]], [chosen.bounds[2], chosen.bounds[3]]], {padding: 45, maxZoom: 14});
+      } else if (
+        !coversPoint(chosen, camera.current.center) ||
+        (chosen.type === "archive" &&
+          chosen.place !== "Latvija" &&
+          camera.current.zoom < 11)
+      ) {
+        const fit = current.cameraForBounds(
+          [
+            [chosen.bounds[0], chosen.bounds[1]],
+            [chosen.bounds[2], chosen.bounds[3]],
+          ],
+          { padding: 45, maxZoom: 14 },
+        );
         if (fit) current.jumpTo(fit);
       }
       // Save the target before source changes recreate the two synchronized maps.
-      camera.current = {center: current.getCenter().toArray(), zoom: current.getZoom()};
+      camera.current = {
+        center: current.getCenter().toArray(),
+        zoom: current.getZoom(),
+      };
       setCenter(camera.current.center);
     }
     target === "left" ? setLeft(id) : setRight(id);
@@ -263,13 +275,22 @@ export default function TimeMachine({
             if (selection.type !== "photo") {
               // An archive's transparent scan edges are missing coverage, not
               // missing requests. Distinguish them from an unloaded blank tile.
-              const size = 16, data = new Uint8Array(size * size * 4);
-              for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-                const stripe = (x + y) % size < 2;
-                data.set(stripe ? [207, 212, 203, 255] : [234, 237, 229, 255], (y * size + x) * 4);
-              }
-              map.addImage("coverage-gap", {width: size, height: size, data});
-              map.setPaintProperty("paper", "background-pattern", "coverage-gap");
+              const size = 16,
+                data = new Uint8Array(size * size * 4);
+              for (let y = 0; y < size; y++)
+                for (let x = 0; x < size; x++) {
+                  const stripe = (x + y) % size < 2;
+                  data.set(
+                    stripe ? [207, 212, 203, 255] : [234, 237, 229, 255],
+                    (y * size + x) * 4,
+                  );
+                }
+              map.addImage("coverage-gap", { width: size, height: size, data });
+              map.setPaintProperty(
+                "paper",
+                "background-pattern",
+                "coverage-gap",
+              );
             }
             if (selection.type === "native") {
               updateNative();
@@ -306,14 +327,15 @@ export default function TimeMachine({
           map.on("idle", () => {
             if (!disposed && older.loaded() && newer.loaded()) {
               setStatus("");
-              if ([...failedSources.values()].every((sources) => !sources.size)) setError("");
+              if ([...failedSources.values()].every((sources) => !sources.size))
+                setError("");
               for (const id of Object.keys(map.getStyle().sources)) {
                 if (!failed.has(id)) tileRetry.succeeded(id);
               }
             }
           });
           map.on("error", (event) => {
-            const id = (event as {sourceId?: string}).sourceId;
+            const id = (event as { sourceId?: string }).sourceId;
             if (id && map.getSource(id)) {
               failed.add(id);
               tileRetry.report(id);
@@ -365,7 +387,13 @@ export default function TimeMachine({
   };
   const options = (target: Side) => (
     <Select
-      label={target === "left" ? (compare ? "Kreisā karte" : "Vēsturiskā karte") : "Labā karte"}
+      label={
+        target === "left"
+          ? compare
+            ? "Kreisā karte"
+            : "Vēsturiskā karte"
+          : "Labā karte"
+      }
       value={target === "left" ? left : right}
       onValueChange={(id) => choose(id, target)}
       options={HISTORIC_MAPS.map((m) => ({
@@ -381,23 +409,74 @@ export default function TimeMachine({
       data-dragging={dragging || undefined}
       className={`tm-preview tm-integrated${compare ? "" : " tm-single"}`}
     >
-      {createPortal(<div className="tm-sidebar-controls">
-        <div className="tm-sidebar-heading"><h2>Laika mašīna</h2><button onClick={onClose} aria-label="Atgriezties kartē" title="Atgriezties kartē"><X size={19}/></button></div>
-        <div className="tm-view-modes" data-compare={compare} aria-label="Vēstures skats">
-          <button aria-pressed={!compare} onClick={() => setCompare(false)}>Viena karte</button>
-          <button aria-pressed={compare} onClick={() => setCompare(true)}>Salīdzināt</button>
-        </div>
-        <div className="tm-map-choices" data-compare={compare}>
-          <label><span>{compare ? "Kreisā karte" : "Vēsturiskā karte"}</span>{options("left")}</label>
-          <div className="tm-comparison-choice" data-open={compare} inert={!compare} aria-hidden={!compare}>
-            <div><label><span>Labā karte</span>{options("right")}</label></div>
+      {createPortal(
+        <div className="tm-sidebar-controls">
+          <div className="tm-sidebar-heading">
+            <h2>Laika mašīna</h2>
+            <button
+              onClick={onClose}
+              aria-label="Atgriezties kartē"
+              title="Atgriezties kartē"
+            >
+              <X size={19} />
+            </button>
           </div>
-        </div>
-        <div className="tm-sidebar-actions">
-          <button aria-expanded={catalog} onClick={() => { setCatalog(!catalog); setInfo(false); }}><BookOpen size={16}/>Karšu krājums</button>
-          <button aria-expanded={info} onClick={() => { setInfo(!info); setCatalog(false); }}><Info size={16}/>Avoti</button>
-        </div>
-      </div>, sidebar)}
+          <div
+            className="tm-view-modes"
+            data-compare={compare}
+            aria-label="Vēstures skats"
+          >
+            <button aria-pressed={!compare} onClick={() => setCompare(false)}>
+              Viena karte
+            </button>
+            <button aria-pressed={compare} onClick={() => setCompare(true)}>
+              Salīdzināt
+            </button>
+          </div>
+          <div className="tm-map-choices" data-compare={compare}>
+            <label>
+              <span>{compare ? "Kreisā karte" : "Vēsturiskā karte"}</span>
+              {options("left")}
+            </label>
+            <div
+              className="tm-comparison-choice"
+              data-open={compare}
+              inert={!compare}
+              aria-hidden={!compare}
+            >
+              <div>
+                <label>
+                  <span>Labā karte</span>
+                  {options("right")}
+                </label>
+              </div>
+            </div>
+          </div>
+          <div className="tm-sidebar-actions">
+            <button
+              aria-expanded={catalog}
+              onClick={() => {
+                setCatalog(!catalog);
+                setInfo(false);
+              }}
+            >
+              <BookOpen size={16} />
+              Karšu krājums
+            </button>
+            <button
+              aria-expanded={info}
+              onClick={() => {
+                setInfo(!info);
+                setCatalog(false);
+              }}
+            >
+              <Info size={16} />
+              Avoti
+            </button>
+          </div>
+        </div>,
+        sidebar,
+      )}
       <div className="tm-map" ref={host}>
         <div className="tm-canvas" ref={newerHost} />
         <div
@@ -406,12 +485,21 @@ export default function TimeMachine({
         >
           <div className="tm-canvas" ref={olderHost} />
         </div>
-        <div className="tm-map-label tm-map-label-left">{leftMap.date} · {leftMap.place}</div>
-        <div aria-hidden={!compare} className="tm-map-label tm-map-label-right">{rightMap.date} · {rightMap.place}</div>
+        <div className="tm-map-label tm-map-label-left">
+          {leftMap.date} · {leftMap.place}
+        </div>
+        <div aria-hidden={!compare} className="tm-map-label tm-map-label-right">
+          {rightMap.date} · {rightMap.place}
+        </div>
         {compare && left === right && (
           <div className="tm-same">Abās pusēs izvēlēta viena karte.</div>
         )}
-        <div inert={!compare} aria-hidden={!compare} className="tm-divider" style={{ left: `${compare ? split : 100}%` }}>
+        <div
+          inert={!compare}
+          aria-hidden={!compare}
+          className="tm-divider"
+          style={{ left: `${compare ? split : 100}%` }}
+        >
           <button
             role="slider"
             aria-label="Karšu salīdzinājuma dalījums"
@@ -481,126 +569,147 @@ export default function TimeMachine({
             <button onClick={() => setRetry((v) => v + 1)}>Atkārtot</button>
           </div>
         )}
-        {catalog && createPortal(
-          <aside className="tm-catalog">
-            <div className="tm-catalog-heading">
-              <h2>Karšu krājums</h2>
-              <button
-                aria-label="Aizvērt karšu krājumu"
-                onClick={() => setCatalog(false)}
-              >
-                <X size={17} />
-              </button>
-            </div>
-            {compare && <div className="tm-sides">
-              <button
-                aria-pressed={side === "left"}
-                onClick={() => setSide("left")}
-              >
-                Kreisajai pusei
-              </button>
-              <button
-                aria-pressed={side === "right"}
-                onClick={() => setSide("right")}
-              >
-                Labajai pusei
-              </button>
-            </div>}
-            <input
-              aria-label="Meklēt karti"
-              placeholder="Pilsēta, gads vai kartes nosaukums"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <div className="tm-filters">
-              <Select label="Kartes veids" value={kind} onValueChange={setKind}
-                options={[{value:"Visas", label:"Visas kartes"}, {value:"Karte", label:"Vēsturiskās kartes"}, {value:"Ortofoto", label:"Ortofoto"}]}/>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={nearby}
-                  onChange={(e) => setNearby(e.target.checked)}
-                />
-                Šajā vietā
-              </label>
-            </div>
-            <div className="tm-catalog-list">
-              {available.map((m) => (
+        {catalog &&
+          createPortal(
+            <aside className="tm-catalog">
+              <div className="tm-catalog-heading">
+                <h2>Karšu krājums</h2>
                 <button
-                  key={m.id}
-                  aria-pressed={(side === "left" ? left : right) === m.id}
-                  onClick={() => choose(m.id, compare ? side : "left")}
+                  aria-label="Aizvērt karšu krājumu"
+                  onClick={() => setCatalog(false)}
                 >
-                  <span className="tm-row-date">{m.date}</span>
-                  <span>
-                    <strong>{m.name}</strong>
-                    <small>
-                      {m.place} · {m.provider}
-                      {m.id === "cities" ? " · daļējs pārklājums" : ""}
-                    </small>
-                  </span>
+                  <X size={17} />
                 </button>
-              ))}
-              {!available.length && (
-                <p>Šai atlasei nav kartes. Maini filtru vai vietu.</p>
+              </div>
+              {compare && (
+                <div className="tm-sides">
+                  <button
+                    aria-pressed={side === "left"}
+                    onClick={() => setSide("left")}
+                  >
+                    Kreisajai pusei
+                  </button>
+                  <button
+                    aria-pressed={side === "right"}
+                    onClick={() => setSide("right")}
+                  >
+                    Labajai pusei
+                  </button>
+                </div>
               )}
-            </div>
-            <div className="tm-catalog-foot">
-              {available.length} kartes · pārklājums atšķiras pēc vietas.
-            </div>
-          </aside>, sidebar
-        )}
-        {info && createPortal(
-          <aside className="tm-sources">
-            <h2>Avoti un pārklājums</h2>
-            {(compare ? [leftMap, rightMap] : [leftMap]).map((m, i) => (
-              <section key={i}>
-                <b>
-                  {i ? "Labā" : "Kreisā"}: {m.date} · {m.name}
-                </b>
-                <p>{m.coverage}</p>
-                <a href={m.source} target="_blank" rel="noreferrer">
-                  {m.provider} · avota ieraksts
-                </a>
+              <input
+                aria-label="Meklēt karti"
+                placeholder="Pilsēta, gads vai kartes nosaukums"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <div className="tm-filters">
+                <Select
+                  label="Kartes veids"
+                  value={kind}
+                  onValueChange={setKind}
+                  options={[
+                    { value: "Visas", label: "Visas kartes" },
+                    { value: "Karte", label: "Vēsturiskās kartes" },
+                    { value: "Ortofoto", label: "Ortofoto" },
+                  ]}
+                />
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={nearby}
+                    onChange={(e) => setNearby(e.target.checked)}
+                  />
+                  Šajā vietā
+                </label>
+              </div>
+              <div className="tm-catalog-list">
+                {available.map((m) => (
+                  <button
+                    key={m.id}
+                    aria-pressed={(side === "left" ? left : right) === m.id}
+                    onClick={() => choose(m.id, compare ? side : "left")}
+                  >
+                    <span className="tm-row-date">{m.date}</span>
+                    <span>
+                      <strong>{m.name}</strong>
+                      <small>
+                        {m.place} · {m.provider}
+                        {m.id === "cities" ? " · daļējs pārklājums" : ""}
+                      </small>
+                    </span>
+                  </button>
+                ))}
+                {!available.length && (
+                  <p>Šai atlasei nav kartes. Maini filtru vai vietu.</p>
+                )}
+              </div>
+              <div className="tm-catalog-foot">
+                {available.length} kartes · pārklājums atšķiras pēc vietas.
+              </div>
+            </aside>,
+            sidebar,
+          )}
+        {info &&
+          createPortal(
+            <aside className="tm-sources">
+              <h2>Avoti un pārklājums</h2>
+              {(compare ? [leftMap, rightMap] : [leftMap]).map((m, i) => (
+                <section key={i}>
+                  <b>
+                    {i ? "Labā" : "Kreisā"}: {m.date} · {m.name}
+                  </b>
+                  <p>{m.coverage}</p>
+                  <a href={m.source} target="_blank" rel="noreferrer">
+                    {m.provider} · avota ieraksts
+                  </a>
+                  <p>
+                    {m.rights}
+                    {m.access ? `. ${m.access}.` : ""}
+                  </p>
+                </section>
+              ))}
+              <p>
+                Kvadrātiekavas gados saglabā avota datējuma nenoteiktību. Plāna
+                izdošanas gads nav visu tajā attēloto objektu datums. Ortofoto
+                cikls nav precīzs katra fragmenta uzņemšanas datums.
+              </p>
+              <details>
+                <summary>Izpētītās kolekcijas</summary>
                 <p>
-                  {m.rights}
-                  {m.access ? `. ${m.access}.` : ""}
+                  24 LNB kartes un 5 LĢIA ortofoto kolekcijas. Katras LNB kartes
+                  ierakstā pārbaudīts tīmekļa pieejamības un autortiesību
+                  statuss.
                 </p>
-              </section>
-            ))}
-            <p>
-              Kvadrātiekavas gados saglabā avota datējuma nenoteiktību. Plāna
-              izdošanas gads nav visu tajā attēloto objektu datums. Ortofoto
-              cikls nav precīzs katra fragmenta uzņemšanas datums.
-            </p>
-            <details>
-              <summary>Izpētītās kolekcijas</summary>
-              <p>
-                24 LNB kartes un 5 LĢIA ortofoto kolekcijas. Katras LNB kartes
-                ierakstā pārbaudīts tīmekļa pieejamības un autortiesību statuss.
-              </p>
-              <p>
-                LĢIA 2010–2011 un 2013–2015 ir atvērti lejupielādei; to
-                publicētajiem WMS vajadzīga autorizācija. Tie šeit vēl nav
-                pieslēgti. GEO RĪGA papildu kolekcijas izpētītas, bet nav
-                pieslēgtas bez pārbaudītiem katras kolekcijas nosacījumiem.
-              </p>
-              <a
-                href="https://kartes.lndb.lv/viewer"
-                target="_blank"
-                rel="noreferrer"
-              >
-                LNB pilnais karšu pārlūks
-              </a>
-              <br />
-              <a href="https://georiga.eu/" target="_blank" rel="noreferrer">
-                GEO RĪGA
-              </a>
-            </details>
-          </aside>, sidebar
-        )}
+                <p>
+                  LĢIA 2010–2011 un 2013–2015 ir atvērti lejupielādei; to
+                  publicētajiem WMS vajadzīga autorizācija. Tie šeit vēl nav
+                  pieslēgti. GEO RĪGA papildu kolekcijas izpētītas, bet nav
+                  pieslēgtas bez pārbaudītiem katras kolekcijas nosacījumiem.
+                </p>
+                <a
+                  href="https://kartes.lndb.lv/viewer"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  LNB pilnais karšu pārlūks
+                </a>
+                <br />
+                <a href="https://georiga.eu/" target="_blank" rel="noreferrer">
+                  GEO RĪGA
+                </a>
+              </details>
+            </aside>,
+            sidebar,
+          )}
         <div className="tm-bottom">
-          <span className={leftMap.type !== "photo" || (compare && rightMap.type !== "photo") ? "tm-gap-legend" : undefined}>
+          <span
+            className={
+              leftMap.type !== "photo" || (compare && rightMap.type !== "photo")
+                ? "tm-gap-legend"
+                : undefined
+            }
+          >
             {leftMap.type !== "photo" || (compare && rightMap.type !== "photo")
               ? "Svītrots — ārpus kartes pārklājuma"
               : "Velc dalījumu · pārvieto un pietuvini karti"}
@@ -623,7 +732,11 @@ export default function TimeMachine({
           )}
         </div>
       </div>
-      <HistoryTimeline maps={timeline} selected={left} onSelect={(id) => choose(id, "left")} />
+      <HistoryTimeline
+        maps={timeline}
+        selected={left}
+        onSelect={(id) => choose(id, "left")}
+      />
     </section>
   );
 }

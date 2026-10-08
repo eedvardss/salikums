@@ -82,7 +82,10 @@ export default function MapNoiseControl({
             2021. gada modelis · {selected.period === "day" ? "Lden" : "Lnight"}
             , dB
           </p>
-          <MapInfoItem title={`${layer.label} · apzīmējumi un avots`} order={20}>
+          <MapInfoItem
+            title={`${layer.label} · apzīmējumi un avots`}
+            order={20}
+          >
             <p>{RIGA_NOISE_COVERAGE_NOTE}</p>
             {layer.legendUrl && (
               <div className="map-layer-legend">

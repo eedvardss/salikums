@@ -9,9 +9,7 @@ export const INTERNET_LAYERS = Object.fromEntries(
     kind,
     {
       label:
-        index === 0
-          ? "Interneta ātrums"
-          : `${INTERNET_MODES[index]} internets`,
+        index === 0 ? "Interneta ātrums" : `${INTERNET_MODES[index]} internets`,
       group: "Savienojumi",
       minzoom: 5,
       maxzoom: 18,
@@ -29,8 +27,13 @@ export const INTERNET_LAYERS = Object.fromEntries(
 export function internetKind(layers: Partial<Record<string, boolean>>) {
   return INTERNET_KINDS.find((kind) => layers[kind]);
 }
-export function internetScale(zoom: number, kind = "internetCoverage", gridReady = false) {
-  if (gridReady && kind !== "internetFixed" && zoom < 14) return "Pārklājuma režģis · lejupielādes ātrums";
+export function internetScale(
+  zoom: number,
+  kind = "internetCoverage",
+  gridReady = false,
+) {
+  if (gridReady && kind !== "internetFixed" && zoom < 14)
+    return "Pārklājuma režģis · lejupielādes ātrums";
   const scale = 559082264 / 2 ** Math.floor(zoom);
   return scale >= 1e6
     ? "Administratīvo teritoriju maksimumi"

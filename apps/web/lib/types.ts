@@ -1,4 +1,10 @@
-export type WebPresence = { website: string; icon_url: string | null; checked_at: string | null; source_url: string; phones: { number: string; source_url: string }[] };
+export type WebPresence = {
+  website: string;
+  icon_url: string | null;
+  checked_at: string | null;
+  source_url: string;
+  phones: { number: string; source_url: string }[];
+};
 export type Company = {
   registration_number: string;
   name: string;

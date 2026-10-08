@@ -100,7 +100,10 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
     ] as const
   ).flatMap(([label, key]) => {
     let value = text(properties[key]);
-    if ((key === "transactionDate" || key === "sourceUpdatedAt") && /^\d{4}-\d{2}-\d{2}/.test(value)) {
+    if (
+      (key === "transactionDate" || key === "sourceUpdatedAt") &&
+      /^\d{4}-\d{2}-\d{2}/.test(value)
+    ) {
       const [year, month, day] = value.slice(0, 10).split("-");
       value = `${day}.${month}.${year}.`;
     }
@@ -116,8 +119,16 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
     return value ? [{ label, value }] : [];
   });
   if (properties.scope === "service-area") {
-    facts.push({ label: "PVN", value: properties.vat === "excluded" ? "Nav iekļauts" : "Avotā nav precizēts" });
-    facts.push({ label: "Tarifa tvērums", value: "Pakalpojuma teritorija. Konkrētas ēkas pieslēgums nav apstiprināts." });
+    facts.push({
+      label: "PVN",
+      value:
+        properties.vat === "excluded" ? "Nav iekļauts" : "Avotā nav precizēts",
+    });
+    facts.push({
+      label: "Tarifa tvērums",
+      value:
+        "Pakalpojuma teritorija. Konkrētas ēkas pieslēgums nav apstiprināts.",
+    });
   }
   return {
     items: [
@@ -125,7 +136,9 @@ export function propertyFeatureInspection(properties: Record<string, unknown>) {
         id: text(properties.id) || text(properties.caseNumber) || "bis-object",
         title: text(properties.title) || "Būvniecības lieta",
         facts,
-        ...(properties.scope === "service-area" ? { url: "https://www.sprk.gov.lv/lv/tarifi-9" } : {}),
+        ...(properties.scope === "service-area"
+          ? { url: "https://www.sprk.gov.lv/lv/tarifi-9" }
+          : {}),
       },
     ],
     limited: false,

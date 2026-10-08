@@ -373,11 +373,8 @@ export const CHECKS: Definition[] = [
     1,
     () => "Ietilpst spēkā esošā detālplānojuma teritorijā",
   ),
-  planning(
-    "restrictions",
-    "Apgrūtinātās teritorijas",
-    2,
-    (items) => items.length === 1
+  planning("restrictions", "Apgrūtinātās teritorijas", 2, (items) =>
+    items.length === 1
       ? items[0].title
       : `${items.length}+ apgrūtinājumi plānošanas dokumentos`,
   ),
