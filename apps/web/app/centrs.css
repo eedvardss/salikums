@@ -21,10 +21,6 @@ body {
   font-family: var(--atlas-font, "ABC Areal", Arial, sans-serif);
   background: #fff;
 }
-button,
-input {
-  font-family: inherit;
-}
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,
@@ -36,40 +32,6 @@ summary:focus-visible,
 button,
 a {
   touch-action: manipulation;
-}
-.centrs-header {
-  height: 64px;
-  display: flex;
-  align-items: center;
-  gap: 52px;
-  border-bottom: 1px solid var(--line);
-  padding: 0 40px;
-  flex-shrink: 0;
-}
-.centrs-brand {
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -0.9px;
-}
-.centrs-header nav {
-  display: flex;
-  align-self: stretch;
-  gap: 28px;
-  align-items: center;
-}
-.centrs-header nav a {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  color: var(--secondary);
-  border-bottom: 2px solid transparent;
-}
-.centrs-header nav a.active {
-  border-color: var(--green);
-  color: var(--ink);
-}
-.centrs-header > .text-action {
-  margin-left: auto;
 }
 .text-action {
   display: inline-flex;
@@ -91,7 +53,6 @@ a {
   flex: 1;
 }
 .centrs-opening {
-  min-height: calc(100svh - 104px);
   padding: 22px 0;
   display: flex;
   flex-direction: column;
@@ -131,7 +92,6 @@ a {
   margin-right: 2px;
 }
 .centrs-hero h1 {
-  font-size: clamp(34px, 4vw, 52px);
   font-weight: 650;
   line-height: 1.1;
   letter-spacing: -1.5px;
@@ -228,7 +188,6 @@ a {
 }
 .centrs-metric > span:first-child {
   display: block;
-  font-size: 12px;
   color: var(--secondary);
 }
 .centrs-metric[aria-pressed="true"] > span:first-child {
@@ -236,7 +195,6 @@ a {
 }
 .centrs-metric strong {
   display: block;
-  font-size: 27px;
   line-height: 1.2;
   letter-spacing: -0.9px;
   margin: 4px 0;
@@ -251,7 +209,6 @@ a {
   margin-left: 7px;
 }
 .centrs-change {
-  font-size: 11px;
   color: var(--secondary);
 }
 .centrs-chart {
@@ -404,9 +361,6 @@ a {
   font-size: 26px;
   line-height: 1;
 }
-.centrs .contract-record {
-  padding: 19px 0;
-}
 .centrs .contract-heading h3 {
   font-size: 14px;
   line-height: 1.4;
@@ -415,7 +369,6 @@ a {
   font-size: 12px;
 }
 .centrs .compact-record-facts {
-  gap: 3px 24px;
   margin-top: 8px;
 }
 .centrs .compact-record-facts dt {
@@ -509,9 +462,6 @@ a {
   flex: none;
   margin: auto;
 }
-.centrs-sources {
-  margin-top: 25px;
-}
 .source-toggle {
   color: var(--secondary);
   text-decoration: underline;
@@ -520,44 +470,6 @@ a {
 }
 .centrs #sources-panel {
   padding-top: 15px;
-}
-.centrs-footer {
-  border-top: 1px solid var(--line);
-  margin-top: 20px;
-  padding: 24px 0 64px;
-  display: flex;
-  justify-content: space-between;
-  gap: 20px;
-  font-size: 12px;
-}
-.centrs-footer > div {
-  display: flex;
-  gap: 25px;
-}
-.centrs-footer a {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--secondary);
-}
-.centrs-preview-bar {
-  position: fixed;
-  z-index: 20;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 40px;
-  display: flex;
-  gap: 22px;
-  align-items: center;
-  justify-content: center;
-  background: #fff;
-  border-top: 1px solid var(--line);
-  font-size: 11px;
-  color: var(--secondary);
-}
-.centrs-preview-bar button {
-  font-size: 11px;
 }
 .centrs-dialog {
   width: min(690px, calc(100% - 32px));
@@ -589,9 +501,6 @@ body:has(.centrs-dialog[open]) {
 }
 .centrs-dialog .facts-list {
   font-size: 13px;
-}
-.centrs-dialog .fact-row {
-  padding-block: 10px;
 }
 .dialog-actions {
   display: flex;
@@ -641,28 +550,6 @@ body:has(.centrs-dialog[open]) {
   color: var(--secondary);
   margin-top: 2px;
 }
-.preview-state {
-  max-width: 700px;
-  margin: 100px auto;
-  padding: 30px;
-}
-.preview-state h1 {
-  font-size: 28px;
-}
-.preview-state p {
-  margin: 15px 0;
-}
-.centrs-skip {
-  position: fixed;
-  top: -80px;
-  left: 16px;
-  background: #fff;
-  padding: 12px;
-  z-index: 100;
-}
-.centrs-skip:focus {
-  top: 12px;
-}
 /* Keep the production dropdown's full-row, sliding hover highlight. */
 .atlas-select-highlight {
   transition:
@@ -700,34 +587,22 @@ body:has(.centrs-dialog[open]) {
 }
 @media (min-width: 761px) and (max-height: 780px) {
   .centrs-opening {
-    gap: 12px;
     padding: 16px 0;
   }
   .centrs-hero h1 {
-    font-size: 40px;
     margin: 8px 0;
   }
   .centrs-hero-bottom {
     gap: 11px;
   }
-  .centrs-finance {
-    padding-top: 12px;
-  }
   .section-title {
     margin-bottom: 10px;
   }
-  .centrs-metric {
-    padding-block: 6px;
-  }
   .centrs-metric strong {
-    font-size: 25px;
     margin: 3px 0;
   }
   .centrs-plot {
     height: 210px;
-  }
-  .centrs-summary {
-    padding-top: 10px;
   }
   .centrs-summary .financial-insights li p {
     font-size: 12px;
@@ -737,13 +612,6 @@ body:has(.centrs-dialog[open]) {
   }
 }
 @media (max-width: 950px) {
-  .centrs-header {
-    padding-inline: 24px;
-    gap: 30px;
-  }
-  .centrs-header nav {
-    gap: 20px;
-  }
   .centrs {
     padding-inline: 28px;
   }
@@ -752,29 +620,10 @@ body:has(.centrs-dialog[open]) {
   }
 }
 @media (max-width: 760px) {
-  .centrs-header {
-    padding: 0 20px;
-    height: 60px;
-    gap: 24px;
-  }
-  .centrs-brand {
-    font-size: 19px;
-  }
-  .centrs-header nav {
-    gap: 18px;
-    font-size: 12px;
-  }
-  .centrs-header nav a:last-child {
-    display: none;
-  }
-  .centrs-header > .text-action span {
-    display: none;
-  }
   .centrs {
     padding: 0 20px;
   }
   .centrs-opening {
-    min-height: 0;
     padding: 25px 0;
     gap: 25px;
   }
@@ -783,7 +632,6 @@ body:has(.centrs-dialog[open]) {
     gap: 7px 14px;
   }
   .centrs-hero h1 {
-    font-size: 36px;
     margin: 12px 0 8px;
     letter-spacing: -1px;
   }
@@ -817,18 +665,9 @@ body:has(.centrs-dialog[open]) {
   .centrs-metric {
     padding: 10px;
   }
-  .centrs-metric strong {
-    font-size: clamp(18px, 5vw, 25px);
-  }
-  .centrs-metric > span:first-child {
-    font-size: 11px;
-  }
   .centrs-metric strong small {
     font-size: 9px;
     margin-left: 4px;
-  }
-  .centrs-change {
-    font-size: 10px;
   }
   .centrs-chart-caption {
     font-size: 12px;
@@ -853,10 +692,6 @@ body:has(.centrs-dialog[open]) {
     display: block;
     padding: 17px 0;
   }
-  .centrs .people-entry h3 {
-    font-size: 17px;
-    margin-bottom: 12px;
-  }
   .centrs .people-role-date {
     font-size: 11px;
   }
@@ -872,9 +707,6 @@ body:has(.centrs-dialog[open]) {
   .centrs .contract-amount strong {
     font-size: 18px;
   }
-  .centrs .compact-record-facts {
-    gap: 12px 20px;
-  }
   .centrs-panel > .section-title {
     flex-wrap: wrap;
   }
@@ -885,12 +717,6 @@ body:has(.centrs-dialog[open]) {
   .centrs .atlas-select-measure {
     display: none;
   }
-  .centrs-footer {
-    flex-wrap: wrap;
-  }
-  .centrs-footer > div {
-    gap: 18px;
-  }
   .centrs-dialog {
     padding: 20px;
   }
@@ -899,13 +725,6 @@ body:has(.centrs-dialog[open]) {
   }
   .centrs-dialog .facts-list > div {
     grid-template-columns: 1fr;
-  }
-  .centrs-preview-bar {
-    gap: 12px;
-    font-size: 10px;
-  }
-  .centrs-preview-bar button {
-    font-size: 10px;
   }
   .dialog-actions {
     gap: 10px;
@@ -951,6 +770,7 @@ body:has(.centrs-dialog[open]) {
 @media (min-width: 761px) and (max-height: 780px) {
   .centrs-opening {
     padding-block: 14px;
+    gap: 10px;
   }
   .centrs-metric {
     padding-block: 4px;
@@ -960,6 +780,16 @@ body:has(.centrs-dialog[open]) {
   }
   .centrs-hero h1 {
     font-size: 40px;
+    margin-block: 6px 8px;
+  }
+  .centrs-finance {
+    padding-top: 10px;
+  }
+  .centrs-finance .section-title {
+    margin-bottom: 10px;
+  }
+  .centrs-summary {
+    padding-top: 8px;
   }
 }
 @media (max-width: 760px) {
@@ -976,26 +806,10 @@ body:has(.centrs-dialog[open]) {
     font-size: 36px;
   }
 }
-@media (min-width: 761px) and (max-height: 780px) {
-  .centrs-opening {
-    gap: 10px;
-  }
-  .centrs-hero h1 {
-    margin-block: 6px 8px;
-  }
-  .centrs-finance {
-    padding-top: 10px;
-  }
-  .centrs-finance .section-title {
-    margin-bottom: 10px;
-  }
-  .centrs-summary {
-    padding-top: 8px;
-  }
-}
 
 .centrs-chart-view {
   min-width: 0;
+  container-type: inline-size;
 }
 .centrs-chart-switch {
   display: flex;
@@ -1022,7 +836,6 @@ body:has(.centrs-dialog[open]) {
 .income-sankey svg {
   display: block;
   width: 100%;
-  min-width: 660px;
 }
 .income-flow {
   outline: none;
@@ -1099,9 +912,6 @@ body:has(.centrs-dialog[open]) {
   .income-flow-tables {
     grid-template-columns: 1fr;
   }
-}
-.centrs-chart-view {
-  container-type: inline-size;
 }
 .income-scroll-hint {
   display: none;
@@ -1185,6 +995,7 @@ body:has(.centrs-dialog[open]) {
   width: 100%;
   border-collapse: collapse;
   table-layout: auto;
+  max-width: 940px;
 }
 .registry-history th {
   padding: 0 20px 8px 0;
@@ -1298,9 +1109,6 @@ body:has(.centrs-dialog[open]) {
     color: var(--secondary);
     flex: none;
   }
-}
-.registry-history {
-  max-width: 940px;
 }
 
 .registry-overview {
@@ -1420,10 +1228,6 @@ body:has(.centrs-dialog[open]) {
 }
 .competitor-sort:hover {
   color: var(--green);
-}
-.competitor-more {
-  margin-top: 12px;
-  min-height: 28px;
 }
 .competitor-loading {
   min-height: 410px;

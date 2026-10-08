@@ -10,7 +10,6 @@
   --ap-seg-ink: #5b574e;
   --fl-ink: var(--ap-ink);
   --fl-muted: var(--ap-secondary);
-  --fl-placeholder: var(--ap-secondary);
   --fl-accent: #0071e3;
   --fl-accent-text: #0066cc;
   --fl-hover: #f5f3ef;
@@ -30,7 +29,6 @@
 }
 .page :global(.lp-brand) {
   gap: 9px;
-  font-family: var(--ap-font);
   font-size: 19px;
   font-weight: 600;
   letter-spacing: -0.03em;
@@ -55,7 +53,7 @@
   color: var(--ap-ink);
 }
 .page :global(.lp-navigation a[data-map]) {
-  font-weight: 400;
+  font-weight: 550;
   color: #49463e;
 }
 .main {
@@ -73,7 +71,6 @@
 }
 .title {
   margin: 0;
-  font-family: var(--ap-font);
   font-size: clamp(38px, 4.4vw, 60px);
   font-weight: 600;
   line-height: 1.07;
@@ -121,7 +118,6 @@
 }
 .field :global(.fl-input) {
   height: 48px;
-  font-family: var(--ap-font);
   font-size: 20px;
   letter-spacing: -0.02em;
 }
@@ -213,7 +209,6 @@
 .footer :global(.lp-footer) {
   justify-content: center;
   color: var(--ap-secondary);
-  font-family: var(--ap-font);
   font-size: 12px;
   letter-spacing: -0.005em;
 }
@@ -227,7 +222,6 @@
 @media (max-width: 600px) {
   .page :global(.lp-header) {
     display: flex;
-    min-height: 56px;
   }
   .page :global(.lp-brand) {
     font-size: 18px;
@@ -235,6 +229,36 @@
   .page :global(.lp-header-map),
   .page :global(.lp-menu-button) {
     color: #49463e;
+  }
+  .page :global(.lp-navigation) {
+    display: none;
+    position: absolute;
+    top: calc(100% - 6px);
+    right: 12px;
+    left: 12px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+    padding: 6px;
+    border: 1px solid #e3e8df;
+    border-radius: 16px;
+    background: #fff;
+    box-shadow: 0 12px 32px #14281e24;
+    font-size: 15px;
+  }
+  .page :global(.lp-navigation[data-open="true"]) {
+    display: flex;
+  }
+  .page :global(.lp-navigation a) {
+    min-height: 46px;
+    padding-inline: 14px;
+    border-radius: 10px;
+  }
+  .page :global(.lp-navigation a:hover) {
+    background: #f1f5ee;
+  }
+  .page :global(.lp-navigation a[data-map]) {
+    display: none;
   }
   .main {
     padding: 22px 16px 0;
@@ -257,10 +281,6 @@
   }
   .field :global(.fl-input) {
     font-size: 17px;
-  }
-  .field :global(.fl-submit) {
-    width: 42px;
-    height: 42px;
   }
   .controls {
     align-self: stretch;
@@ -320,7 +340,6 @@
   }
   .card {
     height: calc(100svh - 360px);
-    min-height: 260px;
     border-radius: 24px;
   }
   .footer {
