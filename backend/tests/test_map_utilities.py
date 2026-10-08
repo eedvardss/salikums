@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, UTC
 
 import pytest
 from fastapi import FastAPI
@@ -148,7 +148,7 @@ def test_fresh_verified_snapshot_survives_restart_without_network(isolated_snaps
 
 def test_expired_verified_snapshot_is_explicitly_stale_on_source_failure(isolated_snapshots):
     original = utilities.parse_tariffs(_tariff_html())
-    original["source"]["fetchedAt"] = (datetime.now(timezone.utc) - timedelta(hours=7)).isoformat()
+    original["source"]["fetchedAt"] = (datetime.now(UTC) - timedelta(hours=7)).isoformat()
     utilities._write_snapshot("tariffs", original)
     def offline():
         raise TimeoutError("Test network unavailable")
@@ -161,7 +161,7 @@ def test_expired_verified_snapshot_is_explicitly_stale_on_source_failure(isolate
 
 def test_snapshots_older_than_24h_cannot_be_an_unbounded_fallback(isolated_snapshots):
     old = utilities.parse_tariffs(_tariff_html())
-    old["source"]["fetchedAt"] = (datetime.now(timezone.utc) - timedelta(hours=25)).isoformat()
+    old["source"]["fetchedAt"] = (datetime.now(UTC) - timedelta(hours=25)).isoformat()
     utilities._write_snapshot("tariffs", old)
     def offline():
         raise TimeoutError("Test network unavailable")

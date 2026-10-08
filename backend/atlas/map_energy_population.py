@@ -4,6 +4,7 @@ The map serving path reads prepared GeoJSON; it never fetches the upstream feeds
 Certificates for a building part or a proposed building must not colour a whole
 existing building. CSP confidentiality buckets must not become exact counts.
 """
+
 from collections import Counter, defaultdict
 from contextlib import closing
 import csv
@@ -13,20 +14,29 @@ import math
 from pathlib import Path
 import re
 import sqlite3
-import tempfile
 
 from pyproj import Transformer
 from shapely import from_wkb
 from shapely.geometry import mapping, shape
 from shapely.ops import transform, unary_union
 
+from .map_cache import encode_snapshot, write_atomic
+
 ENERGY_SOURCE = "https://data.gov.lv/dati/lv/dataset/bis_ygdi8jmgg-bneuijz7wiwq"
 OBJECT_SOURCE = "https://data.gov.lv/dati/lv/dataset/bis_qbgz6cjn6lns86_-5svncq"
 CADASTRE_SOURCE = "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
 POPULATION_SOURCE = "https://stat.gov.lv/en/statistics-themes/population/population/maps/k132-population-experimental-statistics"
-WHOLE_BUILDINGS = frozenset(("Visa ēka", "Dzīvojamā ēka", "Nedzīvojamā ēka",
-    "Esoša ēka, kura ir lietošanā", "Esoša ēka pēc renovācijas",
-    "Esoša ēka (bez ilgtermiņa lietošanas datiem)", "Liela publiska sektora ēkas"))
+WHOLE_BUILDINGS = frozenset(
+    (
+        "Visa ēka",
+        "Dzīvojamā ēka",
+        "Nedzīvojamā ēka",
+        "Esoša ēka, kura ir lietošanā",
+        "Esoša ēka pēc renovācijas",
+        "Esoša ēka (bez ilgtermiņa lietošanas datiem)",
+        "Liela publiska sektora ēkas",
+    )
+)
 ENERGY_CLASSES = frozenset(("A+", "A", "B", "C", "D", "E", "F"))
 TO_WGS84 = Transformer.from_crs(3857, 4326, always_xy=True).transform
 LATVIA_BOUNDS = (20.8, 55.6, 28.4, 58.2)
@@ -66,8 +76,7 @@ def _geometry(geom):
         raise ValueError("Invalid polygon geometry")
     w, s, e, n = geom.bounds
     if not all(math.isfinite(x) for x in (w, s, e, n)) or not (
-        LATVIA_BOUNDS[0] <= w <= e <= LATVIA_BOUNDS[2]
-        and LATVIA_BOUNDS[1] <= s <= n <= LATVIA_BOUNDS[3]
+        LATVIA_BOUNDS[0] <= w <= e <= LATVIA_BOUNDS[2] and LATVIA_BOUNDS[1] <= s <= n <= LATVIA_BOUNDS[3]
     ):
         raise ValueError("Geometry outside Latvia")
 
@@ -87,32 +96,54 @@ def _collection(features, source, **metadata):
     for f in features:
         w, s, e, n = shape(f["geometry"]).bounds
         bounds = [min(bounds[0], w), min(bounds[1], s), max(bounds[2], e), max(bounds[3], n)]
-    return {"type": "FeatureCollection", "features": features, "metadata": {
-        "source": source, "count": len(features), "bounds": bounds, **metadata}}
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+        "metadata": {"source": source, "count": len(features), "bounds": bounds, **metadata},
+    }
 
 
 def building_energy_collection(energy_stream, object_stream, cadastre_path, source, today=None):
     """Latest current non-temporary whole-building certificate, exact VZD join."""
     today = today or date.today()
     links = defaultdict(set)
-    for row in _rows(object_stream, {"Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums"}):
+    for row in _rows(
+        object_stream, {"Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums"}
+    ):
         document = _text(row["Energosertifikata_numurs"])
         links[document].add((_text(row["Kadastra_objekta_veids"]), _text(row["Kadastra_objekta_apzimejums"])))
     excluded = Counter()
     candidates = defaultdict(dict)
     conflicts = set()
-    required = {"Dokumenta_numurs", "Dokumenta_veids", "Statuss", "Izdosanas_datums",
-        "Deriguma_termins", "Objekta_veids", "Objektu_identificejosie_kadastra_apzimejumi",
-        "Ekas_energoefektivitates_klase", "Energoefektivitates_novertesanas_veids"}
+    required = {
+        "Dokumenta_numurs",
+        "Dokumenta_veids",
+        "Statuss",
+        "Izdosanas_datums",
+        "Deriguma_termins",
+        "Objekta_veids",
+        "Objektu_identificejosie_kadastra_apzimejumi",
+        "Ekas_energoefektivitates_klase",
+        "Energoefektivitates_novertesanas_veids",
+    }
     scanned = 0
     for row in _rows(energy_stream, required):
         scanned += 1
         issued, expiry = _date(row["Izdosanas_datums"]), _date(row["Deriguma_termins"])
-        if row["Statuss"].casefold() != "ir spēkā" or not expiry or expiry < today or not issued or issued > today:
+        if (
+            row["Statuss"].casefold() != "ir spēkā"
+            or not expiry
+            or expiry < today
+            or not issued
+            or issued > today
+        ):
             excluded["notCurrent"] += 1
             continue
         document_type = _text(row["Dokumenta_veids"])
-        if "pagaidu" in document_type.casefold() or "projekt" in row["Energoefektivitates_novertesanas_veids"].casefold():
+        if (
+            "pagaidu" in document_type.casefold()
+            or "projekt" in row["Energoefektivitates_novertesanas_veids"].casefold()
+        ):
             excluded["temporaryOrDesign"] += 1
             continue
         if row["Objekta_veids"] not in WHOLE_BUILDINGS:
@@ -125,16 +156,24 @@ def building_energy_collection(energy_stream, object_stream, cadastre_path, sour
         document = _text(row["Dokumenta_numurs"])
         relations = links.get(document, set())
         ids = {ident for kind, ident in relations if kind == "Ēka" and re.fullmatch(r"\d{14}", ident)}
-        declared = {v.strip() for v in row["Objektu_identificejosie_kadastra_apzimejumi"].split(";") if re.fullmatch(r"\d{14}", v.strip())}
+        declared = {
+            v.strip()
+            for v in row["Objektu_identificejosie_kadastra_apzimejumi"].split(";")
+            if re.fullmatch(r"\d{14}", v.strip())
+        }
         if len(ids) != 1 or ids != declared or any(kind == "Telpu grupa" for kind, _ in relations):
             excluded["ambiguousBuildingRelation"] += 1
             continue
         reference = next(iter(ids))
         facts = {
-            "cadastralReference": reference, "energyClass": energy_class,
-            "documentNumber": document, "documentType": document_type,
-            "sourceStatus": _text(row["Statuss"]), "validity": "current",
-            "issuedAt": issued.isoformat(), "expiresAt": expiry.isoformat(),
+            "cadastralReference": reference,
+            "energyClass": energy_class,
+            "documentNumber": document,
+            "documentType": document_type,
+            "sourceStatus": _text(row["Statuss"]),
+            "validity": "current",
+            "issuedAt": issued.isoformat(),
+            "expiresAt": expiry.isoformat(),
             "assessmentType": _text(row.get("Novertejuma_veids")),
             "assessmentPurpose": _text(row["Energoefektivitates_novertesanas_veids"]),
             "buildingType": _text(row.get("Ekas_veids")),
@@ -159,7 +198,9 @@ def building_energy_collection(energy_stream, object_stream, cadastre_path, sour
                 continue
             available.sort(key=lambda r: (r["issuedAt"], r["documentNumber"]), reverse=True)
             facts = available[0]
-            raw = db.execute("SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)).fetchall()
+            raw = db.execute(
+                "SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)
+            ).fetchall()
             if not raw:
                 excluded["missingFootprint"] += 1
                 continue
@@ -167,16 +208,37 @@ def building_energy_collection(energy_stream, object_stream, cadastre_path, sour
             geom = transform(TO_WGS84, unary_union([from_wkb(r[0]) for r in raw]))
             geometry = _geometry(geom)
             ident = "energy:" + reference
-            properties = {"id": ident, "kind": "buildingEnergy", "title": facts["address"] or "Ēka " + reference,
-                **facts, "certificateCount": len(available)}
-            features.append({"type": "Feature", "id": ident, "geometry": geometry,
-                "properties": {k: v for k, v in properties.items() if v is not None and v != ""}})
+            properties = {
+                "id": ident,
+                "kind": "buildingEnergy",
+                "title": facts["address"] or "Ēka " + reference,
+                **facts,
+                "certificateCount": len(available),
+            }
+            features.append(
+                {
+                    "type": "Feature",
+                    "id": ident,
+                    "geometry": geometry,
+                    "properties": {k: v for k, v in properties.items() if v is not None and v != ""},
+                }
+            )
         geometry_generation = dict(db.execute("SELECT key,value FROM metadata")).get("generation")
-    return _collection(features, source, asOf=today.isoformat(), inputRows=scanned,
-        excluded=dict(excluded), coverage="Ēkas ar spēkā esošu visas ēkas energosertifikātu un precīzu kadastra sakritību.",
-        geometrySource={"publisher": "Valsts zemes dienests", "url": CADASTRE_SOURCE,
-            "licence": "CC BY 4.0", "generation": geometry_generation},
-        note="Pagaidu, projektēšanas, ēkas daļas, neskaidri un spēku zaudējuši sertifikāti nav iekrāsoti. Krāsojums rāda jaunāko atbilstošo sertifikātu, nevis pašreizējo rēķinu vai faktisko patēriņu.")
+    return _collection(
+        features,
+        source,
+        asOf=today.isoformat(),
+        inputRows=scanned,
+        excluded=dict(excluded),
+        coverage="Ēkas ar spēkā esošu visas ēkas energosertifikātu un precīzu kadastra sakritību.",
+        geometrySource={
+            "publisher": "Valsts zemes dienests",
+            "url": CADASTRE_SOURCE,
+            "licence": "CC BY 4.0",
+            "generation": geometry_generation,
+        },
+        note="Pagaidu, projektēšanas, ēkas daļas, neskaidri un spēku zaudējuši sertifikāti nav iekrāsoti. Krāsojums rāda jaunāko atbilstošo sertifikātu, nevis pašreizējo rēķinu vai faktisko patēriņu.",
+    )
 
 
 def population_density_collection(payload, spatial_metadata, source):
@@ -184,21 +246,25 @@ def population_density_collection(payload, spatial_metadata, source):
     if spatial_metadata.get("su_id") != "20" or "1 km" not in spatial_metadata.get("name", ""):
         raise ValueError("Expected the official 1 km population grid")
     arrays = [payload.get(k) for k in ("codes", "geoms", "data")]
-    if not all(isinstance(a, list) for a in arrays) or len({len(a) for a in arrays}) != 1 or len(arrays[0]) > 100_000:
+    if (
+        not all(isinstance(a, list) for a in arrays)
+        or len({len(a) for a in arrays}) != 1
+        or len(arrays[0]) > 100_000
+    ):
         raise ValueError("Mismatched or oversized population arrays")
     period = source.get("referenceDate", "")
     if not _date(period):
         raise ValueError("Missing population reference date")
     features, seen = [], set()
     suppressed_count = 0
-    for code, raw_geometry, raw_value in zip(*arrays):
+    for code, raw_geometry, raw_value in zip(*arrays, strict=False):
         if not isinstance(code, str) or not re.fullmatch(r"1kmX\d{3,4}Y\d{3,4}", code) or code in seen:
             raise ValueError("Invalid or duplicate population grid identity")
         seen.add(code)
         if not re.fullmatch(r"\d+", str(raw_value)):
             raise ValueError("Unexpected population value; refusing to coerce missing data")
         value = int(raw_value)
-        if value > 100_000 or 0 < value <= 10 and value != 5:
+        if value > 100_000 or (0 < value <= 10 and value != 5):
             raise ValueError("Population confidentiality rule changed")
         geometry = _geometry(shape(json.loads(raw_geometry)))
         if geometry["type"] != "Polygon":
@@ -208,35 +274,41 @@ def population_density_collection(payload, spatial_metadata, source):
         label = "1–10" if suppressed else str(value)
         suppressed_count += int(suppressed)
         ident = "population:" + code
-        props = {"id": ident, "kind": "populationDensity", "title": label + " iedzīvotāji · 1 km²",
-            "gridCode": code, "referenceDate": period, "year": int(period[:4]),
-            "populationLabel": label, "populationLow": low, "populationHigh": high,
-            "densityLabel": label + " iedz./km²", "densityLow": low, "densityHigh": high,
-            "suppressed": suppressed, "cellKm2": 1, "experimental": True}
+        props = {
+            "id": ident,
+            "kind": "populationDensity",
+            "title": label + " iedzīvotāji · 1 km²",
+            "gridCode": code,
+            "referenceDate": period,
+            "year": int(period[:4]),
+            "populationLabel": label,
+            "populationLow": low,
+            "populationHigh": high,
+            "densityLabel": label + " iedz./km²",
+            "densityLow": low,
+            "densityHigh": high,
+            "suppressed": suppressed,
+            "cellKm2": 1,
+            "experimental": True,
+        }
         if not suppressed:
             props["population"] = value
             props["densityPerKm2"] = value
         features.append({"type": "Feature", "id": ident, "geometry": geometry, "properties": props})
-    return _collection(features, source, year=int(period[:4]), resolutionMeters=1000,
-        suppressedCount=suppressed_count, totalSourceGridCells=int(payload["cnt"]),
+    return _collection(
+        features,
+        source,
+        year=int(period[:4]),
+        resolutionMeters=1000,
+        suppressedCount=suppressed_count,
+        totalSourceGridCells=int(payload["cnt"]),
         coverage="CSP publicētās 1 km² režģa šūnas ar iedzīvotāju skaitu; eksperimentālā statistika.",
-        note="1–10 iedzīvotāji avotā aizstāti ar 5; šeit saglabāts intervāls. Neiekrāsota šūna nav apgalvojums par nulli. Šūnas nenorāda iedzīvotāju precīzas adreses vai cilvēku plūsmu.")
+        note="1–10 iedzīvotāji avotā aizstāti ar 5; šeit saglabāts intervāls. Neiekrāsota šūna nav apgalvojums par nulli. Šūnas nenorāda iedzīvotāju precīzas adreses vai cilvēku plūsmu.",
+    )
 
 
 def publish(collection, path):
     """Replace only a fully validated snapshot; a failed refresh keeps old data."""
-    raw = json.dumps(collection, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
-    if len(raw) > 80 * 1024 * 1024:
-        raise ValueError("Snapshot size budget exceeded")
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temp = None
-    try:
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as stream:
-            temp = Path(stream.name)
-            stream.write(raw)
-        temp.replace(path)
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+    raw = encode_snapshot(collection, 80 * 1024 * 1024, "Snapshot size budget exceeded")
+    write_atomic(path, raw)
     return {"path": str(path), "count": collection["metadata"]["count"], "bytes": len(raw)}

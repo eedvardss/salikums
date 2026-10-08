@@ -114,7 +114,7 @@ def test_failed_requests_are_retryable():
 
 
 def test_cache_byte_limit_and_expiry(monkeypatch):
-    monkeypatch.setattr(nature,'_CACHE_BYTES',6)
+    monkeypatch.setattr(nature._CACHE,'max_bytes',6)
     nature._cached('a',lambda:b'aaaa');nature._cached('b',lambda:b'bbbb')
     assert list(nature._CACHE)==['b']
     nature._CACHE['b']=(time.monotonic()-1,b'old')
@@ -122,8 +122,10 @@ def test_cache_byte_limit_and_expiry(monkeypatch):
 
 
 def test_redirects_are_rejected():
+    from urllib.request import HTTPRedirectHandler
+    handler=next(h for h in nature._HTTP.handlers if isinstance(h,HTTPRedirectHandler))
     with pytest.raises(ValueError):
-        nature._NoRedirect().redirect_request(None,None,302,'',{},'https://untrusted.example')
+        handler.redirect_request(None,None,302,'',{},'https://untrusted.example')
 
 
 def test_national_overview_is_cached_paginated_and_geometry_only(monkeypatch):

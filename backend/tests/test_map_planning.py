@@ -8,6 +8,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
+from urllib.request import HTTPRedirectHandler
 from atlas import map_planning as planning
 
 
@@ -108,11 +109,12 @@ def test_singleflight_and_retry():
 
 
 def test_response_size_and_redirect_bounds(monkeypatch):
+    handler = next(h for h in planning._HTTP.handlers if isinstance(h, HTTPRedirectHandler))
+    with pytest.raises(ValueError): handler.redirect_request(None, None, 302, '', {}, 'https://unexpected.example')
     class Source:
         def open(self, *a, **kw): return BytesIO(b'a' * (planning._MAX_BYTES + 1))
     monkeypatch.setattr(planning, '_HTTP', Source())
     with pytest.raises(ValueError): planning._download(planning._ENDPOINT)
-    with pytest.raises(ValueError): planning._NoRedirect().redirect_request(None, None, 302, '', {}, 'https://unexpected.example')
 
 
 def test_prepared_country_tiles_preserve_native_resolution_and_survive_restart(client, monkeypatch):

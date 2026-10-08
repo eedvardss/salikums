@@ -6,7 +6,7 @@ import pytest
 from shapely.geometry import box
 
 from atlas import warm_map_vectors as warmer
-from atlas.map_vector_store import VectorStore, publish_snapshot
+from atlas.map_vector_store import VectorStore, prepared_manifest, publish_snapshot
 
 
 class InlinePool:
@@ -51,4 +51,4 @@ def test_actual_persisted_tiles_publish_complete_ready_marker(tmp_path, monkeypa
     tiles = list((tmp_path / 'source-tiles' / result['generation']).rglob('*.mvt.gz'))
     assert result['complete'] and result['tiles'] == len(tiles) == 4
     assert all(tile.stat().st_size > 0 for tile in tiles)
-    assert warmer.prepared_manifest(store)['available'] is True
+    assert prepared_manifest(store)['available'] is True

@@ -125,14 +125,14 @@ def test_tileset_embeds_several_levels_and_skips_empty_children(monkeypatch):
 
 
 def test_overview_is_a_small_valid_b3dm_covering_the_scene(monkeypatch):
-    scene, node, geometry, texture, schema = sample()
+    scene, node, _geometry, texture, schema = sample()
     # A flat 2-triangle quad plus a tall box edge so heights vary.
     quad = array("f", [0, 0, 0, 40, 0, 0, 0, 40, 0, 40, 0, 0, 40, 40, 5, 0, 40, 0])
     uvs = array("f", [0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1])
     payload = struct.pack("<II", 6, 1) + quad.tobytes() + uvs.tobytes() + bytes(16)
     monkeypatch.setattr(r, "photo_texture", lambda *a: None)
     data = r.make_overview(scene, node, [(node, payload, texture)], schema)
-    feature, doc, binary = unpack(data)
+    _feature, doc, _binary = unpack(data)
     assert doc["accessors"][2]["count"] % 3 == 0 and doc["accessors"][2]["count"] > 0
     assert doc["images"][0]["mimeType"] == "image/jpeg"
 

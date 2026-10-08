@@ -7,17 +7,19 @@ kept on disk (and in memory), and served from this machine. Only the fixed
 upstream host and validated path shapes are reachable; this is not a proxy.
 OpenFreeMap is open data: https://openfreemap.org/ (OSM, OpenMapTiles).
 """
-from collections import OrderedDict
+
 from pathlib import Path
 import gzip
 import json
-import os
 import re
 import threading
 import time
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
+
+from .map_cache import ByteLRU, write_atomic
+from .map_tiles import valid_tile
 
 try:
     import httpx
@@ -45,33 +47,14 @@ _client = (
 _SLOTS = threading.BoundedSemaphore(16)
 _FLIGHTS: dict[str, threading.Event] = {}
 _LOCK = threading.Lock()
-_MEMORY: OrderedDict[str, bytes] = OrderedDict()
-_MEMORY_BYTES = 0
-_MEMORY_LIMIT = 192 * 1024**2
+_MEMORY = ByteLRU(max_bytes=192 * 1024**2)
 _META: dict[str, tuple[float, object]] = {}
 _FRESH = 3600
 IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
-DAY = {"Cache-Control": "public, max-age=86400, stale-while-revalidate=604800", "X-Content-Type-Options": "nosniff"}
-
-
-def _remember(key, body):
-    global _MEMORY_BYTES
-    with _LOCK:
-        old = _MEMORY.pop(key, None)
-        if old is not None:
-            _MEMORY_BYTES -= len(old)
-        _MEMORY[key] = body
-        _MEMORY_BYTES += len(body)
-        while _MEMORY_BYTES > _MEMORY_LIMIT and _MEMORY:
-            _MEMORY_BYTES -= len(_MEMORY.popitem(last=False)[1])
-
-
-def _recall(key):
-    with _LOCK:
-        body = _MEMORY.get(key)
-        if body is not None:
-            _MEMORY.move_to_end(key)
-        return body
+DAY = {
+    "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+    "X-Content-Type-Options": "nosniff",
+}
 
 
 def _upstream(path):
@@ -90,13 +73,13 @@ def _upstream(path):
 def cached_file(key, path, compress=False):
     """Bytes for a fixed upstream path, persisted (gzip-compressed on disk when
     `compress`), or None when the source has no such resource."""
-    memory = _recall(key)
+    memory = _MEMORY.get(key)
     if memory is not None:
         return memory
     file = ROOT / key
     try:
         body = file.read_bytes()
-        _remember(key, body)
+        _MEMORY.put(key, body)
         return body
     except FileNotFoundError:
         pass
@@ -110,18 +93,15 @@ def cached_file(key, path, compress=False):
         try:
             return file.read_bytes()
         except FileNotFoundError:
-            raise RuntimeError("basemap resource unavailable")
+            raise RuntimeError("basemap resource unavailable") from None
     try:
         body, _ = _upstream(path)
         if body is None:
             return None
         if compress:
             body = gzip.compress(body, compresslevel=6, mtime=0)
-        file.parent.mkdir(parents=True, exist_ok=True)
-        tmp = file.with_suffix(file.suffix + f".{threading.get_ident()}.tmp")
-        tmp.write_bytes(body)
-        os.replace(tmp, file)
-        _remember(key, body)
+        write_atomic(file, body)
+        _MEMORY.put(key, body)
         return body
     finally:
         with _LOCK:
@@ -180,11 +160,18 @@ def local_style():
                 **({"bounds": tilejson["bounds"]} if tilejson.get("bounds") else {}),
             }
         elif source.get("type") == "raster":
-            source["tiles"] = [re.sub(r"^https://tiles\.openfreemap\.org/natural_earth/", f"{LOCAL}/ne/", t) for t in source["tiles"]]
+            source["tiles"] = [
+                re.sub(r"^https://tiles\.openfreemap\.org/natural_earth/", f"{LOCAL}/ne/", t)
+                for t in source["tiles"]
+            ]
     if style.get("sprite"):
-        style["sprite"] = re.sub(r"^https://tiles\.openfreemap\.org/sprites/", f"{LOCAL}/sprite/", style["sprite"])
+        style["sprite"] = re.sub(
+            r"^https://tiles\.openfreemap\.org/sprites/", f"{LOCAL}/sprite/", style["sprite"]
+        )
     if style.get("glyphs"):
-        style["glyphs"] = re.sub(r"^https://tiles\.openfreemap\.org/fonts/", f"{LOCAL}/fonts/", style["glyphs"])
+        style["glyphs"] = re.sub(
+            r"^https://tiles\.openfreemap\.org/fonts/", f"{LOCAL}/fonts/", style["glyphs"]
+        )
     return style, version
 
 
@@ -194,25 +181,33 @@ def style():
         document, _ = local_style()
     except Exception as exc:
         raise HTTPException(502, "Kartes fons pagaidām nav pieejams") from exc
-    return Response(json.dumps(document, separators=(",", ":")), media_type="application/json", headers={"Cache-Control": "no-cache"})
+    return Response(
+        json.dumps(document, separators=(",", ":")),
+        media_type="application/json",
+        headers={"Cache-Control": "no-cache"},
+    )
 
 
 @router.get("/tiles/{version}/{z}/{x}/{y}.pbf")
 def tile(version: str, z: int, x: int, y: int):
-    if not re.fullmatch(r"[0-9A-Za-z_]{4,40}", version) or not 0 <= z <= MAX_ZOOM or not (0 <= x < 2**z and 0 <= y < 2**z):
+    if not re.fullmatch(r"[0-9A-Za-z_]{4,40}", version) or not valid_tile(z, x, y, 0, MAX_ZOOM):
         raise HTTPException(404)
     try:
-        body = cached_file(f"tiles/{version}/{z}/{x}/{y}.pbf", f"{PLANET_PATH}/{version}/{z}/{x}/{y}.pbf", compress=True)
+        body = cached_file(
+            f"tiles/{version}/{z}/{x}/{y}.pbf", f"{PLANET_PATH}/{version}/{z}/{x}/{y}.pbf", compress=True
+        )
     except Exception as exc:
         raise HTTPException(502, "Kartes fragments pagaidām nav pieejams") from exc
     if body is None:
         raise HTTPException(404)
-    return Response(body, media_type="application/x-protobuf", headers={**IMMUTABLE, "Content-Encoding": "gzip"})
+    return Response(
+        body, media_type="application/x-protobuf", headers={**IMMUTABLE, "Content-Encoding": "gzip"}
+    )
 
 
 @router.get("/ne/ne2sr/{z}/{x}/{y}.png")
 def relief(z: int, x: int, y: int):
-    if not 0 <= z <= 6 or not (0 <= x < 2**z and 0 <= y < 2**z):
+    if not valid_tile(z, x, y, 0, 6):
         raise HTTPException(404)
     try:
         body = cached_file(f"ne/{z}/{x}/{y}.png", f"/natural_earth/ne2sr/{z}/{x}/{y}.png")
@@ -235,12 +230,16 @@ def sprite(name: str, file: str):
         raise HTTPException(502) from exc
     if body is None:
         raise HTTPException(404)
-    return Response(body, media_type="application/json" if match.group(2) == "json" else "image/png", headers=DAY)
+    return Response(
+        body, media_type="application/json" if match.group(2) == "json" else "image/png", headers=DAY
+    )
 
 
 @router.get("/fonts/{fontstack}/{range_}.pbf")
 def glyphs(fontstack: str, range_: str):
-    if not re.fullmatch(r"[A-Za-z0-9 %,+\-_]{1,120}", fontstack) or not re.fullmatch(r"[0-9]{1,6}-[0-9]{1,6}", range_):
+    if not re.fullmatch(r"[A-Za-z0-9 %,+\-_]{1,120}", fontstack) or not re.fullmatch(
+        r"[0-9]{1,6}-[0-9]{1,6}", range_
+    ):
         raise HTTPException(404)
     key = f"fonts/{fontstack}/{range_}.pbf"
     try:

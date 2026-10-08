@@ -80,7 +80,7 @@ def test_inverse_projection_preserves_source_location(monkeypatch):
     for px, py in ((1, 1), (32, 210), (128, 128), (230, 22), (254, 254)):
         native = imagery._TO_NATIVE.transform(west + (px + .5) * step, north - (py + .5) * step)
         actual, expected = output.getpixel((px, py)), color(*native)
-        assert all(abs(a - b) <= 2 for a, b in zip(actual, expected)), (actual, expected)
+        assert all(abs(a - b) <= 2 for a, b in zip(actual, expected, strict=False)), (actual, expected)
 
 
 def test_upstream_failure_is_not_cached_as_empty(monkeypatch):
@@ -117,7 +117,7 @@ def test_cache_has_byte_and_entry_limits():
     assert cache.get("b") == b"456"
     cache.put("empty1", b"")
     cache.put("empty2", b"")
-    assert len(cache.items) == 2
+    assert len(cache) == 2
     assert cache.get("b") is None
 
 

@@ -1,5 +1,4 @@
 from datetime import date
-import pytest
 from atlas import map_market as market
 
 TODAY = date(2026, 10, 2)
@@ -16,7 +15,7 @@ def summarize(rows, kind='land'):
 
 def test_whole_same_use_unique_sale_sample_and_median():
     rows = [land(n) for n in range(1, 6)]
-    result = summarize(rows + [land(1), land(6, ParShareParts='1', ParNrOfShares='2'), land(7, ParCount=2), land(8, PurCode='0101')])
+    result = summarize([*rows, land(1), land(6, ParShareParts='1', ParNrOfShares='2'), land(7, ParCount=2), land(8, PurCode='0101')])
     assert result['count'] == 5
     assert result['statistics']['medianPriceM2'] == 13
     assert result['statistics']['middleHalfLowM2'] == 12

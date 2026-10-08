@@ -3,14 +3,13 @@
 The importer is separate from request handlers. No source is fetched on pan/zoom.
 Only publisher geometry is used: GTFS without shapes remains a stop-only layer.
 """
+
 from collections import Counter, defaultdict
 import csv
 from datetime import datetime
 import hashlib
 import io
-import json
 import math
-import os
 from pathlib import Path
 import re
 import sqlite3
@@ -23,6 +22,7 @@ from shapely import from_wkb
 from shapely.geometry import LineString, mapping
 from shapely.ops import transform
 
+from .map_cache import encode_snapshot, write_atomic
 from .map_mobility import collection, coordinates, feature, now, text
 
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "map-community"
@@ -30,10 +30,16 @@ KINDS = {"cycling", "shelters", "regionalBuses", "trains"}
 MAX_BYTES = 120 * 1024 * 1024
 MAX_EXPANDED = 512 * 1024 * 1024
 CYCLING_TYPES = {
-    "Atdalīti gājēju un velosipēdu ceļi", "Dalīti gājēju un velosipēdu ceļi",
-    "Kopīgi gājēju un velosipēdu ceļi", "Kopīgs sab.transp. un velosatiksmes savienojums",
-    "Rekomendējošās velojoslas", "Velo maršruts", "Veloinfrastruktūru savienojošs maršruts",
-    "Velojosla", "Velojoslas", "Velosipēdu ceļi",
+    "Atdalīti gājēju un velosipēdu ceļi",
+    "Dalīti gājēju un velosipēdu ceļi",
+    "Kopīgi gājēju un velosipēdu ceļi",
+    "Kopīgs sab.transp. un velosatiksmes savienojums",
+    "Rekomendējošās velojoslas",
+    "Velo maršruts",
+    "Veloinfrastruktūru savienojošs maršruts",
+    "Velojosla",
+    "Velojoslas",
+    "Velosipēdu ceļi",
 }
 
 
@@ -42,8 +48,10 @@ def source_metadata(raw, catalog, resource, fetched_at=None, last_modified=None)
         "publisher": catalog["organization"]["title"],
         "url": "https://data.gov.lv/dati/lv/dataset/" + catalog["name"],
         "licence": catalog["license_id"],
-        "resourceUrl": resource["url"], "resourceName": text(resource.get("name")),
-        "fetchedAt": fetched_at or now(), "sha256": hashlib.sha256(raw).hexdigest(),
+        "resourceUrl": resource["url"],
+        "resourceName": text(resource.get("name")),
+        "fetchedAt": fetched_at or now(),
+        "sha256": hashlib.sha256(raw).hexdigest(),
     }
     # Catalog resource creation can predate a changing feed by years; it is not
     # a publication date for the downloaded bytes.
@@ -63,16 +71,27 @@ def _bounds(features):
         else:
             for child in value:
                 visit(child)
+
     for item in features:
         visit(item["geometry"]["coordinates"])
-    return [min(p[0] for p in points), min(p[1] for p in points),
-            max(p[0] for p in points), max(p[1] for p in points)]
+    return [
+        min(p[0] for p in points),
+        min(p[1] for p in points),
+        max(p[0] for p in points),
+        max(p[1] for p in points),
+    ]
 
 
 def _geometry(geom, srid):
     if srid not in {3059, 4326}:
         raise ValueError("Unsupported source CRS")
-    if geom.is_empty or geom.geom_type not in {"Point", "LineString", "MultiLineString", "Polygon", "MultiPolygon"}:
+    if geom.is_empty or geom.geom_type not in {
+        "Point",
+        "LineString",
+        "MultiLineString",
+        "Polygon",
+        "MultiPolygon",
+    }:
         raise ValueError("Empty or unsupported source geometry")
     if srid != 4326:
         geom = transform(Transformer.from_crs(srid, 4326, always_xy=True).transform, geom)
@@ -82,6 +101,7 @@ def _geometry(geom, srid):
         if value and isinstance(value[0], (int, float)):
             return coordinates(*value[:2])
         return [rounded(child) for child in value]
+
     return {"type": raw["type"], "coordinates": rounded(raw["coordinates"])}
 
 
@@ -98,7 +118,7 @@ def _gpkg_geometry(blob, srid):
     endian = "<" if flags & 1 else ">"
     if struct.unpack(endian + "i", blob[4:8])[0] != srid:
         raise ValueError("Conflicting GeoPackage CRS")
-    return from_wkb(blob[8 + sizes[envelope]:])
+    return from_wkb(blob[8 + sizes[envelope] :])
 
 
 def gpkg_rows(raw):
@@ -142,14 +162,28 @@ def cycling_collection(raw, source):
             raise ValueError("Duplicate cycling identifier")
         seen.add(ident)
         infrastructure = text(row.get("veloinfra"))
-        status = ("planned" if infrastructure == "Plānotā veloinfrastruktūra" else
-                  "existing" if infrastructure in CYCLING_TYPES else "unknown")
+        status = (
+            "planned"
+            if infrastructure == "Plānotā veloinfrastruktūra"
+            else "existing"
+            if infrastructure in CYCLING_TYPES
+            else "unknown"
+        )
         statuses[status] += 1
         route_name = text(row.get("nosaukums"))
-        features.append(feature("cycling:" + ident, "cycling", geometry,
-            title=route_name or infrastructure or "Veloinfrastruktūra",
-            featureType="path", status=status, infrastructureType=infrastructure,
-            routeName=route_name, implementation=text(row.get("real_txt"))))
+        features.append(
+            feature(
+                "cycling:" + ident,
+                "cycling",
+                geometry,
+                title=route_name or infrastructure or "Veloinfrastruktūra",
+                featureType="path",
+                status=status,
+                infrastructureType=infrastructure,
+                routeName=route_name,
+                implementation=text(row.get("real_txt")),
+            )
+        )
     if not features:
         raise ValueError("Empty cycling snapshot")
     return collection(features, source, bounds=_bounds(features), coverage="Rīga", **dict(statuses))
@@ -174,12 +208,22 @@ def shelters_collection(entrances_raw, buildings_raw, source):
             raise ValueError("Duplicate shelter entrance")
         seen.add(ident)
         address = text(row.get("adrese"))
-        features.append(feature(ident, "shelters", geometry,
-            title=text(row.get("nosaukums")) or address or "Ieeja patvertnē",
-            featureType="entrance", address=address, neighbourhood=text(row.get("apkaime")),
-            cadastralId=text(row.get("kad_apz")), ownership=text(row.get("piederiba")),
-            capacity=_capacity(row.get("ietilpiba")), notes=text(row.get("piezimes")),
-            category="III kategorijas patvēruma vieta"))
+        features.append(
+            feature(
+                ident,
+                "shelters",
+                geometry,
+                title=text(row.get("nosaukums")) or address or "Ieeja patvertnē",
+                featureType="entrance",
+                address=address,
+                neighbourhood=text(row.get("apkaime")),
+                cadastralId=text(row.get("kad_apz")),
+                ownership=text(row.get("piederiba")),
+                capacity=_capacity(row.get("ietilpiba")),
+                notes=text(row.get("piezimes")),
+                category="III kategorijas patvēruma vieta",
+            )
+        )
     entrances = len(features)
     for row, geometry in gpkg_rows(buildings_raw):
         if geometry["type"] not in {"Polygon", "MultiPolygon"}:
@@ -190,13 +234,20 @@ def shelters_collection(entrances_raw, buildings_raw, source):
         seen.add(ident)
         # The building feed has only geometry and fid. Its fid is not an
         # entrance key; never attach another entrance's capacity by row order.
-        features.append(feature(ident, "shelters", geometry,
-            title="Ēka ar ieeju patvertnē", featureType="building"))
+        features.append(
+            feature(ident, "shelters", geometry, title="Ēka ar ieeju patvertnē", featureType="building")
+        )
     if not entrances or len(features) == entrances:
         raise ValueError("Incomplete shelter snapshot")
-    return collection(features, source, bounds=_bounds(features), coverage="Rīga",
-                      entrances=entrances, buildings=len(features) - entrances,
-                      capacityMeaning="Avotā norādītā plānotā ietilpība")
+    return collection(
+        features,
+        source,
+        bounds=_bounds(features),
+        coverage="Rīga",
+        entrances=entrances,
+        buildings=len(features) - entrances,
+        capacityMeaning="Avotā norādītā plānotā ietilpība",
+    )
 
 
 def gtfs_collection(raw, kind, source):
@@ -238,7 +289,11 @@ def gtfs_collection(raw, kind, source):
 
     def relevant(route):
         mode = int(route["route_type"])
-        return (mode == 3 or 700 <= mode <= 799) if kind == "regionalBuses" else (mode == 2 or 100 <= mode <= 199)
+        return (
+            (mode == 3 or 700 <= mode <= 799)
+            if kind == "regionalBuses"
+            else (mode == 2 or 100 <= mode <= 199)
+        )
 
     routes = {key: route for key, route in all_routes.items() if relevant(route)}
     all_trips = indexed("trips.txt", "trip_id", {"route_id"})
@@ -258,7 +313,9 @@ def gtfs_collection(raw, kind, source):
     wanted_shapes = set().union(*route_shapes.values()) if route_shapes else set()
     shape_points = defaultdict(dict)
     if "shapes.txt" in names:
-        for row in rows("shapes.txt", {"shape_id", "shape_pt_sequence", "shape_pt_lon", "shape_pt_lat"}, 5000000):
+        for row in rows(
+            "shapes.txt", {"shape_id", "shape_pt_sequence", "shape_pt_lon", "shape_pt_lat"}, 5000000
+        ):
             if row["shape_id"] not in wanted_shapes:
                 continue
             sequence = int(row["shape_pt_sequence"])
@@ -294,27 +351,47 @@ def gtfs_collection(raw, kind, source):
             number, name = text(route.get("route_short_name")), text(route["route_long_name"])
             agency = agencies.get(route.get("agency_id"), {}).get("agency_name", default_agency)
             title = " · ".join(filter(None, [number, name]))
-            features.append(feature("route:" + rid, kind,
-                {"type": "MultiLineString", "coordinates": route_paths}, title=title,
-                featureType="route", routeName=name, routeNumber=number,
-                routeType=route["route_type"], operator=text(agency)))
+            features.append(
+                feature(
+                    "route:" + rid,
+                    kind,
+                    {"type": "MultiLineString", "coordinates": route_paths},
+                    title=title,
+                    featureType="route",
+                    routeName=name,
+                    routeNumber=number,
+                    routeType=route["route_type"],
+                    operator=text(agency),
+                )
+            )
     for sid, rids in sorted(stop_routes.items()):
         stop = stops[sid]
-        served = [text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"])
-                  for rid in sorted(rids)]
+        served = [
+            text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"])
+            for rid in sorted(rids)
+        ]
         labels = sorted(set(served), key=lambda value: (len(value), value))
         # Preserve total count when a hub serves too many routes for a compact
         # map property. Details show this is a shortened list.
         shown = []
         for label in labels:
-            if len(" · ".join(shown + [label])) > 1500:
+            if len(" · ".join([*shown, label])) > 1500:
                 break
             shown.append(label)
-        features.append(feature("stop:" + sid, kind,
-            {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
-            title=text(stop["stop_name"]), featureType="stop", routes=" · ".join(shown),
-            routeCount=len(rids), routesTruncated=len(shown) < len(labels),
-            stopCode=text(stop.get("stop_code")), platform=text(stop.get("platform_code"))))
+        features.append(
+            feature(
+                "stop:" + sid,
+                kind,
+                {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
+                title=text(stop["stop_name"]),
+                featureType="stop",
+                routes=" · ".join(shown),
+                routeCount=len(rids),
+                routesTruncated=len(shown) < len(labels),
+                stopCode=text(stop.get("stop_code")),
+                platform=text(stop.get("platform_code")),
+            )
+        )
     if not stop_routes:
         raise ValueError("GTFS has no served stops")
     service_dates = []
@@ -327,11 +404,18 @@ def gtfs_collection(raw, kind, source):
             if row["exception_type"] == "1":
                 service_dates.append(datetime.strptime(row["date"], "%Y%m%d").date().isoformat())
     route_count = sum(item["properties"]["featureType"] == "route" for item in features)
-    return collection(features, source, bounds=_bounds(features), routes=len(routes),
-        routeGeometries=route_count, stops=len(stop_routes), coverage="Latvija",
+    return collection(
+        features,
+        source,
+        bounds=_bounds(features),
+        routes=len(routes),
+        routeGeometries=route_count,
+        stops=len(stop_routes),
+        coverage="Latvija",
         routeGeometry="GTFS shapes" if route_count else "Avotā nav maršrutu ģeometrijas; attēlotas pieturas",
         simplifiedToleranceDegrees=0.000025,
-        **({"serviceFrom": min(service_dates), "serviceUntil": max(service_dates)} if service_dates else {}))
+        **({"serviceFrom": min(service_dates), "serviceUntil": max(service_dates)} if service_dates else {}),
+    )
 
 
 def publish(snapshots, root=ROOT):
@@ -342,20 +426,6 @@ def publish(snapshots, root=ROOT):
             raise ValueError("Invalid community snapshot")
         if data.get("metadata", {}).get("count") != len(data["features"]):
             raise ValueError("Inconsistent snapshot count")
-        payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
-        if len(payload) > MAX_BYTES:
-            raise ValueError("Community snapshot too large")
-        payloads[kind] = payload
-    root.mkdir(parents=True, exist_ok=True)
+        payloads[kind] = encode_snapshot(data, MAX_BYTES, "Community snapshot too large")
     for kind, payload in payloads.items():
-        filename = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=root, suffix=".tmp", delete=False) as temp:
-                filename = temp.name
-                temp.write(payload)
-                temp.flush()
-                os.fsync(temp.fileno())
-            os.replace(filename, root / f"{kind}.geojson")
-        finally:
-            if filename and os.path.exists(filename):
-                os.unlink(filename)
+        write_atomic(root / f"{kind}.geojson", payload, durable=True)

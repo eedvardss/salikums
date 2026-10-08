@@ -1,6 +1,5 @@
 import io
 import json
-from pathlib import Path
 import sqlite3
 import struct
 import zipfile

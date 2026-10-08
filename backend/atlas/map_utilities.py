@@ -3,28 +3,31 @@
 Provider publications are fixed, anonymous URLs. No resident or apartment debt
 records are collected. Missing/ambiguous addresses never become zero debt.
 """
+
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO
 import json
 import logging
 import math
-import os
 from pathlib import Path
 import re
-import tempfile
 import threading
 import time
 import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pypdf import PdfReader
+
+from . import map_tariff_areas
+from .map_cache import no_redirect_opener, write_atomic
+from .map_tiles import parse_bbox
 
 router = APIRouter()
 TARIFF_PAGE = "https://www.sprk.gov.lv/lv/tarifi-9"
@@ -37,24 +40,23 @@ _STALE_TTL = 24 * 3600
 _RETRY_TTL = 10
 _CACHE_DIR = Path(__file__).resolve().parents[2] / ".runtime" / "utility-sources"
 _LOG = logging.getLogger(__name__)
+_PROVIDERS = {"tariffs": "SPRK", "rs": "Rīgas Siltums", "ru": "Rīgas ūdens"}
+_UNAVAILABLE = {"Cache-Control": "no-store", "Retry-After": "10"}
 _CACHE = {}
 _LOCKS = {key: threading.Lock() for key in ("tariffs", "rs", "ru")}
 _POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="utility-source")
 
 
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-_HTTP = build_opener(_NoRedirect())
+_HTTP = no_redirect_opener()
 
 
 def _fetch(url):
     host = urlsplit(url).hostname
     if urlsplit(url).scheme != "https" or host not in {"infogram.com", "www.rs.lv", "www.rigasudens.lv"}:
         raise ValueError("Unexpected source URL")
-    req = Request(url, headers={"User-Agent": "Salikums/1.0 public-map", "Accept": "text/html,application/pdf"})
+    req = Request(
+        url, headers={"User-Agent": "Salikums/1.0 public-map", "Accept": "text/html,application/pdf"}
+    )
     # A single bounded retry handles transient timeouts/5xx. Access denials,
     # redirects and other 4xx responses are never worked around or retried.
     for attempt in range(2):
@@ -76,7 +78,7 @@ def _fetch(url):
 
 
 def _now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _snapshot_age(value):
@@ -84,7 +86,7 @@ def _snapshot_age(value):
         fetched = datetime.fromisoformat(value["source"]["fetchedAt"])
         if fetched.tzinfo is None:
             return None
-        age = (datetime.now(timezone.utc) - fetched).total_seconds()
+        age = (datetime.now(UTC) - fetched).total_seconds()
         return age if 0 <= age <= _STALE_TTL else None
     except (KeyError, TypeError, ValueError):
         return None
@@ -114,18 +116,12 @@ def _read_snapshot(key):
 def _write_snapshot(key, value):
     # Only successfully fetched and parsed provider publications reach this path.
     # Atomic replacement avoids partial JSON during a concurrent app restart.
-    stage = None
     try:
-        _CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=_CACHE_DIR, suffix=".tmp", delete=False) as handle:
-            stage = Path(handle.name)
-            json.dump({"version": 1, "data": value}, handle, ensure_ascii=False)
-        os.replace(stage, _CACHE_DIR / f"{key}.json")
+        write_atomic(
+            _CACHE_DIR / f"{key}.json", json.dumps({"version": 1, "data": value}, ensure_ascii=False)
+        )
     except OSError as exc:
         _LOG.warning("Could not persist verified utility snapshot %s: %s", key, exc)
-    finally:
-        if stage and stage.exists():
-            stage.unlink(missing_ok=True)
 
 
 def _cached(key, loader):
@@ -208,20 +204,32 @@ def parse_tariffs(html):
                     if 55.5 <= lat <= 58.2 and 20.8 <= lng <= 28.4:
                         geometry = {"type": "Point", "coordinates": [lng, lat]}
                 record = {
-                    "id": f"heat-{len(records)}", "provider": provider,
-                    "territory": territory, "tariff": amount, "unit": "EUR/MWh",
+                    "id": f"heat-{len(records)}",
+                    "provider": provider,
+                    "territory": territory,
+                    "tariff": amount,
+                    "unit": "EUR/MWh",
                     "vat": "excluded" if "bez PVN" in _cell(row, 5) else "unspecified",
                     "title": territory + " · " + f"{amount:.2f}".replace(".", ",") + " €/MWh",
-                    "sourceUpdatedAt": updated, "sourceUrl": TARIFF_PAGE,
+                    "sourceUpdatedAt": updated,
+                    "sourceUrl": TARIFF_PAGE,
                     "decisionUrl": _safe_link(row[1].get("href")) if isinstance(row[1], dict) else None,
-                    "scope": "service-area", "geometry": geometry,
+                    "scope": "service-area",
+                    "geometry": geometry,
                 }
                 records.append(record)
     if not records or len(records) > 2000:
         raise ValueError("No valid tariff records")
-    return {"records": records, "source": {"name": "SPRK", "url": TARIFF_PAGE,
-            "updatedAt": updated, "fetchedAt": _now(),
-            "note": "Pakalpojuma teritorijas tarifs; punkts neapliecina konkrētas ēkas pieslēgumu centralizētajai apkurei."}}
+    return {
+        "records": records,
+        "source": {
+            "name": "SPRK",
+            "url": TARIFF_PAGE,
+            "updatedAt": updated,
+            "fetchedAt": _now(),
+            "note": "Pakalpojuma teritorijas tarifs; punkts neapliecina konkrētas ēkas pieslēgumu centralizētajai apkurei.",
+        },
+    }
 
 
 def _tariffs():
@@ -257,8 +265,12 @@ def _pdf_links(html, page, provider):
     for href, label in parsed.links:
         url = urljoin(page, unescape(href))
         path = urlsplit(url)
-        if (path.scheme != "https" or path.hostname != urlsplit(page).hostname
-                or not path.path.startswith("/sites/default/files/") or not path.path.lower().endswith(".pdf")):
+        if (
+            path.scheme != "https"
+            or path.hostname != urlsplit(page).hostname
+            or not path.path.startswith("/sites/default/files/")
+            or not path.path.lower().endswith(".pdf")
+        ):
             continue
         # RS has one monthly report; RU explicitly labels debt and agreement PDFs.
         if provider == "rs" and "paradi" not in path.path.casefold():
@@ -277,7 +289,9 @@ def _building_key(value, require_riga=False):
     if require_riga and not any(_normalise(part) == "rīga" for part in parts):
         return None
     if require_riga:
-        parts = [part for part in parts if _normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.I)]
+        parts = [
+            part for part in parts if _normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.I)
+        ]
         if len(parts) != 1:
             return None
         value = parts[0]
@@ -287,7 +301,11 @@ def _building_key(value, require_riga=False):
         return None  # combined addresses are not attributable to one building
     value = _normalise(value)
     value = re.sub(r"\s*([/-])\s*", r"\1", value)
-    if not re.search(r"(?:iela|gatve|bulvāris|līnija|šķērslīnija|gāte|aleja|laukums|dambis) \d+[a-zā-ž]?(?:/\d+[a-zā-ž]?)?(?: k-\d+)?$", value):
+    if not re.search(
+        r"(?:iela|gatve|bulvāris|līnija|šķērslīnija|gāte|aleja|laukums|dambis) "
+        r"\d+[a-zā-ž]?(?:/\d+[a-zā-ž]?)?(?: k-\d+)?$",
+        value,
+    ):
         return None
     return value
 
@@ -316,10 +334,16 @@ def parse_debts(text, source_url, provider, kind="reported-debt"):
         amount = float(re.sub(r"[ \u00a0]", "", row[2]).replace(",", "."))
         if amount <= 0 or not math.isfinite(amount):
             continue
-        record = {"provider": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
-                  "kind": kind, "amount": amount, "currency": "EUR", "asOf": as_of.isoformat(),
-                  "address": address, "sourceUrl": source_url,
-                  "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total"}
+        record = {
+            "provider": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
+            "kind": kind,
+            "amount": amount,
+            "currency": "EUR",
+            "asOf": as_of.isoformat(),
+            "address": address,
+            "sourceUrl": source_url,
+            "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total",
+        }
         if kind == "repayment-agreement":
             record["repaymentDelayed"] = bool(row.lastindex == 3 and row[3])
         if key in records:
@@ -333,6 +357,7 @@ def parse_debts(text, source_url, provider, kind="reported-debt"):
 
 def _debts(provider):
     page = RS_PAGE if provider == "rs" else RU_PAGE
+
     def load():
         docs = _pdf_links(_fetch(page).decode("utf-8"), page, provider)
         snapshots = []
@@ -345,8 +370,16 @@ def _debts(provider):
                 raise ValueError("Report has too many pages")
             text = "\n".join(p.extract_text(extraction_mode="layout") for p in reader.pages)
             snapshots.append(parse_debts(text, url, provider, kind))
-        return {"snapshots": snapshots, "source": {"name": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
-                "url": page, "fetchedAt": _now(), "asOf": max(s["asOf"] for s in snapshots)}}
+        return {
+            "snapshots": snapshots,
+            "source": {
+                "name": _PROVIDERS[provider],
+                "url": page,
+                "fetchedAt": _now(),
+                "asOf": max(s["asOf"] for s in snapshots),
+            },
+        }
+
     return _cached(provider, load)
 
 
@@ -361,17 +394,23 @@ def utilities_for_address(address):
         try:
             result = future.result(timeout=28)
         except Exception as exc:
-            _LOG.warning("Utility context source %s could not complete (%s): %s", name, type(exc).__name__, exc)
-            sources.append({"name": {"tariffs": "SPRK", "rs": "Rīgas Siltums", "ru": "Rīgas ūdens"}[name], "status": "unavailable"})
+            _LOG.warning(
+                "Utility context source %s could not complete (%s): %s", name, type(exc).__name__, exc
+            )
+            sources.append({"name": _PROVIDERS[name], "status": "unavailable"})
             continue
-        sources.append({**result["source"], "status": "stale" if result["source"].get("stale") else "available"})
+        stale = bool(result["source"].get("stale"))
+        sources.append({**result["source"], "status": "stale" if stale else "available"})
         if name == "tariffs":
-            tariffs = [{**{k: v for k, v in row.items() if k != "geometry"}, "stale": bool(result["source"].get("stale"))} for row in result["records"]
-                       if _locality(row["territory"]) in locality_tokens]
+            tariffs = [
+                {**{k: v for k, v in row.items() if k != "geometry"}, "stale": stale}
+                for row in result["records"]
+                if _locality(row["territory"]) in locality_tokens
+            ]
         else:
             for snapshot in result["snapshots"]:
                 if row := snapshot["records"].get(key):
-                    debts.append({**row, "stale": bool(result["source"].get("stale"))})
+                    debts.append({**row, "stale": stale})
     return {"tariffs": tariffs, "debts": debts, "sources": sources}
 
 
@@ -384,19 +423,11 @@ def utility_context(address: str = Query(min_length=3, max_length=500)):
 
 @router.get("/api/v1/map/utilities/tariffs")
 def tariff_points(bbox: str | None = Query(default=None, max_length=150)):
-    bounds = None
-    if bbox:
-        try:
-            bounds = tuple(map(float, bbox.split(",")))
-            if (len(bounds) != 4 or not all(math.isfinite(x) for x in bounds)
-                    or not (-180 <= bounds[0] < bounds[2] <= 180 and -90 <= bounds[1] < bounds[3] <= 90)):
-                raise ValueError
-        except (TypeError, ValueError):
-            raise HTTPException(400, "Nederīgs kartes apgabals.") from None
+    bounds = parse_bbox(bbox) if bbox else None
     try:
         data = _tariffs()
     except Exception:
-        raise HTTPException(503, "SPRK tarifi pašlaik nav pieejami.", headers={"Cache-Control": "no-store", "Retry-After": "10"}) from None
+        raise HTTPException(503, "SPRK tarifi pašlaik nav pieejami.", headers=_UNAVAILABLE) from None
     features = []
     for row in data["records"]:
         geometry = row["geometry"]
@@ -405,30 +436,42 @@ def tariff_points(bbox: str | None = Query(default=None, max_length=150)):
         lng, lat = geometry["coordinates"]
         if bounds and not (bounds[0] <= lng <= bounds[2] and bounds[1] <= lat <= bounds[3]):
             continue
-        features.append({"type": "Feature", "id": row["id"], "geometry": geometry,
-                         "properties": {k: v for k, v in row.items() if k != "geometry"}})
-    return JSONResponse({"type": "FeatureCollection", "features": features, "source": data["source"],
-                         "aggregates": False, "limited": False, "total": len(features)},
-                        headers={"Cache-Control": "no-store" if data["source"].get("stale") else "public, max-age=900"})
+        features.append(
+            {
+                "type": "Feature",
+                "id": row["id"],
+                "geometry": geometry,
+                "properties": {k: v for k, v in row.items() if k != "geometry"},
+            }
+        )
+    return JSONResponse(
+        {
+            "type": "FeatureCollection",
+            "features": features,
+            "source": data["source"],
+            "aggregates": False,
+            "limited": False,
+            "total": len(features),
+        },
+        headers=_tariff_cache(data),
+    )
 
 
-@router.get('/api/v1/map/utilities/tariff-areas')
-def tariff_areas(bbox: str | None = Query(default=None, max_length=150), zoom: float = Query(default=7, ge=0, le=24)):
-    from .map_tariff_areas import load_boundaries, area_collection
-    bounds = None
-    if bbox:
-        try:
-            bounds = tuple(map(float, bbox.split(',')))
-            if (len(bounds) != 4 or not all(math.isfinite(x) for x in bounds)
-                    or not (-180 <= bounds[0] < bounds[2] <= 180 and -90 <= bounds[1] < bounds[3] <= 90)):
-                raise ValueError
-        except (TypeError, ValueError):
-            raise HTTPException(400, 'Nederīgs kartes apgabals.') from None
+def _tariff_cache(data):
+    return {"Cache-Control": "no-store" if data["source"].get("stale") else "public, max-age=900"}
+
+
+@router.get("/api/v1/map/utilities/tariff-areas")
+def tariff_areas(
+    bbox: str | None = Query(default=None, max_length=150), zoom: float = Query(default=7, ge=0, le=24)
+):
+    bounds = parse_bbox(bbox) if bbox else None
     try:
-        boundaries, geometries = load_boundaries()
+        boundaries, geometries = map_tariff_areas.load_boundaries()
         data = _tariffs()
-        result = area_collection(data, boundaries, geometries, bounds, zoom)
+        result = map_tariff_areas.area_collection(data, boundaries, geometries, bounds, zoom)
     except Exception:
-        raise HTTPException(503, 'Tarifu teritoriju dati pašlaik nav pieejami.',
-                            headers={'Cache-Control':'no-store','Retry-After':'10'}) from None
-    return JSONResponse(result, headers={'Cache-Control':'no-store' if data['source'].get('stale') else 'public, max-age=900'})
+        raise HTTPException(
+            503, "Tarifu teritoriju dati pašlaik nav pieejami.", headers=_UNAVAILABLE
+        ) from None
+    return JSONResponse(result, headers=_tariff_cache(data))

@@ -1,7 +1,6 @@
 """Pedestrian routing regressions using small, metric, inspectable graphs."""
 import json
 import math
-from pathlib import Path
 import sqlite3
 
 from fastapi import FastAPI
@@ -43,6 +42,7 @@ def metric(monkeypatch):
     # Inputs/outputs are metres only in these isolated algorithm fixtures.
     monkeypatch.setattr(walk, 'project', lambda x, y: (x, y))
     monkeypatch.setattr(walk, 'wgs', lambda point: list(point))
+    monkeypatch.setattr(walk, 'wgs_many', lambda points: [list(point) for point in points])
 
 
 def test_disconnected_nearest_edge_does_not_teleport_to_reachable_road(tmp_path, metric):
@@ -77,7 +77,7 @@ def test_same_edge_endpoint_tie_returns_route_not_type_error(tmp_path, metric, o
     item = walk.calculate(path, *origin)['items'][0]
     assert item['minutes'] == .5
     assert item['route'][0] == list(origin) and item['route'][-1] == list(destination)
-    assert sum(math.dist(a, b) for a, b in zip(item['route'], item['route'][1:])) == 40
+    assert sum(math.dist(a, b) for a, b in zip(item['route'], item['route'][1:], strict=False)) == 40
 
 
 @pytest.mark.parametrize('direction,origin,junction', [(1, (0, 0), 1), (-1, (100, 0), 2)])
@@ -195,7 +195,7 @@ def test_destination_at_oneway_endpoint_can_arrive_via_other_road(tmp_path, metr
     item = result['items'][0]
     assert item['minutes'] == 1.1  # 80m walk + 5m connector; not a one-way detour
     assert item['route'][0] == [100, 80] and item['route'][-1] == [105, 0]
-    assert sum(math.dist(a, b) for a, b in zip(item['route'], item['route'][1:])) == 85
+    assert sum(math.dist(a, b) for a, b in zip(item['route'], item['route'][1:], strict=False)) == 85
 
 
 def test_car_profile_access_speed_and_direction():

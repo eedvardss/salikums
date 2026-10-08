@@ -10,6 +10,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
+from urllib.request import HTTPRedirectHandler
+from atlas.map_tiles import tile_bounds
 from atlas import map_cadastre as cad
 
 
@@ -53,7 +55,7 @@ def test_tile_fixed_source_256_mercator_and_cache(client,monkeypatch):
     assert parsed.scheme=='https' and parsed.netloc=='geo-dpps.viss.gov.lv'
     assert p['WIDTH']==p['HEIGHT']==['256']
     assert p['SRS']==['EPSG:3857'] and p['LAYERS']==['CP.CadastralParcel']
-    assert tuple(map(float,p['BBOX'][0].split(',')))==cad._bounds(*riga())
+    assert tuple(map(float,p['BBOX'][0].split(',')))==tile_bounds(*riga())
 
 
 def test_outside_latvia_no_upstream(monkeypatch):
@@ -125,7 +127,7 @@ def test_duplicate_singleflight_and_retryable_failure():
 
 
 def test_cache_bytes_and_expiry(monkeypatch):
-    monkeypatch.setattr(cad,'_MAX_CACHE_BYTES',6)
+    monkeypatch.setattr(cad._CACHE,'max_bytes',6)
     cad._cached('a',300,lambda:b'aaaa');cad._cached('b',300,lambda:b'bbbb')
     assert list(cad._CACHE)==['b']
     cad._CACHE['b']=(time.monotonic()-1,b'old')
@@ -133,7 +135,8 @@ def test_cache_bytes_and_expiry(monkeypatch):
 
 
 def test_redirect_denied_and_urllib_response_bound(monkeypatch):
-    with pytest.raises(ValueError):cad._NoRedirect().redirect_request(None,None,302,'',{},'https://other.example')
+    handler=next(h for h in cad._HTTP.handlers if isinstance(h,HTTPRedirectHandler))
+    with pytest.raises(ValueError):handler.redirect_request(None,None,302,'',{},'https://other.example')
     class Fake:
         def open(self,*a,**kw):return BytesIO(b'x'*(cad._MAX_RESPONSE+1))
     monkeypatch.setattr(cad,'_CLIENT',None);monkeypatch.setattr(cad,'_HTTP',Fake())

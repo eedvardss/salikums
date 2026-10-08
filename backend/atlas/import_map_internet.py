@@ -6,6 +6,7 @@ map visibility and a per-location XLSX export do not establish a reusable bulk
 coverage feed. Raster display is implemented separately in atlas.map_internet.
 See docs/review/internet-coverage-2026-10-04.md.
 """
+
 import argparse
 import json
 import sys
@@ -24,8 +25,11 @@ def source_status():
         "available": False,
         "status": "source-unverified",
         "checkedAt": "2026-10-04",
-        "source": {"publisher": "Satiksmes ministrija / SIA Elektroniskie sakari / SPRK",
-                   "url": SOURCE_URL, "licence": None},
+        "source": {
+            "publisher": "Satiksmes ministrija / SIA Elektroniskie sakari / SPRK",
+            "url": SOURCE_URL,
+            "licence": None,
+        },
         "blockers": [
             "No explicit licence for bulk redistribution was verified.",
             "Public coverage WMS groups are not exposed as public WFS feature types.",
@@ -38,14 +42,23 @@ def source_status():
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--status", action="store_true", help="Print recorded source investigation as JSON; does not refresh it")
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Print recorded source investigation as JSON; does not refresh it",
+    )
     args = parser.parse_args(argv)
     status = source_status()
     if args.status:
         print(json.dumps(status, ensure_ascii=False, indent=2))
         return 0
-    print("Internet coverage import unavailable: " + " ".join(status["blockers"])
-          + " Existing snapshots are unchanged. See " + REVIEW, file=sys.stderr)
+    print(
+        "Internet coverage import unavailable: "
+        + " ".join(status["blockers"])
+        + " Existing snapshots are unchanged. See "
+        + REVIEW,
+        file=sys.stderr,
+    )
     return 2
 
 

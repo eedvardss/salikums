@@ -3,8 +3,9 @@
 Run python -m atlas.map_prices to atomically refresh the local snapshot.
 Serving requests only read precomputed summaries, never call the source.
 """
+
 from collections import defaultdict
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 from functools import lru_cache
 import hashlib
 import json
@@ -31,9 +32,27 @@ TO_METRES = Transformer.from_crs(4326, 3059, always_xy=True)
 TO_GEO = Transformer.from_crs(3059, 4326, always_xy=True)
 router = APIRouter(prefix='/api/v1/map/prices', tags=['map'])
 FIELDS = {
- 'land': ['ParCount', 'ParCadNrList', 'ParShareParts', 'ParNrOfShares', 'ParTotalArea', 'PurCode'],
- 'house': ['ParCount', 'ParShareParts', 'ParNrOfShares', 'BuiCount', 'BuiShareParts', 'BuiNrOfShares', 'BuiTotalArea', 'BuiUtCode', 'BuiCadNr'],
- 'apartment': ['FlatCount', 'PregCount', 'PregShareParts', 'PregNrOfShares', 'FlatTotalArea', 'PregCadNr', 'ObjType'],
+    'land': ['ParCount', 'ParCadNrList', 'ParShareParts', 'ParNrOfShares', 'ParTotalArea', 'PurCode'],
+    'house': [
+        'ParCount',
+        'ParShareParts',
+        'ParNrOfShares',
+        'BuiCount',
+        'BuiShareParts',
+        'BuiNrOfShares',
+        'BuiTotalArea',
+        'BuiUtCode',
+        'BuiCadNr',
+    ],
+    'apartment': [
+        'FlatCount',
+        'PregCount',
+        'PregShareParts',
+        'PregNrOfShares',
+        'FlatTotalArea',
+        'PregCadNr',
+        'ObjType',
+    ],
 }
 
 
@@ -51,11 +70,22 @@ def eligible(row, kind, today):
         ref = str(row.get('ParCadNrList', '')).strip()
         area = _positive(row.get('ParTotalArea'))
     elif kind == 'house':
-        ok = row.get('BuiCount') == 1 and row.get('ParCount') == 1 and row.get('BuiUtCode') == 1110 and _whole(row.get('BuiShareParts'), row.get('BuiNrOfShares')) and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
+        ok = (
+            row.get('BuiCount') == 1
+            and row.get('ParCount') == 1
+            and row.get('BuiUtCode') == 1110
+            and _whole(row.get('BuiShareParts'), row.get('BuiNrOfShares'))
+            and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
+        )
         ref = str(row.get('BuiCadNr', '')).strip().zfill(14)
         area = _positive(row.get('BuiTotalArea'))
     else:
-        ok = row.get('ObjType') == 'Dz' and row.get('FlatCount') == 1 and row.get('PregCount') in (0, 1) and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
+        ok = (
+            row.get('ObjType') == 'Dz'
+            and row.get('FlatCount') == 1
+            and row.get('PregCount') in (0, 1)
+            and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
+        )
         ref = str(row.get('PregCadNr', '')).strip()
         area = _positive(row.get('FlatTotalArea'))
     length = {'land': 11, 'house': 14, 'apartment': 17}[kind]
@@ -95,12 +125,29 @@ def collection(sales, size, metadata):
     for (x, y), group in sorted(cells.items()):
         if len(group) < MINIMUM:
             continue
-        ring = [list(TO_GEO.transform((x + dx) * size, (y + dy) * size)) for dx, dy in ((0,0),(1,0),(1,1),(0,1),(0,0))]
+        ring = [
+            list(TO_GEO.transform((x + dx) * size, (y + dy) * size))
+            for dx, dy in ((0, 0), (1, 0), (1, 1), (0, 1), (0, 0))
+        ]
         prices = [s['price'] for s in group]
-        features.append({'type':'Feature', 'id':f'{x}:{y}', 'geometry':{'type':'Polygon','coordinates':[ring]}, 'properties':{
-            'median':round(statistics.median(prices),2), 'count':len(group),
-            'from':min(s['date'] for s in group), 'to':max(s['date'] for s in group)}})
-    return dict(type='FeatureCollection', features=features, metadata=dict(metadata, cellSizeM=size, minimumSample=MINIMUM))
+        features.append(
+            {
+                'type': 'Feature',
+                'id': f'{x}:{y}',
+                'geometry': {'type': 'Polygon', 'coordinates': [ring]},
+                'properties': {
+                    'median': round(statistics.median(prices), 2),
+                    'count': len(group),
+                    'from': min(s['date'] for s in group),
+                    'to': max(s['date'] for s in group),
+                },
+            }
+        )
+    return dict(
+        type='FeatureCollection',
+        features=features,
+        metadata=dict(metadata, cellSizeM=size, minimumSample=MINIMUM),
+    )
 
 
 def fetch_page(query, limit):
@@ -115,13 +162,18 @@ def fetch_page(query, limit):
 
 def source_rows(kind, today):
     _, rid, _ = _RESOURCES[kind]
-    fields = ','.join('"'+f+'"' for f in ['_id','DeaId','DeaDate','DeaAmount'] + FIELDS[kind])
+    fields = ','.join('"' + f + '"' for f in ['_id', 'DeaId', 'DeaDate', 'DeaAmount'] + FIELDS[kind])
     condition = f'"DeaDate" >= \'{_start(today)}\' AND "DeaDate" < \'{today}\'::date + interval \'1 day\''
+
     def count():
         return int(fetch_page(f'SELECT count(*) AS n FROM "{rid}" WHERE {condition}', 1)[0]['n'])
+
     expected, cursor, total = count(), 0, 0
     while True:
-        rows = fetch_page(f'SELECT {fields} FROM "{rid}" WHERE {condition} AND "_id" > {cursor} ORDER BY "_id" LIMIT 1000', 1000)
+        rows = fetch_page(
+            f'SELECT {fields} FROM "{rid}" WHERE {condition} AND "_id" > {cursor} ORDER BY "_id" LIMIT 1000',
+            1000,
+        )
         if not rows:
             break
         new_cursor = int(rows[-1]['_id'])
@@ -141,17 +193,33 @@ def build(kind, today=None):
     layer, _, _ = _RESOURCES[kind]
     locations = defaultdict(set)
     with sqlite3.connect(f'file:{POINT_ROOT / (layer + ".sqlite")}?mode=ro', uri=True) as db:
-        for payload, x, y in db.execute('SELECT payload,lng,lat FROM features WHERE date >= ?', (str(_start(today)),)):
+        for payload, x, y in db.execute(
+            'SELECT payload,lng,lat FROM features WHERE date >= ?', (str(_start(today)),)
+        ):
             props = json.loads(payload)['properties']
-            locations[(str(props['transactionId']), props['cadastralDesignation'])].add((round(x,7),round(y,7)))
+            locations[(str(props['transactionId']), props['cadastralDesignation'])].add(
+                (round(x, 7), round(y, 7))
+            )
     source = _source(kind)
-    sales = select_sales(source_rows(kind,today), locations, kind,today)
+    sales = select_sales(source_rows(kind, today), locations, kind, today)
     if not sales:
         raise ValueError('No verified sales; preserve previous snapshot')
-    metadata = dict(kind=kind, source=source, fromDate=str(_start(today)), toDate=str(today), saleCount=len(sales), generatedAt=datetime.now(timezone.utc).isoformat())
+    metadata = dict(
+        kind=kind,
+        source=source,
+        fromDate=str(_start(today)),
+        toDate=str(today),
+        saleCount=len(sales),
+        generatedAt=datetime.now(UTC).isoformat(),
+    )
     # One file per property type keeps every resolution and its metadata atomic.
-    raw = json.dumps({str(size): collection(sales,size,metadata) for size in SIZES}, ensure_ascii=False, allow_nan=False, separators=(',',':')).encode()
-    ROOT.mkdir(parents=True,exist_ok=True)
+    raw = json.dumps(
+        {str(size): collection(sales, size, metadata) for size in SIZES},
+        ensure_ascii=False,
+        allow_nan=False,
+        separators=(',', ':'),
+    ).encode()
+    ROOT.mkdir(parents=True, exist_ok=True)
     temp = ROOT / f'{kind}.{uuid.uuid4().hex}.tmp'
     try:
         temp.write_bytes(raw)
@@ -164,7 +232,7 @@ def build(kind, today=None):
 @lru_cache(maxsize=9)
 def read_snapshot(kind, size, version):
     result = json.loads((ROOT / f'{kind}.json').read_bytes())[str(size)]
-    return json.dumps(result,ensure_ascii=False,separators=(',',':')).encode()
+    return json.dumps(result, ensure_ascii=False, separators=(',', ':')).encode()
 
 
 @router.get('/{kind}.json')
@@ -183,16 +251,21 @@ def prices(kind: str, size: int):
         raise HTTPException(404)
     try:
         path = ROOT / f'{kind}.json'
-        raw = read_snapshot(kind,size,path.stat().st_mtime_ns)
+        raw = read_snapshot(kind, size, path.stat().st_mtime_ns)
     except (FileNotFoundError, ValueError, KeyError):
-        raise HTTPException(503,'Price snapshot unavailable') from None
-    return Response(raw, media_type='application/geo+json', headers={'Cache-Control':'public, max-age=300', 'ETag':'"'+hashlib.sha256(raw).hexdigest()+'"'})
+        raise HTTPException(503, 'Price snapshot unavailable') from None
+    return Response(
+        raw,
+        media_type='application/geo+json',
+        headers={'Cache-Control': 'public, max-age=300', 'ETag': '"' + hashlib.sha256(raw).hexdigest() + '"'},
+    )
 
 
 if __name__ == '__main__':
     import argparse
+
     parser = argparse.ArgumentParser()
     parser.add_argument('--kind', choices=list(_RESOURCES))
     args = parser.parse_args()
-    for kind in ([args.kind] if args.kind else _RESOURCES):
+    for kind in [args.kind] if args.kind else _RESOURCES:
         build(kind)

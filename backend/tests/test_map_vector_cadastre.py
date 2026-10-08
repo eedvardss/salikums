@@ -16,7 +16,7 @@ from atlas.import_cadastre_vectors import SCHEMA
 def fixture_db(tmp_path,monkeypatch):
     path=tmp_path/'geometry.sqlite'
     monkeypatch.setattr(tiles,'DB_PATH',path)
-    tiles._CACHE.clear()
+    tiles._DELIVERY.cache.clear()
     db=sqlite3.connect(path)
     db.executescript(SCHEMA)
     generation='abcdef0123456789'
@@ -89,7 +89,7 @@ def test_adjacent_empty_tile_does_not_leak_geometry(fixture_db):
 
 def test_persistent_tile_survives_memory_eviction(fixture_db,monkeypatch):
     first=tiles.get_tile(fixture_db,16,37168,20018).body
-    tiles._CACHE.clear()
+    tiles._DELIVERY.cache.clear()
     monkeypatch.setattr(tiles,'encode_tile',lambda *args:pytest.fail('persistent tile regenerated'))
     assert tiles.get_tile(fixture_db,16,37168,20018).body==first
 
@@ -178,7 +178,7 @@ def test_invalid_polygon_clip_repairs_instead_of_losing_tile():
 def test_prepared_read_bypasses_four_blocked_encoders(fixture_db,monkeypatch):
     import threading,time
     first=tiles.get_tile(fixture_db,16,37168,20018).body
-    tiles._CACHE.clear()
+    tiles._DELIVERY.cache.clear()
     original=tiles.encode_tile
     release=threading.Event();started=threading.Event();guard=threading.Lock();count=0
     def block(z,x,y,connection=None):
@@ -267,7 +267,7 @@ def test_cancelled_cadastre_waiters_do_not_cancel_shared_work(fixture_db,monkeyp
         assert len({response.body for response in responses})==1 and calls==1
     try:asyncio.run(exercise())
     finally:release.set()
-    assert not tiles._FLIGHTS and tiles._ENCODING==0
+    assert not tiles._DELIVERY.flights and tiles._DELIVERY.encoding==0
 
 
 def test_cadastre_shared_failure_allows_retry(fixture_db,monkeypatch):
@@ -284,6 +284,6 @@ def test_cadastre_shared_failure_allows_retry(fixture_db,monkeypatch):
     assert all(tiles._tile_future(fixture_db,16,37168,20018) is first for _ in range(32))
     release.set()
     with pytest.raises(ValueError,match='Injected'):first.result(timeout=3)
-    assert not tiles._FLIGHTS and tiles._ENCODING==0
+    assert not tiles._DELIVERY.flights and tiles._DELIVERY.encoding==0
     assert tiles.get_tile(fixture_db,16,37168,20018).body
     assert calls==2

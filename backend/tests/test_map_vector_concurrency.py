@@ -1,6 +1,5 @@
 """Delivery stress regressions: refresh, contention, aborts and shared failures."""
 import asyncio
-from concurrent.futures import TimeoutError
 import threading
 import time
 

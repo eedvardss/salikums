@@ -4,7 +4,7 @@ import asyncio
 import pytest
 import mapbox_vector_tile
 from shapely.geometry import Polygon, Point, box
-from atlas.map_vector_store import VectorStore, publish_snapshot, tile_bounds, EXTENT
+from atlas.map_vector_store import VectorStore, publish_snapshot, EXTENT
 
 
 def item(geom,identity='1',kind='area'):
@@ -131,7 +131,6 @@ def test_occupied_preparation_persists_same_native_detail(tmp_path):
 
 def test_prepared_disk_hit_bypasses_three_busy_encoders(tmp_path):
     from threading import Event
-    from atlas.map_vector_store import WORLD
     from atlas.warm_occupied_vectors import occupied_tiles,_prepare
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])

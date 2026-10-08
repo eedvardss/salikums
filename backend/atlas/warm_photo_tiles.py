@@ -5,23 +5,14 @@
 
 Polite by design: few workers, existing files skipped, resumable.
 """
+
 import argparse
-import math
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import map_photo
-
-
-def tile_range(west, south, east, north, z):
-    n = 2**z
-    def x(lng):
-        return min(n - 1, max(0, int((lng + 180) / 360 * n)))
-    def y(lat):
-        value = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
-        return min(n - 1, max(0, int(value)))
-    return range(x(west), x(east) + 1), range(y(north), y(south) + 1)
+from .map_tiles import tile_range
 
 
 def main(argv=None):
@@ -33,7 +24,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     todo = []
     for z in range(args.minzoom, min(args.maxzoom, map_photo.MAX_ZOOM) + 1):
-        xs, ys = tile_range(*args.bbox, z)
+        xs, ys = tile_range(*args.bbox, z, clamp=True)
         todo += [(z, x, y) for x in xs for y in ys if not map_photo.tile_path(z, x, y).exists()]
     print(f"{len(todo)} tiles to fetch", flush=True)
     done = failed = 0

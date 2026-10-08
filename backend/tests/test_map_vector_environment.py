@@ -1,13 +1,11 @@
 import gzip
-from pathlib import Path
 
 import mapbox_vector_tile
 from shapely.geometry import box
 
 from atlas import map_environment as source
 from atlas.map_vector_environment import import_snapshots
-from atlas.map_vector_store import VectorStore, tile_bounds
-from atlas.warm_map_vectors import prepared_manifest
+from atlas.map_vector_store import VectorStore, prepared_manifest, tile_bounds
 
 
 def test_environment_vectors_preserve_holes_category_and_source_period(tmp_path, monkeypatch):

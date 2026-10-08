@@ -1,8 +1,6 @@
 """Noise isolation must preserve source data and never advertise partial copies."""
 import gzip
 import json
-import math
-import sqlite3
 
 import mapbox_vector_tile
 import pytest

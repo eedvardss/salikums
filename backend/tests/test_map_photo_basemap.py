@@ -29,7 +29,7 @@ def webp():
 
 def test_photo_tiles_are_bounded_cached_and_never_upstream_twice(monkeypatch, tmp_path):
     monkeypatch.setattr(photo, "CACHE", tmp_path)
-    monkeypatch.setattr(photo, "_MEMORY", photo.OrderedDict())
+    photo._MEMORY.clear()
     monkeypatch.setattr(photo, "_MISSING", {})
     calls = []
 
@@ -45,14 +45,14 @@ def test_photo_tiles_are_bounded_cached_and_never_upstream_twice(monkeypatch, tm
     first = api.get("/api/v1/map/photo/17/74315/40190.webp")
     assert first.status_code == 200 and first.content == webp()
     assert "max-age" in first.headers["cache-control"]
-    monkeypatch.setattr(photo, "_MEMORY", photo.OrderedDict())  # force the disk path
+    photo._MEMORY.clear()  # force the disk path
     assert api.get("/api/v1/map/photo/17/74315/40190.webp").content == webp()
     assert calls == ["https://tiles.versatiles.org/tiles/satellite/17/74315/40190"]
 
 
 def test_photo_upstream_failure_is_not_cached_and_404_is_remembered(monkeypatch, tmp_path):
     monkeypatch.setattr(photo, "CACHE", tmp_path)
-    monkeypatch.setattr(photo, "_MEMORY", photo.OrderedDict())
+    photo._MEMORY.clear()
     monkeypatch.setattr(photo, "_MISSING", {})
     statuses = iter([500, 200])
 
@@ -94,7 +94,7 @@ def test_basemap_style_is_rewritten_to_local_urls(monkeypatch):
 
 def test_basemap_routes_reject_unexpected_paths_and_serve_cached_tiles(monkeypatch, tmp_path):
     monkeypatch.setattr(base, "ROOT", tmp_path)
-    monkeypatch.setattr(base, "_MEMORY", base.OrderedDict())
+    base._MEMORY.clear()
     seen = []
 
     def fake_upstream(path):
@@ -109,6 +109,6 @@ def test_basemap_routes_reject_unexpected_paths_and_serve_cached_tiles(monkeypat
     assert api.get("/api/v1/map/base/fonts/..%2F..%2Fx/0-255.pbf").status_code == 404
     first = api.get("/api/v1/map/base/tiles/20260927_080001_pt/5/18/9.pbf")
     assert first.status_code == 200 and first.headers["content-encoding"] == "gzip"
-    monkeypatch.setattr(base, "_MEMORY", base.OrderedDict())
+    base._MEMORY.clear()
     assert api.get("/api/v1/map/base/tiles/20260927_080001_pt/5/18/9.pbf").content == first.content
     assert seen == ["/planet/20260927_080001_pt/5/18/9.pbf"]

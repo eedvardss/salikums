@@ -3,26 +3,27 @@
 Only catalogued public services are reachable. No generic URL proxy. Geometry is
 reprojected once; each browser tile contains its texture, avoiding I3S fan-out.
 """
-from array import array
+
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
-from io import BytesIO
-from pathlib import Path
 import gzip
 import hashlib
+from io import BytesIO
 import json
-import math
-import os
+import logging
+from pathlib import Path
 import re
 import struct
 import threading
 import time
-from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException, Response
 import numpy as np
 from PIL import Image
 from pyproj import Transformer
+
+from .map_cache import no_redirect_opener, write_atomic
 
 router = APIRouter()
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,12 +51,9 @@ class InvalidMesh(ValueError):
     """Confirmed malformed mesh bytes, never a transport failure."""
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-HTTP = build_opener(NoRedirect())
+HTTP = no_redirect_opener()
+_LOG = logging.getLogger(__name__)
+_SOURCE_BUDGET = 64 * 1024**2
 
 
 def compact(value):
@@ -87,20 +85,17 @@ def _trim_now():
 
 
 def cached(key, make):
-    path = CACHE / (hashlib.sha256(key.encode()).hexdigest() + ".gz")
+    digest = hashlib.sha256(key.encode()).hexdigest()
+    path = CACHE / (digest + ".gz")
     if path.exists():
         return path.read_bytes()
-    lock = LOCKS[int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) % len(LOCKS)]
     # Source metadata uses a separate in-memory cache: builders never recurse
     # into this prepared-asset lock.
-    with lock:
+    with LOCKS[int(digest[:8], 16) % len(LOCKS)]:
         if path.exists():
             return path.read_bytes()
         data = gzip.compress(make(), compresslevel=5, mtime=0)
-        CACHE.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
-        tmp.write_bytes(data)
-        os.replace(tmp, path)
+        write_atomic(path, data)
     trim_cache()
     return data
 
@@ -149,20 +144,21 @@ def upstream(scene_id, path):
         with NETWORK, _POOL.stream("GET", url) as res:
             if res.status_code != 200:
                 raise RuntimeError(f"3D source HTTP {res.status_code}")
-            raw = b""
+            buffer = bytearray()
             for chunk in res.iter_raw():
-                raw += chunk
-                if len(raw) > 64 * 1024**2:
+                buffer += chunk
+                if len(buffer) > _SOURCE_BUDGET:
                     break
+            raw = bytes(buffer)
     else:
         with NETWORK, HTTP.open(Request(url, headers={"Accept-Encoding": "gzip"}), timeout=20) as res:
-            raw = res.read(64 * 1024**2 + 1)
-    if len(raw) > 64 * 1024**2:
+            raw = res.read(_SOURCE_BUDGET + 1)
+    if len(raw) > _SOURCE_BUDGET:
         raise ValueError("Tile exceeds source budget")
     if raw[:2] == b"\x1f\x8b":
         with gzip.GzipFile(fileobj=BytesIO(raw)) as stream:
-            raw = stream.read(64 * 1024**2 + 1)
-    if len(raw) > 64 * 1024**2:
+            raw = stream.read(_SOURCE_BUDGET + 1)
+    if len(raw) > _SOURCE_BUDGET:
         raise ValueError("Decoded tile exceeds budget")
     return raw
 
@@ -177,12 +173,19 @@ def sphere(scene, node):
 def error(node):
     if not node.get("children"):
         return 0
-    threshold = next((s["maxError"] for s in node.get("lodSelection", []) if s["metricType"] == "maxScreenThreshold"), 320)
+    threshold = next(
+        (s["maxError"] for s in node.get("lodSelection", []) if s["metricType"] == "maxScreenThreshold"), 320
+    )
     return 32 * node["mbs"][3] / max(1, threshold)
 
 
+@lru_cache(maxsize=256)
+def _revision(updated, url):
+    return hashlib.sha256(compact([VERSION, updated, url])).hexdigest()[:12]
+
+
 def revision(scene):
-    return hashlib.sha256(compact([VERSION, scene["updated"], scene["url"]])).hexdigest()[:12]
+    return _revision(scene["updated"], scene["url"])
 
 
 def base(scene):
@@ -192,15 +195,29 @@ def base(scene):
 def tile_tree(scene, node, depth=0, nodes=None):
     """Tile for `node`. `depth` levels of descendants are embedded so the client
     needs one request per few levels instead of one per level."""
-    item = {"boundingVolume": {"sphere": sphere(scene, node)}, "geometricError": error(node), "refine": "REPLACE"}
+    item = {
+        "boundingVolume": {"sphere": sphere(scene, node)},
+        "geometricError": error(node),
+        "refine": "REPLACE",
+    }
     if node.get("geometryData"):
         item["content"] = {"uri": f"{base(scene)}/nodes/{node['id']}.b3dm"}
     children = node.get("children", [])
     if depth > 0 and children:
         loaded = nodes(children) if nodes else children
-        item["children"] = [tile_tree(scene, child, depth - 1, nodes) for child in loaded if not child.get("ghost")]
+        item["children"] = [
+            tile_tree(scene, child, depth - 1, nodes) for child in loaded if not child.get("ghost")
+        ]
     else:
-        item["children"] = [{"boundingVolume": {"sphere": sphere(scene, child)}, "geometricError": max(error(node), 1), "content": {"uri": f"{base(scene)}/nodes/{child['id']}.json?v={TILESET_LAYOUT}"}} for child in children]
+        prefix = base(scene)
+        item["children"] = [
+            {
+                "boundingVolume": {"sphere": sphere(scene, child)},
+                "geometricError": max(error(node), 1),
+                "content": {"uri": f"{prefix}/nodes/{child['id']}.json?v={TILESET_LAYOUT}"},
+            }
+            for child in children
+        ]
     return item
 
 
@@ -209,14 +226,27 @@ def load_nodes(scene_id):
         def one(child):
             with METADATA:
                 return source_json(scene_id, f"nodes/{child['id']}")
+
         return list(_META_POOL.map(one, children)) if len(children) > 1 else [one(c) for c in children]
+
     return load
 
 
 def tileset(scene, node_id, depth=None):
     node = source_json(scene["id"], f"nodes/{node_id}")
     if node.get("ghost"):
-        return compact({"asset": {"version": "1.0"}, "geometricError": 0, "root": {"boundingVolume": {"sphere": [0, 0, 0, 0.001]}, "geometricError": 0, "refine": "REPLACE", "children": []}})
+        return compact(
+            {
+                "asset": {"version": "1.0"},
+                "geometricError": 0,
+                "root": {
+                    "boundingVolume": {"sphere": [0, 0, 0, 0.001]},
+                    "geometricError": 0,
+                    "refine": "REPLACE",
+                    "children": [],
+                },
+            }
+        )
     if depth is None:
         depth = ROOT_DEPTH if node_id == "root" else SUBTREE_DEPTH
     tree = tile_tree(scene, node, depth, load_nodes(scene["id"]))
@@ -230,7 +260,12 @@ def tileset(scene, node_id, depth=None):
             "content": {"uri": f"{base(scene)}/nodes/lod-root.b3dm"},
             "children": [tree],
         }
-    return compact({"asset": {"version": "1.0", "gltfUpAxis": "Z", "copyright": "GEO RĪGA · Rīgas valstspilsētas pašvaldība · CC BY 4.0"}, "geometricError": tree["geometricError"], "root": tree})
+    asset = {
+        "version": "1.0",
+        "gltfUpAxis": "Z",
+        "copyright": "GEO RĪGA · Rīgas valstspilsētas pašvaldība · CC BY 4.0",
+    }
+    return compact({"asset": asset, "geometricError": tree["geometricError"], "root": tree})
 
 
 def read_soup(geometry, schema):
@@ -243,7 +278,16 @@ def read_soup(geometry, schema):
     types = {"Float32": ("f", 4), "UInt8": ("B", 1), "UInt16": ("H", 2)}
     NUMPY_TYPES = {"f": "<f4", "B": "u1", "H": "<u2"}
     ordering = list(schema["ordering"])
-    expected = sum(types[schema["vertexAttributes"][name]["valueType"]][1] * schema["vertexAttributes"][name]["valuesPerElement"] * count for name in ordering) + 8 + features * 16
+    expected = (
+        sum(
+            types[schema["vertexAttributes"][name]["valueType"]][1]
+            * schema["vertexAttributes"][name]["valuesPerElement"]
+            * count
+            for name in ordering
+        )
+        + 8
+        + features * 16
+    )
     # Some published tiles omit normals despite the layer default. Accept only
     # the exact alternate layout, never guess offsets in a truncated payload.
     if "normal" in ordering and len(geometry) == expected - count * 12:
@@ -297,11 +341,11 @@ def repack_b3dm(data):
     Both the old padded layout and the nonconforming six-byte layout are
     accepted. An empty legacy tile is never reusable: it may encode an outage.
     """
-    magic, _, _, feature_json, feature_bin, batch_json, batch_bin = struct.unpack_from("<4sIIIIII", data)
+    _magic, _, _, feature_json, feature_bin, batch_json, batch_bin = struct.unpack_from("<4sIIIIII", data)
     start = 28 + feature_json + feature_bin + batch_json + batch_bin
     glb = data[start:]
     json_length = struct.unpack_from("<I", glb, 12)[0]
-    document = json.loads(glb[20:20 + json_length])
+    document = json.loads(glb[20 : 20 + json_length])
     views = document.get("bufferViews", [])
     if not document.get("meshes"):
         raise InvalidMesh("Legacy empty tile must be retried")
@@ -312,21 +356,27 @@ def repack_b3dm(data):
         if accessor["componentType"] != 5123:
             continue
         view = views[accessor["bufferView"]]
-        binary = glb[28 + json_length:]
+        binary = glb[28 + json_length :]
         start_offset = view["byteOffset"] + accessor.get("byteOffset", 0)
-        values = np.ndarray((accessor["count"], 3), dtype="<u2", buffer=binary,
-                            offset=start_offset, strides=(view.get("byteStride", 6), 2)).astype("<f4")
+        values = np.ndarray(
+            (accessor["count"], 3),
+            dtype="<u2",
+            buffer=binary,
+            offset=start_offset,
+            strides=(view.get("byteStride", 6), 2),
+        ).astype("<f4")
         if accessor.pop("normalized", False):
             values /= 65535
-        accessor.update(componentType=5126, byteOffset=0,
-                        min=values.min(axis=0).tolist(), max=values.max(axis=0).tolist())
+        accessor.update(
+            componentType=5126, byteOffset=0, min=values.min(axis=0).tolist(), max=values.max(axis=0).tolist()
+        )
         converted[accessor["bufferView"]] = values.tobytes()
     if not converted:
         return None
-    binary = glb[28 + json_length:]
+    binary = glb[28 + json_length :]
     rebuilt = bytearray()
     for index, view in enumerate(views):
-        chunk = binary[view["byteOffset"]:view["byteOffset"] + view["byteLength"]]
+        chunk = binary[view["byteOffset"] : view["byteOffset"] + view["byteLength"]]
         if index in converted:
             view.pop("byteStride", None)
             chunk = converted[index]
@@ -335,11 +385,44 @@ def repack_b3dm(data):
         rebuilt.extend(chunk)
     rebuilt.extend(b"\x00" * (-len(rebuilt) % 4))
     document["buffers"][0]["byteLength"] = len(rebuilt)
+    glb = _glb(document, rebuilt)
+    head = data[28:start]
+    return (
+        struct.pack(
+            "<4sIIIIII",
+            b"b3dm",
+            1,
+            28 + len(head) + len(glb),
+            feature_json,
+            feature_bin,
+            batch_json,
+            batch_bin,
+        )
+        + head
+        + glb
+    )
+
+
+def _glb(document, binary=None):
+    """Binary glTF with a space-padded JSON chunk and an optional zero-padded BIN chunk."""
     js = compact(document)
     js += b" " * (-len(js) % 4)
-    glb = struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(rebuilt)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(rebuilt), 0x004E4942) + bytes(rebuilt)
-    head = data[28:start]
-    return struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(head) + len(glb), feature_json, feature_bin, batch_json, batch_bin) + head + glb
+    chunks = struct.pack("<II", len(js), 0x4E4F534A) + js
+    if binary is not None:
+        binary = bytes(binary) + b"\x00" * (-len(binary) % 4)
+        chunks += struct.pack("<II", len(binary), 0x004E4942) + binary
+    return struct.pack("<III", 0x46546C67, 2, 12 + len(chunks)) + chunks
+
+
+def _b3dm(rtc_center, glb):
+    """Batched 3D model wrapper whose feature table only carries the RTC centre."""
+    feature = compact({"BATCH_LENGTH": 0, "RTC_CENTER": rtc_center})
+    feature += b" " * (-(28 + len(feature)) % 8)
+    return (
+        struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0)
+        + feature
+        + glb
+    )
 
 
 def pack_b3dm(origin, vertices, uv, indices, jpg):
@@ -349,7 +432,8 @@ def pack_b3dm(origin, vertices, uv, indices, jpg):
 
     def add(data, target=None):
         binary.extend(b"\x00" * (-len(binary) % 4))
-        views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(data), **({"target": target} if target else {})})
+        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)}
+        views.append({**view, "target": target} if target else view)
         binary.extend(data)
         return len(views) - 1
 
@@ -364,22 +448,64 @@ def pack_b3dm(origin, vertices, uv, indices, jpg):
     # values so legacy tiles convert without changing their visible geometry.
     packed = np.ascontiguousarray(q.astype(np.float32) / 65535, dtype="<f4")
     texcoords = np.ascontiguousarray(uv, dtype="<f4")
-    position_view = add(packed.tobytes(), 34962)
-    accessors.append({"bufferView": position_view, "componentType": 5126, "count": count_vertices, "type": "VEC3", "min": packed.min(axis=0).tolist(), "max": packed.max(axis=0).tolist()})
-    accessors.append({"bufferView": add(texcoords.tobytes(), 34962), "componentType": 5126, "count": count_vertices, "type": "VEC2"})
+    accessors.append(
+        {
+            "bufferView": add(packed.tobytes(), 34962),
+            "componentType": 5126,
+            "count": count_vertices,
+            "type": "VEC3",
+            "min": packed.min(axis=0).tolist(),
+            "max": packed.max(axis=0).tolist(),
+        }
+    )
+    accessors.append(
+        {
+            "bufferView": add(texcoords.tobytes(), 34962),
+            "componentType": 5126,
+            "count": count_vertices,
+            "type": "VEC2",
+        }
+    )
     short_indices = count_vertices <= 65535
-    accessors.append({"bufferView": add(np.asarray(indices).astype("<u2" if short_indices else "<u4").tobytes(), 34963), "componentType": 5123 if short_indices else 5125, "count": count, "type": "SCALAR"})
+    index_bytes = np.asarray(indices).astype("<u2" if short_indices else "<u4").tobytes()
+    accessors.append(
+        {
+            "bufferView": add(index_bytes, 34963),
+            "componentType": 5123 if short_indices else 5125,
+            "count": count,
+            "type": "SCALAR",
+        }
+    )
     image_view = add(jpg)
-    doc = {"asset": {"version": "2.0"}, "extensionsUsed": ["KHR_materials_unlit", "KHR_mesh_quantization"], "extensionsRequired": ["KHR_mesh_quantization"], "buffers": [{"byteLength": len(binary)}], "bufferViews": views, "accessors": accessors, "images": [{"bufferView": image_view, "mimeType": "image/jpeg"}], "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}], "textures": [{"source": 0, "sampler": 0}], "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1}, "extensions": {"KHR_materials_unlit": {}}, "doubleSided": True}], "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}], "nodes": [{"mesh": 0, "scale": span, "translation": minimum}], "scenes": [{"nodes": [0]}], "scene": 0}
-    js = compact(doc)
-    js += b" " * (-len(js) % 4)
-    binary.extend(b"\x00" * (-len(binary) % 4))
-    glb = struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(binary)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(binary), 0x004E4942) + binary
-    feature = compact({"BATCH_LENGTH": 0, "RTC_CENTER": origin})
-    feature += b" " * (-(28 + len(feature)) % 8)
-    return struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0) + feature + glb
-
-
+    doc = {
+        "asset": {"version": "2.0"},
+        "extensionsUsed": ["KHR_materials_unlit", "KHR_mesh_quantization"],
+        "extensionsRequired": ["KHR_mesh_quantization"],
+        "buffers": [{"byteLength": len(binary)}],
+        "bufferViews": views,
+        "accessors": accessors,
+        "images": [{"bufferView": image_view, "mimeType": "image/jpeg"}],
+        "samplers": [{"magFilter": 9729, "minFilter": 9987, "wrapS": 33071, "wrapT": 33071}],
+        "textures": [{"source": 0, "sampler": 0}],
+        "materials": [
+            {
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": {"index": 0},
+                    "metallicFactor": 0,
+                    "roughnessFactor": 1,
+                },
+                "extensions": {"KHR_materials_unlit": {}},
+                "doubleSided": True,
+            }
+        ],
+        "meshes": [
+            {"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}
+        ],
+        "nodes": [{"mesh": 0, "scale": span, "translation": minimum}],
+        "scenes": [{"nodes": [0]}],
+        "scene": 0,
+    }
+    return _b3dm(origin, _glb(doc, binary))
 
 
 OVERVIEW_CELL_PX = 12
@@ -390,11 +516,15 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
     """Orthographic crop of the cached Foto karte imagery for the overview, so the
     far view is seamless with the photo map. None if tiles are unavailable."""
     from . import map_photo
+
     cx, cy, _, _ = node["mbs"]
     xs = cx + min_x + (np.arange(width) + 0.5) * pixel
     ys = cy + max_y - (np.arange(height) + 0.5) * pixel
     if scene["wkid"] not in (3857, 102100):
-        xs, ys = xs * 20037508.342789244 / 180, np.log(np.tan((90 + ys) * np.pi / 360)) * 20037508.342789244 / np.pi
+        xs, ys = (
+            xs * 20037508.342789244 / 180,
+            np.log(np.tan((90 + ys) * np.pi / 360)) * 20037508.342789244 / np.pi,
+        )
     half = 20037508.342789244
     metres = (xs[-1] - xs[0]) / max(width - 1, 1)
     z = int(np.clip(np.ceil(np.log2(78271.516964 / max(metres, 0.01))), 8, map_photo.MAX_ZOOM))
@@ -405,6 +535,7 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
     wanted = [(tx, ty) for tx in np.unique(tile_x) for ty in np.unique(tile_y)]
     if len(wanted) > 80:
         return None
+
     def load(tile):
         # A transient upstream failure must not bake a worse overview into the
         # persistent cache: retry, then fail the request (never cached).
@@ -415,6 +546,7 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
             except Exception:
                 time.sleep(0.4 * (attempt + 1))
         raise RuntimeError("photo tile unavailable for overview")
+
     with ThreadPoolExecutor(max_workers=8) as pool:
         tiles = dict(pool.map(load, wanted))
     out = np.zeros((height, width, 3), dtype=np.uint8)
@@ -475,7 +607,12 @@ def make_overview(scene, node, sources, schema):
     points, colors = [], []
     for corners, coords, texture_rgb in parts:
         th, tw = texture_rgb.shape[:2]
-        reach = np.hypot(*(corners[:, :, :2] - np.roll(corners[:, :, :2], 1, axis=1)).transpose(2, 0, 1)).max(axis=1) / pixel
+        reach = (
+            np.hypot(*(corners[:, :, :2] - np.roll(corners[:, :, :2], 1, axis=1)).transpose(2, 0, 1)).max(
+                axis=1
+            )
+            / pixel
+        )
         steps = np.clip(np.ceil(reach * 1.5), 1, 64).astype(int)
         for k in np.unique(steps):
             chosen = np.flatnonzero(steps == k)
@@ -511,7 +648,9 @@ def make_overview(scene, node, sources, schema):
     used = np.isfinite(blocks)
     padded = np.full((grid_y + 2, grid_x + 2), -np.inf)
     padded[1:-1, 1:-1] = blocks
-    corner_z = np.max([padded[dy:dy + grid_y + 1, dx:dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)], axis=0)
+    corner_z = np.max(
+        [padded[dy : dy + grid_y + 1, dx : dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)], axis=0
+    )
     live = np.isfinite(corner_z)
     ids = np.full(corner_z.shape, -1, dtype=np.int64)
     ids[live] = np.arange(live.sum())
@@ -521,7 +660,9 @@ def make_overview(scene, node, sources, schema):
     wkid = 3857 if scene["wkid"] in (3857, 102100) else 4326
     origin = _ECEF[wkid].transform(cx, cy, cz)
     x, y, z = _ECEF[wkid].transform(cx + min_x + cc * cell_m, cy + max_y - rr * cell_m, cz + corner_z[rr, cc])
-    vertices = np.column_stack([np.asarray(v, dtype=np.float64) - o for v, o in zip((x, y, z), origin)]).astype(np.float32)
+    vertices = np.column_stack(
+        [np.asarray(v, dtype=np.float64) - o for v, o in zip((x, y, z), origin, strict=False)]
+    ).astype(np.float32)
     coords_out = np.column_stack([cc * cell / width, rr * cell / height]).astype(np.float32)
     cr, cc2 = np.nonzero(used)
     tl, tr = ids[cr, cc2], ids[cr, cc2 + 1]
@@ -543,7 +684,9 @@ def overview_sources(scene_id, limit=16):
     frontier = ["root"]
     for _ in range(5):
         nodes = [source_json(scene_id, f"nodes/{i}") for i in frontier]
-        found = [i for i, n in zip(frontier, nodes) if n.get("geometryData") and not n.get("ghost")]
+        found = [
+            i for i, n in zip(frontier, nodes, strict=False) if n.get("geometryData") and not n.get("ghost")
+        ]
         if found:
             return found[:limit]
         frontier = [c["id"] for n in nodes for c in n.get("children", [])][: limit * 4]
@@ -574,12 +717,7 @@ def prepare_overview(scene, node_id):
 
 def empty_b3dm():
     """A valid tile with nothing to draw, for source nodes with unusable data."""
-    js = compact({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "scene": 0})
-    js += b" " * (-len(js) % 4)
-    glb = struct.pack("<III", 0x46546C67, 2, 20 + len(js)) + struct.pack("<II", len(js), 0x4E4F534A) + js
-    feature = compact({"BATCH_LENGTH": 0, "RTC_CENTER": [0, 0, 0]})
-    feature += b" " * (-(28 + len(feature)) % 8)
-    return struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0) + feature + glb
+    return _b3dm([0, 0, 0], _glb({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "scene": 0}))
 
 
 def prepare_or_empty(scene, node_id, overview=False):
@@ -588,8 +726,7 @@ def prepare_or_empty(scene, node_id, overview=False):
     try:
         return prepare_overview(scene, node_id) if overview else prepare(scene, node_id)
     except InvalidMesh as exc:
-        import logging
-        logging.getLogger(__name__).warning("3D node unusable, serving empty tile: %s/%s: %s", scene["id"], node_id, exc)
+        _LOG.warning("3D node unusable, serving empty tile: %s/%s: %s", scene["id"], node_id, exc)
         return empty_b3dm()
 
 
@@ -646,9 +783,14 @@ def prepare_cached_mesh(scene, node_id, overview=False):
     return prepare_or_empty(scene, node_id, overview)
 
 
+@lru_cache(maxsize=1)
+def _catalog_body():
+    return compact([{**s, "tileset": f"{base(s)}/nodes/root.json?v={TILESET_LAYOUT}"} for s in CATALOG])
+
+
 @router.get("/api/v1/map/reality/catalog")
 def catalog():
-    return Response(compact([{**s, "tileset": f"{base(s)}/nodes/root.json?v={TILESET_LAYOUT}"} for s in CATALOG]), media_type="application/json", headers={"Cache-Control": "no-cache"})
+    return Response(_catalog_body(), media_type="application/json", headers={"Cache-Control": "no-cache"})
 
 
 @router.get("/api/v1/map/reality/{scene_id}/{rev}/nodes/{node_file}")
@@ -662,10 +804,24 @@ def asset(scene_id: str, rev: str, node_file: str):
     if overview and kind != "b3dm":
         raise HTTPException(404)
     node_id = node_id.removeprefix("lod-")
+
+    def make():
+        if kind == "json":
+            return prepare_cached_tileset(scene, node_id)
+        return prepare_cached_mesh(scene, node_id, overview)
+
     try:
-        body = cached(cache_key(scene_id, rev, node_file), lambda: prepare_cached_tileset(scene, node_id) if kind == "json" else prepare_cached_mesh(scene, node_id, overview))
+        body = cached(cache_key(scene_id, rev, node_file), make)
     except Exception as exc:
-        import logging
-        logging.getLogger(__name__).exception("3D tile preparation failed: %s/%s", scene_id, node_file)
+        _LOG.exception("3D tile preparation failed: %s/%s", scene_id, node_file)
         raise HTTPException(502, "3D datu fragments pagaidām nav pieejams") from exc
-    return Response(body, media_type="application/json" if kind == "json" else "application/octet-stream", headers={"Content-Encoding": "gzip", "Cache-Control": "public, max-age=31536000, immutable", "Vary": "Accept-Encoding", "X-Content-Type-Options": "nosniff"})
+    return Response(
+        body,
+        media_type="application/json" if kind == "json" else "application/octet-stream",
+        headers={
+            "Content-Encoding": "gzip",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "Vary": "Accept-Encoding",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

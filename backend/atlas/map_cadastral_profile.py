@@ -4,9 +4,10 @@ The spatial index supplies an object's official municipal packet, never a name o
 prefix guess. HTTP Range + ETag pinning avoids national downloads; only allowlisted
 facts are atomically indexed. Fiscal/universal values stay distinct from prices.
 """
+
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
-from datetime import date, datetime, timezone
+from datetime import date, datetime, UTC
 import io
 import json
 import math
@@ -91,7 +92,7 @@ def _directory(resource):
     pos = tail.rfind(b'PK\x05\x06')
     if pos < 0 or pos + 22 > len(tail):
         raise ValueError('Missing ZIP directory')
-    footer = struct.unpack('<4s4H2LH', tail[pos:pos + 22])
+    footer = struct.unpack('<4s4H2LH', tail[pos : pos + 22])
     _, disk, central_disk, on_disk, count, size, start, comment = footer
     if disk or central_disk or on_disk != count or not 1 <= count <= 300 or size > 100_000 or comment:
         raise ValueError('Unsupported ZIP directory')
@@ -154,7 +155,9 @@ def _record(resource, element):
     if resource == 'encumbrance':
         kind = _text(element, 'ObjectRelation/ObjectType')
         reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
-        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference):
+        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(
+            r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference
+        ):
             return None
         items = []
         for row in element.findall(f'{NS}EncumbranceList/{NS}EncumbranceRowData'):
@@ -162,16 +165,23 @@ def _record(resource, element):
             name = _text(row, 'EncumbranceKind/EncumbranceKindName')
             if not code or not name:
                 continue
-            items.append({'code': code, 'name': name,
-                          'date': _date(_text(row, 'EncumbranceEstablishDate')),
-                          'area': _number(_text(row, 'EncumbranceArea')),
-                          'unit': _text(row, 'EncumbranceMeasure'),
-                          'number': _text(row, 'EncumbranceNr')})
+            items.append(
+                {
+                    'code': code,
+                    'name': name,
+                    'date': _date(_text(row, 'EncumbranceEstablishDate')),
+                    'area': _number(_text(row, 'EncumbranceArea')),
+                    'unit': _text(row, 'EncumbranceMeasure'),
+                    'number': _text(row, 'EncumbranceNr'),
+                }
+            )
         return kind.lower(), reference, {'encumbrances': items[:100], 'encumbranceCount': len(items)}
     if resource == 'valuation':
         kind = _text(element, 'ObjectRelation/ObjectType')
         reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
-        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference):
+        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(
+            r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference
+        ):
             return None
         values = []
         for row in element.findall(f'{NS}ValuationDataList/{NS}ValuationRowData'):
@@ -180,7 +190,14 @@ def _record(resource, element):
             dated = _date(_text(row, 'ObjectCadastralValueDate'))
             # Forecast/projected values are deliberately not represented as current.
             if typ in ('fisc', 'univ') and amount is not None and dated:
-                values.append({'kind': typ, 'amount': amount, 'date': dated, 'description': _text(row, 'ValDescription')})
+                values.append(
+                    {
+                        'kind': typ,
+                        'amount': amount,
+                        'date': dated,
+                        'description': _text(row, 'ValDescription'),
+                    }
+                )
         return kind.lower(), reference, {'values': values}
     stem = resource.title()
     basic = element.find(f'{NS}{stem}BasicData')
@@ -192,8 +209,19 @@ def _record(resource, element):
     facts = {}
     mappings = {'areaM2': stem + 'Area'}
     if resource == 'building':
-        mappings.update(footprintM2='BuildingConstrArea', floors='BuildingGroundFloors', undergroundFloors='BuildingUndergroundFloors')
-        for target, field in [('name', 'BuildingName'), ('useCode', 'BuildingUseKind/BuildingUseKindId'), ('use', 'BuildingUseKind/BuildingUseKindName'), ('useStartYear', 'BuildingExploitYear'), ('acceptedYears', 'BuildingAcceptionYears'), ('surveyDate', 'BuildingSurveyDate')]:
+        mappings.update(
+            footprintM2='BuildingConstrArea',
+            floors='BuildingGroundFloors',
+            undergroundFloors='BuildingUndergroundFloors',
+        )
+        for target, field in [
+            ('name', 'BuildingName'),
+            ('useCode', 'BuildingUseKind/BuildingUseKindId'),
+            ('use', 'BuildingUseKind/BuildingUseKindName'),
+            ('useStartYear', 'BuildingExploitYear'),
+            ('acceptedYears', 'BuildingAcceptionYears'),
+            ('surveyDate', 'BuildingSurveyDate'),
+        ]:
             value = _text(basic, field)
             if value:
                 facts[target] = value
@@ -237,6 +265,7 @@ def _parse_packet(compressed, info, resource, region, db):
     metadata = {}
     prior_tail = b''
     expected_item = RESOURCES[resource][1] + 'ItemData'
+
     def feed(raw):
         nonlocal expanded, checksum, count, prior_tail
         expanded += len(raw)
@@ -268,7 +297,9 @@ def _parse_packet(compressed, info, resource, region, db):
                         # VZD repeats a few identical building records in Riga.
                         # Deduplicate exact public facts only; never pick a winner
                         # when two source records disagree about the same object.
-                        prior = db.execute('SELECT value FROM facts WHERE kind=? AND reference=?', (kind, ref)).fetchone()
+                        prior = db.execute(
+                            'SELECT value FROM facts WHERE kind=? AND reference=?', (kind, ref)
+                        ).fetchone()
                         if prior is None or json.loads(prior[0]) != facts:
                             raise ValueError('Conflicting cadastral records') from None
                     count += 1
@@ -277,8 +308,9 @@ def _parse_packet(compressed, info, resource, region, db):
                 stack[-2].remove(element)
                 element.clear()
             stack.pop()
+
     for offset in range(0, len(compressed), 65536):
-        chunk = compressed[offset:offset + 65536]
+        chunk = compressed[offset : offset + 65536]
         while chunk:
             feed(inflater.decompress(chunk, 2 * 1024 * 1024))
             chunk = inflater.unconsumed_tail
@@ -311,7 +343,9 @@ def _ensure(resource, region):
             os.utime(path, None)
             return path
     stem = RESOURCES[resource][1]
-    matches = [i for i in infos if re.fullmatch(rf'{stem}/{region}_\d{{8}}_\d+/[A-Fa-f0-9-]+\.xml', i.filename)]
+    matches = [
+        i for i in infos if re.fullmatch(rf'{stem}/{region}_\d{{8}}_\d+/[A-Fa-f0-9-]+\.xml', i.filename)
+    ]
     if len(matches) != 1:
         raise ValueError('Missing or ambiguous municipal packet')
     info = matches[0]
@@ -320,9 +354,18 @@ def _ensure(resource, region):
     temp = path.with_suffix('.' + uuid.uuid4().hex + '.tmp')
     try:
         with closing(sqlite3.connect(temp)) as db:
-            db.executescript('CREATE TABLE facts(kind TEXT, reference TEXT, value TEXT, PRIMARY KEY(kind,reference)); CREATE TABLE metadata(value TEXT);')
+            db.executescript(
+                'CREATE TABLE facts(kind TEXT, reference TEXT, value TEXT, PRIMARY KEY(kind,reference)); CREATE TABLE metadata(value TEXT);'
+            )
             meta = _parse_packet(compressed, info, resource, region, db)
-            source = {'name': 'Valsts zemes dienests', 'url': SOURCE, 'licence': 'CC-BY-4.0', 'preparedAt': meta['PreparedDate'], 'fetchedAt': datetime.now(timezone.utc).isoformat(), 'etag': etag}
+            source = {
+                'name': 'Valsts zemes dienests',
+                'url': SOURCE,
+                'licence': 'CC-BY-4.0',
+                'preparedAt': meta['PreparedDate'],
+                'fetchedAt': datetime.now(UTC).isoformat(),
+                'etag': etag,
+            }
             db.execute('INSERT INTO metadata VALUES(?)', (json.dumps(source),))
             db.commit()
         os.replace(temp, path)
@@ -338,11 +381,13 @@ def _load(resource, region, kind, reference):
         if future is None:
             if not _WORKERS.acquire(blocking=False):
                 raise ValueError('Cadastral imports busy')
+
             def task():
                 try:
                     return _ensure(resource, region)
                 finally:
                     _WORKERS.release()
+
             future = _POOL.submit(task)
             _FLIGHTS[key] = future
     try:
@@ -361,12 +406,25 @@ def _load(resource, region, kind, reference):
 
 def profile(kind, reference):
     from .map_vector_cadastre import connect
+
     with connect() as db:
-        rows = db.execute('SELECT DISTINCT region FROM features WHERE kind=? AND reference=? LIMIT 2', ('parcels' if kind == 'parcel' else 'buildings', reference)).fetchall()
+        rows = db.execute(
+            'SELECT DISTINCT region FROM features WHERE kind=? AND reference=? LIMIT 2',
+            ('parcels' if kind == 'parcel' else 'buildings', reference),
+        ).fetchall()
     if len(rows) != 1:
         raise HTTPException(404, 'Kadastra objekta pašvaldība nav viennozīmīgi noteikta.')
     region = rows[0][0]
-    result = {'kind': kind, 'reference': reference, 'facts': {}, 'values': [], 'encumbrances': [], 'encumbranceCount': 0, 'sources': [], 'unavailable': []}
+    result = {
+        'kind': kind,
+        'reference': reference,
+        'facts': {},
+        'values': [],
+        'encumbrances': [],
+        'encumbranceCount': 0,
+        'sources': [],
+        'unavailable': [],
+    }
     for resource in (kind, 'valuation', 'encumbrance'):
         try:
             data, source = _load(resource, region, kind, reference)

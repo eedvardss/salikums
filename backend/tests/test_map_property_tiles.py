@@ -1,6 +1,5 @@
 """Map points must never be replaced by invented group centres."""
 import gzip
-import json
 import math
 
 import mapbox_vector_tile

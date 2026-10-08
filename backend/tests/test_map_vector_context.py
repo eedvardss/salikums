@@ -63,8 +63,7 @@ def test_forest_archive_rejects_traversal_and_missing_components():
         data.seek(0);return zipfile.ZipFile(data)
     with archive(['../evil.shp']) as z:
         with pytest.raises(ValueError):validate_archive(z)
-    with archive(['2651.shp']) as z:
-        with pytest.raises(ValueError):validate_archive(z)
+    with archive(['2651.shp']) as z, pytest.raises(ValueError):validate_archive(z)
     with archive(['2651'+ext for ext in ('.shp','.shx','.dbf','.prj','.cpg')]) as z:
         assert validate_archive(z)==['2651']
 
@@ -101,7 +100,6 @@ def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
 def test_native_esri_rings_preserve_holes_and_reject_wrong_crs():
     from atlas.import_context_floods import native_geojson
     from shapely.geometry import shape
-    from pyproj import Transformer
     # ESRI outer rings clockwise, holes counterclockwise.
     data={'geometryType':'esriGeometryPolygon','spatialReference':{'wkid':3059},'features':[{'attributes':{'objectid':17},'geometry':{'rings':[
         [[500000,300000],[500000,301000],[501000,301000],[501000,300000],[500000,300000]],

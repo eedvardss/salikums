@@ -141,7 +141,7 @@ def test_readiness_offline_and_blank_is_not_invented_visibility(monkeypatch):
 
 
 def test_memory_and_disk_resource_bounds(monkeypatch):
-    monkeypatch.setattr(tiles,'MAX_MEMORY',10)
+    monkeypatch.setattr(tiles._CACHE,'max_bytes',10)
     tiles._remember(('floodSea',4,9,4),png(),time.time())
     assert not tiles._CACHE
     monkeypatch.setattr(tiles,'MAX_FILES',1)
@@ -189,12 +189,12 @@ def test_closeup_neighbors_share_one_native_metatile(monkeypatch):
     a=tiles.tile_bounds(16,37192,20116);b=tiles.tile_bounds(16,37193,20117)
     assert calls[0]==(a[0],b[1],b[2],a[3])
     assert (calls[0][2]-calls[0][0])/512 == pytest.approx((a[2]-a[0])/256)
-    for key,result,color in zip(keys,results,colors):
+    for key,result,color in zip(keys,results,colors, strict=False):
         with Image.open(BytesIO(result[0])) as cropped:assert cropped.getpixel((120,120))==color
         assert tiles._path(key).is_file()
     tiles._CACHE.clear()
     monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:pytest.fail('adjacent tile not persisted'))
-    assert all(tiles.tile(*key)[0]==result[0] for key,result in zip(keys,results))
+    assert all(tiles.tile(*key)[0]==result[0] for key,result in zip(keys,results, strict=False))
 
 
 def test_metatile_failure_preserves_stale_children_and_never_caches_blank(monkeypatch):

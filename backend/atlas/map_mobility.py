@@ -3,40 +3,56 @@
 HTTP requests only serve prepared files. Run atlas.import_map_mobility manually
 to refresh; camera movement never causes a source download.
 """
+
 from collections import defaultdict
 import csv
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 import hashlib
 import io
 import json
 import math
-import os
 from pathlib import Path
 import re
-import tempfile
 import zipfile
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 
+from .map_cache import encode_snapshot, write_atomic
+
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "map-mobility"
-GTFS_DATASET = "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam"
+GTFS_DATASET = (
+    "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam"
+)
 OSM_SOURCE = "https://www.openstreetmap.org/copyright"
 KINDS = ("publicTransport", "evCharging", "fuelStations")
 MAX_BYTES = 50 * 1024 * 1024
 router = APIRouter(prefix="/api/v1/map/mobility", tags=["map"])
 MODES = {"0": "Tramvajs", "3": "Autobuss", "11": "Trolejbuss"}
 SOCKETS = {
-    "type2_combo": "CCS2", "type2": "Type 2", "chademo": "CHAdeMO",
-    "type1_combo": "CCS1", "type1": "Type 1", "schuko": "Schuko", "tesla_supercharger": "Tesla",
+    "type2_combo": "CCS2",
+    "type2": "Type 2",
+    "chademo": "CHAdeMO",
+    "type1_combo": "CCS1",
+    "type1": "Type 1",
+    "schuko": "Schuko",
+    "tesla_supercharger": "Tesla",
 }
-FUELS = {"octane_95": "95", "octane_98": "98", "diesel": "Dīzelis", "lpg": "LPG",
-         "cng": "CNG", "lng": "LNG", "hydrogen": "Ūdeņradis", "adblue": "AdBlue"}
+FUELS = {
+    "octane_95": "95",
+    "octane_98": "98",
+    "diesel": "Dīzelis",
+    "lpg": "LPG",
+    "cng": "CNG",
+    "lng": "LNG",
+    "hydrogen": "Ūdeņradis",
+    "adblue": "AdBlue",
+}
 
 
 def now():
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def text(value):
@@ -51,13 +67,24 @@ def coordinates(lon, lat):
 
 
 def feature(ident, kind, geometry, **properties):
-    return {"type": "Feature", "id": ident, "geometry": geometry,
-            "properties": {"id": ident, "kind": kind, **{k: v for k, v in properties.items() if v not in (None, "")}}}
+    return {
+        "type": "Feature",
+        "id": ident,
+        "geometry": geometry,
+        "properties": {
+            "id": ident,
+            "kind": kind,
+            **{k: v for k, v in properties.items() if v not in (None, "")},
+        },
+    }
 
 
 def collection(features, source, **metadata):
-    return {"type": "FeatureCollection", "features": features, "metadata": {
-        "source": source, "count": len(features), **metadata}}
+    return {
+        "type": "FeatureCollection",
+        "features": features,
+        "metadata": {"source": source, "count": len(features), **metadata},
+    }
 
 
 def gtfs_collection(raw, resource, fetched_at=None):
@@ -130,33 +157,66 @@ def gtfs_collection(raw, resource, fetched_at=None):
         parts = urlsplit(url)
         if parts.scheme != "https" or parts.netloc != "saraksti.lv" or not parts.fragment.startswith("riga/"):
             url = None
-        features.append(feature(f"route:{rid}", "publicTransport",
-            {"type": "MultiLineString", "coordinates": paths},
-            title=f"{mode} {number}", routeName=text(route["route_long_name"]),
-            routeNumber=number, routeType=route["route_type"], featureType="route", url=url))
+        features.append(
+            feature(
+                f"route:{rid}",
+                "publicTransport",
+                {"type": "MultiLineString", "coordinates": paths},
+                title=f"{mode} {number}",
+                routeName=text(route["route_long_name"]),
+                routeNumber=number,
+                routeType=route["route_type"],
+                featureType="route",
+                url=url,
+            )
+        )
     for sid, rids in sorted(stop_routes.items()):
         stop = stops[sid]
         modes = defaultdict(list)
         for rid in sorted(rids):
             route = routes[rid]
             modes[MODES.get(route["route_type"], "Maršruts")].append(text(route["route_short_name"]))
-        served = " · ".join(f"{mode}: {', '.join(sorted(set(numbers), key=lambda s: (len(s), s)))}"
-                            for mode, numbers in sorted(modes.items()))
+        served = " · ".join(
+            f"{mode}: {', '.join(sorted(set(numbers), key=lambda s: (len(s), s)))}"
+            for mode, numbers in sorted(modes.items())
+        )
         url = f"https://saraksti.lv/#stop/{sid}" if re.fullmatch(r"[A-Za-z0-9_-]+", sid) else None
-        features.append(feature(f"stop:{sid}", "publicTransport",
-            {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
-            title=text(stop["stop_name"]), featureType="stop", routes=served,
-            platform=text(stop.get("platform_code")), url=url))
+        features.append(
+            feature(
+                f"stop:{sid}",
+                "publicTransport",
+                {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
+                title=text(stop["stop_name"]),
+                featureType="stop",
+                routes=served,
+                platform=text(stop.get("platform_code")),
+                url=url,
+            )
+        )
     if not route_shapes or not stop_routes:
         raise ValueError("Empty GTFS route/stop snapshot")
     points = [f["geometry"]["coordinates"] for f in features if f["geometry"]["type"] == "Point"]
-    return collection(features, {
-        "publisher": "Rīgas satiksme", "url": GTFS_DATASET, "licence": "CC0-1.0",
-        "publishedAt": resource.get("last_modified") or resource.get("created"),
-        "resourceName": text(resource.get("name")), "resourceUrl": resource.get("url"),
-        "sha256": hashlib.sha256(raw).hexdigest(), "fetchedAt": fetched_at or now(),
-    }, routes=len(route_shapes), stops=len(stop_routes), bounds=[min(x for x,y in points),
-        min(y for x,y in points), max(x for x,y in points), max(y for x,y in points)])
+    return collection(
+        features,
+        {
+            "publisher": "Rīgas satiksme",
+            "url": GTFS_DATASET,
+            "licence": "CC0-1.0",
+            "publishedAt": resource.get("last_modified") or resource.get("created"),
+            "resourceName": text(resource.get("name")),
+            "resourceUrl": resource.get("url"),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+            "fetchedAt": fetched_at or now(),
+        },
+        routes=len(route_shapes),
+        stops=len(stop_routes),
+        bounds=[
+            min(x for x, y in points),
+            min(y for x, y in points),
+            max(x for x, y in points),
+            max(y for x, y in points),
+        ],
+    )
 
 
 def osm_collections(raw, fetched_at=None):
@@ -177,8 +237,14 @@ def osm_collections(raw, fetched_at=None):
         kind = {"fuel": "fuelStations", "charging_station": "evCharging"}.get(tags.get("amenity"))
         if not kind:
             continue
-        if (tags.get("access") in {"private", "no", "permit"} or tags.get("motorcar") == "no"
-                or any(tags.get(flag) == "yes" for flag in ("disused", "abandoned", "demolished", "construction", "proposed"))):
+        if (
+            tags.get("access") in {"private", "no", "permit"}
+            or tags.get("motorcar") == "no"
+            or any(
+                tags.get(flag) == "yes"
+                for flag in ("disused", "abandoned", "demolished", "construction", "proposed")
+            )
+        ):
             excluded[kind] += 1
             continue
         element_type, ident = element.get("type"), element.get("id")
@@ -194,38 +260,75 @@ def osm_collections(raw, fetched_at=None):
         except (KeyError, ValueError, TypeError):
             excluded[kind] += 1
             continue
-        address = ", ".join(filter(None, [
-            " ".join(filter(None, [text(tags.get("addr:street")), text(tags.get("addr:housenumber"))])) or text(tags.get("addr:housename")),
-            text(tags.get("addr:city")) or text(tags.get("addr:subdistrict")),
-        ]))
+        address = ", ".join(
+            filter(
+                None,
+                [
+                    " ".join(
+                        filter(None, [text(tags.get("addr:street")), text(tags.get("addr:housenumber"))])
+                    )
+                    or text(tags.get("addr:housename")),
+                    text(tags.get("addr:city")) or text(tags.get("addr:subdistrict")),
+                ],
+            )
+        )
         sockets = []
         for socket, label in SOCKETS.items():
             count = tags.get(f"socket:{socket}", "")
             if count == "yes" or (count.isdigit() and int(count) > 0):
                 parts = [label]
-                if count.isdigit(): parts.append(f"×{count}")
+                if count.isdigit():
+                    parts.append(f"×{count}")
                 output = text(tags.get(f"socket:{socket}:output"))
-                if output: parts.append(output)
+                if output:
+                    parts.append(output)
                 sockets.append(" ".join(parts))
         fuels = [label for key, label in FUELS.items() if tags.get(f"fuel:{key}") == "yes"]
-        title = next((text(tags[key]) for key in ("name", "brand", "operator") if text(tags.get(key))),
-                     "Elektroauto uzlāde" if kind == "evCharging" else "Degvielas uzpildes stacija")
-        groups[kind].append(feature(fid, kind, {"type": "Point", "coordinates": point},
-            title=title, address=address, operator=text(tags.get("operator")), brand=text(tags.get("brand")),
-            openingHours=text(tags.get("opening_hours")),
-            access={"customers": "Klientiem", "yes": "Publiska", "permissive": "Ar īpašnieka atļauju"}.get(tags.get("access")),
-            connectors=" · ".join(sockets) if kind == "evCharging" else None,
-            fuels=" · ".join(fuels) if kind == "fuelStations" else None,
-            capacity=text(tags.get("capacity:motorcar") or tags.get("capacity")) if kind == "evCharging" else None,
-            fee={"yes": "Maksas", "no": "Bezmaksas"}.get(tags.get("fee")) if kind == "evCharging" else None,
-            url=f"https://www.openstreetmap.org/{fid}"))
+        title = next(
+            (text(tags[key]) for key in ("name", "brand", "operator") if text(tags.get(key))),
+            "Elektroauto uzlāde" if kind == "evCharging" else "Degvielas uzpildes stacija",
+        )
+        groups[kind].append(
+            feature(
+                fid,
+                kind,
+                {"type": "Point", "coordinates": point},
+                title=title,
+                address=address,
+                operator=text(tags.get("operator")),
+                brand=text(tags.get("brand")),
+                openingHours=text(tags.get("opening_hours")),
+                access={
+                    "customers": "Klientiem",
+                    "yes": "Publiska",
+                    "permissive": "Ar īpašnieka atļauju",
+                }.get(tags.get("access")),
+                connectors=" · ".join(sockets) if kind == "evCharging" else None,
+                fuels=" · ".join(fuels) if kind == "fuelStations" else None,
+                capacity=text(tags.get("capacity:motorcar") or tags.get("capacity"))
+                if kind == "evCharging"
+                else None,
+                fee={"yes": "Maksas", "no": "Bezmaksas"}.get(tags.get("fee"))
+                if kind == "evCharging"
+                else None,
+                url=f"https://www.openstreetmap.org/{fid}",
+            )
+        )
     if any(not features for features in groups.values()):
         raise ValueError("Empty OSM station snapshot")
-    source = {"publisher": "OpenStreetMap contributors", "url": OSM_SOURCE, "licence": "ODbL-1.0",
-              "licenceUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
-              "updatedAt": updated, "fetchedAt": fetched_at or now(), "sha256": hashlib.sha256(raw).hexdigest()}
-    return {kind: collection(sorted(features, key=lambda f: f["id"]), source, excluded=excluded[kind])
-            for kind, features in groups.items()}
+    source = {
+        "publisher": "OpenStreetMap contributors",
+        "url": OSM_SOURCE,
+        "licence": "ODbL-1.0",
+        "licenceUrl": "https://opendatacommons.org/licenses/odbl/1-0/",
+        "updatedAt": updated,
+        "fetchedAt": fetched_at or now(),
+        "sha256": hashlib.sha256(raw).hexdigest(),
+    }
+    return {
+        kind: collection(sorted(features, key=lambda f: f["id"]), source, excluded=excluded[kind])
+        for kind, features in groups.items()
+    }
 
 
 def publish(snapshots):
@@ -234,22 +337,9 @@ def publish(snapshots):
     for kind, data in snapshots.items():
         if kind not in KINDS or data.get("type") != "FeatureCollection" or not data.get("features"):
             raise ValueError("Invalid mobility snapshot")
-        payload = json.dumps(data, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
-        if len(payload) > MAX_BYTES:
-            raise ValueError("Mobility snapshot too large")
-        payloads[kind] = payload
-    ROOT.mkdir(parents=True, exist_ok=True)
+        payloads[kind] = encode_snapshot(data, MAX_BYTES, "Mobility snapshot too large")
     for kind, payload in payloads.items():
-        filename = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=ROOT, suffix=".tmp", delete=False) as temp:
-                filename = temp.name
-                temp.write(payload)
-                temp.flush()
-                os.fsync(temp.fileno())
-            os.replace(filename, ROOT / f"{kind}.geojson")
-        finally:
-            if filename and os.path.exists(filename): os.unlink(filename)
+        write_atomic(ROOT / f"{kind}.geojson", payload, durable=True)
 
 
 @router.get("/{kind}.geojson")
@@ -259,5 +349,8 @@ def snapshot(kind: str):
     path = ROOT / f"{kind}.geojson"
     if not path.is_file():
         raise HTTPException(503, "Mobility snapshot not imported")
-    return FileResponse(path, media_type="application/geo+json",
-                        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+    return FileResponse(
+        path,
+        media_type="application/geo+json",
+        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )

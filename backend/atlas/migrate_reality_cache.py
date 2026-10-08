@@ -5,13 +5,14 @@
 Idempotent: tiles that already use the tight layout are left untouched, and each
 file is replaced atomically, so it is safe while the API is serving.
 """
+
 import gzip
-import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import map_reality as r
+from .map_cache import write_atomic
 
 
 def migrate(path):
@@ -22,9 +23,7 @@ def migrate(path):
         upgraded = r.repack_b3dm(raw)
         if upgraded is None:
             return 0
-        tmp = path.with_suffix(".mig.tmp")
-        tmp.write_bytes(gzip.compress(upgraded, compresslevel=5, mtime=0))
-        os.replace(tmp, path)
+        write_atomic(path, gzip.compress(upgraded, compresslevel=5, mtime=0))
         return 1
     except Exception as exc:
         print(f"skip {path.name}: {exc}", file=sys.stderr)
@@ -36,7 +35,10 @@ def main():
     started = time.monotonic()
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(migrate, files))
-    print(f"{len(files)} files: {results.count(1)} rewritten, {results.count(0)} already current/not b3dm, {results.count(-1)} failed in {time.monotonic() - started:.0f}s")
+    print(
+        f"{len(files)} files: {results.count(1)} rewritten, {results.count(0)} already current/not b3dm, "
+        f"{results.count(-1)} failed in {time.monotonic() - started:.0f}s"
+    )
 
 
 if __name__ == "__main__":

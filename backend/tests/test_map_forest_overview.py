@@ -1,7 +1,5 @@
 import gzip
 import json
-import sqlite3
-from pathlib import Path
 
 import mapbox_vector_tile
 import pytest
@@ -68,7 +66,7 @@ def test_ready_requires_all_country_files_exact_version_and_sizes(tmp_path):
 
 def test_prepare_failure_preserves_previous_readiness(tmp_path,monkeypatch):
     from atlas import warm_forest_overview as warm
-    native,overview=stores(tmp_path);marker=native.path.with_suffix('.forest-overview.ready.json');marker.write_text('old marker')
+    native,_overview=stores(tmp_path);marker=native.path.with_suffix('.forest-overview.ready.json');marker.write_text('old marker')
     class InlinePool:
         def __init__(self,**kwargs):pass
         def __enter__(self):return self

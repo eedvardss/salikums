@@ -5,14 +5,16 @@ every tile is served from this machine in about a millisecond, across browser
 cache clears and restarts. Only the fixed upstream template is reachable and
 only integer tile coordinates are accepted; this is not a general proxy.
 """
-from collections import OrderedDict
+
 from pathlib import Path
-import os
 import threading
 import time
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
+
+from .map_cache import ByteLRU, write_atomic
+from .map_tiles import valid_tile
 
 try:
     import httpx
@@ -44,37 +46,13 @@ _client = (
 _UPSTREAM_SLOTS = threading.BoundedSemaphore(12)
 _FLIGHTS: dict[str, threading.Event] = {}
 _FLIGHT_LOCK = threading.Lock()
-_MEMORY: OrderedDict[str, bytes] = OrderedDict()
-_MEMORY_BYTES = 0
-_MEMORY_LIMIT = 192 * 1024**2
-_MEMORY_LOCK = threading.Lock()
+_MEMORY = ByteLRU(max_bytes=192 * 1024**2)
 _MISSING: dict[str, float] = {}
 _last_trim = 0.0
 
 
 def tile_path(z: int, x: int, y: int) -> Path:
     return CACHE / str(z) / str(x) / f"{y}.webp"
-
-
-def _remember(key: str, body: bytes):
-    global _MEMORY_BYTES
-    with _MEMORY_LOCK:
-        old = _MEMORY.pop(key, None)
-        if old is not None:
-            _MEMORY_BYTES -= len(old)
-        _MEMORY[key] = body
-        _MEMORY_BYTES += len(body)
-        while _MEMORY_BYTES > _MEMORY_LIMIT and _MEMORY:
-            _, dropped = _MEMORY.popitem(last=False)
-            _MEMORY_BYTES -= len(dropped)
-
-
-def _recall(key: str):
-    with _MEMORY_LOCK:
-        body = _MEMORY.get(key)
-        if body is not None:
-            _MEMORY.move_to_end(key)
-        return body
 
 
 def _trim_disk():
@@ -101,7 +79,7 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
     Concurrent callers for the same tile share one upstream request.
     """
     key = f"{z}/{x}/{y}"
-    body = _recall(key)
+    body = _MEMORY.get(key)
     if body is not None:
         return body
     path = tile_path(z, x, y)
@@ -110,7 +88,7 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
     except FileNotFoundError:
         body = None
     if body:
-        _remember(key, body)
+        _MEMORY.put(key, body)
         return body
     if _MISSING.get(key, 0) > time.monotonic():
         return None
@@ -128,7 +106,7 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
         except FileNotFoundError:
             if _MISSING.get(key, 0) > time.monotonic():
                 return None
-            raise RuntimeError("photo tile unavailable")
+            raise RuntimeError("photo tile unavailable") from None
     try:
         with _UPSTREAM_SLOTS:
             response = _client.get(UPSTREAM.format(z=z, x=x, y=y))
@@ -140,11 +118,8 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
         if response.status_code != 200 or response.content[:4] != b"RIFF":
             raise RuntimeError(f"photo upstream HTTP {response.status_code}")
         body = response.content
-        path.parent.mkdir(parents=True, exist_ok=True)
-        tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
-        tmp.write_bytes(body)
-        os.replace(tmp, path)
-        _remember(key, body)
+        write_atomic(path, body)
+        _MEMORY.put(key, body)
         return body
     finally:
         with _FLIGHT_LOCK:
@@ -154,7 +129,7 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
 
 @router.get("/api/v1/map/photo/{z}/{x}/{y}.webp")
 def photo_tile(z: int, x: int, y: int):
-    if not 0 <= z <= MAX_ZOOM or not (0 <= x < 2**z and 0 <= y < 2**z):
+    if not valid_tile(z, x, y, 0, MAX_ZOOM):
         raise HTTPException(404)
     try:
         body = fetch_tile(z, x, y)

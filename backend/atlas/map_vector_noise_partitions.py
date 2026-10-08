@@ -4,6 +4,7 @@ Prepare after the official noise import:
 PYTHONPATH=backend backend/.venv/bin/python -m atlas.map_vector_noise_partitions
 The original complete bundle remains the fallback throughout preparation.
 """
+
 import hashlib
 import json
 from pathlib import Path
@@ -14,8 +15,9 @@ import tempfile
 from fastapi import APIRouter, HTTPException
 from pyproj import Transformer
 
-from atlas.map_vector_store import VectorStore
-from atlas.warm_occupied_vectors import warm_occupied
+from .map_cache import write_json_atomic
+from .map_vector_store import VectorStore
+from .warm_occupied_vectors import warm_occupied
 
 KINDS = ('noiseRiga', 'noiseRigaNight', 'noiseRail', 'noiseAirport')
 ROOT = Path(__file__).resolve().parents[2] / '.runtime/context-vectors/noise-partitions'
@@ -52,8 +54,9 @@ def partition_manifest(bundle):
             if not current.get('complete') or current['generation'] != expected['generation']:
                 return None
             layer = current['layers'][0]
-            layers.append({**layer, 'bounds': expected['bounds'], 'overviewPrepared': True,
-                           'preparedMaxZoom': 13})
+            layers.append(
+                {**layer, 'bounds': expected['bounds'], 'overviewPrepared': True, 'preparedMaxZoom': 13}
+            )
         return {'available': True, 'complete': True, 'layers': layers}
     except (OSError, ValueError, KeyError, IndexError, sqlite3.DatabaseError, HTTPException):
         return None
@@ -72,7 +75,9 @@ def copy_kind(source, destination, kind):
                 raise ValueError('Noise source snapshot is incomplete')
             with sqlite3.connect(temporary) as copied:
                 original.backup(copied)
-                copied.execute('DELETE FROM spatial WHERE id IN (SELECT id FROM features WHERE kind<>?)', (kind,))
+                copied.execute(
+                    'DELETE FROM spatial WHERE id IN (SELECT id FROM features WHERE kind<>?)', (kind,)
+                )
                 copied.execute('DELETE FROM features WHERE kind<>?', (kind,))
                 copied.execute('DELETE FROM layers WHERE kind<>?', (kind,))
                 count = copied.execute('SELECT count(*) FROM features').fetchone()[0]
@@ -81,7 +86,9 @@ def copy_kind(source, destination, kind):
                     raise ValueError('Noise partition does not match complete source count')
                 snapshot = hashlib.sha256((source_meta['generation'] + ':' + kind).encode()).hexdigest()[:24]
                 copied.execute("UPDATE metadata SET value=? WHERE key='generation'", (snapshot,))
-                extent = copied.execute('SELECT min(minx),min(miny),max(maxx),max(maxy) FROM spatial').fetchone()
+                extent = copied.execute(
+                    'SELECT min(minx),min(miny),max(maxx),max(maxy) FROM spatial'
+                ).fetchone()
                 copied.commit()
                 copied.execute('VACUUM')
         temporary.replace(destination)
@@ -102,15 +109,16 @@ def prepare(bundle):
         selected = store(generation, kind, preparing=True)
         bounds = copy_kind(bundle, selected.path, kind)
         prepared = warm_occupied(selected, minzoom=4, maxzoom=13, workers=2)
-        layers[kind] = {'generation': prepared['generation'], 'bounds': bounds,
-                        'tiles': prepared['tiles'], 'bytes': prepared['bytes']}
+        layers[kind] = {
+            'generation': prepared['generation'],
+            'bounds': bounds,
+            'tiles': prepared['tiles'],
+            'bytes': prepared['bytes'],
+        }
     if bundle.manifest()['generation'] != generation:
         raise ValueError('Noise source changed while preparing partitions')
     result = {'complete': True, 'sourceGeneration': generation, 'layers': layers}
-    with tempfile.NamedTemporaryFile(mode='w', dir=ROOT, delete=False) as handle:
-        json.dump(result, handle)
-        temporary = Path(handle.name)
-    temporary.replace(ROOT / 'ready.json')
+    write_json_atomic(ROOT / 'ready.json', result)
     return result
 
 
@@ -120,5 +128,6 @@ async def tile(snapshot: str, kind: str, generation: str, z: int, x: int, y: int
 
 
 if __name__ == '__main__':
-    from atlas.map_vector_context import STORE
+    from .map_vector_context import STORE
+
     print(json.dumps(prepare(STORE)), flush=True)

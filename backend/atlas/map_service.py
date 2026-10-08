@@ -3,6 +3,7 @@
 Address points describe the register's address objects, not parcel boundaries
 or ownership. Search never geocodes company/address text into guessed points.
 """
+
 from collections import Counter, OrderedDict
 from copy import deepcopy
 import json
@@ -64,42 +65,67 @@ def _search_sql(tokens, limit):
         else:
             conditions.append(f"({normalized}) LIKE '%{token}%'")
     columns = ",".join(f'"{name}"' for name in _FIELDS)
-    return (f'SELECT {columns} FROM "{addresses.BUILDING_RESOURCE}" WHERE '
-            + " AND ".join(conditions) + f' ORDER BY "STD","KODS" LIMIT {limit + 1}')
+    return (
+        f'SELECT {columns} FROM "{addresses.BUILDING_RESOURCE}" WHERE '
+        + " AND ".join(conditions)
+        + f' ORDER BY "STD","KODS" LIMIT {limit + 1}'
+    )
 
 
 def _matches(label, tokens):
     normalized = search_text(label)
-    return all((re.search(rf"(?<![0-9]){token}(?![0-9])", normalized) is not None)
-               if token.isascii() and token.isdigit() else token in normalized for token in tokens)
+    return all(
+        (re.search(rf"(?<![0-9]){token}(?![0-9])", normalized) is not None)
+        if token.isascii() and token.isdigit()
+        else token in normalized
+        for token in tokens
+    )
 
 
 def _search_uncached(tokens, limit, reader, *, use_source_cache):
-    result = {"status": "available", "items": [], "limit": limit,
-              "has_more": False, "total": None, "source": addresses._source(addresses._now()), "notes": []}
+    result = {
+        "status": "available",
+        "items": [],
+        "limit": limit,
+        "has_more": False,
+        "total": None,
+        "source": addresses._source(addresses._now()),
+        "notes": [],
+    }
     try:
         addresses._verify_source(reader, use_cache=use_source_cache)
         source = addresses._action("datastore_search_sql", {"sql": _search_sql(tokens, limit)}, reader)
         rows = source.get("records")
-        if (not isinstance(rows, list) or len(rows) > limit + 1
-                or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)):
+        if (
+            not isinstance(rows, list)
+            or len(rows) > limit + 1
+            or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)
+        ):
             raise addresses.AddressSourceUnavailable("Changed address search schema")
         codes = Counter(addresses._code(row["KODS"]) for row in rows)
         skipped = 0
         items = []
         for row in rows:
             code = addresses._code(row["KODS"])
-            if (code is None or codes[code] != 1 or str(row["TIPS_CD"]) != "108"
-                    or row["STATUSS"] != "EKS" or row["DAT_BEIG"] not in (None, "")
-                    or not isinstance(row["STD"], str) or not row["STD"].strip()
-                    or not _matches(row["STD"], tokens)):
+            if (
+                code is None
+                or codes[code] != 1
+                or str(row["TIPS_CD"]) != "108"
+                or row["STATUSS"] != "EKS"
+                or row["DAT_BEIG"] not in (None, "")
+                or not isinstance(row["STD"], str)
+                or not row["STD"].strip()
+                or not _matches(row["STD"], tokens)
+            ):
                 skipped += 1
                 continue
             items.append({**addresses._public_address(row), "map_point": addresses._point(row, "address")})
         result.update(items=items[:limit], has_more=len(rows) > limit)
         if skipped:
             result["notes"].append("Neapstiprināti vai dublēti avota ieraksti nav parādīti.")
-        result["notes"].append("Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts.")
+        result["notes"].append(
+            "Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts."
+        )
         return result
     except (addresses.AddressSourceUnavailable, OSError, ValueError, TypeError, TimeoutError):
         result.update(status="unavailable", items=[], has_more=False)
@@ -109,15 +135,27 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
 
 def search_addresses(query="", limit=20, *, read_json=None):
     require_publication()
-    if (not isinstance(query, str) or len(query) > 120 or isinstance(limit, bool)
-            or not isinstance(limit, int) or not 1 <= limit <= MAX_SEARCH_RESULTS):
+    if (
+        not isinstance(query, str)
+        or len(query) > 120
+        or isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= MAX_SEARCH_RESULTS
+    ):
         raise HTTPException(422, "Nederīgs adreses meklējums.")
     tokens = _tokens(query.strip())
     if len(tokens) > 8:
         raise HTTPException(422, "Adreses meklējumā ir pārāk daudz vārdu.")
     if len("".join(tokens)) < 3:
-        return {"status": "available", "items": [], "limit": limit, "has_more": False,
-                "total": None, "source": addresses._source(), "notes": ["Ievadi vismaz 3 rakstzīmes."]}
+        return {
+            "status": "available",
+            "items": [],
+            "limit": limit,
+            "has_more": False,
+            "total": None,
+            "source": addresses._source(),
+            "notes": ["Ievadi vismaz 3 rakstzīmes."],
+        }
     if read_json is not None:
         return _search_uncached(tokens, limit, read_json, use_source_cache=False)
     key = (tokens, limit)
@@ -144,19 +182,29 @@ def get_address(address_code, limit=20, offset=0):
     code = addresses._code(address_code)
     if code is None:
         raise HTTPException(422, "Nederīgs Valsts adrešu reģistra kods.")
-    if (isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50
-            or isinstance(offset, bool) or not isinstance(offset, int)
-            or not 0 <= offset <= MAX_COMPANY_OFFSET):
+    if (
+        isinstance(limit, bool)
+        or not isinstance(limit, int)
+        or not 1 <= limit <= 50
+        or isinstance(offset, bool)
+        or not isinstance(offset, int)
+        or not 0 <= offset <= MAX_COMPANY_OFFSET
+    ):
         raise HTTPException(422, "Nederīga lapošanas izvēle.")
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='4s'"))
         params = {"code": code, "limit": limit, "offset": offset}
-        total = conn.execute(text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"), params).scalar_one()
-        rows = conn.execute(text("""SELECT registration_number,
+        total = conn.execute(
+            text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"), params
+        ).scalar_one()
+        rows = conn.execute(
+            text("""SELECT registration_number,
             coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
             FROM companies WHERE data->>'addressid'=:code
-            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""), params).mappings()
+            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""),
+            params,
+        ).mappings()
         companies = [dict(row) for row in rows]
         observed = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
     # Release the DB transaction before any external source lookup. This also
@@ -166,13 +214,28 @@ def get_address(address_code, limit=20, offset=0):
     remaining = bool(companies) and next_offset < total
     has_more = remaining and next_offset <= MAX_COMPANY_OFFSET
     limited = remaining and not has_more
-    notes = [*resolution["notes"], "Uzņēmumi atlasīti pēc precīzi vienāda UR adreses koda.",
-             "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības vai darbības vietu."]
+    notes = [
+        *resolution["notes"],
+        "Uzņēmumi atlasīti pēc precīzi vienāda UR adreses koda.",
+        "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības vai darbības vietu.",
+    ]
     if limited:
         notes.append("Šajā skatā sasniegta adresē reģistrēto uzņēmumu lapošanas robeža.")
-    return {**resolution,
-            "registered_companies": {"items": companies, "total": total, "limit": limit,
-                                     "offset": offset, "has_more": has_more,
-                                     "next_offset": next_offset if has_more else None, "limited": limited},
-            "registration_source": {"publisher": "Uzņēmumu reģistrs", "url": REGISTER_URL,
-                                    "snapshot_at": observed.isoformat() if observed else None}, "notes": notes}
+    return {
+        **resolution,
+        "registered_companies": {
+            "items": companies,
+            "total": total,
+            "limit": limit,
+            "offset": offset,
+            "has_more": has_more,
+            "next_offset": next_offset if has_more else None,
+            "limited": limited,
+        },
+        "registration_source": {
+            "publisher": "Uzņēmumu reģistrs",
+            "url": REGISTER_URL,
+            "snapshot_at": observed.isoformat() if observed else None,
+        },
+        "notes": notes,
+    }

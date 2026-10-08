@@ -3,6 +3,7 @@
 No nearest-address matching. Premises inherit only their explicit VZD parent code.
 This spatial address association is not ownership or evidence of on-site work.
 """
+
 from datetime import date
 import json
 import math
@@ -22,59 +23,91 @@ from .publication import require_publication
 
 
 def address_codes(db, geometry):
-    minx,miny,maxx,maxy = geometry.bounds
-    rows = db.execute("""SELECT p.code,p.lng,p.lat FROM address_spatial s
+    minx, miny, maxx, maxy = geometry.bounds
+    rows = db.execute(
+        """SELECT p.code,p.lng,p.lat FROM address_spatial s
         JOIN address_points p ON p.id=s.id WHERE s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? LIMIT 2001""",
-        (maxx,minx,maxy,miny)).fetchall()
-    if len(rows)>2000:
+        (maxx, minx, maxy, miny),
+    ).fetchall()
+    if len(rows) > 2000:
         raise HTTPException(422, 'Izvēlētajā objektā ir pārāk daudz adrešu.')
     # Bounding boxes are only an index filter; holes and neighbouring plots are excluded.
-    parents = [code for code,lng,lat in rows if geometry.covers(Point(lng,lat))]
+    parents = [code for code, lng, lat in rows if geometry.covers(Point(lng, lat))]
     codes = set(parents)
     for parent in parents:
-        children = db.execute("""SELECT code,data FROM addresses
-            WHERE resource=? AND json_extract(data,'$.VKUR_CD')=? LIMIT 10001""", (PREMISES_RESOURCE,parent)).fetchall()
-        if len(children)>10000:
+        children = db.execute(
+            """SELECT code,data FROM addresses
+            WHERE resource=? AND json_extract(data,'$.VKUR_CD')=? LIMIT 10001""",
+            (PREMISES_RESOURCE, parent),
+        ).fetchall()
+        if len(children) > 10000:
             raise HTTPException(422, 'Adresē ir pārāk daudz telpu grupu.')
-        for code,payload in children:
-            item=json.loads(payload)
-            if str(item.get('VKUR_TIPS'))=='108' and str(item.get('TIPS_CD'))=='109' and item.get('STATUSS')=='EKS' and not item.get('DAT_BEIG'):
+        for code, payload in children:
+            item = json.loads(payload)
+            if (
+                str(item.get('VKUR_TIPS')) == '108'
+                and str(item.get('TIPS_CD')) == '109'
+                and item.get('STATUSS') == 'EKS'
+                and not item.get('DAT_BEIG')
+            ):
                 codes.add(code)
-    if len(codes)>20000:
+    if len(codes) > 20000:
         raise HTTPException(422, 'Izvēlētajā objektā ir pārāk daudz adrešu.')
-    return sorted(codes),len(parents)
+    return sorted(codes), len(parents)
 
 
 def employee_summary(rows):
-    active=[row for row in rows if row['status']=='active']
-    years={row['year'] for row in active if row.get('year') is not None and row.get('employees') is not None}
-    year=max(years) if years else None
-    values=[float(row['employees']) for row in active if row.get('year')==year and row.get('employees') is not None
-            and math.isfinite(float(row['employees'])) and float(row['employees'])>=0]
-    return {'year':year,'total':sum(values) if values else None,'covered':len(values),'eligible':len(active)}
+    active = [row for row in rows if row['status'] == 'active']
+    years = {
+        row['year'] for row in active if row.get('year') is not None and row.get('employees') is not None
+    }
+    year = max(years) if years else None
+    values = [
+        float(row['employees'])
+        for row in active
+        if row.get('year') == year
+        and row.get('employees') is not None
+        and math.isfinite(float(row['employees']))
+        and float(row['employees']) >= 0
+    ]
+    return {
+        'year': year,
+        'total': sum(values) if values else None,
+        'covered': len(values),
+        'eligible': len(active),
+    }
 
 
 def property_companies(kind, reference, offset=0):
     require_publication()
-    if kind not in ('parcels','buildings') or not re.fullmatch(r'\d{11}' if kind=='parcels' else r'\d{14}',reference):
+    if kind not in ('parcels', 'buildings') or not re.fullmatch(
+        r'\d{11}' if kind == 'parcels' else r'\d{14}', reference
+    ):
         raise HTTPException(422, 'Nederīgs kadastra apzīmējums.')
     with store.connect() as db:
-        if dict(db.execute('SELECT key,value FROM metadata')).get('complete')!='true':
+        if dict(db.execute('SELECT key,value FROM metadata')).get('complete') != 'true':
             raise HTTPException(503, 'Kadastra dati vēl tiek sagatavoti.')
-        rows=db.execute('SELECT kind,reference,geometry,properties,region FROM features WHERE kind=? AND reference=?',(kind,reference)).fetchall()
+        rows = db.execute(
+            'SELECT kind,reference,geometry,properties,region FROM features WHERE kind=? AND reference=?',
+            (kind, reference),
+        ).fetchall()
         if not rows:
             raise HTTPException(404, 'Kadastra objekts nav atrasts.')
-        geometry=transform(store._TO_WGS84,_objects(rows)[0]['geometry'])
+        geometry = transform(store._TO_WGS84, _objects(rows)[0]['geometry'])
     try:
-        with address_register.open_snapshot() as (db,metadata):
-            codes,addresses=address_codes(db,geometry)
+        with address_register.open_snapshot() as (db, metadata):
+            codes, addresses = address_codes(db, geometry)
     except address_register.SnapshotUnavailable:
         raise HTTPException(503, 'Vietējais adrešu indekss nav pieejams.') from None
     with engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
         conn.execute(text("SET LOCAL statement_timeout='5s'"))
-        observed=ready(conn)
-        rows=[dict(row) for row in conn.execute(text("""WITH matched AS MATERIALIZED (
+        observed = ready(conn)
+        rows = (
+            [
+                dict(row)
+                for row in conn.execute(
+                    text("""WITH matched AS MATERIALIZED (
             SELECT registration_number,coalesce(nullif(data->>'name_in_quotes',''),name) AS name,status,address
             FROM companies WHERE data->>'addressid'=ANY(:codes) LIMIT 10001
         ), reporting AS (
@@ -84,12 +117,30 @@ def property_companies(kind, reference, offset=0):
           LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=y.year
             AND c.status='active' AND f.employees>=0
           ORDER BY (c.status='active') DESC,c.name,c.registration_number"""),
-            {'codes':codes,'current_year':date.today().year}).mappings()] if codes else []
-    if len(rows)>10000:
+                    {'codes': codes, 'current_year': date.today().year},
+                ).mappings()
+            ]
+            if codes
+            else []
+        )
+    if len(rows) > 10000:
         raise HTTPException(422, 'Izvēlētajā objektā ir pārāk daudz uzņēmumu.')
-    employees=employee_summary(rows)
-    return {'kind':kind,'reference':reference,'total':len(rows),'active':sum(r['status']=='active' for r in rows),
-            'items':[{**r,'employees':float(r['employees']) if r['employees'] is not None else None} for r in rows[offset:offset+30]],
-            'nextOffset':offset+30 if offset+30<len(rows) else None,'employees':employees,'addressCount':addresses,
-            'match':'address_point_in_geometry','source':{'addressesImportedAt':metadata['imported_at'],
-            'companiesObservedAt':observed.isoformat() if observed else None}}
+    employees = employee_summary(rows)
+    return {
+        'kind': kind,
+        'reference': reference,
+        'total': len(rows),
+        'active': sum(r['status'] == 'active' for r in rows),
+        'items': [
+            {**r, 'employees': float(r['employees']) if r['employees'] is not None else None}
+            for r in rows[offset : offset + 30]
+        ],
+        'nextOffset': offset + 30 if offset + 30 < len(rows) else None,
+        'employees': employees,
+        'addressCount': addresses,
+        'match': 'address_point_in_geometry',
+        'source': {
+            'addressesImportedAt': metadata['imported_at'],
+            'companiesObservedAt': observed.isoformat() if observed else None,
+        },
+    }

@@ -6,6 +6,7 @@ Works level by level across every scene (coarse detail everywhere first, then
 finer), nearest the old town first. Existing prepared files are skipped, so it
 can be interrupted and resumed. Upstream concurrency is bounded by map_reality.
 """
+
 import argparse
 import math
 import sys
@@ -57,10 +58,12 @@ def main(argv=None):
         for level in range(0, args.max_level + 1):
             jobs = {}
             next_frontier = {s["id"]: [] for s in scenes}
+
             # Walk node metadata for the whole level first (cheap, parallel).
             def children(scene, node_id):
                 node = r.source_json(scene["id"], f"nodes/{node_id}")
                 return scene, node_id, node
+
             walk = [pool.submit(children, s, n) for s in scenes for n in frontier[s["id"]]]
             nodes = []
             for future in as_completed(walk):
@@ -89,7 +92,10 @@ def main(argv=None):
                     print(f"failed {jobs[future]}: {exc}", file=sys.stderr, flush=True)
                 done += 1
                 if done % 250 == 0:
-                    print(f"  {done} files, {failed} failed, {done / (time.monotonic() - started):.1f}/s", flush=True)
+                    print(
+                        f"  {done} files, {failed} failed, {done / (time.monotonic() - started):.1f}/s",
+                        flush=True,
+                    )
             frontier = next_frontier
     print(f"done: {done} files, {failed} failed in {time.monotonic() - started:.0f}s")
     return 1 if failed else 0

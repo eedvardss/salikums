@@ -4,33 +4,43 @@ The provider publishes a 512px EPSG:3059 cache, not Web Mercator XYZ.
 Inverse-project a 16px mesh into its native tile mosaic for each 256px output.
 See docs/research/photo-map-2026-10-01.md for rights, grid and live evidence.
 """
-from collections import OrderedDict
+
 from concurrent.futures import Future, ThreadPoolExecutor
 from io import BytesIO
 import math
 import threading
 import time
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from PIL import Image
 from pyproj import Transformer
 
+from .map_cache import ByteLRU, no_redirect_opener
+from .map_tiles import tile_bounds as _tile_bounds, valid_tile
+
 router = APIRouter()
 _ENDPOINT = "https://wms.lgia.gov.lv/open/rest/services/OPEN_DATA/Ortofoto3_rgb/MapServer/tile"
 _ORIGIN = (-5120900.0, 3998100.0)
 _RESOLUTIONS = (
-    529.1677250021168, 264.5838625010584, 198.43789687579377,
-    132.2919312505292, 66.1459656252646, 26.458386250105836,
-    13.229193125052918, 6.614596562526459, 2.6458386250105836,
-    1.3229193125052918, 0.5291677250021167, 0.26458386250105836,
+    529.1677250021168,
+    264.5838625010584,
+    198.43789687579377,
+    132.2919312505292,
+    66.1459656252646,
+    26.458386250105836,
+    13.229193125052918,
+    6.614596562526459,
+    2.6458386250105836,
+    1.3229193125052918,
+    0.5291677250021167,
+    0.26458386250105836,
 )
 # LODs 10/11 are advertised but return 404 at the verified Riga locations.
 # Use the highest verified populated level and overscale it at close zooms.
 _MAX_NATIVE_LEVEL = 9
-_HALF_WORLD = 20037508.342789244
 _TO_NATIVE = Transformer.from_crs(3857, 3059, always_xy=True)
 _TO_MERCATOR = Transformer.from_crs(4326, 3857, always_xy=True)
 _LATVIA_BOUNDS = (*_TO_MERCATOR.transform(20.9, 55.6), *_TO_MERCATOR.transform(28.3, 58.15))
@@ -40,49 +50,31 @@ _FETCH_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="aerial-sourc
 _TTL = 24 * 60 * 60
 
 
-class _NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+_HTTP = no_redirect_opener()
 
 
-_HTTP = build_opener(_NoRedirect())
+class _ByteCache(ByteLRU):
+    """Process-local LRU of expiring bytes with both byte and entry limits."""
 
-
-class _ByteCache:
-    """Thread-safe process-local LRU with both byte and entry limits."""
     def __init__(self, max_bytes: int, max_entries: int):
-        self.items = OrderedDict()
-        self.size = 0
-        self.max_bytes = max_bytes
-        self.max_entries = max_entries
-        self.lock = threading.Lock()
+        super().__init__(max_entries, max_bytes, size=lambda item: len(item[1]))
 
     def get(self, key):
-        with self.lock:
-            item = self.items.pop(key, None)
-            if item is None:
-                return None
-            expires, data = item
-            if expires <= time.monotonic():
-                self.size -= len(data)
-                return None
-            self.items[key] = item
-            return data
+        item = super().get(key)
+        if item is None:
+            return None
+        if item[0] <= time.monotonic():
+            self.pop(key)
+            return None
+        return item[1]
 
     def put(self, key, data: bytes):
-        with self.lock:
-            previous = self.items.pop(key, None)
-            if previous:
-                self.size -= len(previous[1])
-            self.items[key] = (time.monotonic() + _TTL, data)
-            self.size += len(data)
-            while self.size > self.max_bytes or len(self.items) > self.max_entries:
-                _, (_, removed) = self.items.popitem(last=False)
-                self.size -= len(removed)
+        super().put(key, (time.monotonic() + _TTL, data))
 
 
 class _SingleFlight:
     """Share one result per key; bound distinct in-flight work, including failures."""
+
     def __init__(self, max_entries: int):
         self.max_entries = max_entries
         self.pending = {}
@@ -137,13 +129,6 @@ def _png(image: Image.Image) -> bytes:
 _EMPTY_TILE = _png(Image.new("RGBA", (256, 256)))
 
 
-def _tile_bounds(z: int, x: int, y: int):
-    span = 2 * _HALF_WORLD / (1 << z)
-    west = -_HALF_WORLD + x * span
-    north = _HALF_WORLD - y * span
-    return west, north - span, west + span, north
-
-
 def _native_tile(level: int, row: int, col: int, deadline: float) -> bytes:
     key = (level, row, col)
     cached = _NATIVE_CACHE.get(key)
@@ -161,10 +146,13 @@ def _fetch_native_tile(key, deadline: float) -> bytes:
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise TimeoutError("Aerial source deadline exceeded")
-    request = Request(f"{_ENDPOINT}/{level}/{row}/{col}", headers={
-        "User-Agent": "CompanyAtlas/1.0 (historical public aerial map)",
-        "Accept": "image/png,image/jpeg",
-    })
+    request = Request(
+        f"{_ENDPOINT}/{level}/{row}/{col}",
+        headers={
+            "User-Agent": "CompanyAtlas/1.0 (historical public aerial map)",
+            "Accept": "image/png,image/jpeg",
+        },
+    )
     try:
         with _HTTP.open(request, timeout=min(4.0, remaining)) as response:
             # A provider redirect must not turn this fixed source into another host.
@@ -202,7 +190,7 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
         [west + px * step for px, _ in coordinates],
         [north - py * step for _, py in coordinates],
     )
-    points = list(zip(native_x, native_y))
+    points = list(zip(native_x, native_y, strict=False))
     min_x = min(p[0] for p in points)
     max_x = max(p[0] for p in points)
     min_y = min(p[1] for p in points)
@@ -231,7 +219,7 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
     tiles = [(row, col) for row in range(row0, row1 + 1) for col in range(col0, col1 + 1)]
     futures = [_FETCH_POOL.submit(_native_tile, level, row, col, deadline) for row, col in tiles]
     try:
-        for (row, col), future in zip(tiles, futures):
+        for (row, col), future in zip(tiles, futures, strict=False):
             data = future.result(timeout=max(0, deadline - time.monotonic()))
             if data:
                 with Image.open(BytesIO(data)) as source:
@@ -243,8 +231,7 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
     origin_x = _ORIGIN[0] + col0 * span
     origin_y = _ORIGIN[1] - row0 * span
 
-    source_pixels = [((nx - origin_x) / resolution, (origin_y - ny) / resolution)
-                     for nx, ny in points]
+    source_pixels = [((nx - origin_x) / resolution, (origin_y - ny) / resolution) for nx, ny in points]
     mesh = []
     for iy in range(16):
         for ix in range(16):
@@ -259,11 +246,12 @@ def _render_tile(z: int, x: int, y: int) -> bytes:
 
 @router.get("/api/v1/map/imagery/2007-2008/{z}/{x}/{y}.png")
 def historical_aerial(z: int, x: int, y: int):
-    if not 6 <= z <= 18 or not 0 <= x < (1 << z) or not 0 <= y < (1 << z):
+    if not valid_tile(z, x, y, 6, 18):
         raise HTTPException(status_code=400, detail="Invalid historical aerial tile")
     key = (z, x, y)
     data = _OUTPUT_CACHE.get(key)
     if data is None:
+
         def render():
             if not _WORKERS.acquire(timeout=3):
                 raise HTTPException(status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"})
@@ -275,7 +263,9 @@ def historical_aerial(z: int, x: int, y: int):
                 _OUTPUT_CACHE.put(key, rendered)
                 return rendered
             except (OSError, ValueError, TimeoutError) as exc:
-                raise HTTPException(status_code=502, detail="LĢIA historical aerial map temporarily unavailable") from exc
+                raise HTTPException(
+                    status_code=502, detail="LĢIA historical aerial map temporarily unavailable"
+                ) from exc
             finally:
                 _WORKERS.release()
 
@@ -283,9 +273,15 @@ def historical_aerial(z: int, x: int, y: int):
             now = time.monotonic()
             data = _OUTPUT_FLIGHTS.run(key, render, now + 15, admission_deadline=now + 3)
         except TimeoutError as exc:
-            raise HTTPException(status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"}) from exc
-    return Response(data, media_type="image/png", headers={
-        "Cache-Control": "public, max-age=86400",
-        "X-Imagery-Vintage": "2007-2008",
-        "X-Content-Type-Options": "nosniff",
-    })
+            raise HTTPException(
+                status_code=503, detail="Aerial map busy", headers={"Retry-After": "2"}
+            ) from exc
+    return Response(
+        data,
+        media_type="image/png",
+        headers={
+            "Cache-Control": "public, max-age=86400",
+            "X-Imagery-Vintage": "2007-2008",
+            "X-Content-Type-Options": "nosniff",
+        },
+    )

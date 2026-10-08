@@ -1,6 +1,6 @@
 from collections import OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
@@ -194,7 +194,7 @@ def fake_database(monkeypatch, *, total=3, rows=None):
             if sql.startswith("SELECT count"):
                 return Result(total)
             if sql.startswith("SELECT observed_at"):
-                return Result(datetime(2026, 9, 30, tzinfo=timezone.utc))
+                return Result(datetime(2026, 9, 30, tzinfo=UTC))
             return Result(companies)
     class Database:
         @contextmanager

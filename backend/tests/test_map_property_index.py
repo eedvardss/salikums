@@ -1,4 +1,3 @@
-import json
 
 import pytest
 
@@ -69,7 +68,7 @@ def test_unknown_kind_cannot_write_paths():
 def test_keyset_paging_does_not_drop_shared_coordinate_identity(monkeypatch):
     records = [{'_id': i, layers._LNG: 24, layers._LAT: 57} for i in range(1, 2000)]
     queries = []
-    pages = [records + [dict(records[-1])], [records[-1], dict(records[-1]), {'_id': 2000, layers._LNG: 24, layers._LAT: 57}], []]
+    pages = [[*records, dict(records[-1])], [records[-1], dict(records[-1]), {'_id': 2000, layers._LNG: 24, layers._LAT: 57}], []]
     def fetch(query, *args, **kwargs):
         queries.append(query)
         return pages.pop(0)
@@ -237,7 +236,6 @@ def test_sqlite_query_deadline_interrupts_unbounded_work(monkeypatch):
 def test_new_request_during_old_queued_cancellation_gets_fresh_future(monkeypatch):
     import asyncio
     from concurrent.futures import Future
-    from fastapi.responses import JSONResponse
     key=('newBuildings','24,56,25,57',500,14)
     replacement=Future()
     class OldFuture(Future):
@@ -265,7 +263,6 @@ def test_asgi_disconnect_detaches_queued_waiter_without_handler_task_cancel(monk
     import asyncio
     from concurrent.futures import Future
     from fastapi import Request
-    from fastapi.responses import JSONResponse
     from types import SimpleNamespace
     queued=Future()
     monkeypatch.setattr(layers,'_POINT_POOL',SimpleNamespace(submit=lambda *a:queued))

@@ -9,29 +9,42 @@ generates, so requesting tiles ahead of users makes their first view instant.
 Source manifests are read from the API, so new layers and generations are
 picked up automatically. Safe to interrupt and repeat.
 """
+
 import argparse
 import http.client
 import json
-import math
 import sys
 import threading
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+from .map_tiles import tile_range
+
 API = "http://127.0.0.1:8100"
 MANIFESTS = [
-    "cadastre/vector", "planning/vector", "nature/vector", "environment/vector",
-    "context-vector", "vector-summaries", "property-points",
+    "cadastre/vector",
+    "planning/vector",
+    "nature/vector",
+    "environment/vector",
+    "context-vector",
+    "vector-summaries",
+    "property-points",
 ]
 # (west, south, east, north); generous around each city's built-up area.
 AREAS = {
     "riga": (23.92, 56.84, 24.38, 57.08),
     "latvia": (20.9, 55.6, 28.3, 58.15),
     "cities": [
-        (26.4, 55.8, 26.7, 55.95), (20.9, 56.45, 21.1, 56.57), (22.9, 56.6, 23.8, 56.75),
-        (23.5, 56.9, 23.9, 57.1), (21.5, 57.3, 21.7, 57.45), (27.2, 56.45, 27.4, 56.6),
-        (25.3, 57.45, 25.5, 57.6), (25.8, 56.45, 26.0, 56.55), (24.5, 56.95, 24.8, 57.05),
+        (26.4, 55.8, 26.7, 55.95),
+        (20.9, 56.45, 21.1, 56.57),
+        (22.9, 56.6, 23.8, 56.75),
+        (23.5, 56.9, 23.9, 57.1),
+        (21.5, 57.3, 21.7, 57.45),
+        (27.2, 56.45, 27.4, 56.6),
+        (25.3, 57.45, 25.5, 57.6),
+        (25.8, 56.45, 26.0, 56.55),
+        (24.5, 56.95, 24.8, 57.05),
         (25.6, 56.95, 25.9, 57.05),
     ],
 }
@@ -66,12 +79,8 @@ def tiles_for(bbox, z, bounds=None):
         east, north = min(east, bounds[2]), min(north, bounds[3])
         if west >= east or south >= north:
             return []
-    n = 2**z
-    def x(lng):
-        return min(n - 1, max(0, int((lng + 180) / 360 * n)))
-    def y(lat):
-        return min(n - 1, max(0, int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n)))
-    return [(x_, y_) for x_ in range(x(west), x(east) + 1) for y_ in range(y(north), y(south) + 1)]
+    xs, ys = tile_range(west, south, east, north, z, clamp=True)
+    return [(x, y) for x in xs for y in ys]
 
 
 _LOCAL = threading.local()
@@ -80,7 +89,7 @@ _LOCAL = threading.local()
 def fetch(url):
     """Keep-alive request on a per-thread connection. A new socket per tile
     exhausts ephemeral ports at thousands of tiles per second."""
-    path = url[len(API):]
+    path = url[len(API) :]
     for attempt in range(3):
         try:
             connection = getattr(_LOCAL, "connection", None)
@@ -122,7 +131,7 @@ def main(argv=None):
     else:
         parser.error("choose --plan or --bbox")
     sources = {}
-    for name in ([] if args.plan == "raster" else MANIFESTS):
+    for name in [] if args.plan == "raster" else MANIFESTS:
         try:
             sources.update(find_sources(get_json(f"/api/v1/map/{name}/manifest")))
         except Exception as error:
@@ -135,11 +144,13 @@ def main(argv=None):
                 if z < meta.get("minzoom", 0) or z > meta.get("maxzoom", 22):
                     continue
                 for x, y in tiles_for(bbox, z, meta.get("bounds")):
-                    urls.append(API + template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y)))
+                    path = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+                    urls.append(API + path)
     if args.plan == "raster":
         # Layers still served as WMS-backed PNG (night noise): only inside the
         # provider's advertised model extents.
         from .map_context_tiles import COVERAGE
+
         for kind, box in COVERAGE.items():
             if not kind.endswith("Night"):
                 continue
@@ -154,7 +165,10 @@ def main(argv=None):
             done += 1
             failed += 0 if future.result() else 1
             if done % 1000 == 0 or done == len(urls):
-                print(f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.0f}/s", flush=True)
+                print(
+                    f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.0f}/s",
+                    flush=True,
+                )
     return 1 if failed else 0
 
 

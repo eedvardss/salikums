@@ -1,4 +1,5 @@
 """Exact local cadastral hit testing and source-linked land/building navigation."""
+
 import json
 import math
 import re
@@ -33,9 +34,13 @@ def _objects(rows):
     for row in rows:
         groups[(row[0], row[1])].append(row)
     return [
-        {"kind": kind, "reference": reference,
-         "geometry": unary_union([from_wkb(row[2]) for row in parts]),
-         "properties": {**json.loads(parts[0][3]), **({"area_m2": None} if len(parts) > 1 else {})}, "region": parts[0][4]}
+        {
+            "kind": kind,
+            "reference": reference,
+            "geometry": unary_union([from_wkb(row[2]) for row in parts]),
+            "properties": {**json.loads(parts[0][3]), **({"area_m2": None} if len(parts) > 1 else {})},
+            "region": parts[0][4],
+        }
         for (kind, reference), parts in groups.items()
     ]
 
@@ -44,7 +49,10 @@ def _complete_object(db, item):
     """A point/tile window can contain only one part of a cadastral object."""
     if item is None:
         return None
-    rows = db.execute("SELECT kind,reference,geometry,properties,region FROM features WHERE kind=? AND reference=?", (item["kind"], item["reference"])).fetchall()
+    rows = db.execute(
+        "SELECT kind,reference,geometry,properties,region FROM features WHERE kind=? AND reference=?",
+        (item["kind"], item["reference"]),
+    ).fetchall()
     return _objects(rows)[0] if rows else item
 
 
@@ -55,12 +63,20 @@ def _feature(item):
     area = p.get("area_m2")
     if isinstance(area, bool) or not isinstance(area, (int, float)) or not math.isfinite(area) or area <= 0:
         area = None
-    return {"type": "Feature", "geometry": json.loads(to_geojson(geometry)), "properties": {
-        "kind": item["kind"], "reference": item["reference"], "region": item["region"],
-        "areaM2": area, "parcelReference": p.get("parcel_reference"),
-        "geometryDate": p.get("source_geometry_date"), "sourceModified": p.get("source_modified"),
-        "point": {"lng": point.x, "lat": point.y},
-    }}
+    return {
+        "type": "Feature",
+        "geometry": json.loads(to_geojson(geometry)),
+        "properties": {
+            "kind": item["kind"],
+            "reference": item["reference"],
+            "region": item["region"],
+            "areaM2": area,
+            "parcelReference": p.get("parcel_reference"),
+            "geometryDate": p.get("source_geometry_date"),
+            "sourceModified": p.get("source_modified"),
+            "point": {"lng": point.x, "lat": point.y},
+        },
+    }
 
 
 def property_context(lng, lat):
@@ -84,7 +100,10 @@ def property_context(lng, lat):
         if building:
             parcel_reference = str(building["properties"].get("parcel_reference", ""))
             if re.fullmatch(r"\d{11}", parcel_reference):
-                linked = db.execute("SELECT kind,reference,geometry,properties,region FROM features WHERE kind='parcels' AND reference=?", (parcel_reference,)).fetchall()
+                linked = db.execute(
+                    "SELECT kind,reference,geometry,properties,region FROM features WHERE kind='parcels' AND reference=?",
+                    (parcel_reference,),
+                ).fetchall()
                 if linked:
                     parcel = _objects(linked)[0]
         buildings, limited = [], False
@@ -102,17 +121,28 @@ def property_context(lng, lat):
                     buildings.append(item)
         if building and not any(item["reference"] == building["reference"] for item in buildings):
             buildings.append(building)
-        buildings.sort(key=lambda item: (item["reference"] != (building or {}).get("reference"), item["reference"]))
+        buildings.sort(
+            key=lambda item: (item["reference"] != (building or {}).get("reference"), item["reference"])
+        )
         limited = limited or len(buildings) > 60
         features = []
         for item in buildings[:60]:
             feature = _feature(_complete_object(db, item))
             feature["properties"]["relation"] = item.get("relation", "point")
             features.append(feature)
-        return {"point": {"lng": lng, "lat": lat}, "parcel": _feature(parcel) if parcel else None,
-                "buildings": features, "hit": {"kind": hit["kind"], "reference": hit["reference"]} if hit else None,
-                "limited": limited, "source": {"name": "VZD", "url": _SOURCE, "licence": "CC BY 4.0",
-                "generation": store.public_generation(metadata.get("generation", ""))}}
+        return {
+            "point": {"lng": lng, "lat": lat},
+            "parcel": _feature(parcel) if parcel else None,
+            "buildings": features,
+            "hit": {"kind": hit["kind"], "reference": hit["reference"]} if hit else None,
+            "limited": limited,
+            "source": {
+                "name": "VZD",
+                "url": _SOURCE,
+                "licence": "CC BY 4.0",
+                "generation": store.public_generation(metadata.get("generation", "")),
+            },
+        }
 
 
 @router.get("")
@@ -123,4 +153,5 @@ def get_context(lng: float = Query(ge=20, le=29), lat: float = Query(ge=55, le=5
 @router.get('/{kind}/{reference}/companies')
 def get_companies(kind: str, reference: str, offset: int = Query(default=0, ge=0, le=10000)):
     from .map_property_companies import property_companies
+
     return property_companies(kind, reference, offset)

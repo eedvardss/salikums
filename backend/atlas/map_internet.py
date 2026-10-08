@@ -4,44 +4,59 @@ This is a raster client, not a bulk vector export. Public layer names, CRS,
 Fees/AccessConstraints and GetMap responses were verified 2026-10-04. No basemap,
 private layers, source feature extraction or inferred coverage is included.
 """
+
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-import logging
-from io import BytesIO
-import math
-import json
 from functools import lru_cache
-import re
-import os
+from io import BytesIO
+import json
+import logging
+import math
 from pathlib import Path
-import tempfile
+import re
 import threading
 import time
-from urllib.parse import urlencode, parse_qsl, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.parse import parse_qsl, urlencode, urlsplit
+from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException, Response
+import numpy as np
 from PIL import Image
+from shapely.geometry import Point, shape
+
+from .map_cache import ByteLRU, no_redirect_opener, write_atomic
+from .map_tiles import WORLD as HALF, blank_png, checked_tile_bounds
 
 router = APIRouter(prefix="/api/v1/map/internet", tags=["map"])
 WMS = "https://www.platjoslaskarte.lv/geoserver/ows"
 SOURCE = "https://www.platjoslaskarte.lv/"
 ATTRIBUTION = "Platjoslas karte · Satiksmes ministrija · Elektroniskie sakari · SPRK"
 LAYERS = {
-    "internetCoverage": ("ppgis:best_connections_public", "Kopējais interneta pārklājums", (20.692358814737826, 55.58410664563833, 28.64873765272387, 58.08873275874152)),
-    "internetFixed": ("ppgis:fixed_connections_public", "Fiksētā interneta pieejamība", (20.896776018427165, 55.66033149942752, 28.36608530205585, 58.01535799368928)),
-    "internetMobile": ("ppgis:mobile_connections_public", "Mobilā interneta pieejamība", (20.609849752444834, 55.552546709002364, 28.74585711507119, 58.1653927791858)),
+    "internetCoverage": (
+        "ppgis:best_connections_public",
+        "Kopējais interneta pārklājums",
+        (20.692358814737826, 55.58410664563833, 28.64873765272387, 58.08873275874152),
+    ),
+    "internetFixed": (
+        "ppgis:fixed_connections_public",
+        "Fiksētā interneta pieejamība",
+        (20.896776018427165, 55.66033149942752, 28.36608530205585, 58.01535799368928),
+    ),
+    "internetMobile": (
+        "ppgis:mobile_connections_public",
+        "Mobilā interneta pieejamība",
+        (20.609849752444834, 55.552546709002364, 28.74585711507119, 58.1653927791858),
+    ),
 }
 ROOT = Path(__file__).resolve().parents[2] / ".runtime/map-internet-grid-v2"
-HALF = 20037508.342789244
 TTL = 86400
 MAX_STALE = 7 * TTL
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MEMORY = 16 * 1024 * 1024
 MAX_FILES = 16000
 MAX_DISK = 512 * 1024 * 1024
-_CACHE = OrderedDict()
-_LEGEND_CACHE = OrderedDict()
+_CACHE = ByteLRU(512, MAX_MEMORY, size=lambda item: len(item[0]))
+_LEGEND_CACHE = ByteLRU(42, MAX_MEMORY, size=lambda item: len(item[0]))
 _LOCK = threading.Lock()
 _BUILD_LOCKS = [threading.Lock() for _ in range(32)]
 _NETWORK = threading.BoundedSemaphore(4)
@@ -54,29 +69,13 @@ _DETAIL_RETRY = OrderedDict()
 _LOG = logging.getLogger(__name__)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise ValueError("Unexpected internet map redirect")
-
-
-_HTTP = build_opener(NoRedirect())
-
-
-def _blank():
-    out = BytesIO()
-    Image.new("RGBA", (256, 256)).save(out, "PNG")
-    return out.getvalue()
-
-
-_EMPTY = _blank()
+_HTTP = no_redirect_opener("Unexpected internet map redirect")
+_CLIENT_HEADERS = {"User-Agent": "Salikums/1.0 public-WMS-client"}
+_EMPTY = blank_png()
 
 
 def tile_bounds(z, x, y):
-    if not 5 <= z <= 18 or not 0 <= x < 2**z or not 0 <= y < 2**z:
-        raise HTTPException(400, "Nederīga kartes koordināta.")
-    width = 2 * HALF / 2**z
-    west, north = -HALF + x * width, HALF - y * width
-    return west, north - width, west + width, north
+    return checked_tile_bounds(z, x, y, 5, 18)
 
 
 def _in_coverage(kind, bounds):
@@ -88,9 +87,26 @@ def _in_coverage(kind, bounds):
 
 def tile_url(kind, bounds):
     layer = LAYERS[kind][0]
-    return WMS + "?" + urlencode({"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetMap",
-        "LAYERS": layer, "STYLES": "", "CRS": "EPSG:3857", "BBOX": ",".join(map(str, bounds)),
-        "WIDTH": 256, "HEIGHT": 256, "FORMAT": "image/png", "TRANSPARENT": "TRUE", "EXCEPTIONS": "XML"})
+    return (
+        WMS
+        + "?"
+        + urlencode(
+            {
+                "SERVICE": "WMS",
+                "VERSION": "1.3.0",
+                "REQUEST": "GetMap",
+                "LAYERS": layer,
+                "STYLES": "",
+                "CRS": "EPSG:3857",
+                "BBOX": ",".join(map(str, bounds)),
+                "WIDTH": 256,
+                "HEIGHT": 256,
+                "FORMAT": "image/png",
+                "TRANSPARENT": "TRUE",
+                "EXCEPTIONS": "XML",
+            }
+        )
+    )
 
 
 def _validate(data):
@@ -107,7 +123,12 @@ GRID_KINDS = {"internetCoverage": "best", "internetMobile": "mobile"}
 GRID_STYLE = (Path(__file__).parent / "data/internet-grid-public.sld").read_text()
 # Keep the publisher's speed thresholds/colours; remove only scale gates and
 # decorative strokes that obscure small cells in an overview.
-GRID_STYLE = re.sub(r"<sld:MaxScaleDenominator>.*?</sld:MaxScaleDenominator>|<sld:Stroke>.*?</sld:Stroke>", "", GRID_STYLE, flags=re.S)
+GRID_STYLE = re.sub(
+    r"<sld:MaxScaleDenominator>.*?</sld:MaxScaleDenominator>|<sld:Stroke>.*?</sld:Stroke>",
+    "",
+    GRID_STYLE,
+    flags=re.S,
+)
 GRID_STYLE = re.sub(r">\s+<", "><", GRID_STYLE)
 
 
@@ -119,14 +140,16 @@ def grid_url(kind, bounds):
     return WMS + "?" + urlencode(params)
 
 
+def _download_png(url, timeout, what):
+    request = Request(url, headers={**_CLIENT_HEADERS, "Accept": "image/png"})
+    with _NETWORK, _HTTP.open(request, timeout=timeout) as response:
+        if response.headers.get_content_type() != "image/png":
+            raise ValueError(f"Internet {what} returned a non-PNG response")
+        return response.read(MAX_BYTES + 1)
+
+
 def _request_image(url):
-    with _NETWORK:
-        request = Request(url, headers={"User-Agent": "Salikums/1.0 public-WMS-client", "Accept": "image/png"})
-        with _HTTP.open(request, timeout=20) as response:
-            if response.headers.get_content_type() != "image/png":
-                raise ValueError("Internet map returned a non-PNG response")
-            data = response.read(MAX_BYTES + 1)
-    return _validate(data)
+    return _validate(_download_png(url, 20, "map"))
 
 
 def _grid_tile(kind, z, x, y):
@@ -191,27 +214,44 @@ SPEED_BANDS = [
 ]
 
 
+def _rgb(value):
+    return tuple(bytes.fromhex(value[1:]))
+
+
+_PALETTE = [(_rgb(old), _rgb(new)) for old, new, _ in SPEED_BANDS]
+_FAST = {_rgb(band[0]) for band in SPEED_BANDS[4:]}
+
+
+def _speed_colour(pixel, slow_only):
+    alpha = pixel[3]
+    if alpha == 0:
+        return 0, 0, 0, 0
+    old, new = min(
+        _PALETTE, key=lambda pair: sum((a - b) ** 2 for a, b in zip(pixel[:3], pair[0], strict=True))
+    )
+    # PNG antialiasing causes small rounding differences in the source colours.
+    if max(abs(a - b) for a, b in zip(pixel[:3], old, strict=True)) > 8:
+        return 0, 0, 0, 0
+    if slow_only and old in _FAST:
+        return 110, 120, 125, round(alpha * 35 / 179)
+    return (*new, min(230, round(alpha * 230 / 179)))
+
+
 @lru_cache(maxsize=128)
 def colour_speed_grid(body, slow_only=False):
-    def rgb(value): return tuple(bytes.fromhex(value[1:]))
-    palette = [(rgb(old), rgb(new)) for old, new, _ in SPEED_BANDS]
     with Image.open(BytesIO(body)) as source:
         image = source.convert("RGBA")
-    pixels = list(image.getdata())
-    mapped = {}
-    for pixel in set(pixels):
-        red, green, blue, alpha = pixel
-        if alpha == 0:
-            mapped[pixel] = (0, 0, 0, 0)
-            continue
-        old, new = min(palette, key=lambda pair: sum((a-b)**2 for a,b in zip(pixel[:3],pair[0])))
-        # PNG antialiasing causes small rounding differences in the source colours.
-        valid = max(abs(a-b) for a,b in zip(pixel[:3],old)) <= 8
-        if slow_only and old in [rgb(band[0]) for band in SPEED_BANDS[4:]]:
-            mapped[pixel] = (110, 120, 125, round(alpha * 35 / 179)) if valid else (0,0,0,0)
-        else:
-            mapped[pixel] = (*new, min(230, round(alpha * 230 / 179))) if valid else (0,0,0,0)
-    image.putdata([mapped[pixel] for pixel in pixels])
+    pixels = np.ascontiguousarray(np.asarray(image, dtype=np.uint8)).reshape(-1, 4)
+    # Classify each distinct RGBA value once, then remap the whole tile in numpy.
+    distinct, inverse = np.unique(pixels.view(np.uint32).ravel(), return_inverse=True)
+    mapped = np.array(
+        [
+            _speed_colour(tuple(int(v) for v in colour), slow_only)
+            for colour in distinct.view(np.uint8).reshape(-1, 4)
+        ],
+        dtype=np.uint8,
+    )
+    image.frombytes(mapped[inverse.ravel()].tobytes())
     out = BytesIO()
     image.save(out, "PNG")
     return out.getvalue()
@@ -223,19 +263,13 @@ def _path(key):
 
 
 def _remember(key, data, fetched):
-    with _LOCK:
-        _CACHE[key] = (data, fetched)
-        _CACHE.move_to_end(key)
-        while len(_CACHE) > 512 or sum(len(v[0]) for v in _CACHE.values()) > MAX_MEMORY:
-            _CACHE.popitem(last=False)
+    _CACHE.put(key, (data, fetched))
 
 
 def _cached(key):
-    with _LOCK:
-        result = _CACHE.get(key)
-        if result:
-            _CACHE.move_to_end(key)
-            return result
+    result = _CACHE.get(key)
+    if result:
+        return result
     try:
         path = _path(key)
         stat = path.stat()
@@ -279,23 +313,11 @@ def _prune():
 
 
 def _save(key, data, fetched):
-    temporary = None
     try:
-        path = _path(key)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as handle:
-            temporary = Path(handle.name)
-            handle.write(data)
-        os.replace(temporary, path)
+        write_atomic(_path(key), data)
         _prune()
     except OSError:
         pass  # A read-only cache must not discard a valid upstream response.
-    finally:
-        if temporary is not None:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
     _remember(key, data, fetched)
 
 
@@ -311,8 +333,12 @@ def _parent_preview(key):
         left, top = (x % factor) * size, (y % factor) * size
         with Image.open(BytesIO(cached[0])) as source:
             # Floating extent also works when one output tile covers <1 parent pixel.
-            image = source.convert("RGBA").transform((256, 256), Image.Transform.EXTENT,
-                (left, top, left + size, top + size), resample=Image.Resampling.NEAREST)
+            image = source.convert("RGBA").transform(
+                (256, 256),
+                Image.Transform.EXTENT,
+                (left, top, left + size, top + size),
+                resample=Image.Resampling.NEAREST,
+            )
         out = BytesIO()
         image.save(out, "PNG")
         return out.getvalue(), cached[1]
@@ -342,7 +368,11 @@ def _refresh_detail(key):
 def _schedule_detail(key):
     # Bound both active workers and queued work, deduplicate repeated browser requests.
     with _DETAIL_LOCK:
-        if key in _DETAIL_PENDING or len(_DETAIL_PENDING) >= 4 or _DETAIL_RETRY.get(key, 0) > time.monotonic():
+        if (
+            key in _DETAIL_PENDING
+            or len(_DETAIL_PENDING) >= 4
+            or _DETAIL_RETRY.get(key, 0) > time.monotonic()
+        ):
             return
         _DETAIL_PENDING.add(key)
     try:
@@ -386,23 +416,32 @@ def get_tile(kind, z, x, y):
         return data, fetched, False
 
 
-
 def legend_url(kind, z):
     # OGC nominal pixel size is 0.28 mm; same scale as this 256px XYZ tile.
     tile_bounds(z, 0, 0)
-    scale = (2 * HALF / 2**max(z, 14) / 256) / 0.00028 if overview_ready(kind) else (2 * HALF / 2**z / 256) / 0.00028
-    return WMS + "?" + urlencode({"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetLegendGraphic",
-        "LAYER": LAYERS[kind][0], "FORMAT": "image/png", "WIDTH": 22, "HEIGHT": 22, "SCALE": scale,
-        "LEGEND_OPTIONS": "forceTitles:off;forceLabels:on;fontAntiAliasing:on;fontSize:13"})
+    scale_zoom = max(z, 14) if overview_ready(kind) else z
+    scale = (2 * HALF / 2**scale_zoom / 256) / 0.00028
+    return (
+        WMS
+        + "?"
+        + urlencode(
+            {
+                "SERVICE": "WMS",
+                "VERSION": "1.3.0",
+                "REQUEST": "GetLegendGraphic",
+                "LAYER": LAYERS[kind][0],
+                "FORMAT": "image/png",
+                "WIDTH": 22,
+                "HEIGHT": 22,
+                "SCALE": scale,
+                "LEGEND_OPTIONS": "forceTitles:off;forceLabels:on;fontAntiAliasing:on;fontSize:13",
+            }
+        )
+    )
 
 
 def _fetch_legend(kind, z):
-    with _NETWORK:
-        request = Request(legend_url(kind, z), headers={"User-Agent": "Salikums/1.0 public-WMS-client", "Accept": "image/png"})
-        with _HTTP.open(request, timeout=15) as response:
-            if response.headers.get_content_type() != "image/png":
-                raise ValueError("Internet legend returned a non-PNG response")
-            data = response.read(MAX_BYTES + 1)
+    data = _download_png(legend_url(kind, z), 15, "legend")
     if len(data) > MAX_BYTES:
         raise ValueError("Internet legend exceeds budget")
     with Image.open(BytesIO(data)) as image:
@@ -419,8 +458,7 @@ def legend(kind: str, z: int):
     tile_bounds(z, 0, 0)
     key = kind, z, overview_ready(kind)
     with _BUILD_LOCKS[hash(("legend", *key)) % len(_BUILD_LOCKS)]:
-        with _LOCK:
-            cached = _LEGEND_CACHE.get(key)
+        cached = _LEGEND_CACHE.get(key)
         if cached and time.time() - cached[1] < TTL:
             data = cached[0]
         else:
@@ -428,12 +466,12 @@ def legend(kind: str, z: int):
                 data = _fetch_legend(kind, z)
             except Exception as exc:
                 raise HTTPException(502, "Platjoslas kartes apzīmējumi pašlaik nav pieejami.") from exc
-            with _LOCK:
-                _LEGEND_CACHE[key] = data, time.time()
-                _LEGEND_CACHE.move_to_end(key)
-                while len(_LEGEND_CACHE) > 42 or sum(len(v[0]) for v in _LEGEND_CACHE.values()) > MAX_MEMORY:
-                    _LEGEND_CACHE.popitem(last=False)
-    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+            _LEGEND_CACHE.put(key, (data, time.time()))
+    return Response(
+        data,
+        media_type="image/png",
+        headers={"Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"},
+    )
 
 
 @router.get("/inspect/{kind}")
@@ -448,28 +486,43 @@ def _inspect_speed(kind, lng, lat, hour):
     x = lng * HALF / 180
     y = math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137
     layer = f"ppgis:{GRID_KINDS[kind]}_connections_grid_public"
-    params = dict(parse_qsl(urlsplit(tile_url(kind, (x-5,y-5,x+5,y+5))).query))
-    params.update(REQUEST="GetFeatureInfo", LAYERS=layer, QUERY_LAYERS=layer,
-                  INFO_FORMAT="application/json", I=128, J=128, FEATURE_COUNT=10)
+    params = dict(parse_qsl(urlsplit(tile_url(kind, (x - 5, y - 5, x + 5, y + 5))).query))
+    params.update(
+        REQUEST="GetFeatureInfo",
+        LAYERS=layer,
+        QUERY_LAYERS=layer,
+        INFO_FORMAT="application/json",
+        I=128,
+        J=128,
+        FEATURE_COUNT=10,
+    )
+    network = "Fiksētais un mobilais" if kind == "internetCoverage" else "Mobilais"
     try:
-        with _NETWORK:
-            request = Request(WMS + "?" + urlencode(params), headers={"User-Agent": "Salikums/1.0 public-WMS-client", "Accept": "application/json"})
-            with _HTTP.open(request, timeout=10) as response:
-                body = response.read(128 * 1024 + 1)
-        if len(body) > 128 * 1024: raise ValueError("Oversized point response")
-        collection = json.loads(body)
-        from shapely.geometry import shape, Point
+        request = Request(
+            WMS + "?" + urlencode(params), headers={**_CLIENT_HEADERS, "Accept": "application/json"}
+        )
+        with _NETWORK, _HTTP.open(request, timeout=10) as response:
+            body = response.read(128 * 1024 + 1)
+        if len(body) > 128 * 1024:
+            raise ValueError("Oversized point response")
         items = []
-        for feature in collection.get("features", []):
+        for feature in json.loads(body).get("features", []):
             speed = feature.get("properties", {}).get("max_download_speed")
-            if not isinstance(speed, (int,float)) or not math.isfinite(speed) or speed < 0:
+            if not isinstance(speed, (int, float)) or not math.isfinite(speed) or speed < 0:
                 continue
-            if not shape(feature["geometry"]).covers(Point(x,y)):
+            if not shape(feature["geometry"]).covers(Point(x, y)):
                 continue
-            items.append({"id": str(feature.get("id", "grid")), "title": f"{speed:g} Mb/s",
-                "facts": [{"label": "Rādītājs", "value": "Publicētais maksimālais lejupielādes ātrums"},
-                          {"label": "Tīkls", "value": "Fiksētais un mobilais" if kind == "internetCoverage" else "Mobilais"}],
-                "url": SOURCE})
+            items.append(
+                {
+                    "id": str(feature.get("id", "grid")),
+                    "title": f"{speed:g} Mb/s",
+                    "facts": [
+                        {"label": "Rādītājs", "value": "Publicētais maksimālais lejupielādes ātrums"},
+                        {"label": "Tīkls", "value": network},
+                    ],
+                    "url": SOURCE,
+                }
+            )
         return {"items": items, "limited": False}
     except Exception as exc:
         raise HTTPException(502, "Ātruma datus pašlaik neizdevās pārbaudīt.") from exc
@@ -477,19 +530,43 @@ def _inspect_speed(kind, lng, lat, hour):
 
 @router.get("/manifest")
 def manifest():
-    return {"available": True, "gridOverviewReady": {kind: overview_ready(kind) for kind in GRID_KINDS}, "speedBands": [{"colour": colour, "label": label} for _, colour, label in SPEED_BANDS], "mode": "public-wms-raster", "source": {
-        "publisher": "Satiksmes ministrija / Elektroniskie sakari / SPRK", "url": SOURCE,
-        "attribution": ATTRIBUTION, "licence": None,
-        "accessConstraints": "NONE", "fees": "NONE", "checkedAt": "2026-10-04",
-        "usageBasis": "Public WMS GetMap service; no bulk vector redistribution licence asserted",
-        "capabilities": WMS + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities"},
-        "reportingPeriod": None, "detailsUrl": SOURCE,
-        "description": "Kopējais un mobilais pārklājums rāda avota režģi arī tālumā; fiksētais — teritoriju maksimumus un adreses. Pakalpojumu sniedzēji un datu periods pārbaudāmi avota kartē.",
-        "layers": {kind: {"type": "raster", "title": title, "tiles": [f"/api/v1/map/internet/{kind}/{{z}}/{{x}}/{{y}}.png?v=speed5"],
-            "legendTemplate": f"/api/v1/map/internet/legend/{kind}/{{z}}.png?v=speed5",
-            "tileSize": 256, "minzoom": 5, "maxzoom": 18, "bounds": list(bounds),
-            "attribution": f'<a href="{SOURCE}" target="_blank" rel="noopener noreferrer">{ATTRIBUTION}</a>'}
-            for kind, (_, title, bounds) in LAYERS.items()}}
+    return {
+        "available": True,
+        "gridOverviewReady": {kind: overview_ready(kind) for kind in GRID_KINDS},
+        "speedBands": [{"colour": colour, "label": label} for _, colour, label in SPEED_BANDS],
+        "mode": "public-wms-raster",
+        "source": {
+            "publisher": "Satiksmes ministrija / Elektroniskie sakari / SPRK",
+            "url": SOURCE,
+            "attribution": ATTRIBUTION,
+            "licence": None,
+            "accessConstraints": "NONE",
+            "fees": "NONE",
+            "checkedAt": "2026-10-04",
+            "usageBasis": "Public WMS GetMap service; no bulk vector redistribution licence asserted",
+            "capabilities": WMS + "?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetCapabilities",
+        },
+        "reportingPeriod": None,
+        "detailsUrl": SOURCE,
+        "description": (
+            "Kopējais un mobilais pārklājums rāda avota režģi arī tālumā; fiksētais — teritoriju "
+            "maksimumus un adreses. Pakalpojumu sniedzēji un datu periods pārbaudāmi avota kartē."
+        ),
+        "layers": {
+            kind: {
+                "type": "raster",
+                "title": title,
+                "tiles": [f"/api/v1/map/internet/{kind}/{{z}}/{{x}}/{{y}}.png?v=speed5"],
+                "legendTemplate": f"/api/v1/map/internet/legend/{kind}/{{z}}.png?v=speed5",
+                "tileSize": 256,
+                "minzoom": 5,
+                "maxzoom": 18,
+                "bounds": list(bounds),
+                "attribution": f'<a href="{SOURCE}" target="_blank" rel="noopener noreferrer">{ATTRIBUTION}</a>',
+            }
+            for kind, (_, title, bounds) in LAYERS.items()
+        },
+    }
 
 
 @router.get("/{kind}/{z}/{x}/{y}.png")
@@ -497,8 +574,16 @@ def tile(kind: str, z: int, x: int, y: int, slow: bool = False):
     body, fetched, stale = get_tile(kind, z, x, y)
     if kind in GRID_KINDS:
         body = colour_speed_grid(body, slow)
-    headers = {"Cache-Control": "public, max-age=30" if kind in GRID_KINDS and z < 14 and not overview_ready(kind) else "public, max-age=15" if stale else "public, max-age=3600",
-        "X-Content-Type-Options": "nosniff", "X-Source-URL": SOURCE, "X-Source-Stale": str(stale).lower()}
+    if kind in GRID_KINDS and z < 14 and not overview_ready(kind):
+        cache = "public, max-age=30"
+    else:
+        cache = "public, max-age=15" if stale else "public, max-age=3600"
+    headers = {
+        "Cache-Control": cache,
+        "X-Content-Type-Options": "nosniff",
+        "X-Source-URL": SOURCE,
+        "X-Source-Stale": str(stale).lower(),
+    }
     if fetched is not None:
         headers["X-Source-Fetched-At"] = str(int(fetched))
     return Response(body, media_type="image/png", headers=headers)

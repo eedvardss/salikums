@@ -2,7 +2,6 @@
 import gzip
 import json
 import sqlite3
-from urllib.parse import parse_qs
 import pytest
 from shapely.geometry import Polygon, mapping
 import mapbox_vector_tile
@@ -29,7 +28,7 @@ def isolated(monkeypatch,tmp_path):
 
 def test_exact_source_geometry_and_official_style_are_retained_without_private_fields():
     source=feature(kind='zoning')
-    sid,ordinal,geom,props,repaired=importer.parse_feature('zoning',source)
+    _sid,_ordinal,geom,props,repaired=importer.parse_feature('zoning',source)
     assert geom.equals(Polygon(source['geometry']['coordinates'][0]))
     assert props['color']=='#FFF591' and props['category_code']=='10101'
     assert props['plan_id']==17 and props['source_modified']=='2026-09-01T00:00:00Z'
@@ -122,7 +121,6 @@ def test_manifest_activates_only_matching_prepared_generation_and_local_tiles(mo
     (importer.ROOT/'riskZones.ready.json').write_text(json.dumps({'generation':generation,'complete':True}))
     assert planning.manifest()['layers']['riskZones']['available'] is True
     monkeypatch.setattr(importer,'fetch',lambda *a:pytest.fail('local navigation never uses official network'))
-    import math
     z=16;x=int((2680000+20037508.342789244)/(40075016.68557849)*2**z);y=int((20037508.342789244-7760000)/40075016.68557849*2**z)
     tile=mapbox_vector_tile.decode(gzip.decompress(store.tile(generation,z,x,y)))
     assert tile['riskZones']['features'][0]['properties']['code']=='verified'
