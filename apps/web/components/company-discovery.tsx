@@ -27,13 +27,7 @@ import {
 import styles from "./company-discovery-wages.module.css";
 import { discoverySignals } from "@/lib/discovery-signals";
 
-function WageSnapshot({
-  point,
-  mobile = false,
-}: {
-  point: WagePoint | null;
-  mobile?: boolean;
-}) {
+function WageSnapshot({ point }: { point: WagePoint | null }) {
   const change = wageChange(point);
   const changeTitle = point?.change_from
     ? `Pret ${wagePeriod(point.change_from)}: ${point.change_amount_eur != null ? `${point.change_amount_eur > 0 ? "+" : ""}${number(point.change_amount_eur)} EUR/mēn.` : ""}${point.change_percent != null ? ` (${change})` : ""}`
@@ -47,10 +41,7 @@ function WageSnapshot({
       }
     >
       <span className={styles.value}>
-        <span>
-          {mobile ? "Bruto " : ""}
-          {wageValue(point)}
-        </span>
+        <span>{wageValue(point)}</span>
         {change && (
           <span className={styles.change} aria-label={changeTitle}>
             {change}
@@ -58,10 +49,7 @@ function WageSnapshot({
         )}
       </span>
       {point && (
-        <span className={styles.period}>
-          {mobile ? "VID · " : ""}
-          {wagePeriod(point.period)}
-        </span>
+        <span className={styles.period}>{wagePeriod(point.period)}</span>
       )}
     </span>
   );
@@ -149,12 +137,18 @@ function startingOffset(query: string) {
 export default function CompanyDiscovery() {
   const params = useSearchParams();
   const rowSurface = useRef<HTMLDivElement>(null);
-  const [rowHighlight, setRowHighlight] = useState<{ top: number; height: number } | null>(null);
+  const [rowHighlight, setRowHighlight] = useState<{
+    top: number;
+    height: number;
+  } | null>(null);
   function highlightRow(row: HTMLTableRowElement) {
     const surface = rowSurface.current;
     if (!surface) return;
     const rect = row.getBoundingClientRect();
-    setRowHighlight({ top: rect.top - surface.getBoundingClientRect().top, height: rect.height });
+    setRowHighlight({
+      top: rect.top - surface.getBoundingClientRect().top,
+      height: rect.height,
+    });
   }
 
   const [draft, setDraft] = useState(() =>
@@ -495,7 +489,6 @@ export default function CompanyDiscovery() {
                 </button>
               )}
             </div>
-
           </div>
         </div>
         {invalid && (
@@ -526,6 +519,7 @@ export default function CompanyDiscovery() {
         </div>
         <ScrollResults
           label="Uzņēmumu atlases rezultāti"
+          initialLoading={!data}
           hasMore={hasMore}
           loading={loading}
           error={error || optionsError}
@@ -554,93 +548,113 @@ export default function CompanyDiscovery() {
                       ieraksta.
                     </p>
                   )}
-                  <div className="company-row-surface" ref={rowSurface}
+                  <div
+                    className="company-row-surface"
+                    ref={rowSurface}
                     onPointerLeave={() => setRowHighlight(null)}
                     onBlur={(event) => {
-                      if (!event.currentTarget.contains(event.relatedTarget)) setRowHighlight(null);
+                      if (!event.currentTarget.contains(event.relatedTarget))
+                        setRowHighlight(null);
                     }}
                   >
-                    {rowHighlight && <span aria-hidden="true" className="company-row-highlight"
-                      style={{ transform: `translateY(${rowHighlight.top}px)`, height: rowHighlight.height }} />}
-                  <table className={`discovery-table ${styles.table}`}>
-
-                    <caption className="sr-only">
-                      Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
-                      algas aplēse pēc jaunākajiem VID datiem
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th>Uzņēmums</th>
-                        <th>Apgrozījums · {data.year}</th>
-                        <th>Darbinieki</th>
-                        <th>
-                          Vid. bruto alga
-                          <span className={styles.headingNote}>
-                            VID · jaunākie dati
-                          </span>
-                        </th>
-                        <th>
-                          <span className="sr-only">Salīdzināt</span>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {data.items.map((c) => (
-                        <tr key={c.registration_number}
-                          onPointerEnter={(event) => {
-                            if (event.pointerType !== "touch") highlightRow(event.currentTarget);
-                          }}
-                          onFocus={(event) => highlightRow(event.currentTarget)}
-                        >
-                          <td>
-                            <div className={styles.companyIdentity}>
-                            <CompanyIcon presence={c.web_presence} />
-                            <div className={styles.companyText}>
-                            <Link
-                              className="discovery-name"
-                              href={`/company/${c.registration_number}`}
-                            >
-                              {c.name}
-                              <ArrowRight size={15} />
-                            </Link>
-                            <p>
-                              {c.address || c.registration_number}
-                              {c.industry ? ` · NACE ${c.industry}` : ""}
-                              {c.status === "inactive" ? " · Neaktīvs" : ""}
-                            </p>
-                            <span className={styles.mobileSalary}>
-                              <WageSnapshot
-                                point={c.wage_estimate ?? null}
-                                mobile
-                              />
+                    {rowHighlight && (
+                      <span
+                        aria-hidden="true"
+                        className="company-row-highlight"
+                        style={{
+                          transform: `translateY(${rowHighlight.top}px)`,
+                          height: rowHighlight.height,
+                        }}
+                      />
+                    )}
+                    <table
+                      role="table"
+                      className={`discovery-table ${styles.table}`}
+                    >
+                      <caption className="sr-only">
+                        Uzņēmumi · {data.year}. gada individuālie pārskati EUR;
+                        algas aplēse pēc jaunākajiem VID datiem
+                      </caption>
+                      <thead role="rowgroup">
+                        <tr role="row">
+                          <th role="columnheader">Uzņēmums</th>
+                          <th role="columnheader">Apgrozījums · {data.year}</th>
+                          <th role="columnheader">Darbinieki</th>
+                          <th role="columnheader">
+                            Vid. bruto alga
+                            <span className={styles.headingNote}>
+                              VID · jaunākie dati
                             </span>
-                            </div>
-                            </div>
-                          </td>
-                          <td>
-                            {money(c.turnover, "EUR")}
-                            <span className="discovery-mobile-employees">
-                              {number(c.employees)} darbinieki
-                            </span>
-                          </td>
-                          <td>{number(c.employees)}</td>
-                          <td>
-                            <WageSnapshot point={c.wage_estimate ?? null} />
-                          </td>
-                          <td>
-                            <Link
-                              className="compare-discovery"
-                              href={`/compare?left=${c.registration_number}`}
-                              aria-label={`Salīdzināt ${c.name}`}
-                              title="Salīdzināt"
-                            >
-                              <ArrowLeftRight size={17} />
-                            </Link>
-                          </td>
+                          </th>
+                          <th role="columnheader">
+                            <span className="sr-only">Salīdzināt</span>
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
+                      </thead>
+                      <tbody role="rowgroup">
+                        {data.items.map((c) => (
+                          <tr
+                            role="row"
+                            key={c.registration_number}
+                            onPointerEnter={(event) => {
+                              if (event.pointerType !== "touch")
+                                highlightRow(event.currentTarget);
+                            }}
+                            onFocus={(event) =>
+                              highlightRow(event.currentTarget)
+                            }
+                          >
+                            <td role="cell">
+                              <div className={styles.companyIdentity}>
+                                <CompanyIcon presence={c.web_presence} />
+                                <div className={styles.companyText}>
+                                  <Link
+                                    className="discovery-name"
+                                    href={`/company/${c.registration_number}`}
+                                  >
+                                    {c.name}
+                                    <ArrowRight size={15} />
+                                  </Link>
+                                  <p>
+                                    {c.address || c.registration_number}
+                                    {c.industry ? ` · NACE ${c.industry}` : ""}
+                                    {c.status === "inactive"
+                                      ? " · Neaktīvs"
+                                      : ""}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td role="cell">
+                              <span className={styles.mobileMetricLabel}>
+                                Apgrozījums · {data.year}
+                              </span>
+                              {money(c.turnover, "EUR")}
+                              <span className="discovery-mobile-employees">
+                                {number(c.employees)} darbinieki
+                              </span>
+                            </td>
+                            <td role="cell">{number(c.employees)}</td>
+                            <td role="cell">
+                              <span className={styles.mobileMetricLabel}>
+                                Bruto alga · VID aplēse
+                              </span>
+                              <WageSnapshot point={c.wage_estimate ?? null} />
+                            </td>
+                            <td role="cell">
+                              <Link
+                                className="compare-discovery"
+                                href={`/compare?left=${c.registration_number}`}
+                                aria-label={`Salīdzināt ${c.name}`}
+                                title="Salīdzināt"
+                              >
+                                <ArrowLeftRight size={17} />
+                              </Link>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 </div>
               )
@@ -655,7 +669,9 @@ export default function CompanyDiscovery() {
         </ScrollResults>
       </div>
       <details className="browse-method company-data-note">
-        <summary>Par datiem <ChevronDown size={12} aria-hidden="true" /></summary>
+        <summary>
+          Par datiem <ChevronDown size={12} aria-hidden="true" />
+        </summary>
         <p>
           Finanšu atlase izmanto izvēlētā kalendārā gada individuālos pārskatus
           EUR. Trūkstoši rādītāji netiek aizstāti ar nulli. Atrašanās vieta

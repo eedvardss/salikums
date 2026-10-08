@@ -242,10 +242,7 @@ export default function OpportunitiesSearch() {
     }
   }, [pending, error, hasMore, stale, data, fetchPage]);
   return (
-    <main
-      id="main"
-      className={`browse-page ${styles.page}`}
-    >
+    <main id="main" className={`browse-page ${styles.page}`}>
       <ProjectsHeader view="business" />
       <div className="browse-controls" role="search">
         <div className="discovery-search">
@@ -349,6 +346,7 @@ export default function OpportunitiesSearch() {
       </div>
       <ScrollResults
         label="Plānoto iepirkumu rezultāti"
+        initialLoading={!data}
         resetKey={selectionQuery}
         hasMore={hasMore}
         loading={busy}

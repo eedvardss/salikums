@@ -291,7 +291,9 @@ export default function ProcurementSearch() {
   return (
     <main id="main" className="browse-page procurement-page">
       <BrowseHeader title="Iepirkumi">
-        <Link href={`/projects/opportunities${company ? `?company=${company}` : ""}`}>
+        <Link
+          href={`/projects/opportunities${company ? `?company=${company}` : ""}`}
+        >
           Plānotie iepirkumi →
         </Link>
       </BrowseHeader>
@@ -352,6 +354,7 @@ export default function ProcurementSearch() {
       </div>
       <ScrollResults
         label="Iepirkumu meklēšanas rezultāti"
+        initialLoading={!data}
         hasMore={hasMore}
         loading={busy}
         error={error}

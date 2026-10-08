@@ -335,6 +335,7 @@ export default function FundingSearch() {
       </div>
       <ScrollResults
         label="Finansējuma meklēšanas rezultāti"
+        initialLoading={!data}
         hasMore={hasMore}
         loading={loading}
         error={error}
@@ -377,11 +378,10 @@ export default function FundingSearch() {
       <details className="browse-method">
         <summary>Par datiem</summary>
         <p>
-          Kas tiek īstenots, kas to dara un kā izlietots ES finansējums.
-          CFLA projektu kopija aptver ES fondus 2014–2020, 2021–2027 un
-          Atveseļošanas fondu. Šeit redzami projekti ar vismaz vienu mūsu
-          uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai
-          izpildītāju.
+          Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
+          projektu kopija aptver ES fondus 2014–2020, 2021–2027 un Atveseļošanas
+          fondu. Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra
+          kopijā identificētu saņēmēju, partneri vai izpildītāju.
         </p>
         <p>
           Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un maksājumi

@@ -27,15 +27,18 @@ export default function CorrectionRequest({
     <section className="correction-request" aria-labelledby="correction-title">
       <h2 id="correction-title">Sagatavot pieprasījumu</h2>
       <div className="correction-fields">
-        <Select
-          label="Pieprasījuma veids"
-          value={kind}
-          onValueChange={setKind}
-          options={Object.entries(labels).map(([value, label]) => ({
-            value,
-            label,
-          }))}
-        />
+        <div className="correction-kind">
+          <span>Pieprasījuma veids</span>
+          <Select
+            label="Pieprasījuma veids"
+            value={kind}
+            onValueChange={setKind}
+            options={Object.entries(labels).map(([value, label]) => ({
+              value,
+              label,
+            }))}
+          />
+        </div>
         <label>
           Lapa vai ieraksts
           <input

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import styles from "./scroll-results.module.css";
 
 /** A keyboard-scrollable, bounded list that loads as its end approaches. */
 export default function ScrollResults({
@@ -8,6 +9,7 @@ export default function ScrollResults({
   children,
   hasMore,
   loading = false,
+  initialLoading = false,
   error = "",
   onLoadMore,
   resetKey,
@@ -17,6 +19,7 @@ export default function ScrollResults({
   children: ReactNode;
   hasMore: boolean;
   loading?: boolean;
+  initialLoading?: boolean;
   error?: string;
   onLoadMore: () => void;
   resetKey?: string;
@@ -70,9 +73,26 @@ export default function ScrollResults({
           </button>
         </div>
       )}
-      {children}
+      {initialLoading && loading && !error ? (
+        <div className={styles.skeleton} role="status">
+          <span className="sr-only">Ielādē rezultātus…</span>
+          <div aria-hidden="true">
+            {[0, 1, 2, 3].map((row) => (
+              <div className={styles.row} key={row}>
+                <div>
+                  <span className={styles.title} />
+                  <span className={styles.detail} />
+                </div>
+                <span className={styles.value} />
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : (
+        children
+      )}
       <div ref={end} className="scroll-results-end">
-        {loading && <span role="status">Ielādē…</span>}
+        {loading && !initialLoading && <span role="status">Ielādē…</span>}
       </div>
     </div>
   );

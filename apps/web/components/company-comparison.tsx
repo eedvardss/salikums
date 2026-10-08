@@ -31,10 +31,12 @@ function CompanyPicker({
   exclude,
   onChoose,
   autoFocus = false,
+  label,
 }: {
   exclude?: string;
   onChoose: (id: string) => void;
   autoFocus?: boolean;
+  label: string;
 }) {
   const inputId = useId();
   const [query, setQuery] = useState("");
@@ -83,8 +85,8 @@ function CompanyPicker({
   }, [query, exclude, attempt]);
   return (
     <div className="compare-picker">
-      <label className="sr-only" htmlFor={inputId}>
-        Meklēt uzņēmumu salīdzināšanai
+      <label className="compare-picker-label" htmlFor={inputId}>
+        {label}
       </label>
       <div className="compare-search">
         <Search size={17} />
@@ -193,7 +195,8 @@ function Slot({
             if (profile) setEditing(false);
             onChoose(id);
           }}
-          autoFocus={!!profile || index === 2}
+          label={index === 1 ? "Pirmais uzņēmums" : "Otrais uzņēmums"}
+          autoFocus={!!profile}
         />
       ) : (
         profile && (

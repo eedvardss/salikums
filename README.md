@@ -34,6 +34,8 @@ Raw income, balance and cash-flow fields are retained, as are report types, peri
 
 ## Development and verification
 
+See the [day-by-day development notes](docs/DEVELOPMENT_NOTES.md) for project history, decisions, validation and open follow-ups. Pending work stays in [TODO](docs/TODO.md).
+
 ```bash
 (cd backend && .venv/bin/pytest)
 (cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)

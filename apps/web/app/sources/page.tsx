@@ -20,7 +20,8 @@ export default async function SourcesPage() {
         <h1>Datu avoti un aktualitāte</h1>
         <p>Katram avotam savs tvērums, datums un izmantošanas nosacījumi.</p>
       </header>
-      <div className="legal-body">
+      <div className="legal-body sources-body">
+        <h2>Finanses un salīdzinājumi</h2>
         <p>
           Finanšu salīdzinājumos izmantojam vienu pārskata gadu, valūtu un
           pārskata veidu. VID ceturkšņu dati ir parādīti atsevišķi. Trūkstoša
@@ -31,6 +32,7 @@ export default async function SourcesPage() {
           Neatrasts maksātnespējas, sankciju vai cita reģistra ieraksts
           neapliecina risku neesamību.
         </p>
+        <h2>Adreses un īpašumi</h2>
         <p>
           Adrešu kontekstu iegūstam no VZD Valsts adrešu reģistra pēc UR
           norādītā adreses koda. Reģistrācija adresē neapliecina īpašumtiesības.{" "}
@@ -40,6 +42,7 @@ export default async function SourcesPage() {
           · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
           .
         </p>
+        <h2>Projekti un publiskā nauda</h2>
         <p>
           <a href="https://data.gov.lv/dati/dataset/eiropas-savienibas-fondu-21-27-perioda-lidzfinansetie-projekti">
             CFLA projektu dati
@@ -57,6 +60,7 @@ export default async function SourcesPage() {
           identificētus saistītus dokumentus, saglabājot atšķirīgus publicētos
           stāvokļus.
         </p>
+        <h2>Kartes un teritorijas</h2>
         <p>
           Kartes fons: <a href="https://openfreemap.org/">OpenFreeMap</a>,
           OpenMapTiles un{" "}
@@ -88,6 +92,7 @@ export default async function SourcesPage() {
           apgrūtinājumu saraksts. Neatrasts ieraksts nenozīmē, ka teritorijai
           nav ierobežojumu.
         </p>
+        <h2>Avotu saraksts un kopijas datums</h2>
         {data ? (
           <DataSources sources={data.sources} snapshot={data.snapshot_at} />
         ) : (

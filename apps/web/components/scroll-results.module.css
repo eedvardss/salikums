@@ -1,0 +1,43 @@
+.skeleton {
+  padding: 8px 12px;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 100px;
+  align-items: center;
+  gap: 28px;
+  min-height: 82px;
+}
+.row > div {
+  display: grid;
+  gap: 10px;
+}
+.row span {
+  display: block;
+  height: 12px;
+  border-radius: 4px;
+  background: var(--soft, #f1f2f0);
+}
+.row .title {
+  width: 72%;
+  height: 14px;
+}
+.row .detail {
+  width: 46%;
+}
+.row .value {
+  width: 100%;
+}
+.row:nth-child(even) .title {
+  width: 56%;
+}
+@media (max-width: 600px) {
+  .skeleton {
+    padding: 4px 8px;
+  }
+  .row {
+    grid-template-columns: minmax(0, 1fr) 64px;
+    gap: 16px;
+    min-height: 100px;
+  }
+}
