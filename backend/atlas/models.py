@@ -228,6 +228,8 @@ class CompanyOverview(BaseModel):
     funding_count: int | None = None
     # PTAC and future register records under this exact number; None: not imported.
     licence_count: int | None = None
+    # Open tenders as buyer, bid procurements and lots with offer counts; None: not imported.
+    procurement_activity: dict | None = None
     company: Company
     financials: list[Financial]
     people: People

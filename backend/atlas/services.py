@@ -21,6 +21,7 @@ from .person_discovery import search_person_directory as _search_person_director
 from .person_enrichment import ownership_percentages, role_dates
 from .person_search import search_people as _search_people
 from .person_service import get_person as _get_person
+from .procurement_activity import activity_counts
 from .professional_service import get_professional as _get_professional
 from .professional_service import get_professional_matches as _get_professional_matches
 from .professional_service import search_professionals as _search_professionals
@@ -296,6 +297,7 @@ def get_company(registration_number):
                 params,
             ).scalar_one()
         licences_held = licence_count(conn, registration_number)
+        procurement_counts = activity_counts(conn, registration_number)
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
@@ -325,6 +327,7 @@ def get_company(registration_number):
     return {
         "funding_count": funding_count,
         "licence_count": licences_held,
+        "procurement_activity": procurement_counts,
         "company": company,
         "financials": financials,
         "people": people,
