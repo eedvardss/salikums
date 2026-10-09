@@ -88,6 +88,16 @@ The LAD CC0 livestock-specialist feed is also imported: 884 source profiles and 
 
 UR person/company roles now distinguish effective dates from registration dates. Nominal-capital percentages are calculated only where all published member holdings reconcile to capital; uncertain cases remain empty. Former company names and reorganizations appear as company history within person associations and do not increase personal relationship counts.
 
+## GEO RĪGA map layers
+
+38 Rīga map layers from the municipality's open data (apkaimes, municipal land, buildings and contracts, plans and red lines, buildings, heating efficiency, noise and more; © GEO RĪGA, CC BY 4.0) are imported into local vector snapshots and served without upstream requests:
+
+```bash
+(cd backend && .venv/bin/python -m atlas.import_georiga)          # all layers; --list, --refresh, --allow-drop
+```
+
+Each layer is validated (publisher, licence, tables, columns, CRS) and activated only when complete; the previous snapshot is kept. Until it has run the layers report "nav importēti" and the property panel omits the Rīga sections. Inventory and decisions: [research](docs/research/georiga-open-data-2026-10-09.md), [review](docs/review/georiga-layers-2026-10-09.md).
+
 ## Licences and registrations
 
 Company profiles show a **Licences** tab when an imported official register lists the company's exact registration number. The first register is PTAC (Patērētāju tiesību aizsardzības centrs): consumer credit providers, debt recovery providers, mortgage credit intermediaries and tourism service providers, all CC0 feeds on data.gov.lv. Import or refresh them atomically:
