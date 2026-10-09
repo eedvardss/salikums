@@ -15,6 +15,7 @@ from .domain import (
 )
 from .identity_store import company_resolutions
 from .industry_catalogue import CLASSIFICATION, catalogue
+from .licences import licence_count
 from .people import present_people
 from .person_discovery import search_person_directory as _search_person_directory
 from .person_enrichment import ownership_percentages, role_dates
@@ -294,6 +295,7 @@ def get_company(registration_number):
                 text("SELECT count(DISTINCT project_id) FROM funding_participants WHERE company_number=:reg"),
                 params,
             ).scalar_one()
+        licences_held = licence_count(conn, registration_number)
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
@@ -322,6 +324,7 @@ def get_company(registration_number):
     sources = provenance["sources"]
     return {
         "funding_count": funding_count,
+        "licence_count": licences_held,
         "company": company,
         "financials": financials,
         "people": people,

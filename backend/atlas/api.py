@@ -16,6 +16,7 @@ from . import (
     discovery_export,
     funding,
     insights_api,
+    licences,
     map_api,
     map_basemap,
     map_cadastral_profile,
@@ -266,6 +267,14 @@ def company_address(
 ):
     require_publication()
     return get_company_address(registration_number, limit, offset)
+
+
+@app.get("/api/v1/companies/{registration_number}/licences")
+def company_licences(registration_number: str):
+    """Licence/register records held under this exact registration number."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return licences.company_licences(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}", response_model=CompanyOverview)

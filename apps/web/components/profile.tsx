@@ -60,6 +60,7 @@ const CompetitorComparison = dynamic(
   () => import("@/components/competitor-comparison"),
 );
 const CompanyAddress = dynamic(() => import("@/components/company-address"));
+const CompanyLicences = dynamic(() => import("@/components/company-licences"));
 const CompanyFunding = dynamic(() =>
   import("@/components/funding-search").then((module) => module.CompanyFunding),
 );
@@ -810,6 +811,7 @@ export default function CompanyProfile({
                 <CompetitorComparison company={company} reports={financials} />
               )}
               {key === "address" && <CompanyAddress company={id} />}
+              {key === "licences" && <CompanyLicences company={id} />}
               {key === "registry" && <RegistryView sections={other} />}
             </div>
           ))}
