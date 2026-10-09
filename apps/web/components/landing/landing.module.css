@@ -204,10 +204,9 @@
 /* Typing from the recent card keeps the field in place (no lift), so the
    results card gives up the height the lift would have freed. */
 .main[data-anchored] .card[data-view="results"] {
-  height: min(
-    460px,
-    calc(100svh - 470px - (clamp(28px, 17svh, 190px) - clamp(20px, 5svh, 56px)))
-  );
+  /* The lift is 17svh − 5svh in the usual range. (Nested clamp() inside
+     calc() crashes the production CSS compiler.) */
+  height: min(460px, calc(88svh - 470px));
 }
 .card :global(.fl-recent-foot) {
   padding: 8px 24px 16px;
