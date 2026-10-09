@@ -87,7 +87,6 @@
 .ap-root .fl-hit {
   animation: ap-row 420ms var(--ap-spring) both;
   animation-delay: min(calc(var(--i, 0) * 22ms), 220ms);
-  transition: background 140ms ease;
 }
 @keyframes ap-row {
   from {
@@ -356,11 +355,35 @@ body:has(.landing-design-prototype) .site-content {
   row-gap: 1px;
   color: var(--fl-ink);
 }
-.fl-hit:hover {
-  background: var(--fl-hover);
+/* One shared highlight slides to the active row (see SlidingHighlight). */
+.fl-list {
+  position: relative;
+  isolation: isolate;
 }
-.fl-hit[aria-selected="true"] {
+.fl-highlight {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: -1;
   background: var(--fl-selected);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+.fl-highlight[data-shown] {
+  opacity: 1;
+}
+.fl-highlight[data-gliding] {
+  transition:
+    opacity 120ms ease,
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fl-highlight[data-gliding] {
+    transition: opacity 120ms ease;
+  }
 }
 .fl-name {
   grid-area: name;

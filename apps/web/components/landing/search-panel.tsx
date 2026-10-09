@@ -1,6 +1,12 @@
 "use client";
 
-import type { CSSProperties } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 import ScrollResults from "../scroll-results";
@@ -109,6 +115,60 @@ function Hit({
   );
 }
 
+/**
+ * One highlight that glides to the active row (pointer or arrow keys), the
+ * way the map panels move theirs, instead of each row lighting up on its own.
+ */
+function SlidingHighlight({
+  active,
+  children,
+}: {
+  active: number;
+  children: ReactNode;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState<{ top: number; height: number } | null>(null);
+  const [shown, setShown] = useState(false);
+  // Appearing places the highlight directly; only moves between rows glide.
+  const [gliding, setGliding] = useState(false);
+  useLayoutEffect(() => {
+    const host = list.current;
+    if (!host) return;
+    const measure = () => {
+      const row = active >= 0 ? document.getElementById(hitId(active)) : null;
+      if (row && host.contains(row))
+        setBox({ top: row.offsetTop, height: row.offsetHeight });
+      setShown(!!row);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [active]);
+  useLayoutEffect(() => {
+    if (!shown) return setGliding(false);
+    const frame = requestAnimationFrame(() => setGliding(true));
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
+  return (
+    <div ref={list} className="fl-list">
+      {box && (
+        <span
+          aria-hidden="true"
+          className="fl-highlight"
+          data-shown={shown || undefined}
+          data-gliding={gliding || undefined}
+          style={{
+            height: box.height,
+            transform: `translateY(${box.top}px)`,
+          }}
+        />
+      )}
+      {children}
+    </div>
+  );
+}
+
 /** Count line, messages and the bounded, progressively loaded list. */
 export function ResultsBody({ search }: { search: LandingSearch }) {
   const stale = !search.settled;
@@ -152,21 +212,23 @@ export function ResultsBody({ search }: { search: LandingSearch }) {
           onLoadMore={search.loadMore}
           resetKey={search.key}
         >
-          <ul
-            id={resultListId}
-            role="listbox"
-            aria-label="Atrasti ieraksti"
-            inert={stale}
-          >
-            {search.data.items.map((hit, index) => (
-              <Hit
-                key={hit.kind + hit.id}
-                hit={hit}
-                index={index}
-                search={search}
-              />
-            ))}
-          </ul>
+          <SlidingHighlight active={search.active}>
+            <ul
+              id={resultListId}
+              role="listbox"
+              aria-label="Atrasti ieraksti"
+              inert={stale}
+            >
+              {search.data.items.map((hit, index) => (
+                <Hit
+                  key={hit.kind + hit.id}
+                  hit={hit}
+                  index={index}
+                  search={search}
+                />
+              ))}
+            </ul>
+          </SlidingHighlight>
         </ScrollResults>
       )}
     </div>
