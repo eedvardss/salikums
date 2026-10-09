@@ -35,7 +35,13 @@ RESOURCES = {
     'building': ('9fe29b57-07cd-4458-b22c-b0b9f2bc8915', 'Building'),
     'valuation': ('35a2dbfa-e4b9-41d5-88d0-e1393115dcb1', 'Valuation'),
     'encumbrance': ('ca8a415c-a894-427f-b14d-d1e44c582620', 'Encumbrance'),
+    'property': ('931e6299-61ba-477b-ba8d-f0fb30db9667', 'Property'),
+    'ownership': ('a0d801da-8eb0-4426-9087-50e8139bce39', 'Ownership'),
+    'premisegroup': ('5d8b1cfa-1e67-4b77-a6ac-b4e37eba0d7e', 'PremiseGroup'),
+    'mark': ('9417c9f2-5961-492d-8606-ca84a5b41386', 'Mark'),
 }
+# Bump when a resource's retained facts change, so cached indexes rebuild.
+VERSIONS = {'building': 2}
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'cadastral-profiles'
 NS = '{http://ivis.eps.gov.lv/XMLSchemas/100007/CadastreRegistry/v1-0}'
 MAX_COMPRESSED = 64 * 1024 * 1024
@@ -151,7 +157,188 @@ def _date(value):
         return ''
 
 
+def _int(value, low=0, high=100_000):
+    return int(value) if re.fullmatch(r'-?\d{1,6}', value) and low <= int(value) <= high else None
+
+
+# Explication areas (BuildingOrPremiseGroupExplicationData) in source nesting order.
+AREAS = {
+    'TotalArea': 'total',
+    'ExpedientArea': 'useful',
+    'FlatTotalArea': 'flats',
+    'LivingArea': 'living',
+    'FlatAuxArea': 'flatAuxiliary',
+    'FlatOuterArea': 'flatOuter',
+    'NonlivingTotalArea': 'nonResidential',
+    'SharedArea': 'shared',
+}
+
+
+ELEMENT_ORDER = [
+    'Pamati',
+    'Sienas (vertikālā konstrukcija)',
+    'Pārsegumi',
+    'Jumta nesošā konstrukcija',
+    'Jumta segums',
+    'Fasāde',
+    'Inženierbūve',
+    'Neklasificēts',
+]
+
+
+def _building_detail(element, basic):
+    facts = {}
+    wear = _text(basic, 'BuildingDeprecation')
+    # Groups V1–V5 are MK 2020-02-18 Nr. 103, annex 6; a few objects carry a bare percentage.
+    if re.fullmatch(r'V[1-5]', wear):
+        facts['wearGroup'] = wear
+    elif _int(wear, 0, 100) is not None:
+        facts['wearPercent'] = int(wear)
+    if wear and _date(_text(basic, 'BuildingDepValDate')):
+        facts['wearDate'] = _date(_text(basic, 'BuildingDepValDate'))
+    count = _int(_text(basic, 'BuildingPregCount'))
+    if count is not None:
+        facts['premiseGroupCount'] = count
+    kind = _text(element, 'BuildingTypeData/BuildingKind/BuildingKindName')
+    if kind:
+        facts['kindName'] = kind
+    elements = []
+    for row in element.findall(f'{NS}BuildingElementData/{NS}ConstructionDataList'):
+        name = _text(row, 'BuildingElementName')
+        materials = [
+            _text(m, 'MaterialKindName')
+            for m in row.findall(f'{NS}BuildingElementMaterialKindList/{NS}BuildingElementMaterialKind')
+        ]
+        year = _int(_text(row, 'BuildingElementExploitYear'), 1000, 2100)
+        if name and (any(materials) or year):
+            elements.append({'name': name, 'materials': [m for m in materials if m][:6], 'year': year})
+    if elements:
+        # Canonical order: duplicate source records list the same elements in varying order.
+        elements.sort(key=lambda e: (ELEMENT_ORDER.index(e['name']) if e['name'] in ELEMENT_ORDER else 99, e['name']))
+        facts['elements'] = elements[:20]
+    for row in element.findall(f'{NS}BuildingAmountList/{NS}BuildingAmountData'):
+        amount = _number(_text(row, 'BuildingAmountQuantity'))
+        if (
+            _text(row, 'BuildingAmountKind/AmountKindName') == 'Būvtilpums'
+            and _text(row, 'BuildingAmountMeasure/MeasureKindName') == 'kub.m.'
+            and amount
+        ):
+            facts['volumeM3'] = amount
+    explication = element.find(f'{NS}BuildingOrPremiseGroupExplicationData')
+    if explication is not None:
+        areas = {}
+        for tag, target in AREAS.items():
+            found = explication.find(f'.//{NS}{tag}')
+            number = _number((found.text or '').strip()) if found is not None else None
+            if number is not None:
+                areas[target] = number
+        if areas:
+            facts['areas'] = areas
+    improvements = [
+        _text(row, 'ImprovementTypeName')
+        for row in element.findall(f'{NS}ImprovementItemData/{NS}ImprovementList/{NS}ImprovementData')
+    ]
+    if any(improvements):
+        facts['improvements'] = sorted({i for i in improvements if i})[:30]
+    # VZD records unauthorised construction in the official building name.
+    if 'patvaļīga būvniecība' in _text(basic, 'BuildingName').lower():
+        facts['unauthorised'] = True
+    return facts
+
+
+PERSONS = ('fiziska persona', 'juridiska persona', 'valsts', 'pašvaldība', 'cits')
+STATUSES = (
+    'Īpašnieks',
+    'Tiesiskais valdītājs',
+    'Lietotājs',
+    'Apbūves tiesīgais (īpašnieks)',
+    'Apbūves tiesīgais (tiesiskais valdītājs)',
+)
+PROPERTY_OBJECTS = {'Zemes vienība': 'parcel', 'Būve': 'building', 'Būve(FSO)': 'building', 'Telpu grupa': 'premisegroup'}
+OBJECT_PATTERNS = {'parcel': r'\d{11}', 'property': r'\d{11}', 'building': r'\d{14}', 'premisegroup': r'\d{17}'}
+
+
+def _relation(element, allowed):
+    kind = _text(element, 'ObjectRelation/ObjectType').lower().replace(' ', '')
+    reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
+    if kind in allowed and re.fullmatch(OBJECT_PATTERNS[kind], reference):
+        return kind, reference
+    return None
+
+
+def _new_record(resource, element):
+    if resource == 'premisegroup':
+        basic = element.find(f'{NS}PremiseGroupBasicData')
+        relation = _relation(element, ('building',))
+        if basic is None or relation is None:
+            return None
+        reference = _text(basic, 'PremiseGroupCadastreNr')
+        if not re.fullmatch(r'\d{17}', reference):
+            return None
+        facts = {'reference': reference}
+        for target, field in [
+            ('name', 'PremiseGroupName'),
+            ('useCode', 'PremiseGroupUseKind/PremiseGroupUseKindId'),
+            ('use', 'PremiseGroupUseKind/PremiseGroupUseKindName'),
+            ('acceptedYears', 'PremiseGroupAcceptionYears'),
+        ]:
+            if value := _text(basic, field):
+                facts[target] = value[:200]
+        floor = _int(_text(basic, 'PremiseGroupBuildingFloor'), -10, 200)
+        premises = _int(_text(basic, 'PremiseGroupPremiseCount'))
+        area = _number(_text(basic, 'PremiseGroupArea'))
+        facts.update({k: v for k, v in [('floor', floor), ('premises', premises), ('areaM2', area)] if v is not None})
+        # Child rows are keyed "<building>:<group>" for an indexed range lookup.
+        return [('premisegroup', f'{relation[1]}:{reference}', facts)]
+    if resource == 'property':
+        reference = _text(element, 'CadastreObjectIdData/ProCadastreNr')
+        kind = _text(element, 'CadastreObjectIdData/PropertyKind')
+        if not re.fullmatch(r'\d{11}', reference) or not kind:
+            return None
+        objects = []
+        for row in element.findall(f'{NS}PropertyContentData/{NS}ObjectList/{NS}ObjectData'):
+            typ = PROPERTY_OBJECTS.get(_text(row, 'ObjectKindData'))
+            ref = _text(row, 'ObjectCadastreNrData')
+            if typ and re.fullmatch(OBJECT_PATTERNS[typ], ref):
+                parts, total = _int(_text(row, 'ShareParts'), 0, 10**9), _int(_text(row, 'NrOfShares'), 1, 10**9)
+                share = [parts, total] if parts is not None and total else None
+                objects.append({'type': typ, 'reference': ref, 'share': share})
+        facts = {'reference': reference, 'kind': kind, 'objects': objects[:500]}
+        if division := _text(element, 'CadastreObjectIdData/ShareFlatProperty'):
+            facts['division'] = division
+        # One summary row plus "<object>:<property>" index rows for reverse lookup.
+        return [('property', reference, facts)] + [
+            ('property', f'{o["reference"]}:{reference}', {}) for o in objects[:500]
+        ]
+    if resource == 'ownership':
+        relation = _relation(element, ('property', 'building'))
+        if relation is None:
+            return None
+        owners = []
+        for row in element.findall(f'{NS}OwnershipStatusKindList/{NS}OwnershipStatusKind'):
+            status, person = _text(row, 'OwnershipStatus'), _text(row, 'PersonStatus')
+            # Only the public legal status and person type exist in the source; no names.
+            if status in STATUSES and person in PERSONS and [status, person] not in owners:
+                owners.append([status, person])
+        return [(*relation, {'owners': owners[:20]})]
+    if resource == 'mark':
+        relation = _relation(element, ('parcel', 'building', 'property'))
+        if relation is None:
+            return None
+        marks = []
+        for row in element.findall(f'{NS}MarkList/{NS}MarkRecData'):
+            code, name = _text(row, 'MarkType'), _text(row, 'MarkDescription')
+            if re.fullmatch(r'\d{2,4}', code) and name:
+                marks.append(
+                    {'code': code, 'name': name, 'date': _date(_text(row, 'MarkDate')), 'area': _number(_text(row, 'MarkArea'))}
+                )
+        return [(*relation, {'marks': marks[:50]})] if marks else None
+    raise ValueError('Unknown cadastral resource')
+
+
 def _record(resource, element):
+    if resource in ('premisegroup', 'property', 'ownership', 'mark'):
+        return _new_record(resource, element)
     if resource == 'encumbrance':
         kind = _text(element, 'ObjectRelation/ObjectType')
         reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
@@ -225,9 +412,14 @@ def _record(resource, element):
             value = _text(basic, field)
             if value:
                 facts[target] = value
-        for field, target in [('Prereg', 'preregistered'), ('NotExisting', 'notExisting')]:
+        for field, target in [
+            ('Prereg', 'preregistered'),
+            ('NotExist', 'notExisting'),
+            ('NotForLandBook', 'notForLandBook'),
+        ]:
             if _text(basic, field):
                 facts[target] = True
+        facts.update(_building_detail(element, basic))
         # Explicit source relation only: not cadastral-prefix inference.
         relations = []
         for relation in element.findall(f'{NS}ObjectRelation'):
@@ -288,8 +480,7 @@ def _parse_packet(compressed, info, resource, region, db):
                 metadata[tag] = element.text or ''
             if tag == expected_item:
                 record = _record(resource, element)
-                if record:
-                    kind, ref, facts = record
+                for kind, ref, facts in [record] if isinstance(record, tuple) else record or []:
                     payload = json.dumps(facts, ensure_ascii=False, allow_nan=False)
                     try:
                         db.execute('INSERT INTO facts VALUES(?,?,?)', (kind, ref, payload))
@@ -303,7 +494,7 @@ def _parse_packet(compressed, info, resource, region, db):
                         if prior is None or json.loads(prior[0]) != facts:
                             raise ValueError('Conflicting cadastral records') from None
                     count += 1
-                    if count > 2_000_000:
+                    if count > 4_000_000:
                         raise ValueError('Municipal record budget exceeded')
                 stack[-2].remove(element)
                 element.clear()
@@ -333,15 +524,17 @@ def _cache_path(resource, region):
 
 def _ensure(resource, region):
     path = _cache_path(resource, region)
-    if path.exists() and time.time() - path.stat().st_mtime < TTL:
-        return path
-    url, etag, total, infos = _directory(resource)
+    prior = {}
     if path.exists():
         with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True)) as db:
             prior = json.loads(db.execute('SELECT value FROM metadata').fetchone()[0])
-        if prior.get('etag') == etag:
-            os.utime(path, None)
-            return path
+    current = bool(prior) and prior.get('version', 1) == VERSIONS.get(resource, 1)
+    if current and time.time() - path.stat().st_mtime < TTL:
+        return path
+    url, etag, total, infos = _directory(resource)
+    if current and prior.get('etag') == etag:
+        os.utime(path, None)
+        return path
     stem = RESOURCES[resource][1]
     matches = [
         i for i in infos if re.fullmatch(rf'{stem}/{region}_\d{{8}}_\d+/[A-Fa-f0-9-]+\.xml', i.filename)
@@ -365,6 +558,7 @@ def _ensure(resource, region):
                 'preparedAt': meta['PreparedDate'],
                 'fetchedAt': datetime.now(UTC).isoformat(),
                 'etag': etag,
+                'version': VERSIONS.get(resource, 1),
             }
             db.execute('INSERT INTO metadata VALUES(?)', (json.dumps(source),))
             db.commit()
@@ -374,7 +568,7 @@ def _ensure(resource, region):
         temp.unlink(missing_ok=True)
 
 
-def _load(resource, region, kind, reference):
+def _index(resource, region):
     key = (resource, region)
     with _LOCK:
         future = _FLIGHTS.get(key)
@@ -391,20 +585,56 @@ def _load(resource, region, kind, reference):
             future = _POOL.submit(task)
             _FLIGHTS[key] = future
     try:
-        path = future.result(timeout=150)
+        return future.result(timeout=150)
     finally:
         if future.done():
             with _LOCK:
                 if _FLIGHTS.get(key) is future:
                     del _FLIGHTS[key]
+
+
+def _query(resource, region, sql, params):
+    path = _index(resource, region)
     with closing(sqlite3.connect(f'file:{path}?mode=ro', uri=True)) as db:
-        row = db.execute('SELECT value FROM facts WHERE kind=? AND reference=?', (kind, reference)).fetchone()
+        rows = db.execute(sql, params).fetchall()
         source = json.loads(db.execute('SELECT value FROM metadata').fetchone()[0])
     source.pop('etag', None)
-    return json.loads(row[0]) if row else {}, source
+    source.pop('version', None)
+    return rows, source
 
 
-def profile(kind, reference):
+def _load(resource, region, kind, reference):
+    rows, source = _query(
+        resource, region, 'SELECT value FROM facts WHERE kind=? AND reference=?', (kind, reference)
+    )
+    return json.loads(rows[0][0]) if rows else {}, source
+
+
+def _lookup(resource, region, kind, references):
+    """Exact facts for several references of one kind: {reference: facts}."""
+    references = sorted(set(references))[:1000]
+    marks = ','.join('?' * len(references))
+    rows, source = _query(
+        resource,
+        region,
+        f'SELECT reference, value FROM facts WHERE kind=? AND reference IN ({marks})',
+        (kind, *references),
+    )
+    return {ref: json.loads(value) for ref, value in rows}, source
+
+
+def _children(resource, region, kind, parent, limit=1000):
+    """Rows keyed "<parent>:<child>" by the source's explicit relation."""
+    rows, source = _query(
+        resource,
+        region,
+        'SELECT reference, value FROM facts WHERE kind=? AND reference>? AND reference<? ORDER BY reference LIMIT ?',
+        (kind, parent + ':', parent + ';', limit),
+    )
+    return [(ref.split(':', 1)[1], json.loads(value)) for ref, value in rows], source
+
+
+def region_of(kind, reference):
     from .map_vector_cadastre import connect
 
     with connect() as db:
@@ -414,7 +644,11 @@ def profile(kind, reference):
         ).fetchall()
     if len(rows) != 1:
         raise HTTPException(404, 'Kadastra objekta pašvaldība nav viennozīmīgi noteikta.')
-    region = rows[0][0]
+    return rows[0][0]
+
+
+def profile(kind, reference):
+    region = region_of(kind, reference)
     result = {
         'kind': kind,
         'reference': reference,

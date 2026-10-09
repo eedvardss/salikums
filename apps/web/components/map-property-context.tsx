@@ -15,6 +15,8 @@ import MapBuildingEnergy from "./map-building-energy";
 import MapRigaPropertyFacts from "./map-riga-property-facts";
 import MapCadastralValues from "./map-cadastral-values";
 import MapCadastralEncumbrances from "./map-cadastral-encumbrances";
+import MapCadastralDetails, { MapCadastralTax } from "./map-cadastral-details";
+import { useCadastralDetails } from "@/lib/map-cadastral-details";
 import MapMarketContext from "./map-market-context";
 import Select from "./select";
 import MapPropertyCompanies from "./map-property-companies";
@@ -86,6 +88,10 @@ export default function MapPropertyContext({
         ) ?? null);
   const isBuilding = feature?.properties.kind === "buildings";
   const profile = useCadastralProfile(
+    isBuilding ? "building" : "parcel",
+    feature?.properties.reference ?? "",
+  );
+  const details = useCadastralDetails(
     isBuilding ? "building" : "parcel",
     feature?.properties.reference ?? "",
   );
@@ -274,6 +280,7 @@ export default function MapPropertyContext({
           </button>
         </p>
       )}
+      <MapCadastralDetails state={details} />
       <PlaceAnalysisPanel point={p.point} compact hidePropertyFacts condensed />
       {profile.data && <MapCadastralEncumbrances profile={profile.data} />}
       <MapPropertyCompanies
@@ -281,6 +288,7 @@ export default function MapPropertyContext({
         feature={feature}
       />
       {profile.data && <MapCadastralValues profile={profile.data} />}
+      <MapCadastralTax details={details.data} />
       {!isBuilding && purposes.length > 0 && (
         <details className="map-property-provenance">
           <summary>Lietošanas mērķi · {purposes.length}</summary>

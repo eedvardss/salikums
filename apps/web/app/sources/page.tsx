@@ -73,6 +73,18 @@ export default async function SourcesPage() {
           identifikatori.
         </p>
         <p>
+          Objekta paneļa kadastra fakti:{" "}
+          <a href="https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atvertie-dati">
+            VZD Kadastra informācijas sistēmas atvērtie dati
+          </a>{" "}
+          (zemes vienības, būves, telpu grupas, nekustamie īpašumi, īpašuma
+          tiesību statuss, atzīmes, apgrūtinājumi un kadastrālās vērtības),{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>,
+          atjauno reizi nedēļā. Īpašniekiem avotā ir tikai personas veids, bez
+          vārdiem. Nodokļa aplēse izmanto likuma “Par nekustamā īpašuma nodokli”
+          pamatlikmes; tā nav pašvaldības aprēķins.
+        </p>
+        <p>
           Foto karte:{" "}
           <a href="https://www.lgia.gov.lv/lv/atvertie-dati">
             LĢIA atvērtie dati
