@@ -3,9 +3,9 @@
 Reads every object in the Latvian National Library map catalogue and keeps the
 georeferenced maps that the time machine may show:
 
-* the record says "Nav aizsargāts ar autortiesībām" and "Pieejams tīmeklī"
-  (maps already in the catalogue stay while LNB still lists them as unprotected
-  and viewable on the web, so a curated entry is never dropped silently);
+* the record says "Nav aizsargāts ar autortiesībām" and exactly "Pieejams
+  tīmeklī" — maps LNB marks "bez iespējas lejupielādēt" (no download) are never
+  used, curated or not; dropped entries are printed;
 * the georeferenced footprint intersects Latvia and is not absurdly large;
 * the map's own WMS answers a GetMap inside that footprint with a non-blank image.
 
@@ -157,8 +157,8 @@ def text(value) -> str | None:
     return str(value).strip() or None
 
 
-def qualifies(record: dict, curated: bool) -> tuple[bool, str]:
-    """Only unprotected maps viewable (and, for new entries, downloadable) on the web."""
+def qualifies(record: dict) -> tuple[bool, str]:
+    """Only unprotected maps LNB marks plainly "Pieejams tīmeklī" (no download restriction)."""
     if not record.get("wms_url"):
         return False, "nav WMS"
     if not record.get("the_geom"):
@@ -166,7 +166,7 @@ def qualifies(record: dict, curated: bool) -> tuple[bool, str]:
     rights, access = text(record.get("copyright")), text(record.get("access_right"))
     if rights != UNPROTECTED:
         return False, f"autortiesības: {rights}"
-    if access == WEB or (curated and access and access.startswith(WEB)):
+    if access == WEB:
         return True, ""
     return False, f"pieejamība: {access}"
 
@@ -661,7 +661,7 @@ def main(argv=None):
     candidates, excluded = [], []
     for record in records:
         rid = str(record["id"])
-        ok, reason = qualifies(record, rid in previous)
+        ok, reason = qualifies(record)
         if not ok:
             if record.get("wms_url"):
                 excluded.append((rid, record.get("title"), reason))
@@ -727,9 +727,6 @@ def main(argv=None):
     for rid in dropped:
         reason = next((r for i, _, r in excluded if i == rid), "vairs nav katalogā")
         print(f"  DROPPED {rid} {previous[rid]['name']}: {reason}")
-    for entry in entries:
-        if entry["access"] != WEB:
-            print(f"  NOTE kept listed map {entry['id']} {entry['name']}: {entry['access']}")
     print(f"\nExcluded ({len(excluded)}):")
     for rid, title, reason in sorted(excluded, key=lambda x: x[2]):
         print(f"  {rid:>8}  {reason}  ·  {(title or '')[:70]}")

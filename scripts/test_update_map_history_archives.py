@@ -75,18 +75,16 @@ class RecordTextTest(unittest.TestCase):
         self.assertIsNone(text(""))
 
     def test_only_unprotected_web_maps_qualify(self):
-        self.assertEqual(qualifies(record(), curated=False), (True, ""))
+        self.assertEqual(qualifies(record()), (True, ""))
         protected = record(copyright="Ir aizsargāts ar autortiesībām")
-        self.assertFalse(qualifies(protected, curated=True)[0])
-        self.assertFalse(qualifies(record(access_right="Nav pieejams"), curated=True)[0])
+        self.assertFalse(qualifies(protected)[0])
+        self.assertFalse(qualifies(record(access_right="Nav pieejams"))[0])
         no_download = record(access_right="Pieejams tīmeklī (bez iespējas lejupielādēt)")
-        self.assertFalse(qualifies(no_download, curated=False)[0])
-        # A map already listed is kept while LNB still shows it on the web.
-        self.assertTrue(qualifies(no_download, curated=True)[0])
-        self.assertFalse(qualifies(record(wms_url=None), curated=False)[0])
-        self.assertFalse(qualifies(record(the_geom=None), curated=False)[0])
+        self.assertFalse(qualifies(no_download)[0])
+        self.assertFalse(qualifies(record(wms_url=None))[0])
+        self.assertFalse(qualifies(record(the_geom=None))[0])
         nested = record(copyright={"name": "Nav aizsargāts ar autortiesībām"})
-        self.assertTrue(qualifies(nested, curated=False)[0])
+        self.assertTrue(qualifies(nested)[0])
 
     def test_dates_keep_catalogue_uncertainty_and_sort_by_first_year(self):
         self.assertEqual(display_date(record(date_created="[1880-1883]", date_issued="[1883]")), "[1880-1883]")

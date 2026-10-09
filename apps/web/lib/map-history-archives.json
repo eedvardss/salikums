@@ -2037,28 +2037,6 @@
     "footprint": null
   },
   {
-    "id": "947959",
-    "title": "Планъ гор. Виндавы",
-    "date": "1902",
-    "copyright": "Nav aizsargāts ar autortiesībām",
-    "access": "Pieejams tīmeklī (bez iespējas lejupielādēt)",
-    "source": "https://dom.lndb.lv/data/obj/947959",
-    "wms": "https://kartes.lndb.lv/app/services/947959/ows/",
-    "bounds": [
-      21.53483471700218, 57.38005179572402, 21.596311590292416,
-      57.40798865023625
-    ],
-    "scale": "1:4200",
-    "imageBytes": 659139,
-    "imageType": "image/png",
-    "name": "Ventspils pilsētas plāns",
-    "place": "Ventspils",
-    "metadataUrl": "https://kartes.lndb.lv/app/api/dom/digitalobject/947959/",
-    "verifiedAt": "2026-10-09",
-    "scanMetresPerPixel": 0.368,
-    "footprint": null
-  },
-  {
     "id": "34364",
     "title": "Wegekarte des Wendenschen Kreises mit den Kirchspiels- und Gutsgrenzen",
     "date": "1903",
@@ -6922,40 +6900,6 @@
     "verifiedAt": "2026-10-09",
     "scanMetresPerPixel": 1.323,
     "footprint": null
-  },
-  {
-    "id": "50741",
-    "title": "Рига (O-34-108,120; O-35-97,109)",
-    "date": "1980",
-    "copyright": "Nav aizsargāts ar autortiesībām",
-    "access": "Pieejams tīmeklī (bez iespējas lejupielādēt)",
-    "source": "https://dom.lndb.lv/data/obj/50741",
-    "wms": "https://kartes.lndb.lv/app/services/50741/ows/",
-    "bounds": [
-      23.944538464150536, 56.86292506371804, 24.294193478522295,
-      57.08793146148044
-    ],
-    "scale": "1:10,000",
-    "imageBytes": 616220,
-    "imageType": "image/png",
-    "name": "Rīgas topogrāfiskā karte",
-    "place": "Rīga",
-    "metadataUrl": "https://kartes.lndb.lv/app/api/dom/digitalobject/50741/",
-    "verifiedAt": "2026-10-09",
-    "scanMetresPerPixel": 1.095,
-    "footprint": [
-      [
-        [23.94466, 57.00589],
-        [23.94454, 57.08434],
-        [24.28397, 57.08766],
-        [24.29358, 56.86663],
-        [23.95646, 56.86298],
-        [23.95638, 56.93462],
-        [23.95055, 56.93462],
-        [23.95046, 57.00589],
-        [23.94466, 57.00589]
-      ]
-    ]
   },
   {
     "id": "50764",
