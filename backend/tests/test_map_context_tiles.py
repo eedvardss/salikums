@@ -147,7 +147,6 @@ def test_memory_and_disk_resource_bounds(monkeypatch):
     monkeypatch.setattr(tiles,'MAX_FILES',1)
     tiles._save(('floodSea',4,9,4),png(),time.time())
     tiles._save(('floodSea',12,2324,1253),png(),time.time())
-    monkeypatch.setattr(tiles,'_LAST_PRUNE',0)
     tiles._prune()
     assert tiles._path(('floodSea',4,9,4)).exists()
     assert not tiles._path(('floodSea',12,2324,1253)).exists()

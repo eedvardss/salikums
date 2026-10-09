@@ -1,8 +1,17 @@
-"""Fixed VZD INSPIRE WMS adapter with 256px tiles and bounded shared caching."""
+"""Fixed VZD INSPIRE WMS adapter with 256px tiles and bounded shared caching.
+
+Raster tiles are the fallback while the local vector cadastre is unavailable or
+incomplete. Each one fetched is kept under ``.runtime/cadastre-raster-v1`` and
+served from there at once, across restarts. Parcels change, so a stored tile older
+than ``ATLAS_MAP_CADASTRE_REFRESH_HOURS`` (24) is refreshed in the background; a
+failed refresh keeps it. The store is bounded by ``ATLAS_MAP_CADASTRE_CACHE_GB``
+(16) and ``ATLAS_MAP_CADASTRE_CACHE_FILES`` (2 million), longest-unfetched first.
+"""
 
 from io import BytesIO
 import json
 import math
+from pathlib import Path
 import threading
 import time
 from urllib.parse import urlencode
@@ -11,7 +20,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query, Response
 from PIL import Image
 
-from .map_cache import FlightCache, no_redirect_opener
+from .map_cache import GIB, FlightCache, StoredTiles, env_number, no_redirect_opener
 from .map_tiles import WORLD as _HALF_WORLD, blank_png, checked_tile_bounds, tile_bounds
 
 try:
@@ -62,9 +71,10 @@ _FIELDS = {
     ),
 }
 _MAX_RESPONSE = 2 * 1024 * 1024
-_FLIGHT_CACHE = FlightCache(
-    256, 64 * 1024 * 1024, threading.BoundedSemaphore(8), "VZD avots ir aizņemts. Mēģiniet vēlreiz.", wait=20
-)
+_BUSY = "VZD avots ir aizņemts. Mēģiniet vēlreiz."
+# One limit for every request to the VZD renderer: tiles and inspection share it.
+_SLOTS = threading.BoundedSemaphore(8)
+_FLIGHT_CACHE = FlightCache(256, 64 * 1024 * 1024, _SLOTS, _BUSY, wait=20)
 _CACHE = _FLIGHT_CACHE.items
 _FLIGHTS = _FLIGHT_CACHE.flights
 _HTTP = no_redirect_opener("Unexpected VZD redirect")
@@ -117,6 +127,33 @@ def _download(url: str, *, overview: bool = False) -> bytes:
     return data
 
 
+def _valid_tile(data):
+    if len(data) > _MAX_RESPONSE:
+        raise ValueError("VZD response too large")
+    with Image.open(BytesIO(data)) as image:
+        if image.format != "PNG" or image.size != (256, 256):
+            raise ValueError("Invalid VZD image")
+        image.verify()
+    return data
+
+
+_TILES = StoredTiles(
+    Path(__file__).resolve().parents[2] / ".runtime" / "cadastre-raster-v1",
+    env_number("ATLAS_MAP_CADASTRE_REFRESH_HOURS", 24) * 3600,
+    workers=6,  # Of the eight shared slots, two stay free for parcel inspection.
+    pending=256,
+    memory_bytes=64 * 1024 * 1024,
+    limits=lambda: (
+        int(env_number("ATLAS_MAP_CADASTRE_CACHE_GB", 16) * GIB),
+        int(env_number("ATLAS_MAP_CADASTRE_CACHE_FILES", 2_000_000)),
+    ),
+    validate=_valid_tile,
+    busy=_BUSY,
+    max_tile=_MAX_RESPONSE,
+    name="cadastre-tiles",
+)
+
+
 def _cached(key: str, ttl: int, load) -> bytes:
     return _FLIGHT_CACHE.get(key, ttl, load)
 
@@ -134,10 +171,14 @@ def _mercator(lng, lat):
 _LATVIA = (*_mercator(20.9, 55.6), *_mercator(28.3, 58.15))
 
 
+def _outside_latvia(bounds):
+    return bounds[2] < _LATVIA[0] or bounds[0] > _LATVIA[2] or bounds[3] < _LATVIA[1] or bounds[1] > _LATVIA[3]
+
+
 def _tile(kind, z, x, y):
     endpoint, layer = _kind(kind)
     bounds = tile_bounds(z, x, y)
-    if bounds[2] < _LATVIA[0] or bounds[0] > _LATVIA[2] or bounds[3] < _LATVIA[1] or bounds[1] > _LATVIA[3]:
+    if _outside_latvia(bounds):
         return blank_png()
     params = {
         "SERVICE": "WMS",
@@ -167,25 +208,26 @@ def _tile(kind, z, x, y):
             '</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>'
         )
     url = endpoint + "?" + urlencode(params)
-    data = _download(url, overview=True) if overview else _download(url)
-    with Image.open(BytesIO(data)) as image:
-        if image.format != "PNG" or image.size != (256, 256):
-            raise ValueError("Invalid VZD image")
-        image.verify()
-    return data
+    with _SLOTS:
+        data = _download(url, overview=True) if overview else _download(url)
+    return _valid_tile(data)
 
 
 @router.get("/{kind}/{z}/{x}/{y}.png")
-def cadastre_tile(kind: str, z: int, x: int, y: int):
+async def cadastre_tile(kind: str, z: int, x: int, y: int):
     _kind(kind)
-    checked_tile_bounds(z, x, y, 4, 20, "Nederīga kartes flīze")
+    bounds = checked_tile_bounds(z, x, y, 4, 20, "Nederīga kartes flīze")
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if _outside_latvia(bounds):
+        return Response(blank_png(), media_type="image/png", headers=headers)
     try:
-        data = _cached(f"tile:{kind}:{z}:{x}:{y}", 86400, lambda: _tile(kind, z, x, y))
+        data, fetched = await _TILES.aget((kind, z, x, y), lambda: _tile(kind, z, x, y))
     except HTTPException:
         raise
     except Exception as exc:
         raise HTTPException(502, "VZD kartes avots pašlaik nav pieejams") from exc
-    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=3600"})
+    headers["X-Source-Fetched-At"] = str(int(fetched))
+    return Response(data, media_type="image/png", headers=headers)
 
 
 def _coordinate(value):

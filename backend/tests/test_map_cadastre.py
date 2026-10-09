@@ -16,7 +16,9 @@ from atlas import map_cadastre as cad
 
 
 @pytest.fixture(autouse=True)
-def caches():
+def caches(tmp_path, monkeypatch):
+    monkeypatch.setattr(cad._TILES, 'root', tmp_path)
+    cad._TILES.clear()
     cad._CACHE.clear()
     cad._FLIGHTS.clear()
 
