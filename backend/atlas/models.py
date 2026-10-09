@@ -230,6 +230,8 @@ class CompanyOverview(BaseModel):
     licence_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
+    # True when official sanctions lists are imported (see /companies/{id}/sanctions).
+    sanctions_lists: bool = False
     company: Company
     financials: list[Financial]
     people: People

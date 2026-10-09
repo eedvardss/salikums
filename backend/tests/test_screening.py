@@ -232,7 +232,22 @@ def fake_database(monkeypatch):
     monkeypatch.setattr(screening, 'ready', lambda _conn: AT)
     monkeypatch.setattr(screening, 'snapshot', lambda _conn: {'observed_at': AT, 'sources': SOURCES})
     monkeypatch.setattr(screening, 'discovery_options', lambda: {'default_year': 2025})
+    monkeypatch.setattr(screening, 'screen_companies', lambda _conn, numbers: {n: LISTED for n in numbers})
+    monkeypatch.setattr(screening, 'checked_sources', lambda _conn: LISTS)
     return conn
+
+
+LISTED = {
+    'counts': {'identifier': 1, 'register_link': 0, 'name': 0, 'hidden': 2},
+    'matches': [{
+        'level': 'confirmed', 'strength': 'identifier', 'evidence': None,
+        'subject': {'role_label': 'Uzņēmums', 'name': 'SIA Unique'},
+        'entry': {'name': 'UNIQUE SIA', 'source': 'ofac_sdn', 'regimes': ['RUSSIA-EO14024'],
+                  'url': 'https://sanctionssearch.ofac.treas.gov/Details.aspx?id=1'},
+    }],
+}  # fmt: skip
+LISTS = [{'key': 'ofac_sdn', 'short_title': 'OFAC SDN', 'published_at': '2026-10-09T00:00:00+00:00',
+          'acquired_at': '2026-10-09T20:00:00+00:00'}]  # fmt: skip
 
 
 ENTRIES = ['SIA Unique', 'Twins', 'Missing name', '40000000001', 'AB', '40000000004', '40000000008', 'Twins']
@@ -264,8 +279,10 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     assert unique['sanctions'][0]['list'] == 'OFAC SDN'
     assert items['40000000004']['company']['financial'] is None
     assert items['40000000004']['company']['sanctions'] == []
-    assert result['checks'] == {'financial': True, 'register': True, 'ur_sanctions': True, 'licences': False,
-                                'official_records': True}
+    assert result['checks'] == {
+        'financial': True, 'register': True, 'ur_sanctions': True, 'sanctions_lists': True, 'licences': False,
+        'official_records': True,
+    }  # fmt: skip
     min_wage, decisions = unique['official_records']
     # Only the newest VID list counts as a current minimum-wage listing.
     assert min_wage['family'] == 'min_wage' and min_wage['count'] == 1 and min_wage['latest_on'] == '2026-07-01'
@@ -274,6 +291,9 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     assert screening.min_wage_period(unique) == '2026-07-01–2026-07-31'
     assert items['40000000004']['company']['official_records'] == []
     assert set(result['official_sources']) == {'vid:min_wage'}
+    assert result['sanctions_lists'] == LISTS
+    assert unique['sanctions_lists']['counts']['identifier'] == 1
+    assert unique['sanctions_lists']['matches'][0]['entry_name'] == 'UNIQUE SIA'
     assert set(result['sources']) == {'register', 'financial_statements', 'income_statements', 'sanctions'}
 
 
@@ -292,6 +312,9 @@ def test_csv_keeps_unresolved_entries_and_unknown_values_empty(fake_database):
     assert (unique['turnover_eur'], unique['profit_after_tax_eur'], unique['equity_eur']) == ('0', '-5', '')
     assert unique['ur_sanctions_records'] == 'OFAC SDN · X · iekļauts 2023-02-01'
     assert unique['ur_sanctions_source_file_date'] == '2026-09-20' and unique['profile_path'] == '/company/40000000001'
+    assert unique['sanctions_list_matches'] == 'ofac_sdn: UNIQUE SIA · Uzņēmums SIA Unique · atbilst identifikators'
+    assert unique['sanctions_lists_checked'] == 'OFAC SDN 2026-10-09'
+    assert twins['sanctions_list_matches'] == twins['sanctions_lists_checked'] == ''
     assert twins['resolution'] == 'ambiguous' and twins['registration_number'] == ''
     assert twins['candidates'] == '40000000002 SIA "Twins" (aktīvs); 40000000003 SIA "Twins" (neaktīvs)'
     assert missing['candidates'] == '40000000009 SIA "=Similar" (aktīvs)'

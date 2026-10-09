@@ -4,6 +4,12 @@
  * The server owns matching; this module never guesses a company.
  */
 import { date, money, number, plural } from "./format.ts";
+import type {
+  MatchLevel,
+  MatchStrength,
+  SanctionsCounts,
+  SanctionsSource,
+} from "./sanctions.ts";
 
 /** Companies per check; the API refuses more with a 422. */
 export const screeningLimit = 50;
@@ -82,6 +88,21 @@ export type ScreeningCompany = {
   register_records: RegisterRecord[];
   official_records?: OfficialRecord[];
   sanctions: SanctionRecord[];
+  /** Official sanctions lists; null when they are not imported. */
+  sanctions_lists?: {
+    counts: SanctionsCounts;
+    matches: ListMatch[];
+  } | null;
+};
+export type ListMatch = {
+  level: MatchLevel;
+  strength: MatchStrength;
+  role: string;
+  subject_name: string;
+  entry_name: string;
+  source: string;
+  regimes: string[];
+  url: string | null;
 };
 export type Resolution =
   | "registration_number"
@@ -115,6 +136,8 @@ export type ScreeningResult = {
   limit: number;
   checks: Record<string, boolean>;
   sources: Record<string, ScreeningSource>;
+  /** The sanctions lists and versions every company was checked against. */
+  sanctions_lists?: SanctionsSource[];
   counts: Record<string, number>;
   items: ScreeningItem[];
 };
@@ -332,6 +355,12 @@ export function officialDetails(record: OfficialRecord) {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** "Patiesais labuma guvējs Pēteris Testovs: Petr TESTOV"; the company itself is not repeated. */
+export const listMatchLine = (match: ListMatch) =>
+  match.role === "Uzņēmums"
+    ? match.entry_name
+    : `${match.role} ${match.subject_name}: ${match.entry_name}`;
 
 export function sanctionDetails(record: SanctionRecord) {
   return [

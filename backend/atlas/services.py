@@ -26,6 +26,7 @@ from .professional_service import get_professional as _get_professional
 from .professional_service import get_professional_matches as _get_professional_matches
 from .professional_service import search_professionals as _search_professionals
 from .publication import require_publication
+from .sanctions import tables_available as sanctions_available
 from .wages import ANNUAL_TAX, QUARTERLY_TAX, wage_history
 
 VAT = "pdb_pvnmaksataji_odata"
@@ -298,6 +299,7 @@ def get_company(registration_number):
             ).scalar_one()
         licences_held = licence_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
+        sanctions_lists = sanctions_available(conn)
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
@@ -328,6 +330,7 @@ def get_company(registration_number):
         "funding_count": funding_count,
         "licence_count": licences_held,
         "register_facts": official_records,
+        "sanctions_lists": sanctions_lists,
         "company": company,
         "financials": financials,
         "people": people,

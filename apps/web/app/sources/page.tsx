@@ -65,6 +65,53 @@ export default async function SourcesPage() {
           personu ieraksti netiek glabāti. Ieraksts nozīmē tikai to, ka iestāde
           to publicējusi; tas nav mūsu vērtējums.
         </p>
+        <h2>Sankciju saraksti</h2>
+        <p>
+          Uzņēmumu un to personas salīdzinām ar oficiālajiem sarakstiem:{" "}
+          <a href="https://data.europa.eu/data/datasets/consolidated-list-of-persons-groups-and-entities-subject-to-eu-financial-sanctions">
+            ES finanšu sankciju konsolidētais saraksts
+          </a>{" "}
+          (Eiropas Komisija,{" "}
+          <a href="https://commission.europa.eu/legal-notice_en">
+            atkalizmantošanas paziņojums
+          </a>
+          ),{" "}
+          <a href="https://main.un.org/securitycouncil/en/content/un-sc-consolidated-list">
+            ANO Drošības padomes konsolidētais saraksts
+          </a>{" "}
+          (
+          <a href="https://www.un.org/en/about-us/terms-of-use">
+            ANO lietošanas noteikumi
+          </a>
+          ),{" "}
+          <a href="https://ofac.treasury.gov/sanctions-list-service">
+            OFAC SDN un ne-SDN saraksti
+          </a>{" "}
+          (ASV valdības darbs, publiskais īpašums),{" "}
+          <a href="https://www.gov.uk/government/publications/the-uk-sanctions-list">
+            AK sankciju saraksts
+          </a>{" "}
+          (FCDO,{" "}
+          <a href="https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/">
+            OGL v3.0
+          </a>
+          ),{" "}
+          <a href="https://data.gov.lv/dati/dataset/sankciju-subjektu-lidzekli-un-saimnieciskie-resursi-kas-iesaldeti-latvija">
+            FID dati par Latvijā iesaldētiem līdzekļiem
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/sanctions">
+            UR informācija par sankciju riskiem
+          </a>{" "}
+          (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+          ). Katra saraksta datums redzams uzņēmuma lapā.
+        </p>
+        <p>
+          Atbilstību apstiprina tikai sarakstā norādīts Latvijas reģistrācijas
+          numurs vai UR sasaiste. Vārda sakritība ir tikai iespējama, un to
+          rādām tikai ar apstiprinošu pierādījumu, piemēram, sakrītošu dzimšanas
+          datumu. Personu lapās vārda sakritības nerādām.
+        </p>
         <h2>Adreses un īpašumi</h2>
         <p>
           Adrešu kontekstu iegūstam no VZD Valsts adrešu reģistra pēc UR

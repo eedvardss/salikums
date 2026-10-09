@@ -14,6 +14,7 @@ import type { PersonOverview } from "@/lib/types";
 import { date, number } from "@/lib/format";
 import { roleLabel, roleDetails, roleDate, roleDateTitle } from "./people";
 import ProfessionalMatches from "./professional-matches";
+import PersonSanctions from "./person-sanctions";
 import ScrollResults from "./scroll-results";
 import { useMoreRows } from "./use-more-rows";
 
@@ -292,6 +293,7 @@ export default function PersonProfile({
             )}
           </div>
         </details>
+        <PersonSanctions reference={data.reference} />
         {data.professional_matches?.total > 0 && (
           <ProfessionalMatches
             reference={data.reference}

@@ -78,6 +78,8 @@ export type Profile = {
   licence_count?: number | null;
   /** VID, PTAC, IUB and UR register facts under this exact number. */
   register_facts?: import("./register-facts").RegisterFactsOverview | null;
+  /** Official sanctions lists are imported; the tab loads its own screening. */
+  sanctions_lists?: boolean;
   company: Company;
   financials: Financial[];
   people: {

@@ -1,0 +1,42 @@
+/* UR-recorded sanctions links on a person page: one compact line per company role. */
+.sanctions {
+  margin-bottom: 32px;
+}
+.sanctions > h2 {
+  font-size: 16px;
+  font-weight: 600;
+  margin-bottom: 10px;
+}
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+.list > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.meta {
+  display: block;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.meta a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note {
+  margin: 8px 0 0;
+  max-width: 88ch;
+  color: var(--quiet);
+  font-size: 12px;
+  line-height: 1.6;
+}

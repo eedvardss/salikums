@@ -8,6 +8,8 @@ export const registrySections = (data: Profile) =>
     (s) =>
       s.id !== quarterSection &&
       s.id !== "eis_contracts" &&
+      // UR sanctions-risk rows are part of the sanctions screening tab.
+      !(s.id === "sanctions" && data.sanctions_lists) &&
       !(s.id === "eu_projects" && data.funding_count != null),
   );
 
@@ -33,6 +35,7 @@ export function companyTopics(data: Profile): [string, string][] {
       ? [["records", "Lēmumi un statusi"]]
       : []),
     ...(data.licence_count ? [["licences", "Licences"]] : []),
+    ...(data.sanctions_lists ? [["sanctions", "Sankcijas"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
   ] as [string, string][];
 }
