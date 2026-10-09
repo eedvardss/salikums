@@ -34,6 +34,7 @@ import {
   recordDetails,
   resolutionLabels,
   sanctionDetails,
+  listMatchLine,
   screeningCounts,
   screeningFileLimit,
   screeningLimit,
@@ -41,6 +42,7 @@ import {
   urlEntries,
   withRepeats,
 } from "@/lib/screening";
+import { checkedLists, listCounts } from "@/lib/sanctions";
 import styles from "./company-screening.module.css";
 
 type Options = { years: number[]; default_year: number | null };
@@ -182,6 +184,36 @@ function SanctionsCell({
       </strong>
       {details.map((detail, index) => (
         <small key={index}>{detail}</small>
+      ))}
+    </span>
+  );
+}
+
+function ListsCell({
+  company,
+  checked,
+}: {
+  company: ScreeningCompany;
+  checked: string;
+}) {
+  const lists = company.sanctions_lists;
+  if (!lists) return <Missing />;
+  if (!lists.matches.length)
+    return (
+      <span
+        className={styles.noData}
+        title={`Pārbaudīts pret: ${checked}. Tas neapliecina, ka sankciju risku nav.`}
+      >
+        {listCounts(lists.counts)}
+      </span>
+    );
+  return (
+    <span className={styles.sanctions}>
+      <Link href={`/company/${company.registration_number}?section=sanctions`}>
+        <strong>{listCounts(lists.counts)}</strong>
+      </Link>
+      {[...new Set(lists.matches.map(listMatchLine))].map((line) => (
+        <small key={line}>{line}</small>
       ))}
     </span>
   );
@@ -378,6 +410,7 @@ export default function CompanyScreening() {
   const counts = screeningCounts(items);
   const targets = compareTargets(selected);
   const sanctionsSource = result?.sources.sanctions?.observed_at ?? null;
+  const listsChecked = checkedLists(result?.sanctions_lists ?? []);
 
   useEffect(() => {
     fetch("/api/v1/discovery/options")
@@ -866,6 +899,14 @@ export default function CompanyScreening() {
                       <small>kopija {date(sanctionsSource)}</small>
                     )}
                   </th>
+                  {result?.checks.sanctions_lists && (
+                    <th scope="col" title={`Pārbaudīts pret: ${listsChecked}`}>
+                      Sankciju saraksti
+                      <small>
+                        {number(result.sanctions_lists?.length ?? 0)} saraksti
+                      </small>
+                    </th>
+                  )}
                   <th scope="col">
                     <span className="sr-only">Atzīmēt salīdzināšanai</span>
                     <ArrowLeftRight size={14} aria-hidden="true" />
@@ -1027,6 +1068,11 @@ export default function CompanyScreening() {
                           sourceDate={sanctionsSource}
                         />
                       </td>
+                      {result?.checks.sanctions_lists && (
+                        <td>
+                          <ListsCell company={company} checked={listsChecked} />
+                        </td>
+                      )}
                       <td className={styles.pick}>
                         <input
                           type="checkbox"
@@ -1082,9 +1128,11 @@ export default function CompanyScreening() {
           reģistrētie ieraksti
           {sanctionsSource ? ` (faila datums ${date(sanctionsSource)})` : ""}.
           “Nav datu” nozīmē, ka šajā kopijā ieraksta nav; tas nav apliecinājums,
-          ka uzņēmums nav sankciju sarakstos. FID, ES, ANO un citu sankciju
-          sarakstu pārbaude, kā arī licenču un atļauju pārbaude vēl nav
-          pieejama.
+          ka uzņēmums nav sankciju sarakstos.
+          {result?.checks.sanctions_lists
+            ? ` Sankciju saraksti: uzņēmums un tā personas pārbaudīti pret ${listsChecked}. Identifikatora vai UR sasaistes atbilstība ir apstiprināta; vārda sakritība ir tikai iespējama un rādīta, ja to apstiprina dzimšanas datums vai saistība ar Latviju.`
+            : " Sankciju sarakstu pārbaude šajā datubāzē vēl nav pieejama."}{" "}
+          Licenču un atļauju pārbaude vēl nav pieejama.
         </p>
         <p>
           Faili tiek nolasīti pārlūkā; serverim tiek nosūtīts tikai ierakstu

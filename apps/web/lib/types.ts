@@ -76,6 +76,8 @@ export type Profile = {
   funding_count?: number | null;
   /** Licence/register records under this exact number; null: none imported. */
   licence_count?: number | null;
+  /** Official sanctions lists are imported; the tab loads its own screening. */
+  sanctions_lists?: boolean;
   company: Company;
   financials: Financial[];
   people: {
