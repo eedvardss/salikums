@@ -9,8 +9,11 @@ import { money, number } from "@/lib/format";
 import {
   fundingRoles,
   fundingPrograms,
+  roleLabels,
+  sourceEntityName,
   type FundingResults,
 } from "@/lib/funding";
+import SourceEntity from "./source-entity";
 import ProjectsHeader from "./projects-header";
 import { queryOffset, usePagedResults } from "./use-paged-results";
 const MAX_OFFSET = 10000;
@@ -40,11 +43,18 @@ function FundingList({
                 <Link href={`/company/${p.recipient.registration_number}`}>
                   {p.recipient.name}
                 </Link>
+              ) : p.recipient_source ? (
+                <SourceEntity entity={p.recipient_source} />
               ) : null}
               {!company && data.matched_company && p.roles?.length ? (
                 <span className="funding-role">
                   {data.matched_company.name} ·{" "}
                   {p.roles.map((r) => fundingRoles[r]).join(" · ")}
+                </span>
+              ) : !company && data.matched_source_entity && p.roles?.length ? (
+                <span className="funding-role">
+                  {sourceEntityName(data.matched_source_entity)} ·{" "}
+                  {roleLabels(p.roles)}
                 </span>
               ) : null}
               <span>{p.program_label}</span>
@@ -256,8 +266,10 @@ export default function FundingSearch() {
         <p>
           Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
           projektu kopija aptver ES fondus 2014–2020, 2021–2027 un Atveseļošanas
-          fondu. Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra
-          kopijā identificētu saņēmēju, partneri vai izpildītāju.
+          fondu.{" "}
+          {data?.unlinked_available
+            ? "Šeit redzami projekti ar vismaz vienu saņēmēju, partneri vai izpildītāju, ko avots identificē ar organizācijas reģistrācijas numuru. Uzņēmumi sasaistīti ar mūsu uzņēmumu reģistra kopiju tikai pēc šī numura; iestādes un citas organizācijas bez UR ieraksta parādītas kā publicētas, bez uzņēmuma profila saites."
+            : "Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai izpildītāju."}
         </p>
         <p>
           Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un maksājumi

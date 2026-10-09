@@ -76,6 +76,12 @@ def source_date(value):
     raise ValueError('Invalid source date')
 
 
+# Latvian legal-entity registration / taxpayer numbers. Personal codes (which
+# start with 0–3) are never retained as source entities.
+ORGANISATION_ID = re.compile(r'[4-9][0-9]{10}')
+NATURAL_PERSON_TYPES = {'Fiziska persona'}
+
+
 def first(row, *keys):
     return next((row[k] for k in keys if clean(row.get(k)) is not None), None)
 
@@ -143,9 +149,22 @@ class _Snapshot:
     def __init__(self, companies):
         self.companies = companies
         self.projects, self.participants, self.payments, self.contracts = {}, set(), [], []
+        # Organisations the publisher identifies by an exact registration number
+        # that our company-register copy lacks (mostly public institutions).
+        self.unlinked = set()
 
     def company(self, reg):
         return {'registration_number': reg, 'name': self.companies[reg]} if reg in self.companies else None
+
+    def source_entity(self, reg, name):
+        """The publisher's exact identifier and name; never matched to a company by name."""
+        if not reg or reg in self.companies or not ORGANISATION_ID.fullmatch(reg):
+            return None
+        return {'identifier': reg, 'name': clean(name)}
+
+    def add_unlinked(self, key, entity, role):
+        if entity:
+            self.unlinked.add((key, entity['identifier'], role, entity['name']))
 
     def add_program(self, folder, program):
         paths = {
@@ -159,6 +178,8 @@ class _Snapshot:
             reg = clean(row.get('RegNr'))
             if key and reg in self.companies:
                 self.participants.add((key, reg, 'partner'))
+            elif key:
+                self.add_unlinked(key, self.source_entity(reg, row.get('Nosaukums')), 'partner')
         self._add_payments(paths['maksajumi'], by_number)
         self._add_contracts(paths['ligumi'], by_number)
 
@@ -170,11 +191,21 @@ class _Snapshot:
             if key in self.projects:
                 raise ValueError('Duplicate project ID; source needs review')
             reg = clean(row.get('IesniedzejaRegNo'))
-            p.update(recipient=self.company(reg), payment_count=0, payments_total=None, last_payment_at=None)
+            source = None
+            if clean(row.get('ProjektaIesniedzejaTips')) not in NATURAL_PERSON_TYPES:
+                source = self.source_entity(reg, row.get('IesniedzejaNosaukums'))
+            p.update(
+                recipient=self.company(reg),
+                recipient_source=source,
+                payment_count=0,
+                payments_total=None,
+                last_payment_at=None,
+            )
             self.projects[key] = p
             by_number[p['number']] = key
             if reg in self.companies:
                 self.participants.add((key, reg, 'recipient'))
+            self.add_unlinked(key, source, 'recipient')
         return by_number
 
     def _add_payments(self, path, by_number):
@@ -219,10 +250,12 @@ class _Snapshot:
                 'amount': public_amount(first(row, 'SummaBezPvn', 'UzProjektuAttiecinamaSummaBezPvn')),
                 'amount_scope': 'contract' if 'SummaBezPvn' in row else 'project_share',
                 'contractor': self.company(reg),
+                'contractor_source': self.source_entity(reg, row.get('IzpilditajaNosaukums')),
             }
             self.contracts.append((key, signature, Jsonb(contract)))
             if reg in self.companies:
                 self.participants.add((key, reg, 'contractor'))
+            self.add_unlinked(key, contract['contractor_source'], 'contractor')
 
 
 TABLES = {
@@ -231,6 +264,8 @@ TABLES = {
         PRIMARY KEY(project_id,company_number,role)''',
     'funding_payments': 'project_id text, row_id integer, paid_on date, amount numeric, PRIMARY KEY(project_id,row_id)',
     'funding_contracts': 'project_id text, source_id text, data jsonb, PRIMARY KEY(project_id,source_id)',
+    # One row per exact (identifier, role, published name); never joined to companies by name.
+    'funding_unlinked_participants': 'project_id text NOT NULL, identifier text NOT NULL, role text NOT NULL, name text',
 }
 INDEXES = (
     'funding_projects_next USING gin(search_text gin_trgm_ops)',
@@ -238,7 +273,14 @@ INDEXES = (
     'funding_participants_next(company_number,project_id)',
     # Default listing order: newest source update first.
     "funding_projects_next(((data->>'updated_at')) DESC NULLS LAST, id)",
+    'funding_unlinked_participants_next(project_id)',
+    # Exact-identifier project filter for organisations absent from the company copy.
+    'funding_unlinked_participants_next(identifier,project_id)',
 )
+
+
+def _unlinked_order(row):
+    return row[0], row[1], row[2], row[3] or ''
 
 
 def import_funding(folder):
@@ -254,18 +296,26 @@ def import_funding(folder):
         for name, columns in TABLES.items():
             conn.execute(f'DROP TABLE IF EXISTS {name}_next')
             conn.execute(f'CREATE TABLE {name}_next({columns})')
-        related = {r[0] for r in snapshot.participants}
-        # Publish only projects linked to at least one locally registered company/institution.
+        # Publish projects with at least one participant identified by an exact source
+        # registration number: a company in our copy or an unlinked organisation.
+        unlinked = sorted(snapshot.unlinked, key=_unlinked_order)
+        related = {r[0] for r in snapshot.participants} | {r[0] for r in unlinked}
+        unlinked_names = {}
+        for key, _identifier, _role, name in unlinked:
+            if name:
+                unlinked_names.setdefault(key, {})[name] = None
         with conn.cursor().copy('COPY funding_projects_next FROM STDIN') as cp:
             for key, p in snapshot.projects.items():
                 if key in related:
                     recipient = (p['recipient'] or {}).get('name', '')
-                    terms = search_text(p['name'] + ' ' + p['number'] + ' ' + recipient)
+                    names = ' '.join(unlinked_names.get(key, ()))
+                    terms = search_text(' '.join((p['name'], p['number'], recipient, names)))
                     cp.write_row((key, p['program'], terms, Jsonb(p)))
         for name, rows in [
             ('funding_participants', sorted(snapshot.participants)),
             ('funding_payments', snapshot.payments),
             ('funding_contracts', snapshot.contracts),
+            ('funding_unlinked_participants', unlinked),
         ]:
             with conn.cursor().copy(f'COPY {name}_next FROM STDIN') as cp:
                 for row in rows:
@@ -286,6 +336,7 @@ def import_funding(folder):
     return {
         'projects': count,
         'company_roles': len(snapshot.participants),
+        'unlinked_roles': len(unlinked),
         'payments': len(snapshot.payments),
         'contracts': len(snapshot.contracts),
     }
@@ -294,6 +345,46 @@ def import_funding(folder):
 def ready(c):
     if not c.execute(text("SELECT to_regclass('funding_projects')")).scalar():
         raise HTTPException(503, 'Finansējuma dati īslaicīgi nav pieejami.')
+
+
+def unlinked_ready(c):
+    """Unlinked source organisations exist only after an import that retains them."""
+    return bool(c.execute(text("SELECT to_regclass('funding_unlinked_participants')")).scalar())
+
+
+# The largest CFLA project lists 171 such organisations; the total is always returned.
+UNLINKED_LIMIT = 250
+ROLE_ORDER = "CASE role WHEN 'recipient' THEN 0 WHEN 'partner' THEN 1 ELSE 2 END"
+
+
+def unlinked_participants(c, reference):
+    """Exact identifier/name pairs as published, with their roles in this project."""
+    params = {'id': reference, 'limit': UNLINKED_LIMIT}
+    rows = c.execute(
+        text(f"""SELECT identifier, name, array_agg(role ORDER BY {ROLE_ORDER}) AS roles
+            FROM funding_unlinked_participants WHERE project_id=:id
+            GROUP BY identifier, name
+            ORDER BY min({ROLE_ORDER}), name NULLS LAST, identifier LIMIT :limit"""),
+        params,
+    ).mappings()
+    total = c.execute(
+        text("""SELECT count(*) FROM (SELECT DISTINCT identifier, name
+            FROM funding_unlinked_participants WHERE project_id=:id) u"""),
+        params,
+    ).scalar_one()
+    return [dict(r) for r in rows], total
+
+
+def matched_source_entity(c, identifier):
+    names = c.execute(
+        text("""SELECT name FROM funding_unlinked_participants WHERE identifier=:identifier
+            GROUP BY name ORDER BY count(*) DESC, name NULLS LAST LIMIT 20"""),
+        {'identifier': identifier},
+    ).scalars().all()
+    if not names:
+        return None
+    published = [n for n in names if n]
+    return {'identifier': identifier, 'name': published[0] if published else None, 'names': published}
 
 
 def search(q='', program='', company='', role='', limit=20, offset=0):
@@ -313,26 +404,41 @@ def search(q='', program='', company='', role='', limit=20, offset=0):
     if program:
         clauses.append('p.program=:program')
         params['program'] = program
-    if company:
-        role_filter = ' AND fp.role=:role' if role else ''
-        clauses.append(
-            'p.id IN (SELECT fp.project_id FROM funding_participants fp'
-            f' WHERE fp.company_number=:company{role_filter})'
-        )
-        params.update(company=company, role=role)
-    where = ' AND '.join(clauses) or 'TRUE'
+    params.update(company=company, role=role)
     with engine().connect() as c:
         ready(c)
+        unlinked_available = unlinked_ready(c)
+        has_unlinked = bool(company) and unlinked_available
+        if company:
+            role_filter = ' AND role=:role' if role else ''
+            # The same exact identifier also finds organisations absent from our company copy.
+            unlinked_filter = (
+                ' UNION ALL SELECT project_id FROM funding_unlinked_participants'
+                f' WHERE identifier=:company{role_filter}'
+                if has_unlinked
+                else ''
+            )
+            clauses.append(
+                'p.id IN (SELECT project_id FROM funding_participants'
+                f' WHERE company_number=:company{role_filter}{unlinked_filter})'
+            )
+        where = ' AND '.join(clauses) or 'TRUE'
+        unlinked_roles = (
+            ' UNION SELECT role FROM funding_unlinked_participants WHERE project_id=p.id AND identifier=:company'
+            if has_unlinked
+            else ''
+        )
         total = c.execute(text(f'SELECT count(*) FROM funding_projects p WHERE {where}'), params).scalar_one()
         rows = c.execute(
             text(f"""SELECT p.data, ARRAY(SELECT role FROM funding_participants
-                    WHERE project_id=p.id AND company_number=:company) AS roles
+                    WHERE project_id=p.id AND company_number=:company{unlinked_roles}) AS roles
                 FROM funding_projects p WHERE {where}
                 ORDER BY p.data->>'updated_at' DESC NULLS LAST,p.id LIMIT :limit OFFSET :offset"""),
-            {**params, 'company': company},
+            params,
         ).mappings()
         items = [{**r['data'], 'roles': r['roles']} for r in rows]
         matched = None
+        source_entity = None
         if company:
             matched = (
                 c.execute(
@@ -345,12 +451,18 @@ def search(q='', program='', company='', role='', limit=20, offset=0):
                 .mappings()
                 .first()
             )
+            if not matched and has_unlinked:
+                source_entity = matched_source_entity(c, company)
         return {
             'items': items,
             'total': total,
             'limit': limit,
             'offset': offset,
             'matched_company': dict(matched) if matched else None,
+            # The publisher's own identifier/name for an organisation absent from our company copy.
+            'matched_source_entity': source_entity,
+            # False: the import predates retained unlinked organisations.
+            'unlinked_available': unlinked_available,
         }
 
 
@@ -383,9 +495,14 @@ def detail(reference, limit=20, offset=0):
         contract_total = c.execute(
             text('SELECT count(*) FROM funding_contracts WHERE project_id=:id'), params
         ).scalar_one()
+        participants = [dict(r) for r in participants]
+        # None: the import predates retained source organisations (unknown, not empty).
+        unlinked, unlinked_total = unlinked_participants(c, reference) if unlinked_ready(c) else (None, None)
         return {
             **project,
-            'participants': [dict(r) for r in participants],
+            'participants': participants,
+            'unlinked_participants': unlinked,
+            'unlinked_participants_total': unlinked_total,
             'payments': {'items': [dict(r) for r in payments], 'total': project['payment_count']},
             'contracts': {'items': list(contracts), 'total': contract_total},
             'limit': limit,

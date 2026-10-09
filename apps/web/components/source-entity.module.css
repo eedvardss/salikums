@@ -1,0 +1,15 @@
+/* Plain text: an unlinked source organisation is neither a link nor a company badge. */
+.entity {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.entity .name {
+  color: inherit;
+  font-size: inherit;
+}
+.entity .meta {
+  color: var(--secondary);
+  font-size: 11px;
+  white-space: normal;
+  cursor: help;
+}
