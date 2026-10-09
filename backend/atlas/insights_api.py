@@ -2,9 +2,9 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 
-from . import company_events, funding, funding_indicators
+from . import chronology, company_events, funding, funding_indicators
 from .publication import require_publication
 
 router = APIRouter()
@@ -46,3 +46,30 @@ def company_before_after(
         report_type=report_type,
         currency=currency,
     )
+
+
+@router.get('/api/v1/companies/{registration_number}/chronology')
+def company_chronology(
+    registration_number: str,
+    limit: int = Query(default=50, ge=1, le=chronology.MAX_LIMIT),
+    offset: int = Query(default=0, ge=0, le=chronology.MAX_OFFSET),
+):
+    """Dated register events, newest first. Role holders can be people."""
+    require_publication(person=True)
+    if not registration_number.isdigit() or len(registration_number) != 11:
+        raise HTTPException(422, 'Nederīgs reģistrācijas numurs.')
+    try:
+        return chronology.load_company(registration_number, limit, offset)
+    except chronology.CompanyMissing:
+        raise HTTPException(404, 'Uzņēmums nav atrasts.') from None
+
+
+@router.get('/api/v1/people/{reference}/chronology')
+def person_chronology(
+    reference: str,
+    limit: int = Query(default=50, ge=1, le=chronology.MAX_LIMIT),
+    offset: int = Query(default=0, ge=0, le=chronology.MAX_OFFSET),
+):
+    """The resolved person's own dated UR roles; the same data the person page shows."""
+    require_publication(person=True)
+    return chronology.load_person(reference, limit, offset)
