@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight,
   ArrowRight,
+  Bookmark,
   ChevronDown,
   Download,
   FileUp,
@@ -14,6 +15,7 @@ import {
 import BrowseHeader from "./browse-header";
 import Select from "./select";
 import { saveBlob } from "./discovery-export";
+import { SaveDialog, type SaveRequest } from "./save-company";
 import { useCompanySuggestions } from "./use-company-suggestions";
 import { date, number, statusLabel } from "@/lib/format";
 import { attachmentName } from "@/lib/discovery-export";
@@ -363,6 +365,8 @@ export default function CompanyScreening() {
   const [selected, setSelected] = useState<string[]>([]);
   const [exporting, setExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState("");
+  const [saving, setSaving] = useState<SaveRequest | null>(null);
+  const saveOpener = useRef<HTMLButtonElement>(null);
   const request = useRef<AbortController | null>(null);
   // After a choice or undo the clicked control is gone; focus moves to its row.
   const focusLine = useRef<number | null>(null);
@@ -619,7 +623,13 @@ export default function CompanyScreening() {
     <main id="main" className={`browse-page ${styles.page}`}>
       <BrowseHeader title="Uzņēmumu pārbaude">
         <Link href="/companies">Uzņēmumu atlase</Link>
+        <Link href="/saved">Saglabātie saraksti</Link>
       </BrowseHeader>
+      <SaveDialog
+        request={saving}
+        opener={saveOpener}
+        onClose={() => setSaving(null)}
+      />
       <form
         className={styles.form}
         onSubmit={(event) => {
@@ -743,6 +753,42 @@ export default function CompanyScreening() {
               >
                 <Download size={15} aria-hidden="true" />
                 <span className={styles.verb}>Lejupielādēt </span>CSV
+              </button>
+              <button
+                ref={saveOpener}
+                type="button"
+                className={styles.tool}
+                aria-haspopup="dialog"
+                aria-disabled={!counts.resolved || undefined}
+                title={
+                  counts.resolved
+                    ? "Saglabāt atrastos uzņēmumus sarakstā šajā pārlūkā"
+                    : "Sarakstā nav atrastu uzņēmumu"
+                }
+                onClick={() => {
+                  const found = items.flatMap((item) =>
+                    item.company && !item.same_as_line
+                      ? [
+                          {
+                            id: item.company.registration_number,
+                            name: item.company.name,
+                          },
+                        ]
+                      : [],
+                  );
+                  if (!found.length)
+                    return setExportMessage(
+                      "Sarakstā nav atrastu uzņēmumu, ko saglabāt.",
+                    );
+                  setSaving({
+                    companies: found,
+                    bulk: true,
+                    label: `Pārbaudē atrasti ${companiesLabel(found.length)}`,
+                  });
+                }}
+              >
+                <Bookmark size={15} aria-hidden="true" />
+                Saglabāt
               </button>
               {targets ? (
                 <Link
