@@ -1,5 +1,7 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,6 +16,9 @@ import { roleLabel, roleDetails, roleDate, roleDateTitle } from "./people";
 import ProfessionalMatches from "./professional-matches";
 import ScrollResults from "./scroll-results";
 import { useMoreRows } from "./use-more-rows";
+
+// Loaded with the first opening, like the company profile's detail tabs.
+const Chronology = dynamic(() => import("./chronology"));
 
 function shortCompany(name: string) {
   return name.match(/[“"]([^”"]+)[”"]/)?.[1] || name;
@@ -92,6 +97,7 @@ export default function PersonProfile({
     errorMessage: "Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.",
   });
   const associations = companies.items;
+  const [chronologyOpened, setChronologyOpened] = useState(false);
   const candidates = useMoreRows({
     initial: data.candidates,
     url: (offset) => `${personUrl}?limit=1&candidate_offset=${offset}`,
@@ -263,6 +269,29 @@ export default function PersonProfile({
             </p>
           )}
         </section>
+        <details
+          className="disclosure person-chronology"
+          onToggle={(event) => {
+            if (event.currentTarget.open) setChronologyOpened(true);
+          }}
+        >
+          <summary>
+            <div>
+              <h2>Hronoloģija</h2>
+              <p>Lomas pa datumiem, jaunākās vispirms</p>
+            </div>
+            <ChevronDown size={20} />
+          </summary>
+          <div className="disclosure-content">
+            {chronologyOpened && (
+              <Chronology
+                endpoint={`${personUrl}/chronology`}
+                subject="person"
+                showTitle={false}
+              />
+            )}
+          </div>
+        </details>
         {data.professional_matches?.total > 0 && (
           <ProfessionalMatches
             reference={data.reference}

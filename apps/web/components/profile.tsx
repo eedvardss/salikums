@@ -60,6 +60,7 @@ const CompetitorComparison = dynamic(
   () => import("@/components/competitor-comparison"),
 );
 const CompanyAddress = dynamic(() => import("@/components/company-address"));
+const Chronology = dynamic(() => import("@/components/chronology"));
 const CompanyFunding = dynamic(() =>
   import("@/components/funding-search").then((module) => module.CompanyFunding),
 );
@@ -754,6 +755,12 @@ export default function CompanyProfile({
                   <h2 className="sr-only">Uzņēmuma saistības</h2>
                   <RelationshipGraph id={id} />
                 </>
+              )}
+              {key === "chronology" && (
+                <Chronology
+                  endpoint={`/api/v1/companies/${id}/chronology`}
+                  subject="company"
+                />
               )}
               {key === "reports" && (
                 <>

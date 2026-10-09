@@ -19,6 +19,7 @@ export function companyTopics(data: Profile): [string, string][] {
   return [
     ["people", "Cilvēki"],
     ["graph", "Saistības"],
+    ["chronology", "Hronoloģija"],
     ...(data.financials.length ? [["reports", "Gada pārskati"]] : []),
     ["competitors", "Konkurenti"],
     ...(data.company.address ? [["address", "Adrese"]] : []),
