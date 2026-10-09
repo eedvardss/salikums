@@ -10,6 +10,16 @@ export const registrySections = (data: Profile) =>
       !(s.id === "eu_projects" && data.funding_count != null),
   );
 
+/** EIS contract documents, open tenders as buyer, offers received or bids. */
+export const hasProcurement = (data: Profile) => {
+  const activity = data.procurement_activity;
+  return Boolean(
+    data.sections.some((s) => s.id === "eis_contracts") ||
+    (activity &&
+      (activity.open_tenders || activity.bids || activity.offer_lots)),
+  );
+};
+
 /** The company profile's detail tabs as [key, label], in display order. */
 export function companyTopics(data: Profile): [string, string][] {
   const hasTaxes =
@@ -24,9 +34,7 @@ export function companyTopics(data: Profile): [string, string][] {
     ["competitors", "Konkurenti"],
     ...(data.company.address ? [["address", "Adrese"]] : []),
     ...(hasTaxes ? [["tax", "Nodokļi"]] : []),
-    ...(data.sections.some((s) => s.id === "eis_contracts")
-      ? [["contracts", "Iepirkumi"]]
-      : []),
+    ...(hasProcurement(data) ? [["contracts", "Iepirkumi"]] : []),
     ...(data.funding_count ? [["funding", "Finansējums"]] : []),
     ...(data.licence_count ? [["licences", "Licences"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),

@@ -52,6 +52,36 @@ export default async function SourcesPage() {
           datne, licence un kopijas datums norādīti attiecīgajā skatā.
         </p>
         <p>
+          Iepirkumi: VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}
+          <a href="https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa">
+            rezultāti
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/izsludinato-iepirkumu-datu-grupa">
+            izsludinātie iepirkumi
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/iepirkumu-grozijumu-datu-grupa">
+            grozījumi
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/iepirkumu-piedavajumu-atversanu-datu-grupa">
+            piedāvājumu atvēršana
+          </a>
+          , kā arī Iepirkumu uzraudzības biroja{" "}
+          <a href="https://data.gov.lv/dati/dataset/publisko-iepirkumu-pazinojumi">
+            publisko iepirkumu paziņojumi
+          </a>{" "}
+          (eForms),{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">
+            CC0 1.0
+          </a>
+          . Atvērts ir konkurss, kura termiņš (Latvijas laikā) vēl nav pagājis;
+          jaunākais grozījums vai paziņojuma versija aizstāj iepriekšējo. Dalība
+          un uzvaras sasaistītas tikai pēc iepirkuma ID, daļas un reģistrācijas
+          numura. Fiziskas personas un ārvalstu pretendenti netiek identificēti.
+        </p>
+        <p>
           Nozares etaloni ir mūsu aprēķini no salīdzināmiem UR pārskatiem.
           “Pirms un pēc” salīdzina pilnus pārskatu periodus ap norādīto datumu;
           tas nenosaka izmaiņu cēloni. Līgumu vēsture savieno tikai avotā

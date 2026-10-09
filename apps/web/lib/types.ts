@@ -76,6 +76,12 @@ export type Profile = {
   funding_count?: number | null;
   /** Licence/register records under this exact number; null: none imported. */
   licence_count?: number | null;
+  /** Imported EIS/IUB activity under this exact number; null: not imported. */
+  procurement_activity?: {
+    open_tenders: number;
+    bids: number;
+    offer_lots: number;
+  } | null;
   company: Company;
   financials: Financial[];
   people: {

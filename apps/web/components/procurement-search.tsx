@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import BrowseHeader from "./browse-header";
+import ProcurementHeader from "./procurement-header";
 import { useCallback, useState } from "react";
 import { Search } from "lucide-react";
 import Select from "./select";
@@ -192,13 +192,7 @@ export default function ProcurementSearch() {
   )?.company;
   return (
     <main id="main" className="browse-page procurement-page">
-      <BrowseHeader title="Iepirkumi">
-        <Link
-          href={`/projects/opportunities${company ? `?company=${company}` : ""}`}
-        >
-          Plānotie iepirkumi →
-        </Link>
-      </BrowseHeader>
+      <ProcurementHeader view="contracts" />
       <div className="browse-controls" role="search">
         <div className="discovery-search">
           <Search size={19} />
@@ -322,7 +316,12 @@ export default function ProcurementSearch() {
                 </a>
               </p>
             )}
-            <Link href="/sources">Visi datu avoti</Link>
+            <Link
+              href={`/projects/opportunities${company ? `?company=${company}` : ""}`}
+            >
+              Plānotie iepirkumi (CFLA)
+            </Link>{" "}
+            · <Link href="/sources">Visi datu avoti</Link>
           </div>
         )}
       </div>
