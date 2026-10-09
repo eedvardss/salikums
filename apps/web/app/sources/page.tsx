@@ -77,8 +77,12 @@ export default async function SourcesPage() {
           <a href="https://www.lgia.gov.lv/lv/atvertie-dati">
             LĢIA atvērtie dati
           </a>
-          , 2007–2008 ortofoto, CC BY 4.0. Vēsturiskie attēli pārprojicēti no
-          LKS-92 TM; tie neatspoguļo jaunākās apbūves izmaiņas.
+          , 2016–2018 ortofoto (6. cikls), CC BY 4.0, piegāde{" "}
+          <a href="https://versatiles.org/sources/">VersaTiles</a>; ārpus
+          Latvijas — VersaTiles norādītie avoti (piem., Copernicus Sentinel-2).
+          Laika mašīnā: LĢIA 1994.–2008. g. ortofoto (CC BY 4.0) un LNB
+          vēsturiskās kartes. Vēsturiskie attēli pārprojicēti no LKS-92 TM; tie
+          neatspoguļo jaunākās apbūves izmaiņas.
         </p>
         <p>
           Rīgas 3D dati:{" "}
@@ -103,6 +107,41 @@ export default async function SourcesPage() {
           punkta informācijā. Plānojuma slānis nav pilns ATIS vai zemesgrāmatas
           apgrūtinājumu saraksts. Neatrasts ieraksts nenozīmē, ka teritorijai
           nav ierobežojumu.
+        </p>
+        <h2>Licences</h2>
+        <p>
+          Uzņēmumu reģistra, VID, EIS, IUB, CFLA, PTAC, BIS, LAD, LVĢMC, DAP,
+          VMD, ATD un Rīgas satiksmes atvērtie dati:{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
+          VZD, LĢIA, CSP un Rīgas pašvaldības (GEO RĪGA) dati:{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
+          mēs tos pārveidojam (pārprojicējam, apvienojam pēc identifikatora,
+          vienkāršojam), un izmaiņas aprakstītas attiecīgajā slānī vai sadaļā.
+          OpenStreetMap dati (kartes fons, DUS, uzlādes vietas, gājēju tīkls): ©
+          OpenStreetMap līdzautori,{" "}
+          <a href="https://www.openstreetmap.org/copyright">ODbL</a>. LNB
+          vēsturiskās kartes: tikai LNB ierakstos atzīmētās kā autortiesībās
+          neaizsargātas un pieejamas tīmeklī. Pakomātu atrašanās vietas ir no
+          pārvadātāju publiskajām plūsmām, kurām licence nav norādīta; tās rādām
+          tikai kartē, bez lejupielādes.
+        </p>
+        <h2>Uzņēmumu vietnes</h2>
+        <p>
+          Uzņēmuma vietni, ikonu un saziņas tālruni rādām tikai tad, ja vietnē
+          publicēts šī uzņēmuma nosaukums un reģistrācijas numurs. Iespējamās
+          vietnes atrodam pēc nosaukuma un{" "}
+          <a href="https://commoncrawl.org/">Common Crawl</a> publiskajā arhīvā;
+          lapas lejupielādējam, ievērojot vietnes robots.txt. Saturs pieder
+          vietnes īpašniekam; rādām tikai saiti, ikonu un tālruni ar avota lapu.
+        </p>
+        <h2>Programmatūra</h2>
+        <p>
+          Vietne izmanto atvērtā koda bibliotēkas ar MIT, BSD, ISC un Apache 2.0
+          licencēm (piemēram, Next.js, React, MapLibre, deck.gl, Recharts).
+          Saišu grafika izkārtojumam izmantots{" "}
+          <a href="https://github.com/kieler/elkjs">elkjs</a> ar{" "}
+          <a href="https://www.eclipse.org/legal/epl-2.0/">EPL 2.0</a> licenci;
+          tā avota kods pieejams projekta lapā.
         </p>
         <h2>Avotu saraksts un kopijas datums</h2>
         {data ? (

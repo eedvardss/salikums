@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { splitCompanyTitle } from "../lib/company-title.ts";
+import {
+  isNaturalPersonForm,
+  splitCompanyTitle,
+} from "../lib/company-title.ts";
+
+test("individual merchants are recognised as natural-person forms", () => {
+  assert.equal(isNaturalPersonForm("Individuālais komersants"), true);
+  assert.equal(isNaturalPersonForm("Individuālais uzņēmums"), true);
+  assert.equal(
+    isNaturalPersonForm("Sabiedrība ar ierobežotu atbildību"),
+    false,
+  );
+  assert.equal(isNaturalPersonForm(null), false);
+});
 
 test("long legal forms and quotes are moved out of the name", () => {
   assert.deepEqual(

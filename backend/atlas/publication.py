@@ -39,3 +39,16 @@ def require_publication(*, person: bool = False, professional: bool = False) -> 
     for variable, reason in requirements:
         if os.environ.get(variable, "").strip().lower() != "true":
             raise PublicationUnavailable(reason)
+
+
+def source_approved(variable: str) -> bool:
+    """Whether a source without a confirmed reuse licence may be shown.
+
+    Local development keeps such sources visible. A declared public deployment
+    shows them only after the operator records the publisher's permission as
+    ``<variable>=true``; an unset or malformed value is denied.
+    """
+    mode = os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower()
+    if mode in {"", "false", "0", "no", "off"}:
+        return True
+    return os.environ.get(variable, "").strip().lower() == "true"
