@@ -2,6 +2,8 @@
 
 Provider publications are fixed, anonymous URLs. No resident or apartment debt
 records are collected. Missing/ambiguous addresses never become zero debt.
+The debt lists carry no reuse licence: a public deployment omits them until the
+operator records the providers' permission (ATLAS_UTILITY_DEBTS_APPROVED=true).
 """
 
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +30,7 @@ from pypdf import PdfReader
 from . import map_tariff_areas
 from .map_cache import no_redirect_opener, write_atomic
 from .map_tiles import parse_bbox
+from .publication import source_approved
 
 router = APIRouter()
 TARIFF_PAGE = "https://www.sprk.gov.lv/lv/tarifi-9"
@@ -387,7 +390,7 @@ def utilities_for_address(address):
     locality_tokens = {_locality(part) for part in address.split(",")}
     key = _building_key(address, require_riga=True)
     jobs = {"tariffs": _POOL.submit(_tariffs)}
-    if key:
+    if key and source_approved("ATLAS_UTILITY_DEBTS_APPROVED"):
         jobs.update({provider: _POOL.submit(_debts, provider) for provider in ("rs", "ru")})
     tariffs, debts, sources = [], [], []
     for name, future in jobs.items():

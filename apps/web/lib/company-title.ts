@@ -36,3 +36,17 @@ export function splitCompanyTitle(title: string): {
   name = name.trim();
   return name ? { name, form } : { name: title.trim(), form: null };
 }
+
+/**
+ * Legal forms whose holder is a natural person (Komerclikums: an individual
+ * merchant is a natural person). Their profiles are person-like pages, so they
+ * are kept out of search-engine indexes like person profiles.
+ */
+const naturalPersonForms = new Set([
+  "individuālais komersants",
+  "individuālais uzņēmums",
+]);
+
+export function isNaturalPersonForm(legalForm: string | null | undefined) {
+  return naturalPersonForms.has((legalForm ?? "").trim().toLowerCase());
+}

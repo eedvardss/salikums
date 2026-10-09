@@ -93,6 +93,25 @@ def test_context_uses_exact_locality_and_does_not_request_debts_outside_riga(mon
     assert {s["name"] for s in result["sources"] if s["status"] == "unavailable"} == {"Rīgas Siltums", "Rīgas ūdens"}
 
 
+def test_public_mode_omits_unlicensed_debt_lists_until_permission_is_recorded(monkeypatch):
+    monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
+    calls = []
+
+    def debt(provider):
+        calls.append(provider)
+        return {"snapshots": [], "source": {"name": provider}}
+
+    monkeypatch.setattr(utilities, "_debts", debt)
+    monkeypatch.setenv("ATLAS_PUBLIC_MODE", "true")
+    monkeypatch.delenv("ATLAS_UTILITY_DEBTS_APPROVED", raising=False)
+    result = utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
+    assert calls == [] and result["debts"] == []
+    assert {s["name"] for s in result["sources"]} == {"SPRK"}
+    monkeypatch.setenv("ATLAS_UTILITY_DEBTS_APPROVED", "true")
+    utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
+    assert sorted(calls) == ["rs", "ru"]
+
+
 def test_tariff_endpoint_clips_to_bbox_and_rejects_invalid_bounds(monkeypatch):
     monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
     app = FastAPI()

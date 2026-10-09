@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import ProfileView from "@/components/profile";
 import type { Profile } from "@/lib/types";
 import { companyTopics } from "@/lib/company-topics";
+import { isNaturalPersonForm } from "@/lib/company-title";
 import { fetchApi } from "@/lib/api";
 async function getProfile(id: string): Promise<Profile | null> {
   const response = await fetchApi(`companies/${encodeURIComponent(id)}`);
@@ -17,7 +18,13 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const { id } = await params;
   const data = await getProfile(id).catch(() => null);
-  return { title: data?.company.name || "Uzņēmums" };
+  return {
+    title: data?.company.name || "Uzņēmums",
+    // An individual merchant's profile is a natural person's page.
+    ...(isNaturalPersonForm(data?.company.legal_form)
+      ? { robots: { index: false, follow: false } }
+      : {}),
+  };
 }
 export default async function CompanyPage({
   params,

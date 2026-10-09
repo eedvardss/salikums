@@ -15,7 +15,7 @@ export type LegalDocument = {
 };
 
 const updatedAt = "2026-09-30";
-/** Privacy and cookies text changed when the recently viewed list and saved lists were added. */
+/** Privacy, cookies and terms changed with browser lists and the 9 Oct 2026 legal audit. */
 const browserStorageUpdatedAt = "2026-10-09";
 const previewIdentity =
   "Šī ir vietnes izstrādes versija. Pirms publiskas palaišanas šeit jānorāda pakalpojuma sniedzēja un personas datu pārziņa identitāte, adrese un saziņas informācija.";
@@ -50,6 +50,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
           "Uzņēmumu profilos izmantojam Uzņēmumu reģistra un citu attiecīgajā sadaļā norādīto avotu ziņas: uzņēmuma rekvizītus, finanšu pārskatus, amatpersonu un īpašnieku lomas, lomu datumus, publisku finansējumu un iepirkumus. Adreses pārbaudei izmantojam Valsts zemes dienesta adreses kodam atbilstošo ierakstu; vienā oficiālajā adresē reģistrēti uzņēmumi tiek parādīti pēc šī adreses koda. Vienāda adrese nepierāda kopīgu īpašnieku, īpašuma tiesības vai faktisko darbības vietu. Profesionālo reģistru ziņas drīkst publiskot tikai pēc attiecīgā avota izmantošanas un personas datu apstrādes pamata pārbaudes.",
           "Personu lomu sasaistīšanai var izmantot avotā pieejamus daļēji aizklātus identifikatorus un citus salīdzināšanas datus. Šie pierādījumi ir nodalīti no publiski attēlotās informācijas. Personas kodi, aizklātie kodi, dzimšanas dati un privātā kontaktinformācija netiek iekļauti publiskajos profilos.",
           "Sasaistījums nav oficiāls identitātes apliecinājums. Atsevišķi līdzīga vārda ieraksti nav automātiski apvienojami. Avota saite un datu iegūšanas laiks palīdz pārbaudīt informācijas izcelsmi; iegūšanas laiks nav garantija, ka avots tajā pašā brīdī atjaunināts.",
+          "Uzņēmuma profilā var būt norādīta uzņēmuma tīmekļa vietne, tās ikona un saziņas tālrunis. Iespējamās vietnes atrodam pēc uzņēmuma nosaukuma un Common Crawl publiskajā tīmekļa arhīvā; vietni pieņemam tikai tad, ja tajā publicēts šī uzņēmuma nosaukums un reģistrācijas numurs. Lapas lejupielādē mūsu serveris, ievērojot vietnes robots.txt norādes. Tālruni rādām tikai tad, ja uzņēmums to pats publicējis savā vietnē kā saziņas tālruni. Ja tas ir jūsu personīgais tālrunis vai vietne nav šī uzņēmuma, ziņojiet par to, un ierakstu izvērtēsim un, ja pamatoti, izņemsim.",
         ],
       },
       {
@@ -123,7 +124,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
     title: "Lietošanas noteikumi",
     description:
       "Pakalpojuma saturs, datu izmantošana un informācijas ierobežojumi.",
-    updatedAt,
+    updatedAt: browserStorageUpdatedAt,
     sections: [
       {
         id: "operator",
@@ -145,6 +146,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
           "Nozares salīdzinājums ir uzņēmumu atlase pēc norādītās metodikas. Vienāds NACE kods pats par sevi nepierāda, ka uzņēmumi konkurē konkrētā produktu tirgū. Finanšu rādītāji jāsalīdzina, ievērojot pārskata periodu, valūtu un individuālā vai konsolidētā pārskata veidu.",
           "Saistību grafiks parāda avotos norādītas lomas un mūsu izskaidrotus sasaistījumus. Saistība pati par sevi nenorāda uz pārkāpumu. Personas sasaistījums nav valsts apstiprināta identitāte. Avota reitings jāvērtē tā noteiktajā tvērumā un datumā.",
           "Piešķirts finansējums vai līguma summa nav automātiski faktiskais maksājums. Kadastrālā vērtība nav tirgus cena; uzņēmuma juridiskā adrese nav pierādījums īpašuma tiesībām. Ja attēlota karte, tās precizitāte un slāņu datumi jāvērtē atbilstoši norādītajam avotam.",
+          "Aplēses un pazīmes, piemēram, vidējās bruto algas aplēse no VID publicētajām samaksātajām sociālajām iemaksām, ir mūsu aprēķins pēc norādītās metodes. Tās nav valsts iestādes vai uzņēmuma apliecināti dati, kredītspējas vērtējums vai pārkāpuma konstatējums. Atzīme par ierakstu kādā reģistrā norāda tikai uz šo ierakstu tā publicēšanas datumā; iespējama vārda sakritība nav identitātes apstiprinājums.",
         ],
       },
       {
@@ -152,6 +154,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         title: "Datu atkārtota izmantošana",
         paragraphs: [
           "Pamatdatu atkārtotu izmantošanu regulē attiecīgā avota licence un normatīvie akti. Mēs nepieprasām ekskluzīvas tiesības uz valsts publicētiem faktiem. Attiecinājumu prasošiem datiem saglabājiet norādi uz avotu, licences saiti un informāciju par izmaiņām.",
+          "Kartes fons un no OpenStreetMap iegūtie slāņi ir © OpenStreetMap līdzautori, pieejami ar Open Database License (ODbL); no tiem atvasinātas datubāzes jāizplata ar to pašu licenci. Datiem, kuriem avots nenorāda atvērtu licenci (piemēram, pakomātu atrašanās vietām), lejupielāde netiek piedāvāta.",
           "Vietnes programmatūrai, noformējumam, pievienotajiem tekstiem, fontiem un trešo pušu attēliem var būt atsevišķas tiesības. Atvērtu datu licence nenozīmē, ka visa vietne vai jebkura trešās puses datubāze ir brīvi pārkopējama.",
           "Atkārtoti izmantojot personas datus, saņēmējam patstāvīgi jāievēro personas datu aizsardzības prasības. Šie noteikumi nedod atļauju mēģināt atjaunot aizklātus identifikatorus, vajāt personas, veidot prettiesiskus profilus vai apiet piekļuves ierobežojumus.",
         ],
@@ -198,7 +201,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "current",
         title: "Pašreizējā versija",
         paragraphs: [
-          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt, kā arī jūsu pašu saglabātajiem uzņēmumu sarakstiem un piezīmēm (sīkāk zemāk); sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.",
+          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt, kā arī jūsu pašu saglabātajiem uzņēmumu sarakstiem un piezīmēm (sīkāk zemāk). Ja agrākā versijā šajā pārlūkā izvēlēts klasiskais noformējums, lapa nolasa šo atzīmi (atlas-theme), lai to parādītu; jaunas noformējuma izvēles netiek saglabātas. sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.",
           "Meklēšanas filtri var būt norādīti lapas adresē. Sadaļu, grafiku un izvēļņu stāvoklis tiek uzturēts atvērtās lapas darbībai. Pārlūka parastā satura kešatmiņa un pārlūkošanas vēsture nav reklāmas sīkdatnes.",
           "Servera tehniskie pieprasījumu dati ir atsevišķa datu apstrāde. Informācija par to ir privātuma politikā.",
         ],

@@ -310,9 +310,9 @@ export default function CompanyWages({
             <p>
               VID dati attiecas uz šo juridisko personu, arī tad, ja augšā
               izvēlēts konsolidētais UR pārskats. Algas kartīte rāda izvēlētā
-              gada VID aplēsi; ja gada datu nav, tā rāda šī gada jaunāko
-              pieejamo ceturksni ar norādītu periodu. Grafiks saglabā pilno
-              vēsturi.
+              gada aplēsi no VID datiem; ja gada datu nav, tā rāda šī gada
+              jaunāko pieejamo ceturksni ar norādītu periodu. Grafiks saglabā
+              pilno vēsturi.
             </p>
             <p>
               Maksājumu kavējumi, parādi, korekcijas, atšķirīgas iemaksu likmes

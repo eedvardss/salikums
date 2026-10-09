@@ -66,7 +66,7 @@ export const COMMUNITY_LAYERS = {
     "Transports",
     "#7856ab",
     "https://data.gov.lv/dati/lv/dataset/iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata",
-    "Vivi · CC0",
+    "Autotransporta direkcija (Vivi) · CC0",
     "Vivi GTFS vilcienu maršruti un stacijas. Attēlotas avota līnijas un reisu varianti; konkrētās dienas reisu pārbaudi sarakstā. Nav kavējumu vai transportlīdzekļu tiešraides.",
   ),
   shelters: snapshot(

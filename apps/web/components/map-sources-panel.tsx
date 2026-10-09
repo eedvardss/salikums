@@ -74,6 +74,14 @@ export default function MapSourcesPanel({
         tā aprakstā. 3D ēkas novietotas uz plakanas zemes; augstumi ir modeļa,
         nevis kadastra dati.
       </p>
+      <p>
+        Citi slāņi — LVĢMC, DAP, VMD, BIS, ATD, Rīgas satiksme (CC0); VZD
+        darījumi un kadastrs, CSP iedzīvotāju režģis (CC BY 4.0); DUS, uzlādes
+        vietas un gājēju tīkls © OpenStreetMap līdzautori (ODbL); internets —
+        SPRK Platjoslas karte; pakomāti — pārvadātāju publiskās plūsmas (bez
+        licences, tikai attēlošanai). Katra slāņa avots ir kartes atsaucē un
+        slāņa aprakstā.
+      </p>
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
       <Link href="/privacy">Privātums</Link>
