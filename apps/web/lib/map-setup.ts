@@ -14,6 +14,11 @@ import {
   registerMapMarkerIcons,
 } from "./map-marker-icons";
 import { installTransitLayers } from "./map-mobility";
+import {
+  installParcelLockerLayers,
+  isParcelLayer,
+  PARCEL_SOURCE_OPTIONS,
+} from "./map-parcel-lockers";
 import { pointLayerPaint } from "./map-point-presentation";
 import { tariffAreaPaint } from "./map-tariff-areas";
 
@@ -104,8 +109,10 @@ function installGeoJsonOverlay(map: maplibregl.Map, kind: string) {
     type: "geojson",
     data: EMPTY_COLLECTION,
     attribution: layer.attribution,
+    ...(isParcelLayer(kind) ? PARCEL_SOURCE_OPTIONS : {}),
   });
   if (isCommunityLayer(kind)) installCommunityLayers(map, kind);
+  else if (isParcelLayer(kind)) installParcelLockerLayers(map, kind);
   else if (kind === "publicTransport") {
     installTransitLayers(map);
     installMapMarkerLayer(map, kind, { id: `${kind}-stop-icons`, minzoom: 12 });

@@ -11,6 +11,8 @@ import { MAP_LAYERS, MAP_LAYER_KINDS } from "@/lib/map-catalog";
 import type { LayerInspections } from "@/lib/map-click";
 import { isCommunityLayer } from "@/lib/map-community";
 import { isMobilityLayer } from "@/lib/map-mobility";
+import { isParcelLayer } from "@/lib/map-parcel-lockers";
+import { MapParcelSource } from "./map-parcel-lockers";
 import type { OverlayInspection } from "@/lib/map-overlays";
 import type { PropertyFeature } from "@/lib/map-property-context";
 
@@ -64,6 +66,7 @@ export function MapPlacePanel({
 
 function linkLabel(kind: string) {
   if (kind === "publicTransport") return "Atvērt kustības sarakstu ↗";
+  if (isParcelLayer(kind)) return "Pārvadātāja vietne ↗";
   return isMobilityLayer(kind)
     ? "Atvērt OpenStreetMap ↗"
     : "Atvērt dokumentu ↗";
@@ -81,6 +84,7 @@ function LayerResult({
   const layer = MAP_LAYERS[kind];
   const mobility = isMobilityLayer(kind);
   const community = isCommunityLayer(kind);
+  const parcel = isParcelLayer(kind);
   return (
     <section className="map-object-section">
       <h2>{layer.label}</h2>
@@ -147,6 +151,12 @@ function LayerResult({
           <MapMobilityInfo kind={kind} metadata={data.mobilityMetadata[kind]} />
         </MapInfoItem>
       )}
+      {parcel && (
+        <MapInfoItem title={`${layer.label} · avoti un aktualitāte`} order={70}>
+          <p>{layer.description}</p>
+          <MapParcelSource metadata={data.parcelMetadata} />
+        </MapInfoItem>
+      )}
       {kind === "heatTariffs" && (
         <MapInfoItem
           title="Siltuma tarifi · teritorijas un krāsu skala"
@@ -169,7 +179,7 @@ function LayerResult({
           </a>
         </MapInfoItem>
       )}
-      {!mobility && !community && (
+      {!mobility && !community && !parcel && (
         <a
           className="map-source-link"
           href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}
@@ -213,7 +223,10 @@ export function MapObjectPanel({
   const mobilityOnly =
     !place &&
     found.length > 0 &&
-    found.every((kind) => isMobilityLayer(kind) || isCommunityLayer(kind));
+    found.every(
+      (kind) =>
+        isMobilityLayer(kind) || isCommunityLayer(kind) || isParcelLayer(kind),
+    );
   const Details = mobilityOnly ? "div" : "details";
   return (
     <section

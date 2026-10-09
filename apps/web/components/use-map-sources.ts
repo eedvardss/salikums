@@ -19,6 +19,11 @@ import {
 } from "@/lib/map-community";
 import { loadMapViewports } from "@/lib/map-loading";
 import { isMobilityLayer, type MobilityMetadata } from "@/lib/map-mobility";
+import {
+  isParcelLayer,
+  parcelLayerIds,
+  type ParcelMetadata,
+} from "@/lib/map-parcel-lockers";
 import type { measureMapReadiness } from "@/lib/map-performance";
 import { pointLayerSummary } from "@/lib/map-point-presentation";
 import { createMapRetry } from "@/lib/map-retry";
@@ -379,6 +384,7 @@ export function useVectorOverlays(map: MapLibreMap | null, overlays: Layers) {
         (!VECTOR_KINDS.has(kind) || checked.has(kind));
       for (const id of [
         ...communityLayerIds(kind),
+        ...parcelLayerIds(kind),
         `${kind}-density`,
         `${kind}-labels`,
       ])
@@ -427,6 +433,7 @@ export function usePointLayers(
   const [mobilityMetadata, setMobilityMetadata] = useState<
     Record<string, MobilityMetadata>
   >({});
+  const [parcelMetadata, setParcelMetadata] = useState<ParcelMetadata>();
   const [revision, retry] = useSourceRetry(map, () => false, 5000);
   const cache = useRef<MapViewportCache<PointData>>(new Map());
   const setKindStatus = (kind: string, value: string) =>
@@ -461,6 +468,8 @@ export function usePointLayers(
                 ? previous
                 : { ...previous, [kind]: metadata as CommunityMetadata },
             );
+          if (isParcelLayer(kind) && metadata)
+            setParcelMetadata(metadata as unknown as ParcelMetadata);
           if (isMobilityLayer(kind) && metadata)
             setMobilityMetadata((previous) =>
               previous[kind] === metadata
@@ -584,5 +593,5 @@ export function usePointLayers(
     };
   }, [map, overlays, viewRevision, revision, vectorOverlays, readiness, retry]);
 
-  return { status, communityMetadata, mobilityMetadata };
+  return { status, communityMetadata, mobilityMetadata, parcelMetadata };
 }

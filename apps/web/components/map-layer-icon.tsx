@@ -36,6 +36,7 @@ import {
   House,
   Image,
   Layers,
+  Package,
   type LucideIcon,
 } from "lucide-react";
 import { MAP_MARKER_ICONS, hasMapMarkerIcon } from "@/lib/map-marker-icons";
@@ -75,6 +76,7 @@ const icons: Record<string, LucideIcon> = {
   noiseRigaIndustry: Factory,
   noiseRigaIndustryNight: Factory,
   heatTariffs: Flame,
+  parcelLockers: Package,
   noiseAirport: Plane,
   pollutionHistorical: FlaskConical,
   degradedBuildings: TriangleAlert,
