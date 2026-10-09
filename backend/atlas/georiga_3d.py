@@ -524,13 +524,14 @@ def region(bounds_lks, height):
     """3D Tiles bounding region (radians, metres) of an EPSG:3059 box."""
     west, south, east, north = bounds_lks
     lng, lat = TO_WGS.transform([west, east, west, east], [south, south, north, north])
+    # 1e-8 rad is under 7 cm: ample for culling, and keeps the tileset small.
     return [
-        math.radians(min(lng)),
-        math.radians(min(lat)),
-        math.radians(max(lng)),
-        math.radians(max(lat)),
+        math.floor(math.radians(min(lng)) * 1e8) / 1e8,
+        math.floor(math.radians(min(lat)) * 1e8) / 1e8,
+        math.ceil(math.radians(max(lng)) * 1e8) / 1e8,
+        math.ceil(math.radians(max(lat)) * 1e8) / 1e8,
         -1.0,
-        max(1.0, float(height)) + 1.0,
+        round(max(1.0, float(height)) + 1.0, 1),
     ]
 
 

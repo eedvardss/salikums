@@ -199,8 +199,7 @@ export default function MapExplorer() {
     status: reliefMissing
       ? {
           ...points.status,
-          [RELIEF_KIND]:
-            "Reljefa modelis šajā serverī vēl nav sagatavots (python -m atlas.import_georiga_3d dtm).",
+          [RELIEF_KIND]: "Reljefa modelis šajā serverī vēl nav sagatavots.",
         }
       : points.status,
     communityMetadata: points.communityMetadata,

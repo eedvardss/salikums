@@ -37,7 +37,7 @@ from .map_cache import staging_file, write_atomic
 from .map_tiles import tile_bounds, tile_range
 from .map_vector_store import gzip_tile, publish_snapshot
 
-CONVERTER = "georiga-3d-1"
+CONVERTER = "georiga-3d-2"
 CELL = 250.0  # metres: full-detail LOD2 tile
 BLOCK = 1000.0  # metres: coarse overview tile and its 16 detail children
 # Screen-space error budget (deck.gl default 16 px): blocks appear from about
@@ -193,7 +193,9 @@ def import_lod2(only=None, dry_run=False, workers=6):
             parts.commit()
             log(dataset="lod2", area=resource["id"], buildings=count, seconds=round(time.monotonic() - started))
         parts.execute("CREATE INDEX part_cell ON parts(cell)")
-        tileset, sizes = _lod2_tiles(db, parts, workers)
+        tileset, sizes = _lod2_tiles(db, parts, workers, digest)
+        digest.update(json.dumps(tileset, sort_keys=True).encode())
+        # Tile URLs are immutable: the version covers sources and every byte served.
         generation = digest.hexdigest()[:16]
         bounds = db.execute("SELECT min(minx), min(miny), max(maxx), max(maxy) FROM spatial").fetchone()
         triangles = db.execute("SELECT sum(triangles) FROM buildings").fetchone()[0]
@@ -249,7 +251,7 @@ def import_lod2(only=None, dry_run=False, workers=6):
         parts_path.unlink(missing_ok=True)
 
 
-def _lod2_tiles(db, parts, workers):
+def _lod2_tiles(db, parts, workers, digest):
     """Write detail (cell) and overview (block) b3dm tiles; return the tileset."""
     cells = {
         cell: (bounds, top)
@@ -298,6 +300,7 @@ def _lod2_tiles(db, parts, workers):
         for stream in tasks:
             for kind, key, data in pool.map(encode, (t for t in stream if t[2])):
                 db.execute("INSERT INTO tiles VALUES(?,?)", (f"{kind}/{key}.b3dm", data))
+                digest.update(f"{kind}/{key}".encode() + hashlib.sha256(data).digest())
                 sizes[kind][0] += 1
                 sizes[kind][1] += len(data)
     db.commit()
@@ -674,6 +677,7 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
         wgs = g.wgs_bounds(extent)
         coverage = shapely.union_all([shapely.box(*b) for b, _ in grids.values()])
         counts = {}
+        content = hashlib.sha256()
         for table, zooms, render in (
             ("hillshade", HILLSHADE_ZOOMS, hillshade_tile),
             ("contours", CONTOUR_ZOOMS, contour_tile),
@@ -694,6 +698,7 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
                 for done, ((z, x, y), data) in enumerate(pool.map(run, jobs), 1):
                     if data:
                         db.execute(f"INSERT INTO {table} VALUES(?,?,?,?)", (z, x, y, data))
+                        content.update(f"{table}/{z}/{x}/{y}".encode() + hashlib.sha256(data).digest())
                         written += 1
                         size += len(data)
                     if done % 200 == 0 or done == len(jobs):
@@ -703,6 +708,7 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
         digest = hashlib.sha256(CONVERTER.encode() + str(step).encode())
         for record in records:
             digest.update(f"{record['name']}:{record['etag']}".encode())
+        digest.update(content.digest())
         generation = digest.hexdigest()[:16]
         metadata = {
             "complete": "true",

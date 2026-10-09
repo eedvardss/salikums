@@ -174,13 +174,18 @@ def _lod2_current(generation):
     return meta
 
 
+@lru_cache(maxsize=2)
+def _tileset_gzip(generation, tileset):
+    return gzip.compress(tileset.encode(), compresslevel=6, mtime=0)
+
+
 @router.get("/lod2/{generation}/tileset.json")
 def lod2_tileset(generation: str):
     meta = _lod2_current(generation)
     return Response(
-        meta["tileset"],
+        _tileset_gzip(generation, meta["tileset"]),
         media_type="application/json",
-        headers={"Cache-Control": IMMUTABLE},
+        headers={"Content-Encoding": "gzip", "Cache-Control": IMMUTABLE, "Vary": "Accept-Encoding"},
     )
 
 
@@ -241,7 +246,6 @@ def building_at(lng, lat):
         "top": round(top, 1),
         "base": round(base, 1),
         "footprintArea": round(footprint_area),
-        "heightSystem": "LAS-2000.5",
         "source": {
             "label": "Rīgas apkaimju LOD2 modeļi",
             "url": g.PAGES["lod2"],

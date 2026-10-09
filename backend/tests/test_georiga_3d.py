@@ -29,7 +29,7 @@ def gable_house(e, n, base=5.0, width=10.0, depth=8.0, eaves=6.0, ridge=4.0):
         [(x0, y0, ze), (x1, y0, ze), (x1, ym, zr), (x0, ym, zr)],  # south roof
         [(x1, y1, ze), (x0, y1, ze), (x0, ym, zr), (x1, ym, zr)],  # north roof
     ]
-    polygons = [q for q in quads]
+    polygons = list(quads)
     # East and west walls as pentagons (gable ends), concave-safe triangulation.
     polygons.append([(x1, y0, zb), (x1, y1, zb), (x1, y1, ze), (x1, ym, zr), (x1, y0, ze)])
     polygons.append([(x0, y1, zb), (x0, y0, zb), (x0, y0, ze), (x0, ym, zr), (x0, y1, ze)])
@@ -92,7 +92,7 @@ def test_contours_skip_missing_cells_and_levels_are_inside_the_range():
 def test_hillshade_is_neutral_on_flat_ground_and_lit_on_north_west_slopes():
     flat = np.full((8, 8), 7.0)
     assert np.allclose(relief.hillshade(flat, 1.0), np.sin(np.radians(45)))
-    y, x = np.mgrid[0:8, 0:8].astype(float)
+    _, x = np.mgrid[0:8, 0:8].astype(float)
     rising_east = x * 0.5  # faces west, towards the north-west light
     rising_west = -x * 0.5
     assert relief.hillshade(rising_east, 1.0)[4, 4] > relief.hillshade(rising_west, 1.0)[4, 4]
@@ -132,7 +132,7 @@ def test_coordinates_outside_riga_are_rejected(tmp_path):
 
 def test_concave_polygon_triangulates_without_covering_the_notch():
     l_shape = np.array([(0, 0, 0), (4, 0, 0), (4, 1, 0), (1, 1, 0), (1, 4, 0), (0, 4, 0)], dtype=float)
-    triangles = g.triangulate(l_shape + [E0, N0, 0])
+    triangles = g.triangulate(l_shape + np.array([E0, N0, 0]))
     area = sum(abs(np.cross(t[1] - t[0], t[2] - t[0])[2]) / 2 for t in triangles)
     assert area == pytest.approx(7.0)
 
