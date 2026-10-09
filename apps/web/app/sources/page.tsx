@@ -251,6 +251,42 @@ export default async function SourcesPage() {
           apgrūtinājumu saraksts. Neatrasts ieraksts nenozīmē, ka teritorijai
           nav ierobežojumu.
         </p>
+        <p>
+          Kartes kartiņa “Riski un apkārtne” pārbauda zemes vienību vai ēku pret
+          jau ielādētiem slāņiem: LVĢMC{" "}
+          <a href="https://data.gov.lv/dati/dataset/vides-troksnis">
+            trokšņa stratēģiskās kartes
+          </a>{" "}
+          (2021, CC0) un{" "}
+          <a href="https://data.gov.lv/dati/dataset/3-cikla-latvijas-pldu-postjumu-vietu-un-pldu-riska-kartes1">
+            plūdu draudu kartes
+          </a>
+          , VVD{" "}
+          <a href="https://data.gov.lv/dati/dataset/66a30fa4-9401-4885-9de0-e2c76dd5f4d4">
+            piesārņotās vietas
+          </a>{" "}
+          (2024. g. oktobris, CC0), Rīgas pašvaldības degradētās būves (CC BY
+          4.0), DAP <a href="https://ozols.gov.lv/pub">OZOLS</a> īpaši
+          aizsargājamās dabas teritorijas, VZD kadastra apgrūtinājumi (kultūras
+          pieminekļi, UNESCO, aizsardzības zonas, applūstošās teritorijas),
+          TAPIS un GEO RĪGA zonējums. Signāls nozīmē noteiktu slieksni (piem.,
+          Lden ≥ 55 dB vai objekts ≤ 100 m), nevis vērtējumu par īpašuma
+          vērtību; “nav konstatēts” — avots teritoriju aptver un ieraksta nav,
+          “nav datu šai teritorijai” — avots to neaptver.
+        </p>
+        <p>
+          Meža dati zemes vienībai:{" "}
+          <a href="https://data.gov.lv/dati/dataset/meza-valsts-registra-meza-dati">
+            VMD Meža valsts reģistrs
+          </a>
+          , CC0 — nogabalu sugas, vecums, augstums un diametrs. Krāja nav
+          reģistra lauks, tā aprēķināta kā šķērslaukums × augstums ×
+          veidskaitlis; cirtes vecums salīdzināts ar{" "}
+          <a href="https://likumi.lv/ta/id/2825-mezu-likums">
+            Meža likuma 9. pantu
+          </a>
+          . Koksne bieži tiek pārdota atsevišķi no zemes.
+        </p>
         <h2>Licences</h2>
         <p>
           Uzņēmumu reģistra, VID, EIS, IUB, CFLA, PTAC, BIS, LAD, LVĢMC, DAP,

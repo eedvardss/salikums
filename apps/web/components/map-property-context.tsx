@@ -22,6 +22,8 @@ import MapPropertyDeals from "./map-property-deals";
 import Select from "./select";
 import MapPropertyCompanies from "./map-property-companies";
 import PlaceAnalysisPanel from "./place-analysis";
+import MapPropertyRisks from "./map-property-risks";
+import MapForestStands from "./map-forest-stands";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 export default function MapPropertyContext({
@@ -282,6 +284,14 @@ export default function MapPropertyContext({
         </p>
       )}
       <MapCadastralDetails state={details} />
+      {(isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(p.reference) && (
+        <MapPropertyRisks
+          key={`risks/${p.kind}/${p.reference}`}
+          point={p.point}
+          kind={isBuilding ? "building" : "parcel"}
+          reference={p.reference}
+        />
+      )}
       <PlaceAnalysisPanel point={p.point} compact hidePropertyFacts condensed />
       {profile.data && <MapCadastralEncumbrances profile={profile.data} />}
       <MapPropertyCompanies
@@ -289,6 +299,12 @@ export default function MapPropertyContext({
         feature={feature}
       />
       {profile.data && <MapCadastralValues profile={profile.data} />}
+      {!isBuilding && /^\d{11}$/.test(p.reference) && (
+        <MapForestStands
+          key={`forest/${p.reference}`}
+          reference={p.reference}
+        />
+      )}
       <MapCadastralTax details={details.data} />
       {!isBuilding && purposes.length > 0 && (
         <details className="map-property-provenance">
