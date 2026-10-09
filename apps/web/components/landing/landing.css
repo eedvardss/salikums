@@ -387,22 +387,10 @@ body:has(.landing-design-prototype) .site-content {
   text-underline-offset: 3px;
 }
 .fl-recent-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 16px;
-  color: var(--fl-muted);
   font-size: 13px;
-}
-.fl-recent-foot p {
-  margin: 0 0 0 auto;
 }
 .fl-recent .fl-msg:focus {
   outline: none;
-}
-.fl-recent .fl-msg a {
-  color: var(--fl-accent-text);
 }
 /* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
 .fl-scroll-frame {

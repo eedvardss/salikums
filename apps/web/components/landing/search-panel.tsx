@@ -17,10 +17,7 @@ import { searchKinds, type SearchHit } from "../use-universal-search";
 import { hitId, resultListId, type LandingSearch } from "./use-landing-search";
 import type { RecentCompany } from "../../lib/recent-companies";
 import { RecentViewTime } from "../recent-companies";
-import {
-  clearRecentCompanies,
-  setRecentCompaniesEnabled,
-} from "../use-recent-companies";
+import { clearRecentCompanies } from "../use-recent-companies";
 
 const statusLabels: Record<string, string> = { inactive: "Neaktīvs" };
 
@@ -331,7 +328,7 @@ export function ResultsBody({ search }: { search: LandingSearch }) {
 
 const recentRowId = (index: number) => `recent-company-${index}`;
 const RECENT_COLLAPSED = 5;
-export type RecentStatus = "" | "cleared" | "off";
+export type RecentStatus = "" | "cleared";
 
 /**
  * Recently viewed companies in the results card while the field is empty:
@@ -357,12 +354,7 @@ export function RecentBody({
     return (
       <div className="fl-results fl-recent">
         <p ref={statusLine} className="fl-msg" role="status" tabIndex={-1}>
-          {status === "cleared"
-            ? "Skatīto uzņēmumu vēsture notīrīta."
-            : "Skatītie uzņēmumi šajā pārlūkā vairs netiks saglabāti."}{" "}
-          {status === "off" && (
-            <Link href="/cookies#recent-companies">Mainīt iestatījumu</Link>
-          )}
+          Skatīto uzņēmumu vēsture notīrīta.
         </p>
       </div>
     );
@@ -415,8 +407,8 @@ export function RecentBody({
           })}
         </ul>
       </SlidingHighlight>
-      <div className="fl-recent-foot">
-        {items.length > RECENT_COLLAPSED && (
+      {items.length > RECENT_COLLAPSED && (
+        <div className="fl-recent-foot">
           <button
             type="button"
             className="fl-link"
@@ -425,21 +417,8 @@ export function RecentBody({
           >
             {expanded ? "Rādīt mazāk" : `Rādīt visus (${items.length})`}
           </button>
-        )}
-        <p>
-          Saraksts glabājas tikai šajā pārlūkā.{" "}
-          <button
-            type="button"
-            className="fl-link"
-            onClick={() => {
-              setRecentCompaniesEnabled(false);
-              onStatus("off");
-            }}
-          >
-            Neglabāt vēsturi
-          </button>
-        </p>
-      </div>
+        </div>
+      )}
     </section>
   );
 }
