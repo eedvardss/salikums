@@ -173,7 +173,8 @@
   height: min(460px, calc(100svh - 470px));
   min-height: 260px;
   margin-top: 10px;
-  padding: 6px 8px 0;
+  padding: 6px 0 0;
+  overflow: hidden;
   border-radius: 28px;
   background: #fff;
   box-shadow:
@@ -181,14 +182,20 @@
     0 1px 2px #0000000a,
     0 16px 48px #00000014;
 }
+/* Rows highlight edge to edge; text keeps its 24px inset. */
 .card :global(.fl-count) {
-  padding: 12px 16px 4px;
+  padding: 12px 24px 4px;
   font-size: 13px;
+}
+.card :global(.fl-msg) {
+  padding-inline: 22px;
+}
+.card :global(.fl-scroll) {
+  border-radius: 0;
 }
 .card :global(.fl-hit) {
   min-height: 62px;
-  padding: 10px 16px;
-  border-radius: 16px;
+  padding: 10px 24px;
 }
 .card :global(.fl-name) {
   font-size: 16px;
