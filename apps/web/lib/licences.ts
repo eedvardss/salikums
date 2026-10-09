@@ -74,16 +74,20 @@ export function statusTone(status: LicenceStatus) {
   return "ended";
 }
 
+/** The date field that belongs to the current status, e.g. granted_on for "active". */
+const statusField = {
+  active: "granted_on",
+  registered: "granted_on",
+  suspended: "suspended_on",
+  cancelled: "cancelled_on",
+  removed: "removed_on",
+  inactive: null,
+} as const;
+
 /** The date that belongs to the current status, e.g. "kopš 14.08.2023.". */
 export function statusDate(item: Licence) {
-  const value = {
-    active: item.granted_on,
-    registered: item.granted_on,
-    suspended: item.suspended_on,
-    cancelled: item.cancelled_on,
-    removed: item.removed_on,
-    inactive: null,
-  }[item.status];
+  const field = statusField[item.status];
+  const value = field && item[field];
   if (!value) return "";
   return item.status === "active" || item.status === "registered"
     ? `kopš ${date(value)}`
@@ -103,9 +107,12 @@ const dateFields = [
 export function licenceFacts(item: Licence, source?: LicenceSource) {
   const labels = source?.labels || {};
   const facts: [string, string][] = [];
+  // The header already shows the status date; do not repeat it as a fact.
+  const shown = statusDate(item) ? statusField[item.status] : null;
   for (const field of dateFields) {
     const value = item[field];
-    if (value) facts.push([labels[field] || field, date(value)]);
+    if (value && field !== shown)
+      facts.push([labels[field] || field, date(value)]);
   }
   if (item.scope) facts.push([labels.scope || "Darbības joma", item.scope]);
   for (const detail of item.details)

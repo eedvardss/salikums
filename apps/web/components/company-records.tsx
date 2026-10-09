@@ -42,8 +42,10 @@ function SourceLine({ source }: { source?: FactSource }) {
   );
 }
 
-function Description({ text }: { text?: string }) {
-  if (!text) return null;
+function Description({ text: raw }: { text?: string }) {
+  if (!raw) return null;
+  // PTAC publishes some descriptions in lower case.
+  const text = raw.charAt(0).toLocaleUpperCase("lv") + raw.slice(1);
   if (text.length <= 220) return <p className={styles.text}>{text}</p>;
   return (
     <details className={styles.more}>

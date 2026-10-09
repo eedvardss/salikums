@@ -910,7 +910,7 @@ body:has(.centrs-dialog[open]) {
   gap: 24px;
   margin-bottom: 7px;
 }
-.registry-entry header h3 {
+.registry-entry header :is(h3, h4) {
   margin: 0;
   max-width: 72ch;
   font-size: 14px;

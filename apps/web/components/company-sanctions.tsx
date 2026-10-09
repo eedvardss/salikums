@@ -30,7 +30,7 @@ function Match({
     <article className="registry-entry">
       <header className={styles.header}>
         <div className={styles.heading}>
-          <h3>{entry.name}</h3>
+          <h4>{entry.name}</h4>
           {/* A UR link names the role in the facts; the company itself needs no line. */}
           {match.strength !== "register_link" && subject.role !== "company" && (
             <p className={styles.subject}>

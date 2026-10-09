@@ -315,6 +315,11 @@ export function MapCadastralTax({
   const owners = tax.owners ?? [];
   const only = owners.length === 1 ? owners[0] : "";
   const natural = tax.natural;
+  // Land and non-residential buildings use one rate for everyone: show one line.
+  const same =
+    natural != null &&
+    natural.min === natural.max &&
+    natural.min === tax.merchant;
   return (
     <section className={base.section} aria-label="Vērtības sastāvs un nodoklis">
       {c.objects.length > 1 && (
@@ -343,24 +348,43 @@ export function MapCadastralTax({
       </h2>
       {tax.merchant != null ? (
         <dl className={styles.rows}>
-          <div
-            className={only === "fiziska persona" ? styles.owner : undefined}
-          >
-            <dt>Fiziska persona</dt>
-            <dd>
-              {natural
-                ? natural.min === natural.max
-                  ? `${money(natural.min)} gadā`
-                  : `${money(natural.min)}–${money(natural.max)} gadā`
-                : "nav aprēķināts"}
-            </dd>
-          </div>
-          <div
-            className={only === "juridiska persona" ? styles.owner : undefined}
-          >
-            <dt>Komersants</dt>
-            <dd>{money(tax.merchant)} gadā</dd>
-          </div>
+          {same ? (
+            <div
+              className={
+                only === "fiziska persona" || only === "juridiska persona"
+                  ? styles.owner
+                  : undefined
+              }
+            >
+              <dt>Fiziska persona un komersants</dt>
+              <dd>{money(tax.merchant)} gadā</dd>
+            </div>
+          ) : (
+            <>
+              <div
+                className={
+                  only === "fiziska persona" ? styles.owner : undefined
+                }
+              >
+                <dt>Fiziska persona</dt>
+                <dd>
+                  {natural
+                    ? natural.min === natural.max
+                      ? `${money(natural.min)} gadā`
+                      : `${money(natural.min)}–${money(natural.max)} gadā`
+                    : "nav aprēķināts"}
+                </dd>
+              </div>
+              <div
+                className={
+                  only === "juridiska persona" ? styles.owner : undefined
+                }
+              >
+                <dt>Komersants</dt>
+                <dd>{money(tax.merchant)} gadā</dd>
+              </div>
+            </>
+          )}
         </dl>
       ) : null}
       {tax.reason && TAX_REASONS[tax.reason] && (
