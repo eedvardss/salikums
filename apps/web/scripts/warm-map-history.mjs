@@ -122,8 +122,7 @@ async function worker() {
       if (attempt === 2) {
         failed++;
         if (failures.length < 10) failures.push(`${tile.path} (${reason})`);
-      }
-      else
+      } else
         await new Promise((resolve) =>
           setTimeout(resolve, 1000 * 3 ** attempt),
         );
