@@ -23,7 +23,13 @@ import {
   type MobilityMetadata,
 } from "@/lib/map-mobility";
 import { RIGA_NOISE_KINDS, RIGA_NOISE_SOURCES } from "@/lib/map-noise";
+import {
+  GEORIGA_PAGES,
+  type BuildingModel,
+  type Buildings3dStatus,
+} from "@/lib/map-georiga-3d";
 import type { RealityStatus } from "@/lib/map-reality";
+import styles from "./map-buildings-3d.module.css";
 import type { VectorLayer } from "@/lib/map-vector-overlays";
 
 export type Overlays = Partial<Record<string, boolean>>;
@@ -42,6 +48,35 @@ const REALITY_STATUS: Record<RealityStatus, string> = {
   loading: "Ielādē 3D fotomodeli…",
   ready: "3D fotomodelis · GEO RĪGA",
   error: "3D fotomodelis nav pieejams — rāda vienkāršotas ēkas",
+};
+const MODEL_STATUS: Record<
+  Exclude<BuildingModel, "auto">,
+  Record<Buildings3dStatus, string>
+> = {
+  lod2: {
+    off: "",
+    zoom: "Ēkas 3D (LOD2) · tuvini karti",
+    outside: "Ārpus Rīgas rāda vienkāršotas 3D ēkas",
+    loading: "Ielādē GEO RĪGA LOD2 ēkas…",
+    ready: "Ēkas 3D (LOD2) · GEO RĪGA · klikšķis uz ēkas rāda augstumu",
+    error: "LOD2 ēkas nav pieejamas — rāda vienkāršotas ēkas",
+    missing:
+      "LOD2 ēku modelis šajā serverī vēl nav sagatavots — rāda vienkāršotas ēkas",
+  },
+  lod1: {
+    off: "",
+    zoom: "Ēkas 3D (LOD1) · tuvini karti",
+    outside: "Ārpus Rīgas rāda vienkāršotas 3D ēkas",
+    loading: "Ielādē GEO RĪGA LOD1 ēkas…",
+    ready: "Ēkas 3D (LOD1) · GEO RĪGA · klikšķis uz ēkas rāda augstumu",
+    error: "LOD1 ēkas nav pieejamas — rāda vienkāršotas ēkas",
+    missing:
+      "LOD1 ēku modelis šajā serverī vēl nav sagatavots — rāda vienkāršotas ēkas",
+  },
+};
+const MODEL_INFO: Record<Exclude<BuildingModel, "auto">, string> = {
+  lod2: "Rīgas apkaimju LOD2 modeļi: ēku apjomi ar jumtu formām. Vēsturiskajam centram, tā aizsardzības zonai un 13 apbūves teritorijām no 2022. gada, pārējai pilsētai no LĢIA 2021. gada aerolāzerskenēšanas. Kartē ēkas novietotas uz plakanas zemes; augstumi un laukumi popupā aprēķināti no modeļa ģeometrijas. Tuvāk par mērogu ~1:20 000 parādās vienkāršoti bloki, pietuvinot — jumti.",
+  lod1: "Rīgas LOD1 modelis: ēku kontūras ar plakanu jumtu maksimālajā augstumā (publicētais BLDGHEIGHT), no LĢIA 2021. gada aerolāzerskenēšanas. Vieglāks par LOD2; ēkas novietotas uz plakanas zemes.",
 };
 const FOREST_VECTOR_DESCRIPTION =
   "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju.";
@@ -210,6 +245,9 @@ export default function MapLayerPanel({
   query,
   error,
   realityStatus,
+  buildingModel,
+  buildingsStatus,
+  onBuildingModelChange,
   priceControl,
   data,
   canClear,
@@ -232,6 +270,9 @@ export default function MapLayerPanel({
   query: string;
   error: string;
   realityStatus: RealityStatus;
+  buildingModel: BuildingModel;
+  buildingsStatus: Buildings3dStatus;
+  onBuildingModelChange: (model: BuildingModel) => void;
   priceControl: ReactNode;
   data: LayerData;
   canClear: boolean;
@@ -274,7 +315,7 @@ export default function MapLayerPanel({
               <MapLayerIcon kind="photo" /> Foto karte
             </button>
           </MapHoverSurface>
-          {photo && buildings3d && (
+          {photo && buildings3d && buildingModel === "auto" && (
             <>
               <p className="map-reality-status" role="status">
                 {REALITY_STATUS[realityStatus]}
@@ -339,8 +380,75 @@ export default function MapLayerPanel({
               onChange={(e) => onBuildings3dChange(e.target.checked)}
             />
             <MapLayerIcon kind="buildings3d" />
-            <span>{photo ? "3D fotomodelis" : "3D ēkas"}</span>
+            <span>
+              {photo && buildingModel === "auto" ? "3D fotomodelis" : "3D ēkas"}
+            </span>
           </label>
+          {buildings3d && (
+            <fieldset className={styles.models}>
+              <legend>3D ēku modelis</legend>
+              {(
+                [
+                  [
+                    "auto",
+                    photo ? "Fotomodelis" : "Vienkāršotas ēkas",
+                    photo
+                      ? "GEO RĪGA realitātes modelis; citur vienkāršotas ēkas"
+                      : "OpenStreetMap kontūras visā kartē",
+                  ],
+                  ["lod2", "Ēkas 3D (LOD2)", "Jumtu formas · Rīga · GEO RĪGA"],
+                  [
+                    "lod1",
+                    "Ēkas 3D (LOD1)",
+                    "Bloki ar augstumiem · Rīga · GEO RĪGA",
+                  ],
+                ] as [BuildingModel, string, string][]
+              ).map(([value, label, hint]) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="building-model"
+                    value={value}
+                    checked={buildingModel === value}
+                    onChange={() => onBuildingModelChange(value)}
+                  />
+                  <span>
+                    {label}
+                    <small>{hint}</small>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
+          )}
+          {buildings3d && buildingModel !== "auto" && (
+            <>
+              <p className="map-reality-status" role="status">
+                {MODEL_STATUS[buildingModel][buildingsStatus]}
+              </p>
+              <MapInfoItem
+                title={`Ēkas 3D (${buildingModel.toUpperCase()}) · avots`}
+                order={11}
+              >
+                <p>{MODEL_INFO[buildingModel]}</p>
+                <a
+                  href={GEORIGA_PAGES[buildingModel]}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  GEO RĪGA · Rīgas valstspilsētas pašvaldība
+                </a>
+                <p>
+                  <a
+                    href="https://creativecommons.org/licenses/by/4.0/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    CC BY 4.0
+                  </a>
+                </p>
+              </MapInfoItem>
+            </>
+          )}
           <h3>Kadastrs</h3>
           <label>
             <input

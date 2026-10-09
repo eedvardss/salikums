@@ -62,6 +62,15 @@ export default function MapSourcesPanel({
         — zemes vienību un ēku slāņi, CC BY 4.0. Objekta panelī norādīta
         ieraksta versija; dati var būt senāki par pašreizējo situāciju.
       </p>
+      <p>
+        <a href="https://georiga.eu/atvertie-dati/" {...external}>
+          GEO RĪGA
+        </a>{" "}
+        — Rīgas 3D realitātes modelis, ēku LOD2 un LOD1 modeļi (2021.–2022. g.
+        aerolāzerskenēšana) un digitālais reljefa modelis (2022. g. augusts), CC
+        BY 4.0. Ēkas novietotas uz plakanas zemes; augstumi ir modeļa, nevis
+        kadastra dati.
+      </p>
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
       <Link href="/privacy">Privātums</Link>

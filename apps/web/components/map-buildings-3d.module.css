@@ -1,0 +1,72 @@
+.popup {
+  padding: 6px 14px 4px 4px;
+  display: grid;
+  gap: 6px;
+  font-family: inherit;
+  min-width: 0;
+}
+.popup > span {
+  font-size: 12px;
+  color: #606b66;
+}
+.popup strong {
+  font-size: 22px;
+  line-height: 1.2;
+  color: #243d34;
+}
+.popup dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 2px 0;
+  font-size: 12.5px;
+}
+.popup dt {
+  color: #606b66;
+}
+.popup dd {
+  margin: 0;
+  color: #1f2b26;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.popup small {
+  font-size: 11px;
+  line-height: 1.4;
+  color: #7b807d;
+}
+.popup a {
+  color: #2e6b55;
+}
+.models {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 6px 26px;
+  border: 0;
+  padding: 0;
+}
+.models legend {
+  font-size: 12px;
+  color: #686d69;
+  padding: 0;
+  margin-bottom: 2px;
+}
+.models label {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13.5px;
+  padding: 4px 0;
+  cursor: pointer;
+}
+.models input {
+  accent-color: #376e5b;
+  flex: none;
+  margin: 0;
+  translate: 0 2px;
+}
+.models small {
+  display: block;
+  font-size: 11.5px;
+  color: #7b807d;
+}

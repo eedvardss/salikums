@@ -18,6 +18,7 @@ import { INTERNET_LAYERS } from "./map-internet";
 import { COMMUNITY_LAYERS } from "./map-community";
 import { MOBILITY_LAYERS } from "./map-mobility";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
+import { elevationFact, RELIEF_KIND, RELIEF_LAYERS } from "./map-georiga-3d";
 
 export type MapLayer = {
   label: string;
@@ -44,6 +45,7 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...PROPERTY_OVERLAYS,
   ...MOBILITY_LAYERS,
   ...COMMUNITY_LAYERS,
+  ...RELIEF_LAYERS,
   internetCoverage: INTERNET_LAYERS.internetCoverage,
   heatTariffs: {
     type: "geojson",
@@ -83,6 +85,7 @@ export function inspectMapLayer(
         throw new Error("Ātruma datus pašlaik neizdevās pārbaudīt.");
       return response.json();
     });
+  if (kind === RELIEF_KIND) return inspectRelief(lng, lat, signal);
   if (kind in MAP_OVERLAYS)
     return inspectOverlay(kind as MapOverlayKind, lng, lat, signal);
   if (kind in NATURE_OVERLAYS)
@@ -90,4 +93,35 @@ export function inspectMapLayer(
   if (kind in MAP_ENVIRONMENT)
     return inspectEnvironment(kind as EnvironmentLayerKind, lng, lat, signal);
   return Promise.reject(new Error("Šim slānim nav punkta vaicājuma"));
+}
+
+/** Ground height from the GEO RĪGA terrain model; nothing outside its sheets. */
+async function inspectRelief(
+  lng: number,
+  lat: number,
+  signal: AbortSignal,
+): Promise<OverlayInspection> {
+  const response = await fetch(
+    `/api/v1/map/georiga-3d/dtm/elevation?lng=${lng.toFixed(7)}&lat=${lat.toFixed(7)}`,
+    { signal },
+  );
+  if (response.status === 404) return { items: [], limited: false };
+  if (!response.ok) throw new Error("Reljefa augstumu neizdevās iegūt.");
+  const value = (await response.json()) as { elevation?: number };
+  const facts = elevationFact(value.elevation);
+  return {
+    items: facts.length
+      ? [
+          {
+            id: `relief-${lng.toFixed(5)}-${lat.toFixed(5)}`,
+            title: "Reljefs · GEO RĪGA DTM",
+            facts: [
+              ...facts,
+              { label: "Uzmērīts", value: "2022. g. augusts (1 m režģis)" },
+            ],
+          },
+        ]
+      : [],
+    limited: false,
+  };
 }
