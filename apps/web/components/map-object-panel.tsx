@@ -4,12 +4,14 @@ import { History, X } from "lucide-react";
 import MapPropertyContext from "./map-property-context";
 import MapMobilityInfo from "./map-mobility-info";
 import { MapCommunitySource } from "./map-community-legend";
+import { MapGeorigaSource } from "./map-georiga-legend";
 import MapTransitResults from "./map-transit-results";
 import { MapInfoFooter, MapInfoItem } from "./map-info";
 import type { LayerData } from "./map-layer-panel";
 import { MAP_LAYERS, MAP_LAYER_KINDS } from "@/lib/map-catalog";
 import type { LayerInspections } from "@/lib/map-click";
 import { isCommunityLayer } from "@/lib/map-community";
+import { isGeorigaLayer } from "@/lib/map-georiga";
 import { isMobilityLayer } from "@/lib/map-mobility";
 import { isParcelLayer } from "@/lib/map-parcel-lockers";
 import { MapParcelSource } from "./map-parcel-lockers";
@@ -67,6 +69,7 @@ export function MapPlacePanel({
 function linkLabel(kind: string) {
   if (kind === "publicTransport") return "Atvērt kustības sarakstu ↗";
   if (isParcelLayer(kind)) return "Pārvadātāja vietne ↗";
+  if (isGeorigaLayer(kind)) return "Vairāk informācijas ↗";
   return isMobilityLayer(kind)
     ? "Atvērt OpenStreetMap ↗"
     : "Atvērt dokumentu ↗";
@@ -155,6 +158,12 @@ function LayerResult({
         <MapInfoItem title={`${layer.label} · avoti un aktualitāte`} order={70}>
           <p>{layer.description}</p>
           <MapParcelSource metadata={data.parcelMetadata} />
+        </MapInfoItem>
+      )}
+      {isGeorigaLayer(kind) && (
+        <MapInfoItem title={`${layer.label} · avots un aktualitāte`} order={70}>
+          <p>{layer.description}</p>
+          <MapGeorigaSource kind={kind} metadata={data.vectorMetadata[kind]} />
         </MapInfoItem>
       )}
       {kind === "heatTariffs" && (

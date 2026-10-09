@@ -187,6 +187,7 @@ export default function MapExplorer() {
     parcelMetadata: points.parcelMetadata,
     vectorOverlays: vector.installed,
     vectorMetadata: vector.metadata,
+    vectorChecked: vector.checked,
   };
 
   function saveView() {
@@ -299,7 +300,13 @@ export default function MapExplorer() {
           kind,
           event.point,
         ) ?? [event.lngLat.lng, event.lngLat.lat];
-        requests[kind] = inspectMapLayer(kind, lng, lat, abort.signal);
+        requests[kind] = inspectMapLayer(
+          kind,
+          lng,
+          lat,
+          abort.signal,
+          m.getZoom(),
+        );
       }
       const failed = await settleMapSources(
         requests,

@@ -1,0 +1,60 @@
+/* GEO RĪGA legends: compact wrapping swatches under the layer row. */
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.legend i {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+}
+
+/* Municipal facts in the parcel/building panel. */
+.facts {
+  margin-top: 4px;
+}
+.facts > summary {
+  cursor: pointer;
+  padding: 8px 0;
+  font-size: 13px;
+}
+.facts > summary small {
+  margin-left: 6px;
+  font-size: 11px;
+  color: var(--muted, #8a8274);
+}
+.record {
+  margin: 6px 0 12px;
+}
+.record h4 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.record dl {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 4px 10px;
+  margin: 0;
+  font-size: 12px;
+}
+.record dt {
+  color: var(--muted, #7b776d);
+}
+.record dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

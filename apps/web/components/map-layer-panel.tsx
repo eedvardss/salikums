@@ -8,6 +8,11 @@ import MapNoiseControl from "./map-noise-control";
 import MapMobilityInfo from "./map-mobility-info";
 import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
 import { MapParcelLegend, MapParcelSource } from "./map-parcel-lockers";
+import {
+  MapGeorigaLegend,
+  MapGeorigaNoiseControl,
+  MapGeorigaSource,
+} from "./map-georiga-legend";
 import { MapInfoFooter, MapInfoItem, MapInfoProvider } from "./map-info";
 import {
   MAP_LAYERS,
@@ -15,6 +20,11 @@ import {
   MAP_LAYER_KINDS,
 } from "@/lib/map-catalog";
 import { isCommunityLayer, type CommunityMetadata } from "@/lib/map-community";
+import {
+  GEORIGA_NOISE,
+  GEORIGA_NOISE_KINDS,
+  isGeorigaLayer,
+} from "@/lib/map-georiga";
 import { PHOTO_MAP } from "@/lib/map-imagery";
 import { isParcelLayer, type ParcelMetadata } from "@/lib/map-parcel-lockers";
 import { INTERNET_KINDS } from "@/lib/map-internet";
@@ -36,6 +46,8 @@ export type LayerData = {
   parcelMetadata?: ParcelMetadata;
   vectorOverlays: Set<string>;
   vectorMetadata: Record<string, VectorLayer>;
+  /** Every local vector manifest has answered (available or not). */
+  vectorChecked?: boolean;
 };
 
 const REALITY_STATUS: Record<RealityStatus, string> = {
@@ -51,11 +63,14 @@ const FOREST_VECTOR_DESCRIPTION =
 const RIGA_CENTER: [number, number] = [24.12, 56.96];
 const PRICE_SEARCH_TEXT = "cenu karte darījumu cenas price";
 const NOISE_SEARCH_TEXT = `${RIGA_NOISE_SOURCES.map((source) => source.label).join(" ")} nakts diennakts troksnis`;
+const GEORIGA_NOISE_SEARCH_TEXT = `troksnis citi periodi ${GEORIGA_NOISE.map((item) => item.label).join(" ")} GEO RĪGA`;
+const GEORIGA_NOISE_ENTRY = GEORIGA_NOISE[0].kind;
 
 const lower = (text: string) => text.toLocaleLowerCase("lv");
 /** Riga noise and internet variants are chosen inside their one control. */
 const listed = (kind: string) =>
   (!RIGA_NOISE_KINDS.some((noise) => noise === kind) || kind === "noiseRiga") &&
+  (!GEORIGA_NOISE_KINDS.includes(kind) || kind === GEORIGA_NOISE_ENTRY) &&
   (!INTERNET_KINDS.some((item) => item === kind) ||
     kind === "internetCoverage");
 
@@ -94,6 +109,7 @@ function LayerOption({
   const parcel = isParcelLayer(kind);
   const mobilityMetadata = data.mobilityMetadata[kind];
   const forestVector = kind === "forestStands" && data.vectorOverlays.has(kind);
+  const riga = isGeorigaLayer(kind);
   return (
     <div className="map-layer-option">
       <label>
@@ -150,6 +166,14 @@ function LayerOption({
         />
       )}
       {parcel && on && <MapParcelLegend metadata={data.parcelMetadata} />}
+      {riga && on && (
+        <MapGeorigaLegend
+          kind={kind}
+          metadata={data.vectorMetadata[kind]}
+          checked={!!data.vectorChecked}
+          map={map}
+        />
+      )}
       {kind === "heatTariffs" && on && (
         <div
           className="map-tariff-legend"
@@ -179,6 +203,12 @@ function LayerOption({
             <MapMobilityInfo kind={kind} metadata={mobilityMetadata} />
           )}
           {parcel && <MapParcelSource metadata={data.parcelMetadata} />}
+          {riga && (
+            <MapGeorigaSource
+              kind={kind}
+              metadata={data.vectorMetadata[kind]}
+            />
+          )}
           {layer.legendUrl &&
             !forestVector &&
             (layer.group !== "Teritorijas plānojums" || zoom >= 13) && (
@@ -190,7 +220,7 @@ function LayerOption({
                 />
               </div>
             )}
-          {!mobility && !community && !parcel && (
+          {!mobility && !community && !parcel && !riga && (
             <a
               href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}
               target="_blank"
@@ -381,7 +411,7 @@ export default function MapLayerPanel({
                 listed(kind) &&
                 MAP_LAYERS[kind].group === group &&
                 lower(
-                  `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? NOISE_SEARCH_TEXT : ""}`,
+                  `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? NOISE_SEARCH_TEXT : ""} ${kind === GEORIGA_NOISE_ENTRY ? GEORIGA_NOISE_SEARCH_TEXT : ""} ${isGeorigaLayer(kind) ? "Rīga GEO RĪGA" : ""}`,
                 ).includes(search),
             );
             if (!matching.length) return null;
@@ -394,6 +424,16 @@ export default function MapLayerPanel({
                       key={kind}
                       layers={overlays}
                       onChange={(next) => onOverlaysChange(next, false)}
+                    />
+                  ) : kind === GEORIGA_NOISE_ENTRY ? (
+                    <MapGeorigaNoiseControl
+                      key={kind}
+                      layers={overlays}
+                      metadata={data.vectorMetadata}
+                      checked={!!data.vectorChecked}
+                      zoom={zoom}
+                      map={map}
+                      onChange={(next) => onOverlaysChange(next)}
                     />
                   ) : kind === "noiseRiga" ? (
                     <MapNoiseControl

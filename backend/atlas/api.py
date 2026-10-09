@@ -25,6 +25,7 @@ from . import (
     map_context_tiles,
     map_environment,
     map_gateway,
+    map_georiga,
     map_internet,
     map_market,
     map_mobility,
@@ -106,6 +107,7 @@ for module in (
     map_internet,
     map_planning,
     map_gateway,
+    map_georiga,
     company_web_publication,
 ):
     app.include_router(module.router)
