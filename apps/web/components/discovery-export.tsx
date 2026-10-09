@@ -20,7 +20,8 @@ type ExportState =
 
 class ExportFailure extends Error {}
 
-function save(blob: Blob, filename: string) {
+/** Saves a downloaded file through a temporary object URL. */
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -99,7 +100,7 @@ export function useDiscoveryExport({
       // A dropped stream ends early; every company is at least one line.
       if (known && lines - 1 < header)
         throw new ExportFailure("CSV lejupielāde pārtrūka. Mēģini vēlreiz.");
-      save(new Blob(parts, { type: "text/csv;charset=utf-8" }), filename);
+      saveBlob(new Blob(parts, { type: "text/csv;charset=utf-8" }), filename);
       setState({ kind: "done", rows: known ? header : lines - 1 });
     } catch (error) {
       if (abort.signal.aborted) return;

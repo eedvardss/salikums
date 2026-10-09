@@ -294,7 +294,9 @@ export default function CompanyDiscovery() {
   }, [pending, invalid, optionsError, paged.loadMore]);
   return (
     <main id="main" className="browse-page">
-      <BrowseHeader title="Uzņēmumi" />
+      <BrowseHeader title="Uzņēmumi">
+        <Link href="/screening">Pārbaudīt sarakstu (līdz 50)</Link>
+      </BrowseHeader>
       <form
         ref={form}
         className="discovery-form"
