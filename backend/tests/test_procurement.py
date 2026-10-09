@@ -168,7 +168,7 @@ class ProcurementIntegrationTest(unittest.TestCase):
                     c.registration_number AS company_number, c.name AS company_name,
                     buyer.registration_number AS buyer_number, buyer.name AS buyer_name,
                     supplier.registration_number AS supplier_number, supplier.name AS supplier_name
-            """ + module._FROM + " WHERE r.table_name='eis_contracts' AND r.company_number=:company AND " + module._ASSOCIATION), {"company": company}).mappings().all()
+            """ + module.FROM + " WHERE r.table_name='eis_contracts' AND r.company_number=:company AND " + module.ASSOCIATION), {"company": company}).mappings().all()
         return rows
 
     def test_three_representative_companies_have_complete_stable_pagination(self):
