@@ -355,6 +355,55 @@ body:has(.landing-design-prototype) .site-content {
   row-gap: 1px;
   color: var(--fl-ink);
 }
+/* Recently viewed companies, in the results card while the field is empty. */
+.fl-recent {
+  height: auto;
+}
+.fl-recent ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.fl-recent-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.fl-recent-head h2 {
+  margin: 0;
+  font: inherit;
+}
+.fl-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fl-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.fl-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fl-recent-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  color: var(--fl-muted);
+  font-size: 13px;
+}
+.fl-recent-foot p {
+  margin: 0 0 0 auto;
+}
+.fl-recent .fl-msg:focus {
+  outline: none;
+}
+.fl-recent .fl-msg a {
+  color: var(--fl-accent-text);
+}
 /* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
 .fl-scroll-frame {
   position: relative;

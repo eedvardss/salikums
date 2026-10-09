@@ -173,7 +173,6 @@
   height: min(460px, calc(100svh - 470px));
   min-height: 260px;
   margin-top: 10px;
-  padding: 6px 0 0;
   overflow: hidden;
   border-radius: 28px;
   background: #fff;
@@ -181,6 +180,37 @@
     0 0 0 0.5px #0000000f,
     0 1px 2px #0000000a,
     0 16px 48px #00000014;
+}
+/* One card holds recent companies or results; its height animates between
+   the measured recent list and the fixed results height. */
+.card[data-animate] {
+  transition:
+    height 420ms var(--ap-spring),
+    min-height 420ms var(--ap-spring);
+}
+.card[data-view="recent"] {
+  min-height: 0;
+}
+.cardInner {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  padding-top: 6px;
+}
+.card[data-view="recent"] .cardInner {
+  height: auto;
+}
+/* Typing from the recent card keeps the field in place (no lift), so the
+   results card gives up the height the lift would have freed. */
+.main[data-anchored] .card[data-view="results"] {
+  height: min(
+    460px,
+    calc(100svh - 470px - (clamp(28px, 17svh, 190px) - clamp(20px, 5svh, 56px)))
+  );
+}
+.card :global(.fl-recent-foot) {
+  padding: 8px 24px 16px;
 }
 /* Rows highlight edge to edge; text keeps its 24px inset. */
 .card :global(.fl-count) {
@@ -360,6 +390,13 @@
   .card {
     height: calc(100svh - 360px);
     border-radius: 24px;
+  }
+  .main[data-anchored] .card[data-view="results"] {
+    height: calc(100svh - 376px);
+  }
+  /* Below the quick links, so appearing after hydration shifts nothing. */
+  .reveal[data-view="recent"] {
+    order: 1;
   }
   .footer {
     padding: 14px 16px 18px;

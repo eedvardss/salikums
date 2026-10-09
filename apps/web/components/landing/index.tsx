@@ -1,23 +1,53 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Menu, X } from "lucide-react";
-import { RecentCompanyList } from "../recent-companies";
-import { ResultsBody, SearchField } from "./search-panel";
+import { useRecentCompanies } from "../use-recent-companies";
+import {
+  RecentBody,
+  ResultsBody,
+  SearchField,
+  type RecentStatus,
+} from "./search-panel";
 import { Segmented, useReveal } from "./segmented";
 import { useLandingSearch } from "./use-landing-search";
 import "./landing.css";
 import styles from "./landing.module.css";
 
 const MAP_HREF = "/map";
+/** Matches the results card's max height in landing.module.css. */
+const RESULTS_MAX_HEIGHT = 460;
 
 /** Homepage: warm white canvas, one search field and the main sections. */
 export default function Landing() {
   const root = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState(false);
   const search = useLandingSearch();
-  const { mounted, shown } = useReveal(!!search.trimmed);
+  const typing = !!search.trimmed;
+  const { mounted, shown } = useReveal(typing);
+  const recent = useRecentCompanies();
+  const [recentStatus, setRecentStatus] = useState<RecentStatus>("");
+  const recentItems = recent?.items ?? [];
+  // One card under the search: recently viewed companies while the field is
+  // empty, results while typing. Its content swaps in place.
+  const showRecent = !typing && (recentItems.length > 0 || !!recentStatus);
+  const view = showRecent ? "recent" : "results";
+  // Typing from the recent card keeps the field where it is; only an empty
+  // homepage lifts the search toward the top.
+  const [anchored, setAnchored] = useState(false);
+  const recentWasShown = useRef(false);
+  useEffect(() => {
+    if (!typing) setAnchored(false);
+    else {
+      if (recentWasShown.current) setAnchored(true);
+      setRecentStatus("");
+    }
+  }, [typing]);
+  useEffect(() => {
+    recentWasShown.current = showRecent;
+  });
+  const card = useCardHeight(view, anchored);
 
   useEffect(() => {
     if (!menu) return;
@@ -83,7 +113,12 @@ export default function Landing() {
             <Link href="/procurement">Iepirkumi</Link>
           </nav>
         </header>
-        <main className={styles.main} id="main" data-open={shown || undefined}>
+        <main
+          className={styles.main}
+          id="main"
+          data-open={(shown && !anchored) || undefined}
+          data-anchored={anchored || undefined}
+        >
           <h1 className={styles.title}>
             Latvijas dati. <span>Atvērti un skaidri.</span>
           </h1>
@@ -95,12 +130,29 @@ export default function Landing() {
           </div>
           <div
             className={`${styles.reveal} ap-reveal`}
-            data-shown={shown || undefined}
+            data-shown={shown || showRecent || undefined}
+            data-view={view}
           >
             <div>
-              {mounted && (
-                <div className={styles.card}>
-                  <ResultsBody search={search} />
+              {(mounted || showRecent) && (
+                <div
+                  ref={card.outer}
+                  className={styles.card}
+                  data-view={view}
+                  data-animate={card.animate || undefined}
+                  style={card.style}
+                >
+                  <div ref={card.inner} className={styles.cardInner}>
+                    {view === "recent" ? (
+                      <RecentBody
+                        items={recentItems}
+                        status={recentStatus}
+                        onStatus={setRecentStatus}
+                      />
+                    ) : (
+                      <ResultsBody search={search} />
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -130,8 +182,6 @@ export default function Landing() {
               </Link>
             </nav>
           )}
-          {/* After the quick links, so appearing on hydration shifts nothing above it. */}
-          {!mounted && <RecentCompanyList />}
         </main>
         <div className={styles.footer}>
           <footer className="lp-footer">
@@ -147,4 +197,47 @@ export default function Landing() {
       </div>
     </div>
   );
+}
+
+/**
+ * The card's height follows its content in the recent view and the fixed
+ * results height otherwise, and animates between the two: CSS cannot
+ * transition to `auto`, so the recent content is measured.
+ */
+function useCardHeight(view: "recent" | "results", anchored: boolean) {
+  const outer = useRef<HTMLDivElement>(null);
+  const inner = useRef<HTMLDivElement>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  // Typing from the recent card never makes the card shorter than it was.
+  const recentHeight = useRef(0);
+  // The first size is applied directly; later changes animate.
+  const [animate, setAnimate] = useState(false);
+  useLayoutEffect(() => {
+    if (view !== "recent") return setHeight(null);
+    const content = inner.current;
+    if (!content) return;
+    const measure = () => {
+      recentHeight.current = content.offsetHeight;
+      setHeight(content.offsetHeight);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [view]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setAnimate(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return {
+    outer,
+    inner,
+    style:
+      height != null
+        ? { height }
+        : anchored && recentHeight.current
+          ? { minHeight: Math.min(RESULTS_MAX_HEIGHT, recentHeight.current) }
+          : undefined,
+    animate,
+  };
 }

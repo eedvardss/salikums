@@ -1,9 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
-import { ChevronRight } from "lucide-react";
-import { splitCompanyTitle } from "@/lib/company-title";
+import { useRef, useState } from "react";
 import { number, plural } from "@/lib/format";
 import { recentViewLabel, type RecentCompany } from "@/lib/recent-companies";
 import {
@@ -12,9 +9,6 @@ import {
   useRecentCompanies,
 } from "./use-recent-companies";
 import styles from "./recent-companies.module.css";
-
-const settingsHref = "/cookies#recent-companies";
-const collapsedCount = 5;
 
 /** `<time>` with the short Latvian last-view label. */
 export function RecentViewTime({
@@ -34,109 +28,6 @@ export function RecentViewTime({
     >
       {recentViewLabel(item.viewedAt, now)}
     </time>
-  );
-}
-
-/** Focus the status line that replaces the controls, so focus is not lost. */
-function useStatusFocus(status: string) {
-  const ref = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (status) ref.current?.focus({ preventScroll: true });
-  }, [status]);
-  return ref;
-}
-
-/** Homepage list: shown while the search field is empty. */
-export function RecentCompanyList() {
-  const recent = useRecentCompanies();
-  const [expanded, setExpanded] = useState(false);
-  const [status, setStatus] = useState<"" | "cleared" | "off">("");
-  const statusRef = useStatusFocus(status);
-  if (status)
-    return (
-      <section className={styles.panel} aria-label="Nesen skatītie uzņēmumi">
-        <p
-          ref={statusRef}
-          className={styles.status}
-          role="status"
-          tabIndex={-1}
-        >
-          {status === "cleared"
-            ? "Skatīto uzņēmumu vēsture notīrīta."
-            : "Skatītie uzņēmumi šajā pārlūkā vairs netiks saglabāti."}{" "}
-          {status === "off" && (
-            <Link href={settingsHref}>Mainīt iestatījumu</Link>
-          )}
-        </p>
-      </section>
-    );
-  if (!recent?.items.length) return null;
-  const now = Date.now();
-  const items = expanded ? recent.items : recent.items.slice(0, collapsedCount);
-  const hidden = recent.items.length - items.length;
-  return (
-    <section className={styles.panel} aria-labelledby="recent-companies-title">
-      <div className={styles.head}>
-        <h2 id="recent-companies-title">Nesen skatītie uzņēmumi</h2>
-        <button
-          type="button"
-          onClick={() => {
-            clearRecentCompanies();
-            setStatus("cleared");
-          }}
-        >
-          Notīrīt vēsturi
-        </button>
-      </div>
-      <ul className={styles.list}>
-        {items.map((item) => {
-          const { name, form } = splitCompanyTitle(item.name);
-          return (
-            <li key={item.id}>
-              <Link href={`/company/${encodeURIComponent(item.id)}`}>
-                <span className={styles.name} title={item.name}>
-                  {name}
-                </span>
-                <span className={styles.meta}>
-                  {form ? `${form} · ` : ""}
-                  {item.id}
-                </span>
-                <RecentViewTime item={item} now={now} className={styles.time} />
-                <ChevronRight
-                  className={styles.chevron}
-                  size={18}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <div className={styles.foot}>
-        {(hidden > 0 || expanded) && (
-          <button
-            type="button"
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
-          >
-            {expanded ? "Rādīt mazāk" : `Rādīt visus (${recent.items.length})`}
-          </button>
-        )}
-        <p>
-          Saraksts glabājas tikai šajā pārlūkā.{" "}
-          <button
-            type="button"
-            onClick={() => {
-              setRecentCompaniesEnabled(false);
-              setStatus("off");
-            }}
-          >
-            Neglabāt vēsturi
-          </button>
-        </p>
-      </div>
-    </section>
   );
 }
 
