@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { MapInfoItem } from "./map-info";
 import { formatDate } from "@/lib/map-format";
+import { plural } from "@/lib/format";
 import Select from "./select";
 import {
   objectFacts,
@@ -110,7 +111,7 @@ export default function MapPropertyDeals({
               </p>
               <p className={base.meta}>
                 {median.label} · {median.count}{" "}
-                {median.count === 1 ? "darījums" : "darījumi"} ar vienu veselu
+                {plural(median.count, "darījums", "darījumi")} ar vienu veselu
                 objektu
               </p>
             </>

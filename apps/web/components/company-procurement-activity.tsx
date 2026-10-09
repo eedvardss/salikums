@@ -162,7 +162,12 @@ export default function CompanyProcurementActivity({
                         {row.company.name}
                       </Link>
                       <span>
-                        {number(row.shared_procurements)} kopīgi iepirkumi
+                        {number(row.shared_procurements)}{" "}
+                        {plural(
+                          row.shared_procurements,
+                          "kopīgs iepirkums",
+                          "kopīgi iepirkumi",
+                        )}
                       </span>
                     </li>
                   ))}
@@ -203,13 +208,15 @@ export default function CompanyProcurementActivity({
                       : row.year
                         ? ` · ${row.year}`
                         : ""}
-                    {row.lots > 1 ? ` · ${number(row.lots)} daļas` : ""}
+                    {row.lots > 1
+                      ? ` · ${number(row.lots)} ${plural(row.lots, "daļa", "daļas")}`
+                      : ""}
                   </small>
                 </div>
                 <span className={styles.outcome} data-won={row.won_lots > 0}>
                   {row.won_lots > 0
                     ? row.lots > 1
-                      ? `Līgums ${number(row.won_lots)} daļām`
+                      ? `Līgums ${number(row.won_lots)} ${plural(row.won_lots, "daļai", "daļām")}`
                       : "Līgums noslēgts"
                     : "Līgums nav atrasts"}
                 </span>

@@ -133,8 +133,9 @@ export default async function SourcesPage() {
           maksājumu avots neidentificē katra izpildītāja saņemto summu. Konkrētā
           datne, licence un kopijas datums norādīti attiecīgajā skatā.
         </p>
+        <h2>Iepirkumi</h2>
         <p>
-          Iepirkumi: VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}
+          VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}
           <a href="https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa">
             rezultāti
           </a>

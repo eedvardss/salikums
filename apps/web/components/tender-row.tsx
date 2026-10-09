@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { date, number } from "@/lib/format";
+import { date, number, plural } from "@/lib/format";
 import {
   countdown,
   cpvText,
@@ -18,6 +18,9 @@ export default function TenderRow({
   showBuyer?: boolean;
 }) {
   const value = tenderValue(item.value);
+  // Some buyers publish titles in lower case.
+  const title =
+    item.title.charAt(0).toLocaleUpperCase("lv") + item.title.slice(1);
   const link = item.eis_url || item.iub_url;
   const facts = [
     ["Procedūra", item.procedure],
@@ -47,10 +50,10 @@ export default function TenderRow({
             target="_blank"
             rel="noreferrer"
           >
-            {item.title}
+            {title}
           </a>
         ) : (
-          <span className={styles.title}>{item.title}</span>
+          <span className={styles.title}>{title}</span>
         )}
         <div className={styles.meta}>
           {showBuyer &&
@@ -62,7 +65,11 @@ export default function TenderRow({
               <span>{item.buyer.name}</span>
             ))}
           {item.procedure && <span>{item.procedure}</span>}
-          {item.lot_count && <span>{number(item.lot_count)} daļas</span>}
+          {item.lot_count ? (
+            <span>
+              {number(item.lot_count)} {plural(item.lot_count, "daļa", "daļas")}
+            </span>
+          ) : null}
         </div>
         {item.cpv && <div className={styles.cpv}>{cpvText(item.cpv)}</div>}
       </div>
