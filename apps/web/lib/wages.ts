@@ -18,6 +18,8 @@ export type WagePoint = {
     | "unsupported_year"
     | "conflicting_records";
   employees: number | null;
+  /** Headcount below which the estimate is hidden (ATLAS_WAGE_MIN_EMPLOYEES). */
+  minimum_employees?: number;
   social_insurance_paid_eur: number | null;
   standard_contribution_rate: number | null;
   change_from: string | null;
@@ -101,11 +103,15 @@ export function wageChangeAmount(point: WagePoint | null | undefined): string {
   return `${rounded > 0 ? "+" : ""}${number(rounded || 0)} €`;
 }
 
+/** Smallest headcount for which an estimate is shown; 3 unless the operator raised it. */
+export const minimumEmployees = (point: WagePoint) =>
+  point.minimum_employees ?? 3;
+
 export function wageUnavailable(point: WagePoint | null | undefined): string {
   if (!point) return "VID dati nav pieejami.";
   const reasons: Record<WagePoint["status"], string> = {
     estimated: "",
-    small_group: "Aplēse paslēpta: mazāk par 3 darbiniekiem.",
+    small_group: `Aplēse paslēpta: mazāk par ${minimumEmployees(point)} darbiniekiem.`,
     invalid_employees: "Nav derīga VID vidējā darbinieku skaita.",
     missing_contributions: "Nav publicēta sociālo iemaksu summa.",
     negative_contributions: "Negatīvas sociālās iemaksas; aplēse nav pieejama.",

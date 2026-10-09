@@ -15,6 +15,7 @@ from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from urllib.robotparser import RobotFileParser
 
+from .crawler import USER_AGENT
 from .people import name_key
 from .professional_importer import (
     COLUMNS,
@@ -25,7 +26,6 @@ from .professional_importer import (
     structured_name_keys,
 )
 
-USER_AGENT = 'CompanyAtlas-public-data-import/1.0'
 LMB_URL = 'https://www.lmb.lv/sertificeto-personu-registrs'
 LZRA_URL = 'https://lzra.lv/sakums/revidentu-registri/zverinatu-revidentu-registrs/'
 SOURCE_URLS = {'lmb': LMB_URL, 'lzra': LZRA_URL}

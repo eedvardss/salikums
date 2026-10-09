@@ -124,7 +124,7 @@ class ProcurementProjectionTest(unittest.TestCase):
                 self.assertIsNone(module.present(row)["iub_url"])
 
     def test_publication_gate_runs_before_validation_or_database_access(self):
-        with patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "true", "ATLAS_PERSON_PUBLICATION_APPROVED": "false"}), patch.object(module, "engine") as database:
+        with patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}), patch.object(module, "engine") as database:
             with self.assertRaises(PublicationUnavailable):
                 module.search(company="malformed")
             database.assert_not_called()

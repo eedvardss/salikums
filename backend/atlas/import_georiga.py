@@ -36,6 +36,7 @@ import shapely
 from shapely import from_wkb
 from shapely.ops import unary_union
 
+from .crawler import USER_AGENT
 from .georiga_catalog import ATTRIBUTION, LAYERS, LICENCE, PAGE, PUBLISHER
 from .map_cache import no_redirect_opener, write_atomic, write_json_atomic
 from .map_tiles import country_tiles
@@ -79,7 +80,7 @@ def validate_url(url):
 
 def fetch(url, limit=MAX_BYTES):
     validate_url(url)
-    request = Request(url, headers={"User-Agent": "Salikums/1.0 public-map"})
+    request = Request(url, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=120) as response:
         declared = int(response.headers.get("Content-Length") or 0)
         if declared > limit:

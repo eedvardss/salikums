@@ -17,6 +17,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import Response
 
+from .crawler import USER_AGENT
 from .map_cache import FlightCache, no_redirect_opener, write_atomic
 from .map_context_tiles import _GATEWAY as ENVIRONMENT_GATEWAY, LAYERS as ENVIRONMENT_LAYERS
 from .map_planning import _ENDPOINT as PLANNING_ENDPOINT, _LAYERS as PLANNING_LAYERS
@@ -50,7 +51,7 @@ def source(kind):
 
 
 def _get(url, accept):
-    request = Request(url, headers={"User-Agent": "Salikums/1.0 public-map", "Accept": accept})
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
     with _HTTP.open(request, timeout=12) as response:
         body = response.read(MAX_BYTES + 1)
         content_type = response.headers.get("Content-Type", "")

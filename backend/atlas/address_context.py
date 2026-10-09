@@ -18,6 +18,7 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from .crawler import USER_AGENT
 from .db import engine
 
 DATASET_ID = "6b06a7e8-dedf-4705-a47b-2a7c51177473"
@@ -53,7 +54,7 @@ def _source(observed_at=None):
 
 
 def _read_json(url):
-    request = Request(url, headers={"User-Agent": "CompanyAtlas/0.1 source-address-lookup"})
+    request = Request(url, headers={"User-Agent": USER_AGENT})
     with urlopen(request, timeout=4) as response:
         payload = response.read(512_001)
     if len(payload) > 512_000:

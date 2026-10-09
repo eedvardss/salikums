@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Landing from "@/components/landing";
 import UniversalSearch from "@/components/universal-search";
+import { personsPublished } from "@/lib/publication";
 
 export default async function Home({
   searchParams,
@@ -21,7 +22,9 @@ export default async function Home({
           Atrodi. Izpēti. Saliec&nbsp;kopā<span>.</span>
         </h1>
         <p className="home-description">
-          Uzņēmumi, cilvēki un publiskā nauda vienuviet.
+          {personsPublished()
+            ? "Uzņēmumi, cilvēki un publiskā nauda vienuviet."
+            : "Uzņēmumi un publiskā nauda vienuviet."}
         </p>
       </div>
       <Suspense fallback={<div className="search-skeleton" />}>

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
+import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import PersonSearch from "@/components/person-search";
+import { personsPublished } from "@/lib/publication";
 
 export const metadata: Metadata = {
   title: "Personu meklēšana",
@@ -10,6 +12,8 @@ export const metadata: Metadata = {
 };
 
 export default function PeoplePage() {
+  // Company-only mode: person search does not exist.
+  if (!personsPublished()) notFound();
   return (
     <main id="main" className="home people-home">
       <div className="home-intro">

@@ -787,7 +787,11 @@ export default function CompanyProfile({
                       {plural(people.groups.length, "ieraksts", "ieraksti")}
                     </span>
                   </div>
-                  <People groups={people.groups} />
+                  <People
+                    groups={people.groups}
+                    withheld={people.withheld}
+                    company={id}
+                  />
                 </>
               )}
               {key === "graph" && (

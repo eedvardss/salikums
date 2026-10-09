@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // Searches travel in query strings; keep them out of the dev server's request log
+  // (`next start` logs no requests).
+  logging: { incomingRequests: { ignore: [/\?/] } },
   agentRules: false,
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),

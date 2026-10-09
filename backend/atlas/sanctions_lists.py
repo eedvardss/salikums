@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+from .crawler import USER_AGENT
 
 RAW_ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "sanctions-sources"
 MAX_BYTES = 96 * 1024 * 1024
@@ -641,7 +642,7 @@ def _check_url(url, hosts):
 def read_url(url, hosts, maximum=MAX_BYTES):
     _check_url(url, hosts)
     request = Request(
-        url, headers={"User-Agent": "CompanyAtlas-public-data-import/1.0"}
+        url, headers={"User-Agent": USER_AGENT}
     )
     with build_opener(_CheckedRedirect(hosts)).open(request, timeout=180) as response:
         modified = response.headers.get("Last-Modified")

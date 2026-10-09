@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { usePersonsPublished } from "./publication-context";
 
 export const searchKinds = {
   companies: { label: "Uzņēmumi", placeholder: "Nosaukums vai numurs" },
@@ -11,6 +12,10 @@ export const searchKinds = {
 } as const;
 export type SearchKind = keyof typeof searchKinds;
 export const searchKindKeys = Object.keys(searchKinds) as SearchKind[];
+const companyOnlyKinds = searchKindKeys.filter((key) => key !== "people");
+/** The categories on offer: no people while person data is unpublished. */
+export const useSearchKinds = () =>
+  usePersonsPublished() ? searchKindKeys : companyOnlyKinds;
 
 export type SearchHit = {
   id: string;
@@ -33,8 +38,8 @@ const emptyResults: SearchResults = {
   next_offset: null,
   unavailable: [],
 };
-const parseKind = (value: string | null): SearchKind =>
-  value && Object.hasOwn(searchKinds, value)
+const parseKind = (value: string | null, kinds: SearchKind[]): SearchKind =>
+  value && (kinds as string[]).includes(value)
     ? (value as SearchKind)
     : "companies";
 const hitKey = (hit: SearchHit) => `${hit.kind}:${hit.id}`;
@@ -56,9 +61,12 @@ export function useUniversalSearch({
   onQueryChange?: (trimmed: string) => void;
 }) {
   const params = useSearchParams();
+  const kinds = useSearchKinds();
   const syncedParams = useRef(params.toString());
   const [query, setQuery] = useState(params.get("q") || "");
-  const [kind, setKind] = useState<SearchKind>(parseKind(params.get("kind")));
+  const [kind, setKind] = useState<SearchKind>(
+    parseKind(params.get("kind"), kinds),
+  );
   const [data, setData] = useState<SearchResults>(emptyResults);
   const [busy, setBusy] = useState(false);
   const [settled, setSettled] = useState(false);
@@ -77,8 +85,8 @@ export function useUniversalSearch({
     if (nextParams === syncedParams.current) return;
     syncedParams.current = nextParams;
     setQuery(params.get("q") || "");
-    setKind(parseKind(params.get("kind")));
-  }, [params]);
+    setKind(parseKind(params.get("kind"), kinds));
+  }, [params, kinds]);
 
   async function fetchPage(
     offset: number,
@@ -189,6 +197,7 @@ export function useUniversalSearch({
     query,
     setQuery,
     kind,
+    kinds,
     setKind,
     trimmed,
     key,

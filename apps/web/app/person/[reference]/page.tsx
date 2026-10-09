@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import PersonProfile from "@/components/person-profile";
 import type { PersonOverview } from "@/lib/types";
 import { fetchApi } from "@/lib/api";
+import { personsPublished } from "@/lib/publication";
 
 async function getPerson(reference: string): Promise<PersonOverview | null> {
   // Next 16 can preserve escaped path segments in params. Decode once before encoding for the API.
@@ -28,7 +29,9 @@ export async function generateMetadata({
   params: Promise<{ reference: string }>;
 }): Promise<Metadata> {
   const { reference } = await params;
-  const data = await getPerson(reference).catch(() => null);
+  const data = personsPublished()
+    ? await getPerson(reference).catch(() => null)
+    : null;
   return {
     title: data?.name || "Personas pārskats",
     robots: { index: false, follow: false },

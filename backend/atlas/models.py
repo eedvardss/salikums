@@ -135,6 +135,8 @@ class PersonGroup(BaseModel):
 
 
 class People(BaseModel):
+    # True in company-only mode: natural persons are left out of this response.
+    withheld: bool = False
     groups: list[PersonGroup]
     officers: list[Officer]
     members: list[Member]
@@ -170,6 +172,8 @@ class WagePoint(BaseModel):
         'conflicting_records',
     ]
     employees: float | None
+    # Headcount below which the estimate is hidden (ATLAS_WAGE_MIN_EMPLOYEES).
+    minimum_employees: int = 3
     social_insurance_paid_eur: float | None
     standard_contribution_rate: float | None
     change_from: str | None

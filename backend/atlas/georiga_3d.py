@@ -25,6 +25,7 @@ from pyproj import Transformer
 import shapely
 from shapely.errors import GEOSException
 from shapely.geometry import MultiPolygon, Polygon
+from .crawler import USER_AGENT
 
 ROOT = Path(__file__).resolve().parents[2]
 STORE = ROOT / ".runtime/georiga-3d"
@@ -51,7 +52,6 @@ DTM_SHEETS = (
 )
 DTM_HOST_PREFIX = "https://s3.lvdc.gov.lv/rdgis-opendata/DTM_2022/"
 ALLOWED_HOSTS = {"data.gov.lv", "services-eu1.arcgis.com", "s3.lvdc.gov.lv"}
-USER_AGENT = "Salikums GEO RIGA 3D import/1.0"
 
 # Rīga with a generous margin, in LKS-92 TM (EPSG:3059) easting/northing.
 RIGA_LKS = (480000.0, 290000.0, 540000.0, 335000.0)

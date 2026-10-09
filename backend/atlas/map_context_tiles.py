@@ -27,6 +27,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 
+from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
 from .map_tiles import (
     LATVIA_LNGLAT,
@@ -162,7 +163,7 @@ def _validate_png(data, size=(256, 256)):
 def _download(kind, bounds, width, height, timeout, budget):
     request = Request(
         _url(kind, bounds, width, height),
-        headers={'User-Agent': 'Salikums/1.0 public-map', 'Accept': 'image/png'},
+        headers={'User-Agent': USER_AGENT, 'Accept': 'image/png'},
     )
     with _HTTP.open(request, timeout=timeout) as response:
         return response.read(budget + 1)

@@ -17,6 +17,7 @@ from . import (
     funding,
     insights_api,
     licences,
+    log_privacy,
     map_api,
     map_basemap,
     map_cadastral_details,
@@ -78,6 +79,9 @@ from .professional_models import (
 )
 from .professional_service import ProfessionalNotFound
 from .publication import PublicationUnavailable, require_publication
+
+# Search text travels in query strings; keep it out of the access log.
+log_privacy.install()
 
 app = FastAPI(
     title="Company Atlas API",
@@ -506,13 +510,13 @@ def funding_search(
     limit: Limit = 20,
     offset: Offset = 0,
 ):
-    require_publication(person=True)
+    require_publication()
     return funding.search(q, program, company, role, limit, offset)
 
 
 @app.get("/api/v1/funding/{reference}")
 def funding_detail(reference: str, limit: Limit = 20, offset: Offset = 0):
-    require_publication(person=True)
+    require_publication()
     return funding.detail(reference, limit=limit, offset=offset)
 
 

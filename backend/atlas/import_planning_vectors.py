@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.geometry import shape
 
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener, write_json_atomic
 from .map_tiles import country_tiles
 from .map_vector_cadastre import polygonal_parts
@@ -74,7 +75,7 @@ def layer_store(kind, root=None):
 
 def fetch(params):
     request = Request(
-        SOURCE + '?' + urlencode(params), headers={'User-Agent': 'Salikums official TAPIS vector import/1.0'}
+        SOURCE + '?' + urlencode(params), headers={'User-Agent': USER_AGENT}
     )
     for attempt in range(3):
         try:

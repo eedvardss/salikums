@@ -5,11 +5,7 @@ import { useRef } from "react";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 import ScrollResults from "./scroll-results";
 import { number, plural } from "@/lib/format";
-import {
-  searchKindKeys,
-  searchKinds,
-  useUniversalSearch,
-} from "./use-universal-search";
+import { searchKinds, useUniversalSearch } from "./use-universal-search";
 import styles from "./universal-search.module.css";
 
 export default function UniversalSearch() {
@@ -18,6 +14,7 @@ export default function UniversalSearch() {
     query,
     setQuery,
     kind,
+    kinds,
     setKind,
     trimmed,
     key,
@@ -47,7 +44,8 @@ export default function UniversalSearch() {
         }}
       >
         <label htmlFor="atlas-search" className="sr-only">
-          Meklēt uzņēmumus, cilvēkus, projektus, līgumus, adreses vai nozares
+          Meklēt uzņēmumus, {kinds.includes("people") && "cilvēkus, "}projektus,
+          līgumus, adreses vai nozares
         </label>
         <div className="search-box">
           <Search size={21} strokeWidth={1.7} />
@@ -56,7 +54,11 @@ export default function UniversalSearch() {
             ref={input}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Nosaukums, vārds, numurs vai adrese"
+            placeholder={
+              kinds.includes("people")
+                ? "Nosaukums, vārds, numurs vai adrese"
+                : "Nosaukums, numurs vai adrese"
+            }
             autoComplete="off"
             spellCheck={false}
             maxLength={200}
@@ -84,7 +86,7 @@ export default function UniversalSearch() {
         </div>
       </form>
       <div className={styles.kinds} aria-label="Meklēšanas veids">
-        {searchKindKeys.map((value) => (
+        {kinds.map((value) => (
           <button
             key={value}
             type="button"

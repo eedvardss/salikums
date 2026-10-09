@@ -14,11 +14,12 @@ FLAGS = (
     "ATLAS_PERSON_PUBLICATION_APPROVED",
     "ATLAS_PROFESSIONAL_REUSE_APPROVED",
 )
-PERSON_SERVICES = (
+# Company profiles stay available without person approval; they omit natural persons instead.
+COMPANY_SERVICES = (
     ("get_company", ("40003900010",)),
     ("get_relationships", ("40003900010", 4)),
-    ("search_people", ("Sensitive query", 20, 0)),
 )
+PERSON_SERVICES = (("search_people", ("Sensitive query", 20, 0)),)
 PROFESSIONAL_SERVICES = (
     ("get_person", ("officers:40003900010:example", 20, 0, 0)),
     ("search_person_directory", ("Sensitive query", 20, 0)),
@@ -26,7 +27,12 @@ PROFESSIONAL_SERVICES = (
     ("get_professional", ("bis:specialist:example", 50, 0, 0, 0)),
     ("get_professional_matches", ("officers:40003900010:example", 20, 0)),
 )
-ALL_SERVICES = (("search_companies", ("Sensitive query", 20, 0)), *PERSON_SERVICES, *PROFESSIONAL_SERVICES)
+ALL_SERVICES = (
+    ("search_companies", ("Sensitive query", 20, 0)),
+    *COMPANY_SERVICES,
+    *PERSON_SERVICES,
+    *PROFESSIONAL_SERVICES,
+)
 ALIASES = (
     ("search_people", "_search_people", ("Query", 7, 2)),
     ("get_person", "_get_person", ("reference", 7, 2, 3)),
@@ -147,9 +153,12 @@ def test_corporate_and_ur_only_search_do_not_require_professional_approval(monke
     assert services.search_people("")["items"] == []
 
 
-@pytest.mark.parametrize("name,args", (ALL_SERVICES[0], *PERSON_SERVICES[:2]))
-def test_company_services_can_proceed_after_launch_and_person_approval(monkeypatch, name, args):
-    approve(monkeypatch, person=True)
+@pytest.mark.parametrize("person", [False, True])
+@pytest.mark.parametrize("name,args", (ALL_SERVICES[0], *COMPANY_SERVICES))
+def test_company_services_proceed_after_launch_approval_with_or_without_person_approval(
+    monkeypatch, name, args, person
+):
+    approve(monkeypatch, person=person)
     class DataAccessReached(Exception):
         pass
     database = Mock(side_effect=DataAccessReached)

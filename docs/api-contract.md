@@ -102,7 +102,7 @@ GET /companies/{registration_number}/relationships
 GET /companies/{registration_number}/financials.csv -> CSV
 GET /health -> {status:'ok',companies:number,snapshot_at:string}
 
-People also contains `groups:[{id,name,registration_number,person_ref,match_method,roles}]`.
+People also contains `groups:[{id,name,registration_number,person_ref,match_method,roles}]` and `withheld` (true in company-only mode: natural persons, beneficial owners and person-naming registry sections are omitted, see [public release](public-release.md)). Wage points carry `minimum_employees` (the headcount below which the estimate is hidden, default 3).
 Company people lists and relationship API nodes use the same evidence resolver as
 person overviews. Legal entities group by registration number. Natural-person roles
 merge only when the resolver has supporting name-and-code evidence. Every edge
@@ -232,7 +232,7 @@ Refresh the bundled reference dictionary with `python3 scripts/update_nace_dicti
 
 ## Chronology (Hronoloģija)
 
-- `GET /api/v1/companies/{registration_number}/chronology?limit=50&offset=0` and `GET /api/v1/people/{reference}/chronology?limit=50&offset=0`. Limit 1–100, offset 0–10000. A malformed registration number returns 422, an unknown company or person reference 404. Both use the person publication gate (`require_publication(person=True)`); person pages remain `noindex`.
+- `GET /api/v1/companies/{registration_number}/chronology?limit=50&offset=0` and `GET /api/v1/people/{reference}/chronology?limit=50&offset=0`. Limit 1–100, offset 0–10000. A malformed registration number returns 422, an unknown company or person reference 404. The company endpoint needs only the launch approval and omits events naming natural persons (and `beneficial_owner` events) without person approval; the person endpoint uses the person publication gate (`require_publication(person=True)`); person pages remain `noindex`.
 - Response: `{items, total, limit, offset, has_more, years: [{year, count}], undated_count, snapshot_at, sources: [{name, url, observed_at}], notes}` plus `company_number` or `reference`; companies also return `source_rows_truncated` (more than 20 000 source rows).
 - Items, newest first: `{id, type, category, label, date, date_kind, date_label, other_dates: [{kind, label, date}], party, role, detail, flow, shares, votes, amount, currency, source: {table, record_id}}`. `date_kind` is `registered`, `effective`, `document`, `started`, `ended`, `until` or `listed`; when a record publishes a second, different date (e.g. a member's `date_from` and `registered_on`), it is in `other_dates`, never merged. `party` is `{name, kind, registration_number, person_ref}` (`status` on person chronologies, where the party is the company); natural-person links use only the existing source-occurrence `person_ref`.
 - Company types: `registered`, `terminated` (register row), `officer`, `member`, `stockholder`, `beneficial_owner`, `capital`, `name_change` (date the earlier name was used until), `memorandum`, `reorganization` (`flow.from`/`flow.to` with the published codes), `liquidation`, `insolvency_started`/`insolvency_ended`, `suspension`, `securing_measure`, `sanction`, `vat_registered`/`vat_excluded` (VID VAT register). A person chronology contains only that resolved person's own role records.

@@ -24,6 +24,7 @@ import numpy as np
 from PIL import Image
 from shapely.geometry import Point, shape
 
+from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener, write_atomic
 from .map_tiles import WORLD as HALF, blank_png, checked_tile_bounds
 
@@ -70,7 +71,7 @@ _LOG = logging.getLogger(__name__)
 
 
 _HTTP = no_redirect_opener("Unexpected internet map redirect")
-_CLIENT_HEADERS = {"User-Agent": "Salikums/1.0 public-WMS-client"}
+_CLIENT_HEADERS = {"User-Agent": USER_AGENT}
 _EMPTY = blank_png()
 
 

@@ -95,54 +95,89 @@ export function roleDetails(role: Role) {
   return details.join(" · ");
 }
 
-export default function People({ groups }: { groups: PersonGroup[] }) {
+/** Company-only mode: one neutral line where the natural persons would be. */
+function Withheld({ company }: { company: string }) {
+  return (
+    <p className="empty-inline">
+      Personu dati šajā versijā netiek publicēti.{" "}
+      <a
+        className="text-action"
+        href={`https://info.ur.gov.lv/#/legal-entity/${company}`}
+        target="_blank"
+        rel="noreferrer"
+      >
+        Uzņēmumu reģistrs <ArrowUpRight size={14} />
+      </a>
+    </p>
+  );
+}
+
+export default function People({
+  groups,
+  withheld = false,
+  company,
+}: {
+  groups: PersonGroup[];
+  /** Natural persons are left out of the response (company-only mode). */
+  withheld?: boolean;
+  company: string;
+}) {
   const { shown, hasMore, loadMore } = useShownRows(groups || [], [groups]);
   if (!groups?.length)
-    return <p className="empty-inline">Šajā datu kopijā nav ierakstu.</p>;
+    return withheld ? (
+      <Withheld company={company} />
+    ) : (
+      <p className="empty-inline">Šajā datu kopijā nav ierakstu.</p>
+    );
   return (
-    <ScrollResults
-      label="Cilvēki un īpašnieki"
-      hasMore={hasMore}
-      onLoadMore={loadMore}
-    >
-      <ul className="people-overview">
-        {shown.map((person) => (
-          <li className="people-entry" key={person.id}>
-            <h3>
-              {person.registration_number &&
-              /^\d{11}$/.test(person.registration_number) ? (
-                <Link href={`/company/${person.registration_number}`}>
-                  {person.name}
-                  <ArrowUpRight size={13} />
-                </Link>
-              ) : person.person_ref ? (
-                <Link href={`/person/${encodeURIComponent(person.person_ref)}`}>
-                  {person.name}
-                  <ArrowUpRight size={13} />
-                </Link>
-              ) : (
-                person.name
-              )}
-            </h3>
-            <ul className="people-roles">
-              {person.roles.map((role, index) => (
-                <li key={`${role.source_kind}:${role.id}:${index}`}>
-                  <span className="people-role-name">{roleLabel(role)}</span>
-                  <span className="people-role-detail">
-                    {roleDetails(role)}
-                  </span>
-                  <span
-                    className="people-role-date"
-                    title={roleDateTitle(role)}
+    <>
+      <ScrollResults
+        label="Cilvēki un īpašnieki"
+        hasMore={hasMore}
+        onLoadMore={loadMore}
+      >
+        <ul className="people-overview">
+          {shown.map((person) => (
+            <li className="people-entry" key={person.id}>
+              <h3>
+                {person.registration_number &&
+                /^\d{11}$/.test(person.registration_number) ? (
+                  <Link href={`/company/${person.registration_number}`}>
+                    {person.name}
+                    <ArrowUpRight size={13} />
+                  </Link>
+                ) : person.person_ref ? (
+                  <Link
+                    href={`/person/${encodeURIComponent(person.person_ref)}`}
                   >
-                    {roleDate(role)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    </ScrollResults>
+                    {person.name}
+                    <ArrowUpRight size={13} />
+                  </Link>
+                ) : (
+                  person.name
+                )}
+              </h3>
+              <ul className="people-roles">
+                {person.roles.map((role, index) => (
+                  <li key={`${role.source_kind}:${role.id}:${index}`}>
+                    <span className="people-role-name">{roleLabel(role)}</span>
+                    <span className="people-role-detail">
+                      {roleDetails(role)}
+                    </span>
+                    <span
+                      className="people-role-date"
+                      title={roleDateTitle(role)}
+                    >
+                      {roleDate(role)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      </ScrollResults>
+      {withheld && <Withheld company={company} />}
+    </>
   );
 }

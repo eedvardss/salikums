@@ -18,6 +18,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
+from .crawler import USER_AGENT
 from .map_cache import ByteLRU, write_atomic
 from .map_tiles import valid_tile
 
@@ -39,7 +40,7 @@ _client = (
         follow_redirects=False,
         timeout=httpx.Timeout(8, connect=3, pool=4),
         limits=httpx.Limits(max_connections=24, max_keepalive_connections=24),
-        headers={"User-Agent": "salikums-basemap-cache/1.0 (+local mirror)"},
+        headers={"User-Agent": USER_AGENT},
     )
     if httpx
     else None

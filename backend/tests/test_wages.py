@@ -68,6 +68,15 @@ def test_employee_count_and_small_group_suppression(employees,status):
     assert (point['estimated_monthly_gross_eur'] is not None)==(status=='estimated')
 
 
+@pytest.mark.parametrize('threshold,employees,status', [(5,4,'small_group'),(5,5,'estimated'),(1,1,'estimated')])
+def test_minimum_headcount_is_a_config_switch_with_default_three(monkeypatch,threshold,employees,status):
+    monkeypatch.delenv('ATLAS_WAGE_MIN_EMPLOYEES',raising=False)
+    assert history(quarter_rows=[quarter(employees=2)])['latest']['minimum_employees']==3
+    monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES',str(threshold))
+    point=history(quarter_rows=[quarter(employees=employees)])['latest']
+    assert (point['status'],point['minimum_employees'])==(status,threshold)
+
+
 @pytest.mark.parametrize('contributions,status', [(None,'missing_contributions'),('','missing_contributions'),
     ('NaN','missing_contributions'),('Infinity','missing_contributions'),('-0.01','negative_contributions'),
     ('0','estimated')])

@@ -20,9 +20,11 @@ from urllib.request import Request, urlopen
 import psycopg
 from psycopg import sql
 
+from .crawler import USER_AGENT
 from .db import psycopg_url
 from .domain import search_text
 from .people import name_key
+from .suppress import apply_professionals
 
 # Resource IDs pin the active publication, excluding archived snapshots.
 FEEDS = {
@@ -131,7 +133,7 @@ def read_url(url, maximum=64 * 1024 * 1024):
         or parsed.port not in (None, 443)
     ):
         raise ValueError('Unexpected BIS resource host')
-    request = Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-import/1.0'})
+    request = Request(url, headers={'User-Agent': USER_AGENT})
     with urlopen(request, timeout=90) as response:
         final = urlparse(response.geturl())
         if final.scheme != 'https' or final.hostname != 'data.gov.lv':
@@ -561,6 +563,9 @@ def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
             ) as copy:
                 for record in snapshot[table]:
                     copy.write_row(tuple(record.get(column) for column in columns))
+        # Rights requests: a re-import must not restore a suppressed professional.
+        apply_professionals(conn, schema)
+        for table in COLUMNS:
             conn.execute(sql.SQL('ANALYZE {}').format(sql.Identifier(schema, table)))
     return {table: len(snapshot[table]) for table in COLUMNS}
 

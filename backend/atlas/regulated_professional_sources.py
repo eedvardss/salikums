@@ -22,6 +22,7 @@ from urllib.request import (
 )
 from zoneinfo import ZoneInfo
 
+from .crawler import USER_AGENT
 from .people import name_key
 from .professional_importer import COLUMNS, clean, profile_record, stable_id
 
@@ -264,7 +265,7 @@ class VIDCompanyLookup:
             'https://www6.vid.gov.lv/' + path,
             data=body,
             headers={
-                'User-Agent': 'CompanyAtlas-public-register-lookup/1.0',
+                'User-Agent': USER_AGENT,
                 'Content-Type': 'application/x-www-form-urlencoded',
                 'X-Requested-With': 'XMLHttpRequest',
                 'Referer': VID_URL,

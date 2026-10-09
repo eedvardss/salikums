@@ -29,6 +29,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 
+from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
 from .map_tiles import WORLD as _HALF, blank_png, block_bounds, checked_tile_bounds, tile_bounds as _bounds
 
@@ -75,7 +76,7 @@ def _download(url, *, prepared=False):
     deadline = time.monotonic() + (60 if prepared else 14)
     chunks, length = [], 0
     with _HTTP.open(
-        Request(url, headers={"User-Agent": "Salikums-map/1.0"}), timeout=45 if prepared else 10
+        Request(url, headers={"User-Agent": USER_AGENT}), timeout=45 if prepared else 10
     ) as response:
         read = getattr(response, "read1", response.read)
         while True:

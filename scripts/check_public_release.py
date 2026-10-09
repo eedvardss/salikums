@@ -16,11 +16,11 @@ def blockers(environment):
     problems = []
     if environment.get("ATLAS_PUBLIC_MODE", "").strip().lower() != "true":
         problems.append("ATLAS_PUBLIC_MODE must be true for a public deployment.")
-    problems.extend(
-        f"{key} requires a documented operator decision."
-        for key in ("ATLAS_PUBLIC_LAUNCH_APPROVED", "ATLAS_PERSON_PUBLICATION_APPROVED")
-        if environment.get(key, "").strip().lower() != "true"
-    )
+    if environment.get("ATLAS_PUBLIC_LAUNCH_APPROVED", "").strip().lower() != "true":
+        problems.append("ATLAS_PUBLIC_LAUNCH_APPROVED requires a documented operator decision.")
+    # Person publication is optional: without it the site runs in company-only mode.
+    if environment.get("ATLAS_PERSON_PUBLICATION_APPROVED", "").strip().lower() not in {"", "true", "false"}:
+        problems.append("ATLAS_PERSON_PUBLICATION_APPROVED must be true (persons published) or false/unset (company-only).")
     for key in (
         "ATLAS_OPERATOR_NAME",
         "ATLAS_OPERATOR_ADDRESS",
@@ -66,6 +66,8 @@ def main():
             print(f"- {problem}")
         return 1
     print("Technical prerequisites recorded. This check does not grant legal clearance or deploy the site.")
+    if os.environ.get("ATLAS_PERSON_PUBLICATION_APPROVED", "").strip().lower() != "true":
+        print("Company-only mode: natural persons are not published (people, officers, owners, person pages).")
     if os.environ.get("ATLAS_PROFESSIONAL_REUSE_APPROVED", "").strip().lower() != "true":
         print("Professional and combined person-directory publication remains disabled.")
     return 0

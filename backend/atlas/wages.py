@@ -14,6 +14,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from sqlalchemy import bindparam, text
 
 from .domain import clean, number
+from .publication import wage_min_employees
 
 ANNUAL_TAX = 'pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata'
 QUARTERLY_TAX = 'pdb_samaksato_nodoklu_kopsummas_cet'
@@ -22,7 +23,8 @@ RATE_SOURCE = 'https://www.vid.gov.lv/lv/valsts-socialas-apdrosinasanas-obligato
 # Deliberately bounded to reviewed years represented in this feature. Do not
 # silently apply today's rate to newly imported historical or future periods.
 STANDARD_RATES = {year: Decimal('0.3409') for year in range(2023, 2027)}
-MIN_EMPLOYEES = 3  # Product privacy convention, not an asserted legal threshold.
+# The minimum headcount is a product privacy convention, not an asserted legal
+# threshold; publication.wage_min_employees() holds it (default 3).
 SOURCE_URLS = {
     ANNUAL_TAX: 'https://data.gov.lv/dati/dataset/komersantu-ieprieksejos-tris-taksacijas-gados-samaksato-vid-administreto-nodoklu-kopsummas',
     QUARTERLY_TAX: 'https://data.gov.lv/dati/dataset/nodoklu-maksataju-taksacijas-ceturksni-samaksato-vid-administreto-nodoklu-kopsummas',
@@ -62,6 +64,7 @@ def _point(row, kind, period, snapshot_at, sources):
     source = sources.get(table, {})
     rate = STANDARD_RATES.get(year)
     employees = numeric(row.get('Videjais_nodarbinato_personu_skaits_cilv'))
+    minimum = wage_min_employees()
     # Both source files express their tax amounts in thousands of EUR.
     contribution_key = 'Taja_skaita_VSAOI_summa' if quarter else 'Taja_skaita_VSAOI'
     contributions = numeric(row.get(contribution_key), 1000)
@@ -70,7 +73,7 @@ def _point(row, kind, period, snapshot_at, sources):
         status = 'unsupported_year'
     elif employees is None or employees <= 0:
         status = 'invalid_employees'
-    elif employees < MIN_EMPLOYEES:
+    elif employees < minimum:
         status = 'small_group'
     elif contributions is None:
         status = 'missing_contributions'
@@ -92,6 +95,7 @@ def _point(row, kind, period, snapshot_at, sources):
         'estimated_monthly_gross_eur': estimate,
         'status': status,
         'employees': employees,
+        'minimum_employees': minimum,
         'social_insurance_paid_eur': contributions,
         'standard_contribution_rate': float(rate) if rate is not None else None,
         'change_from': None,

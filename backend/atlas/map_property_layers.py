@@ -21,6 +21,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query, Request as ASGIRequest
 from fastapi.responses import JSONResponse, Response
 
+from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener
 from .map_tiles import LATVIA_LNGLAT, parse_bbox
 
@@ -211,7 +212,7 @@ def _transaction_collection(records, bounds, limit, kind):
 def _fetch_sql(query, limit, timeout=8):
     request = Request(
         _ENDPOINT + "?" + urlencode({"sql": query}),
-        headers={"Accept": "application/json", "User-Agent": "Salikums/1.0 public-map"},
+        headers={"Accept": "application/json", "User-Agent": USER_AGENT},
     )
     with _HTTP.open(request, timeout=timeout) as response:
         raw = response.read(_MAX_BYTES + 1)
@@ -672,7 +673,7 @@ def _load_energy_index():
             buffer[: len(data)] = data
             return len(data)
 
-    request = Request(url, headers={"Accept": "text/csv", "User-Agent": "Salikums/1.0 public-map"})
+    request = Request(url, headers={"Accept": "text/csv", "User-Agent": USER_AGENT})
     with (
         _HTTP.open(request, timeout=8) as response,
         TextIOWrapper(BufferedReader(BoundedStream(response)), encoding="utf-8-sig", newline="") as text,

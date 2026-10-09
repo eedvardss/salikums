@@ -18,6 +18,7 @@ from urllib.parse import urlparse
 from pyproj import Transformer
 from shapely import from_wkb, force_2d
 from shapely.ops import transform
+from .crawler import USER_AGENT
 from .map_cache import file_sha256, retry, stream_download
 from .map_vector_context import ROOT, STORE
 from .map_vector_store import publish_snapshot
@@ -114,7 +115,7 @@ def download(resource, refresh=False):
     def attempt():
         try:
             request = Request(
-                source_url(resource), headers={'User-Agent': 'Salikums official geodata import/1.0'}
+                source_url(resource), headers={'User-Agent': USER_AGENT}
             )
             with urlopen(request, timeout=120) as response:
                 if urlparse(response.url).hostname != 'data.gov.lv':

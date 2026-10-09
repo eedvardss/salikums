@@ -27,6 +27,7 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pypdf import PdfReader
 
+from .crawler import USER_AGENT
 from . import map_tariff_areas
 from .map_cache import no_redirect_opener, write_atomic
 from .map_tiles import parse_bbox
@@ -58,7 +59,7 @@ def _fetch(url):
     if urlsplit(url).scheme != "https" or host not in {"infogram.com", "www.rs.lv", "www.rigasudens.lv"}:
         raise ValueError("Unexpected source URL")
     req = Request(
-        url, headers={"User-Agent": "Salikums/1.0 public-map", "Accept": "text/html,application/pdf"}
+        url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/pdf"}
     )
     # A single bounded retry handles transient timeouts/5xx. Access denials,
     # redirects and other 4xx responses are never worked around or retried.

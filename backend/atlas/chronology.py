@@ -20,6 +20,7 @@ from .people import (
     PERSON_TABLES,
     PersonNotFound,
     display_name,
+    is_legal_entity_role,
     parse_reference,
     person_reference,
 )
@@ -478,7 +479,8 @@ class CompanyMissing(Exception):
     pass
 
 
-def load_company(registration_number, limit=50, offset=0):
+def load_company(registration_number, limit=50, offset=0, persons=True):
+    """Dated events of one company; ``persons=False`` leaves out events naming natural persons."""
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout = '8s'"))
@@ -500,6 +502,8 @@ def load_company(registration_number, limit=50, offset=0):
         ).all()
         truncated = len(rows) > MAX_SOURCE_ROWS
         rows = [(r.table_name, r.source_id, r.data) for r in rows[:MAX_SOURCE_ROWS]]
+        if not persons:
+            rows = [r for r in rows if r[0] not in PERSON_TABLES or is_legal_entity_role(r[0], r[2])]
         others = sorted({
             code for table, _, data in rows if table == "reorganizations"
             for code in (clean(data.get("source_entity_regcode")), clean(data.get("final_entity_regcode")))
@@ -518,7 +522,7 @@ def load_company(registration_number, limit=50, offset=0):
                     WHERE company_number=:reg"""),
                 {"reg": registration_number},
             ).mappings()
-        }
+        } if persons else {}  # fmt: skip
         snapshot_at, sources = _sources(conn, {"register", *(t for t, _, _ in rows)})
         facts = []
         if register_facts.tables_available(conn):

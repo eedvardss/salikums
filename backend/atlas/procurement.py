@@ -227,7 +227,7 @@ _PAGE_ORDER = "publication_key DESC NULLS LAST, source_id DESC, company_number"
 def search(q="", company="", role="all", limit=20, offset=0):
     if (q or "").strip() or (company or "").strip() or role != "all":
         return _search(q, company, role, limit, offset)
-    require_publication(person=True)
+    require_publication()
     key = (limit, offset)
     cached = _list_cache.get(key)
     if cached and cached[0] > time.monotonic():
@@ -238,8 +238,8 @@ def search(q="", company="", role="all", limit=20, offset=0):
 
 
 def _search(q, company, role, limit, offset):
-    # Raw imported rows can contain names even though this projection omits them.
-    require_publication(person=True)
+    # The explicit projection names only UR-verified companies, never raw rows.
+    require_publication()
     q = (q or "").strip()[:200]
     company = (company or "").strip()
     if company and not re.fullmatch(r"[0-9]{11}", company):

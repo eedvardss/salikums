@@ -28,6 +28,7 @@ from urllib.parse import urlencode, urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 
+from .crawler import USER_AGENT
 from . import procurement_notices as notices
 from .db import psycopg_url
 
@@ -49,7 +50,7 @@ MAX_CSV = 200 * 1024 * 1024
 MAX_JSON = 40 * 1024 * 1024
 MAX_DROP = 0.8
 LOCK = 621942
-HEADERS = {"User-Agent": "Salikums-source-import/1.0"}
+HEADERS = {"User-Agent": USER_AGENT}
 EIS_COLUMNS = {
     "eis_announced": notices.ANNOUNCED_COLUMNS,
     "eis_amendments": notices.AMENDMENT_COLUMNS,

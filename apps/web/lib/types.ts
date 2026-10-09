@@ -89,6 +89,8 @@ export type Profile = {
   company: Company;
   financials: Financial[];
   people: {
+    /** Company-only mode: natural persons are left out of this response. */
+    withheld?: boolean;
     groups: PersonGroup[];
     officers: Person[];
     members: Person[];

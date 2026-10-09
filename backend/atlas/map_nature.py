@@ -23,6 +23,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query, Response
 from PIL import Image, ImageDraw
 
+from .crawler import USER_AGENT
 from .map_cache import READ_ONLY, ByteLRU, FlightCache, no_redirect_opener, write_atomic
 from .map_tiles import blank_png, block_bounds, tile_bounds as _bounds, tile_range
 
@@ -189,7 +190,7 @@ _HTTP = no_redirect_opener("Unexpected provider redirect")
 
 
 def _download(url: str) -> bytes:
-    with _HTTP.open(Request(url, headers={"User-Agent": "Salikums-map/1.0"}), timeout=7) as reply:
+    with _HTTP.open(Request(url, headers={"User-Agent": USER_AGENT}), timeout=7) as reply:
         data = reply.read(_MAX_BYTES + 1)
     if len(data) > _MAX_BYTES:
         raise ValueError("Provider response too large")

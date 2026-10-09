@@ -57,3 +57,14 @@ def test_operator_person_approval_and_font_evidence_are_independent(tmp_path):
     problems = module.blockers(config)
     assert any("ATLAS_PERSON_PUBLICATION_APPROVED" in problem for problem in problems)
     assert any("ATLAS_OPERATOR_EMAIL" in problem for problem in problems)
+
+
+@pytest.mark.parametrize("approval", [None, "", "false"])
+def test_company_only_launch_needs_no_person_approval(tmp_path, approval):
+    config = configured(tmp_path)
+    config.pop("ATLAS_PERSON_PUBLICATION_APPROVED")
+    if approval is not None:
+        config["ATLAS_PERSON_PUBLICATION_APPROVED"] = approval
+    assert module.blockers(config) == []
+    config["ATLAS_PUBLIC_LAUNCH_APPROVED"] = "false"
+    assert any("ATLAS_PUBLIC_LAUNCH_APPROVED" in problem for problem in module.blockers(config))

@@ -28,6 +28,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from .crawler import USER_AGENT
 from .licences import lv_identifier
 
 REGISTER = 'ptac'
@@ -281,7 +282,7 @@ def read_url(url, maximum=MAX_BYTES):
         or parsed.password
     ):
         raise ValueError('Unexpected PTAC catalogue/resource host')
-    request = Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-import/1.0'})
+    request = Request(url, headers={'User-Agent': USER_AGENT})
     with build_opener(NoRedirect).open(request, timeout=60) as response:
         body = response.read(maximum + 1)
     if len(body) > maximum:

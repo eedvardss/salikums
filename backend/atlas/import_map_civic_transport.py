@@ -15,6 +15,7 @@ import re
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener
 from .map_civic_transport import (
     MAX_BYTES,
@@ -72,7 +73,7 @@ def validate_source_url(url):
 
 def fetch(url):
     validate_source_url(url)
-    request = Request(url, headers={"User-Agent": "Salikums/1.0 public-map"})
+    request = Request(url, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=45) as response:
         raw = response.read(MAX_BYTES + 1)
         metadata = {

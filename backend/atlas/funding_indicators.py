@@ -18,6 +18,7 @@ from fastapi import HTTPException
 from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
+from .crawler import USER_AGENT
 from .db import engine, psycopg_url
 from .domain import clean
 from .funding import PROGRAMS, project_key, public_amount, ready
@@ -80,7 +81,7 @@ def download(folder):
         package_id = PROGRAMS[program][1]
         request = urllib.request.Request(
             f'https://data.gov.lv/dati/api/3/action/package_show?id={package_id}',
-            headers={'User-Agent': 'CompanyAtlas-CFLA-evidence/1.0'},
+            headers={'User-Agent': USER_AGENT},
         )
         with urllib.request.urlopen(request, timeout=30) as response:
             if not official_download_url(response.url):
@@ -93,7 +94,7 @@ def download(folder):
         if not official_download_url(url):
             raise ValueError('Unexpected CFLA download URL')
         with urllib.request.urlopen(
-            urllib.request.Request(url, headers={'User-Agent': 'CompanyAtlas-CFLA-evidence/1.0'}), timeout=45
+            urllib.request.Request(url, headers={'User-Agent': USER_AGENT}), timeout=45
         ) as response:
             if not official_download_url(response.url):
                 raise ValueError('Unexpected CFLA file redirect')

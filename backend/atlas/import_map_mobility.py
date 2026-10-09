@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener
 from .map_mobility import MAX_BYTES, gtfs_collection, osm_collections, publish
 
@@ -29,7 +30,7 @@ def fetch(url, data=None):
     allowed = {"data.gov.lv", "overpass-api.de"}
     if urlsplit(url).scheme != "https" or urlsplit(url).hostname not in allowed:
         raise ValueError("Unexpected mobility source")
-    request = Request(url, data=data, headers={"User-Agent": "Salikums/1.0 public-map"})
+    request = Request(url, data=data, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=75) as response:
         if urlsplit(response.url).hostname not in allowed:
             raise ValueError("Unexpected source redirect")

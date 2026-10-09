@@ -18,6 +18,7 @@ from shapely import from_wkb, geos_version_string, get_num_coordinates, make_val
 from shapely.geometry import box, mapping, shape
 from shapely.ops import transform
 
+from .crawler import USER_AGENT
 from .map_cache import retry, staging_file, write_atomic
 from .map_vector_context import FLOOD_STORES, ROOT
 from .map_vector_store import publish_snapshot
@@ -42,7 +43,7 @@ def fetch(url, params, retries=3):
         url,
         data=urlencode(params).encode(),
         headers={
-            'User-Agent': 'Salikums official flood import/1.0',
+            'User-Agent': USER_AGENT,
             'Content-Type': 'application/x-www-form-urlencoded',
         },
     )

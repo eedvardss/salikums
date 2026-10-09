@@ -154,7 +154,7 @@ def build_history(anchor, candidates, *, truncated=False):
 
 
 def history(reference):
-    require_publication(person=True)
+    require_publication()
     match = REFERENCE.fullmatch(reference or "")
     if not match or len(reference) > 200:
         raise ValueError("Invalid procurement occurrence reference")
