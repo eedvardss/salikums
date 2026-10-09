@@ -11,6 +11,7 @@ import hashlib
 from io import BytesIO
 import json
 import logging
+import os
 from pathlib import Path
 import re
 import struct
@@ -35,7 +36,8 @@ LOCKS = [threading.Lock() for _ in range(64)]
 NETWORK = threading.BoundedSemaphore(14)
 METADATA = threading.BoundedSemaphore(24)
 _META_POOL = ThreadPoolExecutor(max_workers=24, thread_name_prefix='reality-meta')
-CACHE_LIMIT = 16 * 1024**3
+# Rīga's mesh is static: keep generously (override with ATLAS_REALITY_CACHE_GB).
+CACHE_LIMIT = int(float(os.environ.get("ATLAS_REALITY_CACHE_GB", "128")) * 1024**3)
 ROOT_DEPTH = 3
 SUBTREE_DEPTH = 3
 # Tileset JSON layout generation: bumping it re-keys disk and browser caches
