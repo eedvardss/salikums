@@ -17,7 +17,7 @@ import sqlite3
 import tempfile
 from collections import Counter
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .address_context import BUILDING_RESOURCE
@@ -176,7 +176,7 @@ def build(destination=INDEX):
             db.execute("INSERT INTO terms(terms) VALUES ('optimize')")
             info = {
                 "schema_version": SCHEMA_VERSION,
-                "built_at": datetime.now(timezone.utc).isoformat(),
+                "built_at": datetime.now(UTC).isoformat(),
                 "snapshot_imported_at": metadata.get("imported_at"),
                 "entries": len(rows),
             }

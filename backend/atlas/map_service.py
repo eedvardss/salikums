@@ -4,12 +4,12 @@ Address points describe the register's address objects, not parcel boundaries
 or ownership. Search never geocodes company/address text into guessed points.
 """
 
-from collections import Counter, OrderedDict
-from copy import deepcopy
 import json
 import re
-from threading import Lock
 import time
+from collections import Counter, OrderedDict
+from copy import deepcopy
+from threading import Lock
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -21,7 +21,6 @@ from . import address_search_index as search_index
 from .db import engine
 from .domain import search_text
 from .publication import require_publication
-
 
 MAX_SEARCH_RESULTS = 20
 MAX_COMPANY_OFFSET = 10_000

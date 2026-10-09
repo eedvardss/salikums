@@ -1,0 +1,65 @@
+.filter {
+  margin: 12px 0 2px;
+}
+.deals {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0 0;
+  display: grid;
+  gap: 14px;
+}
+.deal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  font-size: 13px;
+  line-height: 1.45;
+  min-width: 0;
+}
+.date {
+  color: #77746b;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.amount {
+  grid-row: span 2;
+  align-self: start;
+  white-space: nowrap;
+  text-align: right;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.what {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.what small {
+  font-weight: 400;
+  color: #77746b;
+  font-size: 12px;
+}
+.facts,
+.parties {
+  grid-column: 1 / -1;
+  font-size: 11px;
+  color: #8a867b;
+  overflow-wrap: anywhere;
+}
+.facts b {
+  font-weight: 600;
+  color: #6f6c63;
+}
+.parties {
+  color: #6f6c63;
+}
+.source {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #8a867b;
+}
+.source a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

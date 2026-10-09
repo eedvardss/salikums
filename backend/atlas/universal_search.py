@@ -10,10 +10,10 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from . import discovery, funding, procurement, services
+from .address_search_index import LARGE_PLACES
 from .db import engine
 from .domain import all_like, search_text
 from .industry_catalogue import search_entries
-from .address_search_index import LARGE_PLACES
 from .publication import PublicationUnavailable, require_publication
 
 KINDS = ("companies", "people", "projects", "procurement", "addresses", "industries")

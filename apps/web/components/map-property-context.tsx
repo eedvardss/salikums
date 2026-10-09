@@ -18,6 +18,7 @@ import MapCadastralEncumbrances from "./map-cadastral-encumbrances";
 import MapCadastralDetails, { MapCadastralTax } from "./map-cadastral-details";
 import { useCadastralDetails } from "@/lib/map-cadastral-details";
 import MapMarketContext from "./map-market-context";
+import MapPropertyDeals from "./map-property-deals";
 import Select from "./select";
 import MapPropertyCompanies from "./map-property-companies";
 import PlaceAnalysisPanel from "./place-analysis";
@@ -302,6 +303,13 @@ export default function MapPropertyContext({
               ))}
           </dl>
         </details>
+      )}
+      {(isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(p.reference) && (
+        <MapPropertyDeals
+          key={`deals/${p.kind}/${p.reference}`}
+          kind={isBuilding ? "building" : "parcel"}
+          reference={p.reference}
+        />
       )}
       {marketKind && !profile.loading && !official?.notExisting && (
         <MapMarketContext
