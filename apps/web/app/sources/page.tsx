@@ -81,6 +81,20 @@ export default async function SourcesPage() {
           LKS-92 TM; tie neatspoguļo jaunākās apbūves izmaiņas.
         </p>
         <p>
+          Rīgas 3D dati:{" "}
+          <a href="https://georiga.eu/atvertie-dati/lod2/">GEO RĪGA</a> ēku LOD2
+          un <a href="https://georiga.eu/atvertie-dati/lod1/">LOD1 modeļi</a>{" "}
+          (2021.–2022. g. aerolāzerskenēšana) un{" "}
+          <a href="https://georiga.eu/atvertie-dati/digitalais-reljefa-modelis-dtm/">
+            digitālais reljefa modelis
+          </a>{" "}
+          (2022. g. augusts, LAS-2000.5),{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+          Modeļi vienreiz sagatavoti mūsu serverī: ēkas novietotas uz plakanas
+          zemes, augstumi un laukumi aprēķināti no modeļa ģeometrijas, reljefs
+          attēlots 1 m režģī. Tie nav kadastra vai būvniecības dati.
+        </p>
+        <p>
           <a href="https://data.gov.lv/dati/dataset/teritorijas-attstbas-plnoanas-informcijas-sistmas-tapis-eotelpiskie-dati-wms">
             TAPIS plānojuma dati
           </a>

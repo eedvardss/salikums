@@ -6,6 +6,13 @@ import {
 } from "./map-basemap";
 import { MAP_LAYERS, MAP_LAYER_KINDS } from "./map-catalog";
 import { installCommunityLayers, isCommunityLayer } from "./map-community";
+import {
+  contourLayerSpecs,
+  GEORIGA_ATTRIBUTION,
+  RELIEF_BOUNDS,
+  RELIEF_CONTOUR_TILES,
+  RELIEF_KIND,
+} from "./map-georiga-3d";
 import { photoMapSource } from "./map-imagery";
 import { INTERNET_KINDS } from "./map-internet";
 import { cadastralTile, LATVIA_TILE_BOUNDS } from "./map-layers";
@@ -81,6 +88,9 @@ export function createExplorerMap(
 function rasterOverlayPaint(
   kind: string,
 ): maplibregl.RasterLayerSpecification["paint"] {
+  // The hillshade carries its own transparency (clear on flat ground).
+  if (kind === RELIEF_KIND)
+    return { "raster-opacity": 0.95, "raster-fade-duration": 0 };
   const zoning = kind === "zoning";
   return {
     "raster-opacity": INTERNET_KINDS.some((item) => item === kind)
@@ -262,9 +272,15 @@ export function installBaseLayers(map: maplibregl.Map, show3d: boolean) {
         layout: { visibility: "none" },
         paint: rasterOverlayPaint(kind),
       },
-      INTERNET_KINDS.some((item) => item === kind) ? firstLabel : "parcels",
+      INTERNET_KINDS.some((item) => item === kind)
+        ? firstLabel
+        : // Ground relief belongs under 3D buildings, like the photo map.
+          kind === RELIEF_KIND
+          ? "building-3d"
+          : "parcels",
     );
   }
+  installReliefContours(map, firstLabel);
   map.addSource("selected-object", { type: "geojson", data: EMPTY_COLLECTION });
   map.addLayer({
     id: "selected-fill",
@@ -519,4 +535,19 @@ export function installMapControls(
     "bottom-left",
   );
   return () => document.removeEventListener("keydown", exitOnEscape);
+}
+
+/** GEO RĪGA DTM contours above the hillshade; shown with the relief overlay. */
+function installReliefContours(map: maplibregl.Map, firstLabel?: string) {
+  map.addSource("relief-contours", {
+    type: "vector",
+    tiles: [RELIEF_CONTOUR_TILES],
+    minzoom: 13,
+    maxzoom: 16,
+    bounds: RELIEF_BOUNDS,
+    attribution: GEORIGA_ATTRIBUTION,
+  });
+  const [lines, labels] = contourLayerSpecs("relief-contours");
+  map.addLayer(lines as maplibregl.LayerSpecification, "building-3d");
+  map.addLayer(labels as maplibregl.LayerSpecification, firstLabel);
 }

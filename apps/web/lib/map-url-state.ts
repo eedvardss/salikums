@@ -1,4 +1,5 @@
 import { MAP_LAYER_KINDS } from "./map-catalog";
+import { parseBuildingModel, type BuildingModel } from "./map-georiga-3d";
 import { rigaNoiseSelection, selectRigaNoise } from "./map-noise";
 
 /** The explorer's shareable state, kept in the `/map` query string. */
@@ -17,6 +18,8 @@ export type MapUrlState = {
   parcels: boolean;
   buildings: boolean;
   buildings3d: boolean;
+  /** Which 3D buildings: the default per base map, or a GEO RĪGA model. */
+  buildingModel: BuildingModel;
   overlays: Partial<Record<string, boolean>>;
 };
 
@@ -63,6 +66,7 @@ export function readMapUrl(search: string): MapUrlState {
     parcels: params.get("parcels") === "1",
     buildings: params.get("buildings") === "1",
     buildings3d: params.get("3d") === "1",
+    buildingModel: parseBuildingModel(params.get("3dm")),
     overlays: selectRigaNoise(
       overlays,
       noise.source,
@@ -108,6 +112,7 @@ export function mapUrlQuery(
   if (state.parcels) params.set("parcels", "1");
   if (state.buildings) params.set("buildings", "1");
   params.set("3d", state.buildings3d ? "1" : "0");
+  if (state.buildingModel !== "auto") params.set("3dm", state.buildingModel);
   for (const kind of MAP_LAYER_KINDS)
     if (state.overlays[kind]) params.set(kind, "1");
   return params;

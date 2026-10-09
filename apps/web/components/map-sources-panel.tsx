@@ -68,8 +68,11 @@ export default function MapSourcesPanel({
         </a>{" "}
         — Rīgas pašvaldības slāņi (apkaimes, pašvaldības īpašumi un darījumi,
         plānojumi, sarkanās līnijas, būves, energoefektivitāte, troksnis u.c.),
-        © GEO RĪGA, CC BY 4.0. Lejupielādēti no data.gov.lv un rādīti no mūsu
-        servera; katra slāņa avota datums ir tā aprakstā.
+        3D realitātes modelis, ēku LOD2 un LOD1 modeļi (2021.–2022. g.
+        aerolāzerskenēšana) un digitālais reljefa modelis (2022. g. augusts), ©
+        GEO RĪGA, CC BY 4.0. Rādīti no mūsu servera; katra slāņa avota datums ir
+        tā aprakstā. 3D ēkas novietotas uz plakanas zemes; augstumi ir modeļa,
+        nevis kadastra dati.
       </p>
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>

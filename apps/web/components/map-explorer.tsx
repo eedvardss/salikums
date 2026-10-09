@@ -36,6 +36,7 @@ import MapSourcesPanel from "./map-sources-panel";
 import { useMapMeasure } from "./use-map-measure";
 import { useMapPreload } from "./use-map-preload";
 import { useMapPrices } from "./use-map-prices";
+import { useMapGeorigaBuildings } from "./use-map-georiga-buildings";
 import { useMapReality } from "./use-map-reality";
 import { useMapSelection } from "./use-map-selection";
 import {
@@ -64,6 +65,11 @@ import { settleMapSources } from "@/lib/map-loading";
 import type { OverlayInspection } from "@/lib/map-overlays";
 import { measureMapReadiness } from "@/lib/map-performance";
 import type { PropertyFeature } from "@/lib/map-property-context";
+import {
+  loadGeoriga3d,
+  RELIEF_CONTOUR_LAYERS,
+  RELIEF_KIND,
+} from "@/lib/map-georiga-3d";
 import { coverageFilter, prefetchReality } from "@/lib/map-reality";
 import { createTileRetry, recreateSource } from "@/lib/map-retry";
 import {
@@ -121,6 +127,8 @@ export default function MapExplorer() {
   const [parcels, setParcels] = useState(restored.parcels);
   const [buildings, setBuildings] = useState(restored.buildings);
   const [buildings3d, setBuildings3d] = useState(restored.buildings3d);
+  const [buildingModel, setBuildingModel] = useState(restored.buildingModel);
+  const [reliefMissing, setReliefMissing] = useState(false);
   const [overlays, setOverlays] = useState<Overlays>(restored.overlays);
 
   const [place, setPlace] = useState<Place | null>(null);
@@ -146,7 +154,14 @@ export default function MapExplorer() {
   const walk = useMapWalk(map);
   const measure = useMapMeasure(map);
   const prices = useMapPrices(map);
-  const reality = useMapReality(map, photo && buildings3d);
+  const reality = useMapReality(
+    map,
+    photo && buildings3d && buildingModel === "auto",
+  );
+  const georiga = useMapGeorigaBuildings(
+    map,
+    buildings3d ? buildingModel : "auto",
+  );
   const cadastre = useVectorCadastre(
     map,
     { parcels, buildings },
@@ -181,7 +196,12 @@ export default function MapExplorer() {
     prices.enabled ||
     Object.values(overlays).some(Boolean);
   const layerData: LayerData = {
-    status: points.status,
+    status: reliefMissing
+      ? {
+          ...points.status,
+          [RELIEF_KIND]: "Reljefa modelis šajā serverī vēl nav sagatavots.",
+        }
+      : points.status,
     communityMetadata: points.communityMetadata,
     mobilityMetadata: points.mobilityMetadata,
     parcelMetadata: points.parcelMetadata,
@@ -209,6 +229,7 @@ export default function MapExplorer() {
         parcels,
         buildings,
         buildings3d,
+        buildingModel,
         overlays,
       },
       new URLSearchParams(window.location.search),
@@ -490,7 +511,16 @@ export default function MapExplorer() {
   // Keep the URL in step with every state it records (the camera on moveend).
   useEffect(() => {
     if (ready) saveView();
-  }, [ready, chosen, photo, parcels, buildings, buildings3d, overlays]);
+  }, [
+    ready,
+    chosen,
+    photo,
+    parcels,
+    buildings,
+    buildings3d,
+    buildingModel,
+    overlays,
+  ]);
 
   useEffect(() => {
     if (cadastre.checked && vector.checked) readiness.current?.sourcesReady();
@@ -549,20 +579,54 @@ export default function MapExplorer() {
     );
   }, [map, buildings3d]);
 
-  // The plain extruded buildings stay everywhere the textured photo model is
-  // absent (outside its coverage, or while a scene is still loading).
+  // The plain extruded buildings stay everywhere the textured photo model or a
+  // GEO RĪGA building model is absent (outside its coverage, still loading,
+  // or not prepared on this server).
   useEffect(() => {
     if (!map) return;
+    const covered = !buildings3d
+      ? null
+      : buildingModel !== "auto"
+        ? georiga.coverage
+        : photo
+          ? reality.covered
+          : null;
     const timer = setTimeout(() => {
       map.setFilter(
         "building-3d",
-        (photo && buildings3d
-          ? coverageFilter(reality.covered)
-          : null) as never,
+        (covered ? coverageFilter(covered) : null) as never,
       );
     }, 120);
     return () => clearTimeout(timer);
-  }, [map, reality.covered, photo, buildings3d]);
+  }, [
+    map,
+    reality.covered,
+    georiga.coverage,
+    photo,
+    buildings3d,
+    buildingModel,
+  ]);
+
+  // DTM contours follow the relief overlay (its hillshade is a catalogue raster).
+  const relief = !!overlays[RELIEF_KIND];
+  useEffect(() => {
+    if (!map) return;
+    for (const id of RELIEF_CONTOUR_LAYERS)
+      if (map.getLayer(id))
+        map.setLayoutProperty(id, "visibility", relief ? "visible" : "none");
+  }, [map, relief]);
+  useEffect(() => {
+    if (!relief) return;
+    let current = true;
+    loadGeoriga3d()
+      .then((manifest) => {
+        if (current) setReliefMissing(!manifest.dtm.available);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [relief]);
 
   // Each sidebar view remembers its own scroll position.
   const sidebar = useRef<HTMLDivElement>(null);
@@ -766,6 +830,9 @@ export default function MapExplorer() {
                   query={layerQuery}
                   error={layerError}
                   realityStatus={reality.status}
+                  buildingModel={buildingModel}
+                  buildingsStatus={georiga.status}
+                  onBuildingModelChange={setBuildingModel}
                   priceControl={prices.control}
                   data={layerData}
                   canClear={hasActiveLayers}

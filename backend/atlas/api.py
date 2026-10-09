@@ -26,6 +26,7 @@ from . import (
     map_environment,
     map_gateway,
     map_georiga,
+    map_georiga_3d,
     map_internet,
     map_market,
     map_mobility,
@@ -108,6 +109,7 @@ for module in (
     map_planning,
     map_gateway,
     map_georiga,
+    map_georiga_3d,
     company_web_publication,
 ):
     app.include_router(module.router)
