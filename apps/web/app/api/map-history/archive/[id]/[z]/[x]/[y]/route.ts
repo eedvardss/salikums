@@ -1,9 +1,9 @@
 import { archiveTileRequest, cropArchiveTile } from "@/lib/map-history-archive";
-import { getHistoricMap } from "@/lib/map-history-catalog";
+import {
+  ARCHIVE_TILE_VERSION,
+  getHistoricMap,
+} from "@/lib/map-history-catalog";
 import { storedTile, tileKey } from "@/lib/map-history-store";
-
-// Bump with the client `?v=` when the crop or rendering changes.
-const ARCHIVE_TILE_VERSION = "v3";
 
 const unavailable = () =>
   new Response("Archive image unavailable", {
@@ -28,7 +28,7 @@ export async function GET(
   )
     return new Response("Invalid map tile", { status: 400 });
   const { tile, hit } = await storedTile(
-    tileKey("archive", ARCHIVE_TILE_VERSION, id, z, x, y),
+    tileKey("archive", `v${ARCHIVE_TILE_VERSION}`, id, z, x, y),
     async () => {
       const request = archiveTileRequest(+z, +x, +y);
       const query = new URLSearchParams({
@@ -54,7 +54,7 @@ export async function GET(
         const bytes = await cropArchiveTile(
           new Uint8Array(await r.arrayBuffer()),
         );
-        return { bytes: new Uint8Array(bytes), contentType: "image/png" };
+        return { bytes: new Uint8Array(bytes), contentType: "image/webp" };
       } catch {
         return null;
       }

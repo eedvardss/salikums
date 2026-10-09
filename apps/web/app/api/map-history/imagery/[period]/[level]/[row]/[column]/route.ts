@@ -1,3 +1,4 @@
+import { encodeTileWebp } from "@/lib/map-history-archive";
 import { getHistoricMap } from "@/lib/map-history-catalog";
 import { storedTile, tileKey } from "@/lib/map-history-store";
 
@@ -43,10 +44,14 @@ export async function GET(
         if (upstream.status === 404 || upstream.status === 204) return "empty";
         const contentType = upstream.headers.get("content-type") || "";
         if (!upstream.ok || !contentType.startsWith("image/")) return null;
-        return {
-          bytes: new Uint8Array(await upstream.arrayBuffer()),
-          contentType,
-        };
+        const bytes = new Uint8Array(await upstream.arrayBuffer());
+        // JPEG stays as delivered; PNG (with transparency) is stored as WebP.
+        return contentType.startsWith("image/png")
+          ? {
+              bytes: new Uint8Array(await encodeTileWebp(bytes)),
+              contentType: "image/webp",
+            }
+          : { bytes, contentType };
       } catch {
         return null;
       }

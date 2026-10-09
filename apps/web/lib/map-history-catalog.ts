@@ -8,6 +8,9 @@ import {
 } from "./map-history.ts";
 import { number } from "./format.ts";
 import archives from "./map-history-archives.json" with { type: "json" };
+/** Bump with any change to how archive tiles are rendered or encoded; it keys
+ * both the stored tiles and the client URL (`?v=`), so browsers refetch. */
+export const ARCHIVE_TILE_VERSION = 4;
 export type MapBounds = [number, number, number, number];
 export type HistoricMap = {
   id: string;

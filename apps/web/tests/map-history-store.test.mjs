@@ -67,7 +67,7 @@ test("tile enumeration covers the map extent and respects limits", () => {
   const tiles = [...archiveTiles(map, null, 8)];
   assert.ok(tiles.length > 0);
   assert.ok(
-    tiles.every((t) => /^archive\/34356\/[5-8]\/\d+\/\d+\?v=3$/.test(t.path)),
+    tiles.every((t) => /^archive\/34356\/[5-8]\/\d+\/\d+\?v=4$/.test(t.path)),
   );
   assert.equal([...archiveTiles(map, [0, 0, 1, 1])].length, 0);
 

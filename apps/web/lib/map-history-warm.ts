@@ -1,4 +1,5 @@
 import {
+  ARCHIVE_TILE_VERSION,
   HISTORIC_MAPS,
   archiveMaxZoom,
   isLocalMap,
@@ -59,7 +60,10 @@ export function* archiveTiles(
       for (let y = y0; y <= y1; y++) {
         const tile = tileBounds(z, x, y);
         if (sheets && !sheets.some((sheet) => intersect(sheet, tile))) continue;
-        yield { map: map.id, path: `archive/${map.id}/${z}/${x}/${y}?v=3` };
+        yield {
+          map: map.id,
+          path: `archive/${map.id}/${z}/${x}/${y}?v=${ARCHIVE_TILE_VERSION}`,
+        };
       }
   }
 }

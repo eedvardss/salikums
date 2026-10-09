@@ -14,6 +14,7 @@ import {
 } from "@/lib/map-history";
 import { date as formatDate, plural } from "@/lib/format";
 import {
+  ARCHIVE_TILE_VERSION,
   ARCHIVES_VERIFIED_AT,
   HISTORIC_MAPS,
   getHistoricMap,
@@ -321,7 +322,7 @@ export default function TimeMachine({
                   : {
                       type: "raster",
                       tiles: [
-                        `/api/map-history/archive/${selection.id}/{z}/{x}/{y}?v=3`,
+                        `/api/map-history/archive/${selection.id}/{z}/{x}/{y}?v=${ARCHIVE_TILE_VERSION}`,
                       ],
                       tileSize: 512,
                       minzoom: 5,
