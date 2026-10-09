@@ -7,6 +7,7 @@ import { money, date, number } from "@/lib/format";
 import ScrollResults from "./scroll-results";
 import PublicMoneyTrail from "./public-money-trail";
 import ProjectIndicators from "./project-indicators";
+import SourceEntity from "./source-entity";
 
 type RecordsTab = "payments" | "contracts";
 type PageRequest = { projectId: string; tab: RecordsTab; offset: number };
@@ -212,6 +213,10 @@ export default function FundingProject({
                           {c.contractor.name}
                           <ArrowUpRight size={14} />
                         </Link>
+                      ) : c.contractor_source ? (
+                        <p>
+                          <SourceEntity entity={c.contractor_source} />
+                        </p>
                       ) : (
                         <span>
                           Izpildītājs nav sasaistīts ar uzņēmumu reģistru

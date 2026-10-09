@@ -112,6 +112,27 @@
   font-size: 11px;
   flex-shrink: 0;
 }
+.unlinked {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.unlinked > p {
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0 0 4px;
+}
+.unlinkedScroll {
+  max-height: 194px;
+  overflow-y: auto;
+}
+/* The source entity is plain text, not a company link or a role label. */
+.participants .unlinked li > span:first-child {
+  flex-shrink: 1;
+  color: var(--ink);
+  font-size: 12px;
+}
 .evidenceLinks > a {
   display: flex;
   align-items: center;
