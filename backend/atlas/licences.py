@@ -1,0 +1,334 @@
+"""Shared company licence/permit storage, atomic per-register publication and reads.
+
+Register adapters (first: ``atlas.ptac_licences``) hand over validated, normalized
+records. Each record keeps its source record number, the holder exactly as
+published (name, identifier and the identifier's country only where its format
+establishes it), the holder's address separately from a premises/service address,
+the published status label with its dates, and source provenance. Publication
+replaces only the adapter's own register namespace inside one transaction: a
+failed validation or an unexpected coverage drop keeps the previous snapshot.
+Every successful publication is also appended to ``licence_source_snapshots``.
+
+Holders are linked to companies only by an exact country-qualified registration
+number; unmatched holders stay stored with their published identifier and name.
+A licence or registration is not evidence of misconduct, emissions or
+creditworthiness.
+"""
+
+import json
+import re
+from datetime import UTC, datetime
+
+from psycopg import sql
+from psycopg.types.json import Jsonb
+from sqlalchemy import text
+
+from .db import engine
+from .publication import require_publication
+
+# Registers and the only source keys each may publish. Adapters add theirs here.
+REGISTERS = {
+    'ptac': (
+        'ptac:consumer_credit',
+        'ptac:debt_recovery',
+        'ptac:mortgage_credit_intermediaries',
+        'ptac:tourism',
+    ),
+}
+KINDS = ('licence', 'registration')
+# Normalized status codes; the published label is always stored alongside.
+STATUSES = ('active', 'registered', 'suspended', 'inactive', 'cancelled', 'removed')
+# Latvian registration numbers of companies and other legal entities.
+LV_IDENTIFIER = re.compile(r'[459][0-9]{10}')
+MAX_DROP = 0.5  # Refuse a refresh that loses over half of a source's rows.
+LOCK = 621915
+
+SOURCE_COLUMNS = (
+    'source_key', 'register', 'family', 'kind', 'title', 'publisher', 'dataset_url', 'package_name',
+    'resource_id', 'resource_url', 'licence_id', 'source_modified_at', 'metadata_modified_at',
+    'acquired_at', 'published_at', 'sha256', 'byte_size', 'row_count', 'labels',
+)  # fmt: skip
+LICENCE_COLUMNS = (
+    'id', 'source_key', 'register', 'family', 'kind', 'record_number', 'source_row', 'holder_name',
+    'holder_identifier', 'holder_country', 'holder_address', 'premises_address', 'status',
+    'status_label', 'granted_on', 'valid_until', 'suspended_on', 'cancelled_on', 'restored_on',
+    'removed_on', 'scope', 'details',
+)  # fmt: skip
+_SOURCE_DEFINITION = '''register text NOT NULL, family text NOT NULL, kind text NOT NULL,
+    title text NOT NULL, publisher text NOT NULL, dataset_url text NOT NULL, package_name text NOT NULL,
+    resource_id text NOT NULL, resource_url text NOT NULL, licence_id text NOT NULL,
+    source_modified_at timestamptz, metadata_modified_at timestamptz, acquired_at timestamptz NOT NULL,
+    published_at timestamptz NOT NULL, sha256 text NOT NULL, byte_size integer NOT NULL,
+    row_count integer NOT NULL, labels jsonb NOT NULL'''
+TABLE_DEFINITIONS = {
+    'licence_sources': f'source_key text PRIMARY KEY, {_SOURCE_DEFINITION}',
+    # Append-only publication log: the provenance of every snapshot ever published.
+    'licence_source_snapshots': f'id bigserial PRIMARY KEY, source_key text NOT NULL, {_SOURCE_DEFINITION}',
+    'licences': '''id text PRIMARY KEY,
+        source_key text NOT NULL REFERENCES licence_sources (source_key),
+        register text NOT NULL, family text NOT NULL,
+        kind text NOT NULL CHECK (kind IN ('licence', 'registration')),
+        record_number text NOT NULL, source_row integer NOT NULL, holder_name text NOT NULL,
+        holder_identifier text, holder_country text, holder_address text, premises_address text,
+        status text NOT NULL, status_label text NOT NULL, granted_on date, valid_until date,
+        suspended_on date, cancelled_on date, restored_on date, removed_on date, scope text,
+        details jsonb NOT NULL,
+        UNIQUE (source_key, record_number)''',
+}
+INDEXES = (
+    # Company profile reads: exact country-qualified holder identifier.
+    ('licences_holder_idx', 'licences', '(holder_country, holder_identifier)'),
+    ('licence_source_snapshots_source_idx', 'licence_source_snapshots', '(source_key, published_at)'),
+)
+
+
+class LicenceSnapshotError(ValueError):
+    """A snapshot that must not replace the published one."""
+
+
+def lv_identifier(value):
+    """The identifier when its format is a Latvian legal-entity number, else None."""
+    return value if value and LV_IDENTIFIER.fullmatch(value) else None
+
+
+def ensure_schema(conn, schema='public'):
+    for table, definition in TABLE_DEFINITIONS.items():
+        conn.execute(
+            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(
+                sql.Identifier(schema, table), sql.SQL(definition)
+            )
+        )
+    for name, table, expression in INDEXES:
+        conn.execute(
+            sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} {}').format(
+                sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
+            )
+        )
+
+
+def validate_snapshot(register, snapshot):
+    """Structural checks before any database work; raises LicenceSnapshotError."""
+    allowed = REGISTERS.get(register)
+    if not allowed:
+        raise LicenceSnapshotError('Unknown licence register')
+    sources, records = snapshot['sources'], snapshot['licences']
+    keys = [source['source_key'] for source in sources]
+    # Each register publishes all of its sources together; a partial payload
+    # must never erase a source that was not refreshed.
+    if sorted(keys) != sorted(allowed):
+        raise LicenceSnapshotError('Licence snapshot must contain every source of its register')
+    counts = dict.fromkeys(keys, 0)
+    ids, numbers = set(), set()
+    for record in records:
+        key = record['source_key']
+        if key not in counts or record['register'] != register:
+            raise LicenceSnapshotError('Licence record outside its register namespace')
+        if not record['id'].startswith(key + ':') or record['id'] in ids:
+            raise LicenceSnapshotError('Duplicate or misplaced licence record ID')
+        if (key, record['record_number']) in numbers:
+            raise LicenceSnapshotError('Duplicate source record number')
+        if record['kind'] not in KINDS or record['status'] not in STATUSES:
+            raise LicenceSnapshotError('Unexpected licence kind or status')
+        if not record['holder_name']:
+            raise LicenceSnapshotError('Licence holder without a published name')
+        if record['holder_country'] == 'LV' and not lv_identifier(record['holder_identifier']):
+            raise LicenceSnapshotError('Invalid Latvian holder identifier')
+        ids.add(record['id'])
+        numbers.add((key, record['record_number']))
+        counts[key] += 1
+    for source in sources:
+        if source['register'] != register or not counts[source['source_key']]:
+            raise LicenceSnapshotError('Empty licence source')
+        if source['row_count'] != counts[source['source_key']]:
+            raise LicenceSnapshotError('Licence source row count does not match its records')
+    return counts
+
+
+def publish_register(conn, register, snapshot, *, allow_drop=False, schema='public'):
+    """Replace one register's published licences atomically; return counts.
+
+    Records are copied into a transaction-local staging table and checked
+    there before the register's rows are swapped. Any failure rolls back the
+    whole transaction, so readers keep seeing the previous snapshot.
+    """
+    counts = validate_snapshot(register, snapshot)
+    published_at = datetime.now(UTC)
+    keys = list(counts)
+    with conn.transaction():
+        conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+        ensure_schema(conn, schema)
+        sources_table = sql.Identifier(schema, 'licence_sources')
+        previous = dict(
+            conn.execute(
+                sql.SQL('SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)').format(sources_table),
+                (keys,),
+            ).fetchall()
+        )
+        if not allow_drop:
+            for key, count in counts.items():
+                if key in previous and count < previous[key] * MAX_DROP:
+                    raise LicenceSnapshotError(
+                        f'{key}: {count} rows against {previous[key]} previously published'
+                    )
+        conn.execute(
+            sql.SQL('CREATE TEMP TABLE licences_staging (LIKE {} INCLUDING ALL) ON COMMIT DROP').format(
+                sql.Identifier(schema, 'licences')
+            )
+        )
+        columns = sql.SQL(',').join(map(sql.Identifier, LICENCE_COLUMNS))
+        with conn.cursor().copy(sql.SQL('COPY licences_staging ({}) FROM STDIN').format(columns)) as copy:
+            for record in snapshot['licences']:
+                copy.write_row(
+                    tuple(
+                        json.dumps(record[c], ensure_ascii=False) if c == 'details' else record.get(c)
+                        for c in LICENCE_COLUMNS
+                    )
+                )
+        staged = dict(conn.execute('SELECT source_key,count(*) FROM licences_staging GROUP BY 1').fetchall())
+        if staged != counts:
+            raise LicenceSnapshotError('Staged licence rows differ from the validated snapshot')
+        source_columns = sql.SQL(',').join(map(sql.Identifier, SOURCE_COLUMNS))
+        placeholders = sql.SQL(',').join(sql.Placeholder() * len(SOURCE_COLUMNS))
+        updates = sql.SQL(',').join(
+            sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
+        )
+        for source in snapshot['sources']:
+            values = tuple(
+                published_at
+                if column == 'published_at'
+                else Jsonb(source[column])
+                if column == 'labels'
+                else source[column]
+                for column in SOURCE_COLUMNS
+            )
+            conn.execute(
+                sql.SQL('INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}').format(
+                    sources_table, source_columns, placeholders, updates
+                ),
+                values,
+            )
+            conn.execute(
+                sql.SQL('INSERT INTO {} ({}) VALUES ({})').format(
+                    sql.Identifier(schema, 'licence_source_snapshots'), source_columns, placeholders
+                ),
+                values,
+            )
+        licences_table = sql.Identifier(schema, 'licences')
+        conn.execute(sql.SQL('DELETE FROM {} WHERE source_key=ANY(%s)').format(licences_table), (keys,))
+        conn.execute(
+            sql.SQL('INSERT INTO {} ({}) SELECT {} FROM licences_staging').format(
+                licences_table, columns, columns
+            )
+        )
+        # Explicit drop: inside a caller's open transaction this block is a savepoint.
+        conn.execute('DROP TABLE licences_staging')
+        conn.execute(sql.SQL('ANALYZE {}').format(licences_table))
+        matched = None
+        if conn.execute('SELECT to_regclass(%s)', (f'{schema}.companies',)).fetchone()[0]:
+            # Diagnostics only: the exact-number join is repeated at read time.
+            matched = conn.execute(
+                sql.SQL(
+                    """SELECT count(*), count(c.registration_number) FROM {} l
+                    LEFT JOIN {} c ON c.registration_number=l.holder_identifier
+                    WHERE l.register=%s AND l.holder_country='LV'"""
+                ).format(licences_table, sql.Identifier(schema, 'companies')),
+                (register,),
+            ).fetchone()
+    return {
+        'register': register,
+        'published_at': published_at.isoformat(),
+        'rows': counts,
+        'previous_rows': previous,
+        'lv_holder_records': matched[0] if matched else None,
+        'lv_holder_records_matched_to_companies': matched[1] if matched else None,
+    }
+
+
+# --- Read side -----------------------------------------------------------------
+
+NOTES = [
+    'Licence vai reģistrācija apliecina tikai ierakstu iestādes reģistrā. Tā neraksturo '
+    'uzņēmuma maksātspēju, darbības kvalitāti vai pārkāpumus.',
+    'Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura, ko publicējusi iestāde.',
+]
+_STATUS_ORDER = "CASE status WHEN 'active' THEN 0 WHEN 'registered' THEN 0 WHEN 'suspended' THEN 1 ELSE 2 END"
+_ITEM_COLUMNS = ', '.join(c for c in LICENCE_COLUMNS if c not in ('source_row', 'register'))
+MAX_ITEMS = 200
+
+
+def tables_available(conn):
+    return bool(
+        conn.execute(
+            text("SELECT to_regclass('licences') IS NOT NULL AND to_regclass('licence_sources') IS NOT NULL")
+        ).scalar()
+    )
+
+
+def licence_count(conn, registration_number):
+    """Records held under this exact LV number; None when no register is imported."""
+    if not tables_available(conn):
+        return None
+    return conn.execute(
+        text("SELECT count(*) FROM licences WHERE holder_country='LV' AND holder_identifier=:reg"),
+        {'reg': registration_number},
+    ).scalar_one()
+
+
+def _source_view(row):
+    return {
+        'key': row['source_key'],
+        'register': row['register'],
+        'family': row['family'],
+        'kind': row['kind'],
+        'title': row['title'],
+        'publisher': row['publisher'],
+        'dataset_url': row['dataset_url'],
+        'resource_url': row['resource_url'],
+        'licence_id': row['licence_id'],
+        'source_modified_at': row['source_modified_at'].isoformat() if row['source_modified_at'] else None,
+        'acquired_at': row['acquired_at'].isoformat(),
+        'published_at': row['published_at'].isoformat(),
+        'row_count': row['row_count'],
+        'labels': row['labels'],
+    }
+
+
+def _date(value):
+    return value.isoformat() if value else None
+
+
+def company_licences(registration_number):
+    require_publication()
+    empty = {
+        'available': False,
+        'registration_number': registration_number,
+        'total': 0,
+        'items': [],
+        'sources': [],
+        'notes': NOTES,
+    }
+    with engine().connect() as conn:
+        if not tables_available(conn):
+            return empty
+        sources = {
+            row['source_key']: _source_view(row)
+            for row in conn.execute(
+                text('SELECT * FROM licence_sources ORDER BY register, title')
+            ).mappings()
+        }
+        rows = conn.execute(
+            text(
+                f"""SELECT {_ITEM_COLUMNS} FROM licences
+                WHERE holder_country='LV' AND holder_identifier=:reg
+                ORDER BY {_STATUS_ORDER}, granted_on DESC NULLS LAST, id LIMIT :limit"""
+            ),
+            {'reg': registration_number, 'limit': MAX_ITEMS},
+        ).mappings()
+        items = []
+        for row in rows:
+            item = dict(row)
+            for key in ('granted_on', 'valid_until', 'suspended_on', 'cancelled_on', 'restored_on', 'removed_on'):
+                item[key] = _date(item[key])
+            item['source'] = item.pop('source_key')
+            items.append(item)
+    return {**empty, 'available': True, 'total': len(items), 'items': items, 'sources': list(sources.values())}

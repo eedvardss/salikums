@@ -226,6 +226,8 @@ class Vat(PublicModel):
 class CompanyOverview(BaseModel):
     web_presence: dict | None = None
     funding_count: int | None = None
+    # PTAC and future register records under this exact number; None: not imported.
+    licence_count: int | None = None
     company: Company
     financials: list[Financial]
     people: People

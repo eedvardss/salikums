@@ -27,6 +27,7 @@ export function companyTopics(data: Profile): [string, string][] {
       ? [["contracts", "Iepirkumi"]]
       : []),
     ...(data.funding_count ? [["funding", "Finansējums"]] : []),
+    ...(data.licence_count ? [["licences", "Licences"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
   ] as [string, string][];
 }

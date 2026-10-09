@@ -88,6 +88,17 @@ The LAD CC0 livestock-specialist feed is also imported: 884 source profiles and 
 
 UR person/company roles now distinguish effective dates from registration dates. Nominal-capital percentages are calculated only where all published member holdings reconcile to capital; uncertain cases remain empty. Former company names and reorganizations appear as company history within person associations and do not increase personal relationship counts.
 
+## Licences and registrations
+
+Company profiles show a **Licences** tab when an imported official register lists the company's exact registration number. The first register is PTAC (Patērētāju tiesību aizsardzības centrs): consumer credit providers, debt recovery providers, mortgage credit intermediaries and tourism service providers, all CC0 feeds on data.gov.lv. Import or refresh them atomically:
+
+```bash
+(cd backend && .venv/bin/python -m atlas.import_licences ptac)            # download, validate, publish
+(cd backend && .venv/bin/python -m atlas.import_licences ptac --dry-run)  # validate only
+```
+
+The adapter resolves the current CSV through CKAN `package_show` (the file names carry the export date), checks the PTAC publisher and CC0 licence, requires every expected column and status label, and keeps the raw files, content-addressed by SHA-256, under the ignored `.runtime/licence-sources/ptac/`. All four sources publish together into the shared `licences` / `licence_sources` tables through a transaction-local staging table; a validation error, or a source losing more than half of its published rows (override: `--allow-drop`), keeps the previous snapshot. Every publication is appended to `licence_source_snapshots` (source dates, hashes, row counts). Telephone numbers, e-mail addresses, websites, free-text licence notes and suspension/cancellation reasons are not imported; holders published without a registration number keep their name only. Holders link to companies by exact Latvian registration number only; foreign and unnumbered holders stay stored, unlinked. Status labels and dates are shown as published. A licence is not evidence of misconduct or creditworthiness. Until the import has run, the API reports `available: false` and the tab stays hidden. The command does not schedule refreshes.
+
 ## Source expansion
 
 Use the [source inventory](docs/research/source-inventory.md) for implemented sources, pending registers and the broader funding/property/service backlog. Refresh its official catalogue metadata with `python3 scripts/catalogue_sources.py`; the output is research metadata, not imported application facts.

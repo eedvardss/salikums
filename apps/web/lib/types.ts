@@ -74,6 +74,8 @@ export type Profile = {
   web_presence?: WebPresence | null;
   wages?: import("./wages").Wages;
   funding_count?: number | null;
+  /** Licence/register records under this exact number; null: none imported. */
+  licence_count?: number | null;
   company: Company;
   financials: Financial[];
   people: {
