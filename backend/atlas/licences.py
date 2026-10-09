@@ -34,6 +34,7 @@ REGISTERS = {
         'ptac:mortgage_credit_intermediaries',
         'ptac:tourism',
     ),
+    'vid': ('vid:excise',),
 }
 KINDS = ('licence', 'registration')
 # Normalized status codes; the published label is always stored alongside.

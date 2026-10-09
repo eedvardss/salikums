@@ -4,7 +4,8 @@ import csv
 import io
 import os
 import re
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
@@ -174,6 +175,12 @@ class Connection:
             known = {'40000000001': company('40000000001', 'Unique', **REPORT), '40000000004': company('40000000004', 'Bez'),
                      '40000000010': company('40000000010', 'Old')}  # fmt: skip
             return Rows([known[n] for n in params['numbers'] if n in known])
+        if "to_regclass('register_facts')" in sql:
+            return Rows([True])
+        if 'FROM register_fact_sources' in sql:
+            return Rows([FACT_SOURCE])
+        if 'FROM register_facts' in sql:
+            return Rows([{**fact, 'company_number': '40000000001'} for fact in FACTS])
         if 'source_records' in sql:
             return Rows([{'company_number': '40000000001', 'table_name': 'sanctions',
                           'data': {'list_text': 'OFAC SDN', 'program': 'X', 'entry_date': '2023-02-01'}}])  # fmt: skip
@@ -186,9 +193,32 @@ class Connection:
         return None
 
 
+def fact(family, **values):
+    base = dict.fromkeys(('id', 'record_number', 'subject_name', 'role', 'event_on', 'start_on', 'end_on', 'status',
+                          'status_label', 'title', 'amount', 'currency', 'url'))  # fmt: skip
+    return {**base, 'source_key': f'x:{family}', 'family': family, 'details': {}, 'in_latest': True, **values}
+
+
+FACTS = [
+    fact('min_wage', start_on=date(2026, 7, 1), end_on=date(2026, 7, 31), event_on=date(2026, 7, 1)),
+    fact('min_wage', start_on=date(2026, 3, 1), end_on=date(2026, 3, 31), in_latest=False),
+    fact('decisions', event_on=date(2025, 2, 10), amount=Decimal('285000')),
+    fact('decisions', event_on=date(2026, 7, 16), amount=Decimal('5000.5')),
+]
+FACT_SOURCE = {
+    'source_key': 'vid:min_wage', 'register': 'vid', 'family': 'min_wage', 'title': 'VID', 'publisher': 'VID',
+    'dataset_url': 'https://data.gov.lv/dati/dataset/x', 'licence_id': 'CC0-1.0', 'source_modified_at': None,
+    'acquired_at': datetime(2026, 10, 9, tzinfo=UTC), 'published_at': datetime(2026, 10, 9, tzinfo=UTC),
+    'row_count': 1, 'labels': {},
+}  # fmt: skip
+
+
 class Rows(list):
     def mappings(self):
         return self
+
+    def scalar(self):
+        return self[0] if self else None
 
 
 SOURCES = [{'name': name, 'url': 'https://data.gov.lv', 'observed_at': '2026-09-20T19:15:12+00:00'}
@@ -221,8 +251,9 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     assert items['AB']['resolution'] == 'invalid' and items['AB']['reason'] == 'short_name'
     assert items['40000000008']['resolution'] == 'not_found' and items['40000000008']['candidates'] == []
     assert result['counts'] == {'resolved': 3, 'ambiguous': 1, 'not_found': 2, 'invalid': 1}
-    # Timeout, two name statements, one row statement, one record statement: no per-entry queries.
-    assert len(fake_database.statements) == 5
+    # Timeout, two name statements, one row statement, one record statement and three official-record
+    # statements (availability, facts, sources): no per-entry queries.
+    assert len(fake_database.statements) == 8
     rows_sql, rows_params = fake_database.statements[3]
     assert 'ANY(CAST(:numbers AS text[]))' in rows_sql and rows_params == {
         'numbers': ['40000000001', '40000000004', '40000000008'], 'year': 2025}  # fmt: skip
@@ -233,7 +264,16 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     assert unique['sanctions'][0]['list'] == 'OFAC SDN'
     assert items['40000000004']['company']['financial'] is None
     assert items['40000000004']['company']['sanctions'] == []
-    assert result['checks'] == {'financial': True, 'register': True, 'ur_sanctions': True, 'licences': False}
+    assert result['checks'] == {'financial': True, 'register': True, 'ur_sanctions': True, 'licences': False,
+                                'official_records': True}
+    min_wage, decisions = unique['official_records']
+    # Only the newest VID list counts as a current minimum-wage listing.
+    assert min_wage['family'] == 'min_wage' and min_wage['count'] == 1 and min_wage['latest_on'] == '2026-07-01'
+    assert decisions['count'] == 2 and decisions['latest_on'] == '2026-07-16' and decisions['fines_eur'] == 290000.5
+    assert screening.official_summary(decisions) == 'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas 290000.5 EUR)'
+    assert screening.min_wage_period(unique) == '2026-07-01–2026-07-31'
+    assert items['40000000004']['company']['official_records'] == []
+    assert set(result['official_sources']) == {'vid:min_wage'}
     assert set(result['sources']) == {'register', 'financial_statements', 'income_statements', 'sanctions'}
 
 

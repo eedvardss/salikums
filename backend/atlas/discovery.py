@@ -10,7 +10,13 @@ from sqlalchemy import text
 from . import wage_index
 from .company_web_publication import lookup as web_lookup
 from .db import engine, psycopg_url
-from .discovery_signals import growth_predicates, sql_amount, sql_number
+from .discovery_signals import (
+    REGISTER_FLAGS,
+    growth_predicates,
+    register_flag_predicate,
+    sql_amount,
+    sql_number,
+)
 from .domain import contains_pattern, search_text
 from .industry_catalogue import CLASSIFICATION, SOURCE_URL, industry_options
 from .wages import ANNUAL_TAX, latest_for_companies
@@ -140,17 +146,34 @@ def _aggregate_options(conn):
     }
 
 
+def flag_options(conn):
+    """Official register flags, available once their source has been imported."""
+    tables = {table for _, table, _ in REGISTER_FLAGS.values()}
+    present = {t for t in tables if conn.execute(text('SELECT to_regclass(:t)'), {'t': t}).scalar()}
+    return [
+        {'value': key, 'label': label, 'available': table in present}
+        for key, (label, table, _) in REGISTER_FLAGS.items()
+    ]
+
+
+def require_flag(conn, flag):
+    _, table = register_flag_predicate(flag)
+    if table and not conn.execute(text('SELECT to_regclass(:t)'), {'t': table}).scalar():
+        raise HTTPException(503, 'Šis filtrs vēl nav pieejams: avota dati nav importēti.')
+
+
 def options():
     """Filter options; the aggregates are computed once per published snapshot and year."""
     with engine().connect() as c:
         state = _published_state(c)
+        flags = flag_options(c)
         key = (state.imported_at, datetime.now(UTC).year)
         cached = _options_cache.get(key)
         if cached is None:
             cached = _aggregate_options(c)
             _options_cache.clear()
             _options_cache[key] = cached
-    return {**copy.deepcopy(cached), 'snapshot_at': state.observed_at.isoformat()}
+    return {**copy.deepcopy(cached), 'flags': flags, 'snapshot_at': state.observed_at.isoformat()}
 
 
 def _selection(
@@ -167,6 +190,7 @@ def _selection(
     turnover_growing=False,
     employees_growing=False,
     margin_falling=False,
+    flag='',
 ):
     """The shared discovery rules: (FROM/JOIN clause, WHERE clause, bind params, year).
 
@@ -205,6 +229,12 @@ def _selection(
         profitable_3y, turnover_growing, employees_growing, margin_falling
     )
     conditions.extend(growth_conditions)
+    try:
+        flag_condition, _ = register_flag_predicate(flag)
+    except ValueError:
+        raise HTTPException(422, 'Nezināms filtrs.') from None
+    if flag_condition:
+        conditions.append(flag_condition)
     where = ' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
     join = (
         '''FROM discovery_companies c
@@ -239,14 +269,16 @@ def discover(
     turnover_growing=False,
     employees_growing=False,
     margin_falling=False,
+    flag='',
 ):
     join, where, params, year = _selection(
         q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max, status,
-        profitable_3y, turnover_growing, employees_growing, margin_falling,
+        profitable_3y, turnover_growing, employees_growing, margin_falling, flag,
     )  # fmt: skip
     params.update(limit=limit, offset=offset)
     with engine().connect() as c:
         at = ready(c)
+        require_flag(c, flag)
         total = c.execute(text(f'SELECT count(*) {join} WHERE {where}'), params).scalar_one()
         join, ordering = _sorted(c, join, sort)
         rows = c.execute(
@@ -274,6 +306,7 @@ def discover(
                 'employees_growing': employees_growing,
                 'margin_falling': margin_falling,
             },
+            'flag': flag or None,
             'growth_basis': {
                 'report_type': 'individual',
                 'currency': 'EUR',

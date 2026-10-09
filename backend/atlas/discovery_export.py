@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 
 from .db import engine
-from .discovery import _selection, _sorted, ready
+from .discovery import _selection, _sorted, ready, require_flag
 from .discovery_signals import SIGNALS
 from .wages import latest_for_companies
 
@@ -176,18 +176,20 @@ def export(
     turnover_growing=False,
     employees_growing=False,
     margin_falling=False,
+    flag='',
 ):
     """Validate, count and open the selection; returns (total, filename, CSV chunks, close)."""
     flags = (profitable_3y, turnover_growing, employees_growing, margin_falling)
     signals = dict(zip(SIGNALS, flags, strict=True))
     join, where, params, year = _selection(
         q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max, status,
-        *signals.values(),
+        *signals.values(), flag,
     )  # fmt: skip
     conn = engine().connect()
     try:
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at = ready(conn)
+        require_flag(conn, flag)
         total = conn.execute(text(f'SELECT count(*) {join} WHERE {where}'), params).scalar_one()
         if total > EXPORT_LIMIT:
             raise HTTPException(
@@ -197,7 +199,7 @@ def export(
             )
         join, ordering = _sorted(conn, join, sort)
         values = (q, location, industry, turnover_min, turnover_max, employees_min, employees_max)
-        filters = dict(zip(FILTERS, values, strict=True))
+        filters = {**dict(zip(FILTERS, values, strict=True)), 'flag': flag}
         context = {
             'year': year,
             'snapshot_date': csv_date(at),
