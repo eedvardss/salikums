@@ -9,7 +9,7 @@ type PlaceSymbol = { label: string; symbol: string; public_use: boolean };
 const places: Record<string, PlaceSymbol> = symbols.places;
 const placeLabel = (name: string) => places[name]?.label || name;
 
-function LocationSymbol({ name }: { name: string }) {
+export function LocationSymbol({ name }: { name: string }) {
   const place = places[name];
   const [failed, setFailed] = useState(false);
   const showCrest =

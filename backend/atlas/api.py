@@ -45,6 +45,7 @@ from . import (
     map_walk,
     opportunity_api,
     procurement,
+    rankings,
     screening,
     services,
     universal_search,
@@ -329,6 +330,29 @@ def company_discovery_export(selection: DiscoverySelection):
         # Releases the connection even when the body is never iterated.
         background=BackgroundTask(close),
     )
+
+
+@app.get("/api/v1/rankings/options")
+def ranking_options():
+    require_publication()
+    return rankings.options()
+
+
+@app.get("/api/v1/rankings")
+def company_rankings(
+    metric: Literal[tuple(rankings.METRICS)] = "turnover",  # type: ignore[valid-type]
+    year: Annotated[int | None, Query(ge=1900, le=2200)] = None,
+    industry: Annotated[str, Query(pattern=r"^[0-9]{0,2}(?:\.?[0-9]{0,2})$")] = "",
+    municipality: Annotated[str, Query(pattern=r"^(?:[0-9]{3})?$")] = "",
+    status: Literal["active", "all"] = "active",
+    limit: Annotated[int, Query(ge=1, le=rankings.MAX_LIMIT)] = rankings.MAX_LIMIT,
+):
+    """TOP companies by one metric, with standard competition ranks and cohort coverage."""
+    require_publication()
+    try:
+        return rankings.rank(metric, year, industry, municipality, status, limit)
+    except rankings.RankingError as error:
+        raise HTTPException(422, str(error)) from None
 
 
 class ScreeningRequest(BaseModel):

@@ -27,23 +27,26 @@ ORDERING = {
 }
 # One entry: (snapshot imported_at, calendar year) -> aggregate filter options.
 _options_cache = {}
+# Each company's newest VID annual tax record: the source of its NACE code and of
+# its legal address territory (ATVK code and name). Rankings read the same row.
+LATEST_TAX = f'''SELECT DISTINCT ON (company_number) company_number, data
+        FROM source_records WHERE table_name='{ANNUAL_TAX}'
+        ORDER BY company_number, (data->>'Taksacijas_gads') DESC, source_id DESC'''
 
 
 def rebuild(conn):
     # Called under the snapshot importer lock, or by the standalone backfill below.
     conn.execute('DROP TABLE IF EXISTS ' + ', '.join(f'{name}_next' for name in TABLES))
     conn.execute(
-        '''CREATE TEMP TABLE discovery_base ON COMMIT DROP AS
-      WITH tax AS (SELECT DISTINCT ON (company_number) company_number, data
-        FROM source_records WHERE table_name=%s
-        ORDER BY company_number, (data->>'Taksacijas_gads') DESC, source_id DESC)
+        f'''CREATE TEMP TABLE discovery_base ON COMMIT DROP AS
+      WITH tax AS ({LATEST_TAX})
       SELECT c.registration_number, coalesce(nullif(c.data->>'name_in_quotes',''), c.name) AS name,
         c.search_name,c.status,c.address, c.registered_on,
         nullif(trim(tax.data->>'Pamatdarbibas_NACE_kods'),'') AS industry,
         tax.data->>'Taksacijas_gads' AS industry_year,
-        nullif(trim(tax.data->>'Juridiska_adrese_ATVK_nosaukums'),'') AS municipality
-      FROM companies c LEFT JOIN tax ON tax.company_number=c.registration_number''',
-        (ANNUAL_TAX,),
+        nullif(trim(tax.data->>'Juridiska_adrese_ATVK_nosaukums'),'') AS municipality,
+        nullif(trim(tax.data->>'Juridiska_adrese_ATVK_kods'),'') AS municipality_code
+      FROM companies c LEFT JOIN tax ON tax.company_number=c.registration_number'''
     )
     # Normalize once while building (Python accent folding); runtime filters use the column.
     # Joining instead of UPDATE-ing the published table keeps it free of dead tuples.
@@ -81,6 +84,8 @@ def rebuild(conn):
         f"INDEX ON discovery_companies_next(({INDUSTRY_CODE.format('')}) text_pattern_ops)",
         'INDEX ON discovery_companies_next USING gin(search_address gin_trgm_ops)',
         'INDEX ON discovery_companies_next USING gin(search_name gin_trgm_ops)',
+        # Municipality cohorts (rankings): VID ATVK code prefix.
+        'INDEX ON discovery_companies_next(municipality_code text_pattern_ops)',
         'UNIQUE INDEX ON discovery_financials_next(company_number,year)',
         'INDEX ON discovery_financials_next(year,turnover DESC NULLS LAST)',
         'INDEX ON discovery_financials_next(year,employees DESC NULLS LAST)',

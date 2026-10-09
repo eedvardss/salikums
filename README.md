@@ -112,6 +112,8 @@ The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes 
 
 `/companies` provides shareable filters for name/registration number, legal address or VID territory, NACE code, turnover, employees, status and reporting year. Sorting and pagination operate on a derived index. Finance filters use the latest individual EUR filing for an exact calendar year; missing values stay unknown. VID industry codes are retained verbatim because the extract does not state their classification revision. No company facts are embedded in the UI.
 
+`/top` ranks companies by turnover, profit after tax, employees, assets or equity for one reporting year, optionally within a NACE prefix and a municipality. Municipality cohorts use the ATVK code VID publishes for the legal address rather than address text; ties share a rank (standard competition ranking) and the page states how many companies lack a comparable report, a NACE code or an ATVK code. See [API contract](docs/api-contract.md#top-rankings).
+
 `/funding` lists imported CFLA projects for the 2014–2020, 2021–2027 and Recovery Fund programmes. Project pages separate awarded EU funding, total costs, published payments and procurement contract records. Company profiles include a lazy-loaded **Finansējums** section and role filters. Existing EIS public-contract sections remain separate. Joins use explicit registration and project numbers. Exact registration-number searches show the matched company's role; involvement as a contractor does not attribute the full project grant to that contractor.
 
 Backfill/refresh from the existing downloaded snapshot, from the project root:

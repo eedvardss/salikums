@@ -17,6 +17,7 @@ export default function SiteNav() {
     pathname === "/companies" ||
     pathname === "/compare" ||
     pathname === "/screening" ||
+    pathname === "/top" ||
     pathname.startsWith("/company/");
   const nav = useRef<HTMLElement>(null);
   const [indicator, setIndicator] = useState<{
