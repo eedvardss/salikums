@@ -1,4 +1,13 @@
 import { getHistoricMap } from "@/lib/map-history-catalog";
+import { storedTile, tileKey } from "@/lib/map-history-store";
+
+const EMPTY_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+  "base64",
+);
+// Completed orthophoto cycles are archives; their tiles do not change.
+const CACHE_CONTROL =
+  "public, max-age=2592000, stale-while-revalidate=31536000";
 
 export async function GET(
   _request: Request,
@@ -22,35 +31,38 @@ export async function GET(
     +column > 100000
   )
     return new Response("Invalid tile", { status: 400 });
-  const service = map.service;
-  try {
-    const upstream = await fetch(
-      `https://wms.lgia.gov.lv/open/rest/services/OPEN_DATA/${service}/MapServer/tile/${level}/${row}/${column}`,
-      { next: { revalidate: 86400 }, signal: AbortSignal.timeout(20000) },
-    );
-    // An absent cached tile is a normal coverage edge, not a service failure.
-    if (upstream.status === 404 || upstream.status === 204) {
-      const empty = Buffer.from(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
-        "base64",
-      );
-      return new Response(empty, {
-        headers: {
-          "Content-Type": "image/png",
-          "Cache-Control": "public, max-age=86400",
-        },
-      });
-    }
-    const contentType = upstream.headers.get("content-type") || "";
-    if (!upstream.ok || !contentType.startsWith("image/"))
-      return new Response("Historical imagery unavailable", { status: 502 });
-    return new Response(await upstream.arrayBuffer(), {
-      headers: {
-        "Content-Type": contentType,
-        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
-      },
-    });
-  } catch {
+  const { tile, hit } = await storedTile(
+    tileKey("imagery", period, level, row, column),
+    async () => {
+      try {
+        const upstream = await fetch(
+          `https://wms.lgia.gov.lv/open/rest/services/OPEN_DATA/${map.service}/MapServer/tile/${level}/${row}/${column}`,
+          { cache: "no-store", signal: AbortSignal.timeout(20000) },
+        );
+        // An absent tile is a normal coverage edge, not a service failure.
+        if (upstream.status === 404 || upstream.status === 204) return "empty";
+        const contentType = upstream.headers.get("content-type") || "";
+        if (!upstream.ok || !contentType.startsWith("image/")) return null;
+        return {
+          bytes: new Uint8Array(await upstream.arrayBuffer()),
+          contentType,
+        };
+      } catch {
+        return null;
+      }
+    },
+  );
+  if (!tile)
     return new Response("Historical imagery unavailable", { status: 502 });
-  }
+  const headers = {
+    "Cache-Control": CACHE_CONTROL,
+    "X-Tile-Cache": hit ? "hit" : "miss",
+  };
+  return tile === "empty"
+    ? new Response(EMPTY_PNG, {
+        headers: { ...headers, "Content-Type": "image/png" },
+      })
+    : new Response(tile.bytes, {
+        headers: { ...headers, "Content-Type": tile.contentType },
+      });
 }
