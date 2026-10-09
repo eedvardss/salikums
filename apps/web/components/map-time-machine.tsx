@@ -12,11 +12,17 @@ import {
   historyTileSpan,
   toLks,
 } from "@/lib/map-history";
+import { date as formatDate, plural } from "@/lib/format";
 import {
+  ARCHIVES_VERIFIED_AT,
   HISTORIC_MAPS,
   getHistoricMap,
   coversPoint,
   cityCoverageTarget,
+  groupByPeriod,
+  isLocalMap,
+  mapsAt,
+  scaleLabel,
   type HistoricMap,
 } from "@/lib/map-history-catalog";
 import { createTileRetry, recreateSource } from "@/lib/map-retry";
@@ -24,6 +30,9 @@ import { photoMapSource } from "@/lib/map-imagery";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-time-machine.css";
 type Side = "left" | "right";
+const ARCHIVE_COUNT = HISTORIC_MAPS.filter((m) => m.type === "archive").length;
+const PHOTO_COUNT = HISTORIC_MAPS.length - ARCHIVE_COUNT;
+const LAST_VERIFIED = ARCHIVES_VERIFIED_AT && formatDate(ARCHIVES_VERIFIED_AT);
 export type HistoryCamera = { center: [number, number]; zoom: number };
 export default function TimeMachine({
   initialCamera,
@@ -55,10 +64,7 @@ export default function TimeMachine({
   const [left, setLeft] = useState(() =>
       initialCamera.zoom > 11
         ? (HISTORIC_MAPS.find(
-            (m) =>
-              m.type === "archive" &&
-              m.place !== "Latvija" &&
-              coversPoint(m, initialCamera.center),
+            (m) => isLocalMap(m) && coversPoint(m, initialCamera.center),
           )?.id ?? "first")
         : "91941",
     ),
@@ -85,15 +91,19 @@ export default function TimeMachine({
         (m) =>
           (kind === "Visas" || m.kind === kind) &&
           (!nearby || coversPoint(m, center)) &&
-          `${m.name} ${m.date} ${m.place}`
+          `${m.name} ${m.date} ${m.place} ${m.title ?? ""}`
             .toLocaleLowerCase("lv")
-            .includes(query.toLocaleLowerCase("lv")),
+            .includes(query.trim().toLocaleLowerCase("lv")),
       ),
     [center, kind, nearby, query],
   );
-  const timeline = HISTORIC_MAPS.filter(
-    (m) => m.id === left || coversPoint(m, center),
+  const periods = useMemo(() => groupByPeriod(available), [available]);
+  // Only maps that cover this view (and the current choices) are offered.
+  const here = useMemo(
+    () => mapsAt(center, [left, right]),
+    [center, left, right],
   );
+  const timeline = useMemo(() => mapsAt(center, [left]), [center, left]);
   function choose(id: string, target: Side = side) {
     const chosen = getHistoricMap(id)!;
     const current = maps.current?.[0];
@@ -103,9 +113,7 @@ export default function TimeMachine({
         current.jumpTo({ center, zoom: Math.max(12.5, camera.current.zoom) });
       } else if (
         !coversPoint(chosen, camera.current.center) ||
-        (chosen.type === "archive" &&
-          chosen.place !== "Latvija" &&
-          camera.current.zoom < 11)
+        (isLocalMap(chosen) && camera.current.zoom < 11)
       ) {
         const fit = current.cameraForBounds(
           [
@@ -317,7 +325,8 @@ export default function TimeMachine({
                       ],
                       tileSize: 512,
                       minzoom: 5,
-                      maxzoom: 17,
+                      // Beyond the scan's own detail MapLibre overzooms.
+                      maxzoom: selection.maxZoom ?? 17,
                       bounds: selection.bounds,
                     },
               );
@@ -405,10 +414,10 @@ export default function TimeMachine({
       }
       value={target === "left" ? left : right}
       onValueChange={(id) => choose(id, target)}
-      options={HISTORIC_MAPS.map((m) => ({
+      options={here.map((m) => ({
         value: m.id,
-        label: `${m.date} · ${m.place} · ${m.kind}${m.id === "cities" ? " · 33 pilsētas" : ""}`,
-        triggerLabel: `${m.date} · ${m.place}`,
+        label: `${m.date} · ${m.name}`,
+        triggerLabel: `${m.date} · ${m.name}`,
       }))}
     />
   );
@@ -633,28 +642,49 @@ export default function TimeMachine({
                 </label>
               </div>
               <div className="tm-catalog-list">
-                {available.map((m) => (
-                  <button
-                    key={m.id}
-                    aria-pressed={(side === "left" ? left : right) === m.id}
-                    onClick={() => choose(m.id, compare ? side : "left")}
+                {periods.map((period) => (
+                  <section
+                    key={period.id}
+                    className="tm-period"
+                    aria-labelledby={`tm-period-${period.id}`}
                   >
-                    <span className="tm-row-date">{m.date}</span>
-                    <span>
-                      <strong>{m.name}</strong>
-                      <small>
-                        {m.place} · {m.provider}
-                        {m.id === "cities" ? " · daļējs pārklājums" : ""}
-                      </small>
-                    </span>
-                  </button>
+                    <h3 id={`tm-period-${period.id}`}>
+                      {period.label}
+                      <span>{period.maps.length}</span>
+                    </h3>
+                    {period.maps.map((m) => {
+                      const scale = scaleLabel(m.scale);
+                      return (
+                        <button
+                          key={m.id}
+                          aria-pressed={
+                            (compare && side === "right" ? right : left) ===
+                            m.id
+                          }
+                          title={m.title}
+                          onClick={() => choose(m.id, compare ? side : "left")}
+                        >
+                          <span className="tm-row-date">{m.date}</span>
+                          <span>
+                            <strong>{m.name}</strong>
+                            <small>
+                              {m.place}
+                              {scale ? ` · ${scale}` : ""} · {m.provider}
+                              {m.id === "cities" ? " · daļējs pārklājums" : ""}
+                            </small>
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </section>
                 ))}
                 {!available.length && (
                   <p>Šai atlasei nav kartes. Maini filtru vai vietu.</p>
                 )}
               </div>
-              <div className="tm-catalog-foot">
-                {available.length} kartes · pārklājums atšķiras pēc vietas.
+              <div className="tm-catalog-foot" aria-live="polite">
+                {available.length} {plural(available.length, "karte", "kartes")}
+                {nearby ? " šajā vietā" : ""} · pārklājums atšķiras pēc vietas.
               </div>
             </aside>,
             sidebar,
@@ -668,6 +698,14 @@ export default function TimeMachine({
                   <b>
                     {i ? "Labā" : "Kreisā"}: {m.date} · {m.name}
                   </b>
+                  {m.title && (
+                    <p className="tm-source-title">
+                      Avota nosaukums: {m.title}
+                      {m.type === "archive"
+                        ? ` · Mērogs: ${scaleLabel(m.scale) ?? "nav norādīts"}`
+                        : ""}
+                    </p>
+                  )}
                   <p>{m.coverage}</p>
                   <a href={m.source} target="_blank" rel="noreferrer">
                     {m.provider} · avota ieraksts
@@ -686,9 +724,11 @@ export default function TimeMachine({
               <details>
                 <summary>Izpētītās kolekcijas</summary>
                 <p>
-                  24 LNB kartes un 5 LĢIA ortofoto kolekcijas. Katras LNB kartes
-                  ierakstā pārbaudīts tīmekļa pieejamības un autortiesību
-                  statuss.
+                  {ARCHIVE_COUNT} LNB ģeoreferencētās kartes un {PHOTO_COUNT}{" "}
+                  LĢIA ortofoto kolekcijas. Katras LNB kartes ierakstā
+                  pārbaudīts tīmekļa pieejamības un autortiesību statuss, un tās
+                  WMS atbild ar attēlu (pārbaudīts{" "}
+                  {LAST_VERIFIED ?? "nav zināms"}).
                 </p>
                 <p>
                   LĢIA 2010–2011 un 2013–2015 ir atvērti lejupielādei; to

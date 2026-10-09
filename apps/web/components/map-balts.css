@@ -1144,8 +1144,9 @@
     margin-top: 8px;
     isolation: isolate;
   }
+  /* Empty unless search results or the open time machine fill it. */
   .map-sidebar-body:has(> .map-sidebar-content:empty):not(
-      :has(> .map-search-results)
+      :has(> .map-search-results, > .map-history-sidebar:not([hidden]))
     ) {
     display: none;
   }

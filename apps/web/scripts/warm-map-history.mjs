@@ -10,14 +10,17 @@
  * Options: --base URL (default http://127.0.0.1:3000), --kind archive|imagery|all
  * (default archive), --map ID, --place NAME (extent of that place's archive maps),
  * --bbox w,s,e,n, --max-zoom N (archive), --max-level N (imagery),
- * --concurrency N (default 4), --dry-run. Imagery is country-wide, so it needs
- * --place, --bbox or --map with an explicit --max-level. Without --map, maps
- * that would need more than LARGE_MAP tiles (country-wide sheets) are skipped.
+ * --scope local|all (default local: town plans and their surroundings; all adds
+ * regional and country maps), --concurrency N (default 4), --dry-run. Imagery is
+ * country-wide, so it needs --place, --bbox or --map with an explicit --max-level.
+ * Without --map, maps that would need more than LARGE_MAP tiles (country-wide
+ * sheets) are skipped.
  */
 import { parseArgs } from "node:util";
 import { HISTORIC_MAPS } from "../lib/map-history-catalog.ts";
 import {
   archiveTiles,
+  isLocalMap,
   nativeTiles,
   placeBounds,
 } from "../lib/map-history-warm.ts";
@@ -31,6 +34,7 @@ const { values: opt } = parseArgs({
     bbox: { type: "string" },
     "max-zoom": { type: "string" },
     "max-level": { type: "string" },
+    scope: { type: "string", default: "local" },
     concurrency: { type: "string", default: "4" },
     "dry-run": { type: "boolean", default: false },
   },
@@ -56,8 +60,15 @@ if (kinds.includes("imagery") && !area && !opt.map)
 if (kinds.includes("imagery") && !opt["max-level"])
   fail("Pass --max-level for imagery (0–11; check the count with --dry-run).");
 
+if (!["local", "all"].includes(opt.scope)) fail("--scope must be local or all");
+
 const LARGE_MAP = 20000;
-const maps = HISTORIC_MAPS.filter((m) => !opt.map || m.id === opt.map);
+const maps = HISTORIC_MAPS.filter((m) =>
+  opt.map
+    ? m.id === opt.map
+    : m.type !== "archive" || opt.scope === "all" || isLocalMap(m),
+);
+if (opt.map && !maps.length) fail(`No historical map with id "${opt.map}"`);
 const tiles = [];
 for (const map of maps) {
   const start = tiles.length;

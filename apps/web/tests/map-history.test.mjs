@@ -37,17 +37,33 @@ test("adjacent native tile boundaries share exact geographic coordinates", () =>
 
 const { HISTORIC_MAPS, getHistoricMap, coversPoint, mercatorTileBounds } =
   await import("../lib/map-history-catalog.ts");
-test("published catalogue contains 24 verified public-domain LNB maps and 5 orthophoto collections", () => {
-  assert.equal(HISTORIC_MAPS.length, 29);
-  assert.equal(new Set(HISTORIC_MAPS.map((m) => m.id)).size, 29);
-  for (const m of HISTORIC_MAPS.filter((m) => m.provider === "LNB")) {
+test("published catalogue holds every verified public-domain LNB map and 5 orthophoto collections", () => {
+  const lnb = HISTORIC_MAPS.filter((m) => m.provider === "LNB");
+  assert.ok(lnb.length >= 140, `${lnb.length} LNB maps`);
+  assert.equal(
+    new Set(HISTORIC_MAPS.map((m) => m.id)).size,
+    HISTORIC_MAPS.length,
+  );
+  for (const m of lnb) {
     assert.equal(m.rights, "Nav aizsargāts ar autortiesībām");
+    assert.match(m.access, /^Pieejams tīmeklī/);
     assert.equal(m.bounds.length, 4);
     assert.ok(m.bounds[0] < m.bounds[2] && m.bounds[1] < m.bounds[3]);
+    // Every map overlaps Latvia's box.
+    assert.ok(m.bounds[0] < 28.3 && m.bounds[2] > 20.7, m.id);
+    assert.ok(m.bounds[1] < 58.1 && m.bounds[3] > 55.65, m.id);
+    assert.ok(m.maxZoom >= 5 && m.maxZoom <= 17, m.id);
+    assert.ok(m.name && m.place && m.title, m.id);
   }
   assert.equal(HISTORIC_MAPS.filter((m) => m.kind === "Ortofoto").length, 5);
   assert.equal(getHistoricMap("75933"), undefined); // Copyright-protected Daugavpils1936 excluded.
+  assert.equal(getHistoricMap("49328"), undefined); // Continent-scale extent excluded.
   assert.equal(getHistoricMap("constructor"), undefined);
+});
+test("curated names survive the catalogue rebuild", () => {
+  assert.equal(getHistoricMap("34356").name, "Rīga pirms vaļņu nojaukšanas");
+  assert.equal(getHistoricMap("91941").name, "Latvijas karte");
+  assert.equal(getHistoricMap("74965").place, "Cēsis");
 });
 test("coverage distinguishes a Riga map from Liepaja and preserves uncertain dates", () => {
   const m = getHistoricMap("49312");
@@ -65,7 +81,7 @@ test("Web Mercator tile boxes use north-origin XYZ and share borders", () => {
 });
 
 test("city archive navigation uses real cached coverage, not all of Latvia", async () => {
-  const {cityCoverageTarget} = await import("../lib/map-history-catalog.ts");
+  const { cityCoverageTarget } = await import("../lib/map-history-catalog.ts");
   const cities = getHistoricMap("cities");
   const elsewhere = [20.8, 57.5];
   const target = cityCoverageTarget(elsewhere);

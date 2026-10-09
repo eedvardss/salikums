@@ -21,7 +21,8 @@ export async function GET(
     !map ||
     map.type !== "archive" ||
     ![z, x, y].every((v) => /^\d+$/.test(v)) ||
-    +z > 18 ||
+    // The client overzooms past the scan's own detail; never fetch or store more.
+    +z > (map.maxZoom ?? 18) ||
     +x >= 2 ** +z ||
     +y >= 2 ** +z
   )
