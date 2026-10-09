@@ -7,3 +7,6 @@
     min-height: min(var(--reserved-result-height, 0px), 60svh);
   }
 }
+.views {
+  margin: 0 0 12px;
+}

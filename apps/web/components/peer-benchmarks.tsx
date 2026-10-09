@@ -10,7 +10,13 @@ const metrics: { key: IndustrySort; label: string; unit: string }[] = [
   { key: "employees", label: "Darbinieki", unit: "" },
 ];
 
-export default function PeerBenchmarks({ data }: { data: Benchmarks }) {
+export default function PeerBenchmarks({
+  data,
+  onShowRatios,
+}: {
+  data: Benchmarks;
+  onShowRatios?: () => void;
+}) {
   // The comparison table already gives the source-specific empty-state text.
   if (data.population_count === 0) return null;
   return (
@@ -20,6 +26,18 @@ export default function PeerBenchmarks({ data }: { data: Benchmarks }) {
     >
       <p className={styles.caption}>
         Salīdzināmo uzņēmumu etalons · bez šī uzņēmuma
+        {onShowRatios && (
+          <>
+            {" · "}
+            <button
+              type="button"
+              className={styles.more}
+              onClick={onShowRatios}
+            >
+              Likviditāte, kapitāls un peļņas kvalitāte →
+            </button>
+          </>
+        )}
       </p>
       <dl className={styles.metrics}>
         {metrics.map(({ key, label, unit }) => {

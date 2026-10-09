@@ -1,0 +1,355 @@
+/* "Rādītāji": one row per metric, a shared distribution strip, calculation on demand. */
+.ratios {
+  min-width: 0;
+  container-type: inline-size;
+}
+.cohort {
+  margin: 0 0 8px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.cohort strong {
+  color: var(--ink);
+  font-weight: 500;
+}
+.message {
+  margin: 4px 0 12px;
+  font-size: 13px;
+  color: var(--secondary);
+}
+.loading {
+  min-height: 420px;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legendWhisker,
+.legendBox,
+.legendMedian,
+.legendMarker {
+  display: inline-block;
+  flex: none;
+}
+.legendWhisker {
+  width: 18px;
+  height: 2px;
+  background: var(--quiet);
+  opacity: 0.6;
+}
+.legendBox {
+  width: 16px;
+  height: 10px;
+  border-radius: 3px;
+  background: var(--line);
+  border: 1px solid color-mix(in srgb, var(--quiet) 45%, transparent);
+}
+.legendMedian {
+  width: 2px;
+  height: 12px;
+  background: var(--ink);
+}
+.legendMarker {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--paper, #fff);
+}
+.group {
+  margin-top: 14px;
+}
+.group h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  margin: 0 0 2px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.group h3 span {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list > li {
+  border-top: 1px solid var(--line);
+}
+.item > summary {
+  list-style: none;
+  display: grid;
+  /* Fixed tracks keep values, strips and positions aligned across rows. */
+  grid-template-columns: minmax(0, 1fr) 132px minmax(140px, 240px) 214px 96px;
+  grid-template-areas: "label value strip position how";
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 4px;
+  margin-inline: -4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--ink);
+  transition: background 160ms ease;
+}
+.item > summary::-webkit-details-marker {
+  display: none;
+}
+.item > summary:hover {
+  background: var(--soft, #f6f8f6);
+}
+.item > summary:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 1px;
+}
+.label {
+  grid-area: label;
+}
+.value {
+  grid-area: value;
+}
+.strip,
+.fewPeers {
+  grid-area: strip;
+}
+.position {
+  grid-area: position;
+}
+.how {
+  grid-area: how;
+}
+/* The theme colours every summary as a link; the row itself stays body text. */
+.label {
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.value {
+  color: var(--ink);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.value[data-missing] {
+  font-weight: 400;
+  color: var(--secondary);
+}
+.position {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.position small {
+  font-size: 11px;
+  color: var(--secondary);
+}
+.how {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--green);
+  white-space: nowrap;
+}
+.how svg {
+  transition: transform 160ms ease;
+}
+.item[open] .how svg {
+  transform: rotate(180deg);
+}
+.fewPeers {
+  font-size: 11px;
+  color: var(--secondary);
+}
+
+/* The distribution strip: positions are percentages of its width. */
+.strip {
+  position: relative;
+  display: block;
+  height: 18px;
+  min-width: 0;
+}
+.zero {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 0;
+  border-left: 1px dashed color-mix(in srgb, var(--quiet) 70%, transparent);
+}
+.whisker {
+  position: absolute;
+  top: 50%;
+  height: 2px;
+  margin-top: -1px;
+  background: color-mix(in srgb, var(--quiet) 60%, transparent);
+  border-radius: 1px;
+}
+.box {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  border-radius: 3px;
+  background: var(--line);
+  border: 1px solid color-mix(in srgb, var(--quiet) 45%, transparent);
+}
+.median {
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--ink);
+  border-radius: 1px;
+}
+.marker {
+  position: absolute;
+  top: 50%;
+  left: var(--at);
+  width: 11px;
+  height: 11px;
+  margin: -5.5px 0 0 -5.5px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 2px var(--paper, #fff);
+}
+/* Beyond the shown range: an arrow at the edge instead of a dot. */
+.marker[data-overflow] {
+  width: 9px;
+  height: 12px;
+  margin-top: -6px;
+  border-radius: 0;
+  box-shadow: none;
+}
+.marker[data-overflow="above"] {
+  margin-left: -9px;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.marker[data-overflow="below"] {
+  margin-left: 0;
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.panel {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft, #f7f9f8);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.panel p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.panel strong {
+  font-weight: 600;
+}
+.formula {
+  font-variant-numeric: tabular-nums;
+}
+.inputs {
+  width: 100%;
+  margin: 8px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.inputs th,
+.inputs td {
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+}
+.inputs thead th {
+  border-top: 0;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.inputs td:last-child,
+.inputs thead th:last-child {
+  text-align: right;
+  padding-right: 0;
+  white-space: nowrap;
+}
+.inputs code {
+  display: block;
+  font-size: 10px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.missing {
+  margin: 0 0 6px;
+  padding-left: 18px;
+  color: var(--secondary);
+}
+.note {
+  color: var(--secondary);
+}
+.note a {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@container (max-width: 760px) {
+  /* Name, value and disclosure; the strip and position below. */
+  .item > summary {
+    grid-template-columns: minmax(0, 1fr) 140px 96px;
+    grid-template-areas:
+      "label value how"
+      "strip position position";
+    gap: 6px 16px;
+    padding-block: 9px;
+  }
+}
+@container (max-width: 520px) {
+  /* Name and value, then the strip, then position and disclosure. */
+  .item > summary {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "label value"
+      "strip strip"
+      "position how";
+    gap: 6px 12px;
+    padding-block: 10px;
+  }
+  .how {
+    align-self: end;
+  }
+  .inputs code {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item > summary,
+  .how svg {
+    transition: none;
+  }
+}

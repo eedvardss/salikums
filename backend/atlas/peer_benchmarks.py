@@ -19,6 +19,15 @@ def quantile(ordered, fraction):
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
 
 
+def midrank_percentile(values, own):
+    """100 * (values below + half of equal values) / count, rounded to 0.1."""
+    if not values or own is None:
+        return None
+    below = sum(value < own for value in values)
+    equal = sum(value == own for value in values)
+    return round((below + equal / 2) / len(values) * 100, 1)
+
+
 def peer_benchmarks(peers, company):
     """Exclude the selected entity; unknown metrics never become zeroes.
 
@@ -31,11 +40,7 @@ def peer_benchmarks(peers, company):
         values = sorted(row[metric] for row in others if finite(row.get(metric)))
         own = company.get(metric)
         own = own if finite(own) else None
-        percentile = None
-        if values and own is not None:
-            below = sum(value < own for value in values)
-            equal = sum(value == own for value in values)
-            percentile = round((below + equal / 2) / len(values) * 100, 1)
+        percentile = midrank_percentile(values, own)
         q1, q3 = quantile(values, 0.25), quantile(values, 0.75)
         metrics[metric] = {
             'count': len(values),

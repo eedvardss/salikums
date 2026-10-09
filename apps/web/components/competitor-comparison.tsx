@@ -12,6 +12,7 @@ import { comparisonUrl } from "@/lib/comparison";
 import Select from "@/components/select";
 import ScrollResults from "./scroll-results";
 import PeerBenchmarks from "./peer-benchmarks";
+import IndustryRatios from "./industry-ratios";
 import layout from "./competitor-comparison.module.css";
 
 const columns: { key: IndustrySort; label: string }[] = [
@@ -38,6 +39,7 @@ export default function CompetitorComparison({
     similar: false,
     offset: 0,
   });
+  const [view, setView] = useState<"list" | "ratios">("list");
   const [result, setResult] = useState<IndustryComparison | null>(null);
   const [resultKey, setResultKey] = useState("");
   const [resultScope, setResultScope] = useState("class");
@@ -158,6 +160,28 @@ export default function CompetitorComparison({
           )}
         </div>
       </div>
+      {year != null && (
+        <div
+          className={`comparison-view ${layout.views}`}
+          role="group"
+          aria-label="Nozares salīdzinājuma skats"
+        >
+          <button
+            type="button"
+            aria-pressed={view === "list"}
+            onClick={() => setView("list")}
+          >
+            Uzņēmumi
+          </button>
+          <button
+            type="button"
+            aria-pressed={view === "ratios"}
+            onClick={() => setView("ratios")}
+          >
+            Rādītāji
+          </button>
+        </div>
+      )}
       <div className="competitor-toolbar">
         <label
           title={
@@ -176,15 +200,21 @@ export default function CompetitorComparison({
           {similar && <span>50–200%</span>}
         </label>
         <span role="status">
-          {busy
-            ? "Ielādē…"
-            : result && !stale && !result.reason
-              ? `${result.items.length} no ${result.total} citiem uzņēmumiem`
-              : ""}
+          {view === "ratios"
+            ? ""
+            : busy
+              ? "Ielādē…"
+              : result && !stale && !result.reason
+                ? `${result.items.length} no ${result.total} citiem uzņēmumiem`
+                : ""}
         </span>
       </div>
+      {view === "ratios" && year != null && (
+        <IndustryRatios id={id} year={year} scope={scope} similar={similar} />
+      )}
       <div
         ref={panel}
+        hidden={view === "ratios"}
         className={layout.panel}
         style={
           {
@@ -228,7 +258,10 @@ export default function CompetitorComparison({
             ) : (
               <>
                 {result?.benchmarks && (
-                  <PeerBenchmarks data={result.benchmarks} />
+                  <PeerBenchmarks
+                    data={result.benchmarks}
+                    onShowRatios={() => setView("ratios")}
+                  />
                 )}
                 <div className="competitor-table-scroll">
                   <table
@@ -366,14 +399,21 @@ export default function CompetitorComparison({
           </div>
         </ScrollResults>
       </div>
-      {!stale && result?.has_more && result.items.length > 10000 && (
-        <p className="empty-inline">
-          Lai skatītu pārējos uzņēmumus, precizē nozari vai apgrozījuma filtru.
-        </p>
-      )}
+      {view === "list" &&
+        !stale &&
+        result?.has_more &&
+        result.items.length > 10000 && (
+          <p className="empty-inline">
+            Lai skatītu pārējos uzņēmumus, precizē nozari vai apgrozījuma
+            filtru.
+          </p>
+        )}
       <div
         className="competitor-footer"
-        style={{ visibility: stale ? "hidden" : undefined }}
+        style={{
+          visibility: stale ? "hidden" : undefined,
+          display: view === "ratios" ? "none" : undefined,
+        }}
         aria-hidden={stale || undefined}
         inert={stale || undefined}
       >
@@ -429,7 +469,7 @@ export default function CompetitorComparison({
               Darbinieki ir no tā paša gada pārskata, nevis jaunākā VID
               ceturkšņa. Nozares kods nāk no jaunākajiem pieejamajiem VID datiem
               un var neatspoguļot vēsturisko gadu. Avoti: UR gada pārskati un
-              VID. Datu kopija: {date(result.snapshot_at)}.
+              VID. Datu kopija: {date(result.snapshot_at)}
             </p>
             <a
               href={`/companies?industry=${result.industry}&year=${result.year}`}

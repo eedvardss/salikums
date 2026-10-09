@@ -53,6 +53,7 @@ from . import (
 from .address_context import get_company_address
 from .competitors import load as load_competitors
 from .db import engine
+from .industry_ratios import load as load_industry_ratios
 from .models import (
     CompanyOverview,
     PeopleSearchResult,
@@ -234,6 +235,22 @@ def industry_comparison(
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     result = load_competitors(registration_number, year, scope, sort, direction, similar, offset)
+    if result is None:
+        raise services.CompanyNotFound(registration_number)
+    return result
+
+
+@app.get("/api/v1/companies/{registration_number}/industry-ratios")
+def industry_ratios(
+    registration_number: str,
+    year: Annotated[int, Query(ge=1900, le=2200)],
+    scope: Literal["class", "division"] = "class",
+    similar: bool = False,
+):
+    require_publication()
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    result = load_industry_ratios(registration_number, year, scope, similar)
     if result is None:
         raise services.CompanyNotFound(registration_number)
     return result
