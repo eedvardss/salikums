@@ -1238,6 +1238,7 @@ table {
 .atlas-select-value {
   display: grid;
   min-width: 0;
+  overflow: hidden;
 }
 .atlas-select-current,
 .atlas-select-measure {

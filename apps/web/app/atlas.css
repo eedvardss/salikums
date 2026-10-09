@@ -227,7 +227,7 @@ input[type="number"]::-webkit-outer-spin-button {
 }
 .browse-controls > .atlas-select-trigger {
   flex: 0 0 auto;
-  max-width: 100%;
+  max-width: min(100%, 320px);
 }
 @media (max-width: 600px) {
   .browse-controls {

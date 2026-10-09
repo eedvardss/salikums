@@ -1058,6 +1058,7 @@
   }
   .discovery-filter-panel > div {
     display: block;
+    min-width: 0;
     min-height: 0;
     overflow: hidden;
     opacity: 0;
