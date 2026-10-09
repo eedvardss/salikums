@@ -27,9 +27,9 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
+from .crawler import USER_AGENT
 
 VERSION = 3
-USER_AGENT = "ResearchIndex"
 MAX_BYTES = 2_000_000
 DENIED_HOSTS = (
     "firmas.lv",

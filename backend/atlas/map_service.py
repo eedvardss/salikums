@@ -16,6 +16,7 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from .crawler import USER_AGENT
 from . import address_context as addresses
 from . import address_search_index as search_index
 from .db import engine
@@ -46,7 +47,7 @@ def _read_search_json(url):
         return addresses._read_json(url)
     # Text search can scan the publisher's address index. Give that single
     # bounded action more time; exact-code and licence requests retain 4s.
-    request = Request(url, headers={"User-Agent": "CompanyAtlas/0.1 source-map-search"})
+    request = Request(url, headers={"User-Agent": USER_AGENT})
     with urlopen(request, timeout=8) as response:
         payload = response.read(512_001)
     if len(payload) > 512_000:

@@ -17,6 +17,7 @@ import psycopg
 from fastapi import HTTPException
 from sqlalchemy import text
 
+from .crawler import USER_AGENT
 from .db import engine, psycopg_url
 from .domain import clean, contains_pattern, search_text
 from .funding import project_key, source_date
@@ -52,7 +53,7 @@ def _official_bytes(url):
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.hostname != "data.gov.lv" or parts.username or parts.password:
         raise ValueError("Unexpected official source URL")
-    request = urllib.request.Request(url, headers={"User-Agent": "Salikums-source-import/1.0"})
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=30) as response:
         if urlsplit(response.url).hostname != "data.gov.lv":
             raise ValueError("Unexpected source redirect")
@@ -230,7 +231,7 @@ def present(row, as_of, *, terms=(), company="", project=""):
 
 
 def search(q="", period="upcoming", company="", project="", limit=20, offset=0, *, as_of=None):
-    require_publication(person=True)
+    require_publication()
     if period not in PERIODS:
         raise ValueError("Unknown opportunity period")
     if company and not re.fullmatch(r"[0-9]{11}", company):

@@ -20,6 +20,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query, Response
 from PIL import Image
 
+from .crawler import USER_AGENT
 from .map_cache import GIB, FlightCache, StoredTiles, env_number, no_redirect_opener
 from .map_tiles import WORLD as _HALF_WORLD, blank_png, checked_tile_bounds, tile_bounds
 
@@ -83,7 +84,7 @@ _CLIENT = (
         follow_redirects=False,
         timeout=httpx.Timeout(7, connect=3, pool=1),
         limits=httpx.Limits(max_connections=8, max_keepalive_connections=8),
-        headers={"User-Agent": "Salikums-map/1.0"},
+        headers={"User-Agent": USER_AGENT},
     )
     if httpx
     else None
@@ -97,7 +98,7 @@ def _download(url: str, *, overview: bool = False) -> bytes:
     if _CLIENT is None:
         chunks, length = [], 0
         deadline = time.monotonic() + budget
-        with _HTTP.open(Request(url, headers={"User-Agent": "Salikums-map/1.0"}), timeout=seconds) as reply:
+        with _HTTP.open(Request(url, headers={"User-Agent": USER_AGENT}), timeout=seconds) as reply:
             # read1 returns available socket data instead of waiting to fill a
             # large buffer, so trickling bodies cannot evade the total budget.
             read = getattr(reply, "read1", reply.read)

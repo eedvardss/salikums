@@ -8,8 +8,18 @@ PERSON_TABLES = ('officers', 'members', 'stockholders', 'beneficial_owners')
 REFERENCE = re.compile(r"(officers|members|stockholders|beneficial_owners):(\d{11}):([A-Za-z0-9_-]{1,100})")
 
 
+# Role holders that are organisations; anything else (and every beneficial owner)
+# may be a natural person, including the joint-owner rows that list people.
+LEGAL_ENTITY_TYPES = frozenset({'LEGAL_ENTITY', 'FOREIGN_ENTITY', 'DEPOSITORY'})
+
+
 class PersonNotFound(Exception):
     pass
+
+
+def is_legal_entity_role(table, record):
+    """True for a UR role record held by an organisation, never for a natural person."""
+    return table != 'beneficial_owners' and record.get('entity_type') in LEGAL_ENTITY_TYPES
 
 
 def person_reference(table, company, record):

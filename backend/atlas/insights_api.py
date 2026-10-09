@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Query
 
 from . import chronology, company_events, funding, funding_indicators
-from .publication import require_publication
+from .publication import person_publication_enabled, require_publication
 
 router = APIRouter()
 
@@ -16,7 +16,7 @@ def project_money_trail(
     limit: int = Query(default=10, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=10000),
 ):
-    require_publication(person=True)
+    require_publication()
     return funding.trail(reference, limit, offset)
 
 
@@ -26,7 +26,7 @@ def project_indicators(
     limit: int = Query(default=10, ge=1, le=50),
     offset: int = Query(default=0, ge=0, le=10000),
 ):
-    require_publication(person=True)
+    require_publication()
     return funding_indicators.load(reference, limit, offset)
 
 
@@ -38,7 +38,7 @@ def company_before_after(
     report_type: str = Query(default='UGP', max_length=20, pattern=r'^[A-Za-z0-9_]+$'),
     currency: Literal['EUR', 'LVL'] = 'EUR',
 ):
-    require_publication(person=True)
+    require_publication()
     return company_events.load(
         registration_number,
         event_id=event,
@@ -54,12 +54,12 @@ def company_chronology(
     limit: int = Query(default=50, ge=1, le=chronology.MAX_LIMIT),
     offset: int = Query(default=0, ge=0, le=chronology.MAX_OFFSET),
 ):
-    """Dated register events, newest first. Role holders can be people."""
-    require_publication(person=True)
+    """Dated register events, newest first. Without person approval, events naming people are omitted."""
+    require_publication()
     if not registration_number.isdigit() or len(registration_number) != 11:
         raise HTTPException(422, 'Nederīgs reģistrācijas numurs.')
     try:
-        return chronology.load_company(registration_number, limit, offset)
+        return chronology.load_company(registration_number, limit, offset, person_publication_enabled())
     except chronology.CompanyMissing:
         raise HTTPException(404, 'Uzņēmums nav atrasts.') from None
 

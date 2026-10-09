@@ -20,6 +20,7 @@ import shapefile
 from pyproj import CRS, Transformer
 from shapely.geometry import shape
 from shapely.ops import transform
+from .crawler import USER_AGENT
 from .map_cache import file_sha256, retry, staging_file, stream_download, write_atomic
 from .map_vector_context import FOREST_STORE, ROOT
 from .map_vector_store import SCHEMA, publish_snapshot
@@ -72,7 +73,7 @@ def download(region, refresh=False):
     def attempt():
         try:
             request = Request(
-                source_url(region), headers={'User-Agent': 'Salikums official forest inventory import/1.0'}
+                source_url(region), headers={'User-Agent': USER_AGENT}
             )
             with urlopen(request, timeout=120) as response:
                 if not response.url.startswith('https://data.gov.lv/'):

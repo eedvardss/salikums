@@ -12,12 +12,12 @@ from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, build_opener
 
+from .crawler import USER_AGENT
 from .ptac_licences import NoRedirect, timestamp
 
 CATALOG = 'https://data.gov.lv/dati/api/3/action/package_show?'
 DATASET = 'https://data.gov.lv/dati/dataset/'
 RUNTIME = Path(__file__).resolve().parents[2] / '.runtime'
-USER_AGENT = 'CompanyAtlas-public-data-import/1.0'
 CHUNK = 1024 * 1024
 
 

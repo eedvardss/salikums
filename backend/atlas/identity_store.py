@@ -19,6 +19,7 @@ from .domain import clean, public_record
 from .people import PERSON_TABLES, parse_reference
 from .person_identity import Evidence, extract_evidence, resolve_records
 from .person_search import PERSON_SEARCH_SQL
+from .suppress import drop_staged
 
 STAGING = '_staging'
 RESOLUTION_COLUMNS = (
@@ -106,6 +107,9 @@ def stage_identity(conn, src, source_table='source_records'):
     records = [
         Evidence(*row) for row in conn.execute(f'SELECT {columns} FROM atlas_private.person_evidence_staging')
     ]
+    # Rights requests and the special-category switch apply before anything is resolved or published.
+    dropped = drop_staged(conn, records, 'atlas_private.person_evidence_staging', source_table)
+    records = [r for r in records if r.reference not in dropped]
     separated = [r[0] for r in conn.execute('SELECT reference FROM atlas_private.person_separations')]
     resolutions = resolve_records(records, separated)
     conn.execute('''CREATE TEMP TABLE person_resolution_updates
@@ -134,6 +138,7 @@ def stage_identity(conn, src, source_table='source_records'):
         'groups': len({r['resolved_ref'] for r in resolutions.values()}),
         'corroborated_records': sum(r['match_method'] == 'name_mask' for r in resolutions.values()),
         'separated_records': len(separated),
+        'suppressed_records': len(dropped),
     }
 
 

@@ -35,7 +35,7 @@ from sqlalchemy import text
 
 from .db import engine
 from .domain import search_text
-from .publication import require_publication
+from .publication import person_publication_enabled, require_publication
 from .sanctions_lists import SOURCES, lv_numbers
 
 LOCK = 621931
@@ -553,13 +553,14 @@ def subject_keys(subject):
 
 
 def company_subjects(
-    registration_number, names, former_names, records, masked_codes=None
+    registration_number, names, former_names, records, masked_codes=None, persons=True
 ):
     """The company itself and every person/organisation in its UR role tables.
 
     ``masked_codes`` maps (table, source id) to the masked personal code from the
     private identity evidence; only the birth date part is used, to rule out
-    namesakes. It is never returned.
+    namesakes. It is never returned. ``persons=False`` (company-only mode)
+    screens the company and its organisation role holders only.
     """
     masked_codes = masked_codes or {}
     subjects = [
@@ -589,7 +590,7 @@ def company_subjects(
             else:
                 name = row.get("name") or ""
                 person = row.get("entity_type") == "NATURAL_PERSON"
-            if not name.strip():
+            if not name.strip() or (person and not persons):
                 continue
             number = (row.get("legal_entity_registration_number") or "").strip()
             subjects.append({
@@ -826,19 +827,24 @@ def screen_companies(conn, numbers):
     if not tables_available(conn):
         return None
     results = {}
+    persons = person_publication_enabled()
     for number, (names, former, records, codes) in load_inputs(
         conn, list(numbers)
     ).items():
         matches, hidden = screen(
-            conn, company_subjects(number, names, former, records, codes)
+            conn, company_subjects(number, names, former, records, codes, persons)
         )
         results[number] = {"matches": matches, "counts": summary(matches, hidden)}
     return results
 
 
 def company_sanctions(registration_number):
-    """Screening of one company and its UR role holders against every imported list."""
-    require_publication(person=True)
+    """Screening of one company and its UR role holders against every imported list.
+
+    Without person approval only the company and its organisation role holders
+    are screened, so no natural person appears.
+    """
+    require_publication()
     result = {
         "available": False,
         "registration_number": registration_number,

@@ -3,9 +3,16 @@
 These switches record an operator's separate approval decisions. They do not
 replace a lawful basis, source-reuse rights, a DPIA, or a working rights process.
 Local development stays usable; a declared public deployment fails closed.
+
+A public deployment without ``ATLAS_PERSON_PUBLICATION_APPROVED=true`` runs in
+company-only mode: company data stays available, natural persons are not
+published (see ``person_publication_enabled``).
 """
 
 import os
+
+_OFF = {"", "false", "0", "no", "off"}
+_ON = {"true", "1", "yes", "on"}
 
 
 class PublicationUnavailable(RuntimeError):
@@ -26,9 +33,9 @@ def require_publication(*, person: bool = False, professional: bool = False) -> 
     on the next call in this process.
     """
     mode = os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower()
-    if mode in {"", "false", "0", "no", "off"}:
+    if mode in _OFF:
         return
-    if mode not in {"true", "1", "yes", "on"}:
+    if mode not in _ON:
         raise PublicationUnavailable("public_mode_configuration")
 
     requirements = [("ATLAS_PUBLIC_LAUNCH_APPROVED", "public_launch")]
@@ -41,6 +48,19 @@ def require_publication(*, person: bool = False, professional: bool = False) -> 
             raise PublicationUnavailable(reason)
 
 
+def person_publication_enabled() -> bool:
+    """Whether natural persons may be published: always locally, else only once approved.
+
+    Company-only mode is a declared public deployment without the person approval.
+    Callers drop person data instead of failing, so the rest of a response stays
+    available. Read from the environment on every call, like ``require_publication``.
+    """
+    mode = os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower()
+    if mode in _OFF:
+        return True
+    return mode in _ON and os.environ.get("ATLAS_PERSON_PUBLICATION_APPROVED", "").strip().lower() == "true"
+
+
 def source_approved(variable: str) -> bool:
     """Whether a source without a confirmed reuse licence may be shown.
 
@@ -49,6 +69,32 @@ def source_approved(variable: str) -> bool:
     ``<variable>=true``; an unset or malformed value is denied.
     """
     mode = os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower()
-    if mode in {"", "false", "0", "no", "off"}:
+    if mode in _OFF:
         return True
     return os.environ.get(variable, "").strip().lower() == "true"
+
+
+# Owner decisions recorded as switches; the defaults keep the current behaviour.
+DEFAULT_WAGE_MIN_EMPLOYEES = 3
+
+
+def wage_min_employees() -> int:
+    """Smallest average headcount for which a wage estimate is shown.
+
+    ``ATLAS_WAGE_MIN_EMPLOYEES`` (default 3). A smaller group hides the estimate,
+    so a raised value is the stricter setting. Invalid values use the default.
+    """
+    try:
+        return max(1, int(os.environ.get("ATLAS_WAGE_MIN_EMPLOYEES", "").strip()))
+    except ValueError:
+        return DEFAULT_WAGE_MIN_EMPLOYEES
+
+
+def special_category_roles_excluded() -> bool:
+    """Whether roles at political parties and religious organisations are kept out of people data.
+
+    ``ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES=true`` (default off: roles are shown).
+    Such roles can reveal GDPR Art. 9 data once aggregated on a person profile.
+    Applied when person data is imported or by ``python -m atlas.suppress apply``.
+    """
+    return os.environ.get("ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES", "").strip().lower() in _ON

@@ -8,6 +8,7 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from . import services
+from .publication import person_publication_enabled
 from .models import PeopleSearchResult, PersonDirectoryResult
 from .professional_models import (
     ProfessionalMatches,
@@ -18,13 +19,11 @@ from .professional_models import (
 mcp = FastMCP("Company Atlas")
 
 
-@mcp.tool()
 def search_companies(query: str, limit: int = 10):
     """Find Latvian companies by exact registration number or name."""
     return services.search_companies(query, limit)
 
 
-@mcp.tool()
 def search_people(
     query: Annotated[str, Field(max_length=200)],
     limit: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -39,7 +38,6 @@ def search_people(
     return PeopleSearchResult.model_validate(services.search_people(query, limit, offset))
 
 
-@mcp.tool()
 def search_person_directory(
     query: Annotated[str, Field(max_length=200)],
     limit: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -53,19 +51,16 @@ def search_person_directory(
     return PersonDirectoryResult.model_validate(services.search_person_directory(query, limit, offset))
 
 
-@mcp.tool()
 def get_company(registration_number: str):
-    """Read source-aware company facts, financial history, officers and public registries."""
+    """Read source-aware company facts, financial history, officers (when person data is published) and public registries."""
     return services.get_company(registration_number)
 
 
-@mcp.tool()
 def get_company_relationships(registration_number: str, depth: int = 1):
     """Read up to four relationship levels using existing identity evidence, capped at 120 nodes."""
     return services.get_relationships(registration_number, depth)
 
 
-@mcp.tool()
 def get_person_overview(reference: str, limit: int = 20, offset: int = 0, candidate_offset: int = 0):
     """Read public business roles across companies, anchored by person_ref from company data.
 
@@ -76,7 +71,6 @@ def get_person_overview(reference: str, limit: int = 20, offset: int = 0, candid
     return services.get_person(reference, limit, offset, candidate_offset)
 
 
-@mcp.tool()
 def search_professionals(
     query: Annotated[str, Field(max_length=200)],
     limit: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -86,7 +80,6 @@ def search_professionals(
     return ProfessionalSearchResult.model_validate(services.search_professionals(query, limit, offset))
 
 
-@mcp.tool()
 def get_professional_overview(
     reference: str,
     limit: Annotated[int, Field(ge=1, le=50)] = 50,
@@ -100,7 +93,6 @@ def get_professional_overview(
     )
 
 
-@mcp.tool()
 def get_person_professional_matches(
     reference: str,
     limit: Annotated[int, Field(ge=1, le=50)] = 20,
@@ -108,6 +100,20 @@ def get_person_professional_matches(
 ) -> ProfessionalMatches:
     """UNCONFIRMED candidates supported by exact name plus explicit shared company. Do not assert same-person identity or include in confirmed company counts."""
     return ProfessionalMatches.model_validate(services.get_professional_matches(reference, limit, offset))
+
+
+COMPANY_TOOLS = (search_companies, get_company, get_company_relationships)
+PERSON_TOOLS = (
+    search_people,
+    search_person_directory,
+    get_person_overview,
+    search_professionals,
+    get_professional_overview,
+    get_person_professional_matches,
+)
+# Company-only mode (no ATLAS_PERSON_PUBLICATION_APPROVED) does not even list the person tools.
+for tool in (*COMPANY_TOOLS, *(PERSON_TOOLS if person_publication_enabled() else ())):
+    mcp.tool()(tool)
 
 
 def main():

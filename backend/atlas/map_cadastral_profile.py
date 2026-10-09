@@ -26,6 +26,7 @@ import zipfile
 import zlib
 
 from fastapi import APIRouter, HTTPException, Response
+from .crawler import USER_AGENT
 
 router = APIRouter(prefix='/api/v1/map/cadastre/profile', tags=['map'])
 SOURCE = 'https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atvertie-dati'
@@ -63,7 +64,7 @@ _HTTP = build_opener(_NoRedirect())
 
 
 def _range(url, value, etag=None, budget=65536):
-    headers = {'Range': value, 'User-Agent': 'Salikums/1.0 public-cadastre'}
+    headers = {'Range': value, 'User-Agent': USER_AGENT}
     if etag:
         headers['If-Match'] = etag
     started = time.monotonic()

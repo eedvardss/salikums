@@ -19,6 +19,7 @@ import {
   wageChangeAmount,
   wagePeriod,
   wageUnavailable,
+  minimumEmployees,
   wageValue,
   type WageChartPoint,
   type WagePoint,
@@ -39,7 +40,8 @@ function changeText(point: WagePoint | null) {
 }
 
 function unavailableLabel(point: WagePoint | null) {
-  if (point?.status === "small_group") return "Mazāk par 3 darbiniekiem";
+  if (point?.status === "small_group")
+    return `Mazāk par ${minimumEmployees(point)} darbiniekiem`;
   return point ? "Aplēse nav pieejama" : "VID dati nav pieejami";
 }
 

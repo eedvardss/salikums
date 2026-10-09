@@ -24,7 +24,7 @@ NOTES = [
 ]
 
 
-def relation(row):
+def relation(row, persons=True):
     table, reg, record = row['table_name'], row['company_number'], row['data']
     entity = record.get('entity_type')
     if entity in ('JOINT_OWNERS', 'JOINT_OWNERSHIP', 'DEPOSITORY'):
@@ -55,6 +55,8 @@ def relation(row):
             'registration_number': None,
             'person_ref': None,
         }
+    elif not persons:
+        return None
     else:
         peer = {
             'id': 'person:' + resolved if resolved else person_node_id(table, reg, record),
@@ -74,8 +76,10 @@ def relation(row):
 
 
 class GraphSource:
-    def __init__(self, conn):
+    def __init__(self, conn, persons=True):
         self.conn = conn
+        # Company-only mode: person nodes (and the edges to them) are left out.
+        self.persons = persons
 
     def neighbors(self, nodes):
         companies = [n['registration_number'] for n in nodes if n.get('registration_number')]
@@ -93,7 +97,7 @@ class GraphSource:
             predicates.append('s.company_number=ANY(:companies)')
             predicates.append("""s.table_name IN ('members','stockholders') AND s.data->>'entity_type'='LEGAL_ENTITY'
                 AND s.data->>'legal_entity_registration_number'=ANY(:companies)""")
-        if people:
+        if people and self.persons:
             predicates.append('e.resolved_ref=ANY(:people)')
         results, clipped = {}, False
         for predicate in predicates:
@@ -112,13 +116,13 @@ class GraphSource:
             )
             clipped |= len(rows) > MAX_EDGES
             for row in rows[:MAX_EDGES]:
-                item = relation(row)
+                item = relation(row, self.persons)
                 if item:
                     results[item[1]['id']] = item
         return list(results.values()), clipped
 
 
-def expand_network(root, neighbors, depth, max_nodes=MAX_NODES, max_edges=MAX_EDGES):
+def expand_network(root, neighbors, depth, max_nodes=MAX_NODES, max_edges=MAX_EDGES, notes=NOTES):
     depth = max(1, min(int(depth), MAX_DEPTH))
     nodes, edges = {root['id']: root}, {}
     frontier = [root]
@@ -152,7 +156,7 @@ def expand_network(root, neighbors, depth, max_nodes=MAX_NODES, max_edges=MAX_ED
     return {
         'nodes': list(nodes.values()),
         'edges': list(edges.values()),
-        'notes': NOTES,
+        'notes': notes,
         'depth': reached_depth,
         'max_depth': MAX_DEPTH,
         'can_expand': can_expand,

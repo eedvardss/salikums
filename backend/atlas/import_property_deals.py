@@ -22,6 +22,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+from .crawler import USER_AGENT
 
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "property-deals"
 SNAPSHOT = ROOT / "deals.sqlite"
@@ -105,7 +106,7 @@ def catalogue(slug):
     with urlopen(
         Request(
             API_URL + "package_show?id=" + slug,
-            headers={"User-Agent": "Salikums/1.0 deal-snapshot"},
+            headers={"User-Agent": USER_AGENT},
         ),
         timeout=30,
     ) as response:
@@ -148,7 +149,7 @@ def download(kind, resource, directory):
             urlopen(
                 Request(
                     resource["url"],
-                    headers={"User-Agent": "Salikums/1.0 deal-snapshot"},
+                    headers={"User-Agent": USER_AGENT},
                 ),
                 timeout=120,
             ) as response,

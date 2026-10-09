@@ -17,6 +17,7 @@ from urllib.parse import urlencode
 from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from .crawler import USER_AGENT
 from .map_property_layers import _fetch_sql, _transaction_scope, _HTTP
 
 router = APIRouter(prefix='/api/v1/map', tags=['map'])
@@ -253,7 +254,7 @@ def _source(kind):
     _, rid, dataset = _RESOURCES[kind]
     request = Request(
         'https://data.gov.lv/dati/api/3/action/resource_show?' + urlencode({'id': rid}),
-        headers={'User-Agent': 'Salikums/1.0 public-map'},
+        headers={'User-Agent': USER_AGENT},
     )
     import json
 

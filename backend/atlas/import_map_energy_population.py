@@ -12,6 +12,7 @@ import re
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener
 from .map_energy_population import (
     ENERGY_SOURCE,
@@ -43,7 +44,7 @@ def download(url, maximum):
     ):
         raise ValueError("Unapproved public source URL")
     request = Request(
-        url, headers={"User-Agent": "Salikums/1.0 official-open-data-import", "Accept-Encoding": "identity"}
+        url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
     )
     with HTTP.open(request, timeout=45) as response:
         if response.headers.get("Content-Length") and int(response.headers["Content-Length"]) > maximum:

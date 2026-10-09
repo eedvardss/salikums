@@ -11,6 +11,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from openpyxl import load_workbook
 
+from .crawler import USER_AGENT
 from .people import name_key
 from .professional_importer import profile_record
 
@@ -36,7 +37,7 @@ def fetch(url, maximum):
     ):
         raise ValueError('Unexpected LAD catalogue/resource host')
     with build_opener(NoRedirect).open(
-        Request(url, headers={'User-Agent': 'CompanyAtlas-public-data-research/1.0'}), timeout=45
+        Request(url, headers={'User-Agent': USER_AGENT}), timeout=45
     ) as response:
         body = response.read(maximum + 1)
     if len(body) > maximum:

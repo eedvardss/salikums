@@ -14,7 +14,7 @@ from .address_search_index import LARGE_PLACES
 from .db import engine
 from .domain import all_like, search_text
 from .industry_catalogue import search_entries
-from .publication import PublicationUnavailable, require_publication
+from .publication import PublicationUnavailable, person_publication_enabled, require_publication
 
 KINDS = ("companies", "people", "projects", "procurement", "addresses", "industries")
 Kind = Literal[
@@ -182,7 +182,9 @@ def search(q, kind="all", offset=0):
     q = q.strip()
     if kind not in ("all", *KINDS) or offset < 0 or offset > 10_000:
         raise HTTPException(422, "Nederīgi meklēšanas parametri.")
-    kinds = KINDS if kind == "all" else (kind,)
+    # Company-only mode leaves people out of a mixed search instead of reporting
+    # them unavailable; asking for them alone is refused by the people loader.
+    kinds = [k for k in KINDS if k != "people" or person_publication_enabled()] if kind == "all" else [kind]
     # Each category owns the same offset. The response is a mixed batch, not a
     # cross-register relevance ranking or a deduplicated count of legal entities.
     limit = 4 if kind == "all" else 20
@@ -199,7 +201,7 @@ def search(q, kind="all", offset=0):
         "companies": services.search_companies,
         "people": services.search_person_directory,
         "projects": lambda q, limit, offset: (
-            require_publication(person=True)
+            require_publication()
             or funding.search(q=q, limit=limit, offset=offset)
         ),
         "procurement": lambda q, limit, offset: procurement.search(

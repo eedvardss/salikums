@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import type { KeyboardEvent } from "react";
-import { searchKindKeys, searchKinds } from "../use-universal-search";
+import { searchKinds } from "../use-universal-search";
 import type { LandingSearch } from "./use-landing-search";
 
 /**
@@ -87,9 +87,9 @@ export function Segmented({ search }: { search: LandingSearch }) {
     if (!step) return;
     event.preventDefault();
     const next =
-      searchKindKeys[
-        (searchKindKeys.indexOf(search.kind) + step + searchKindKeys.length) %
-          searchKindKeys.length
+      search.kinds[
+        (search.kinds.indexOf(search.kind) + step + search.kinds.length) %
+          search.kinds.length
       ];
     search.setKind(next);
     track.current?.querySelector<HTMLElement>(`[data-kind="${next}"]`)?.focus();
@@ -110,7 +110,7 @@ export function Segmented({ search }: { search: LandingSearch }) {
           style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }}
           aria-hidden="true"
         />
-        {searchKindKeys.map((key) => (
+        {search.kinds.map((key) => (
           <button
             key={key}
             type="button"

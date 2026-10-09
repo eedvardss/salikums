@@ -16,6 +16,7 @@ from shapefile import organize_polygon_rings
 from shapely.geometry import shape
 from shapely.ops import transform
 
+from .crawler import USER_AGENT
 from .map_cache import retry, write_atomic
 from .map_vector_nature import PATH
 from .map_vector_store import publish_snapshot
@@ -31,7 +32,7 @@ def fetch(layer, params):
     if layer not in LAYERS.values():
         raise ValueError('Layer is not public allowlisted nature geometry')
     request = Request(
-        f'{BASE}/{layer}/query?{urlencode(params)}', headers={'User-Agent': 'Salikums-public-geometry/1.0'}
+        f'{BASE}/{layer}/query?{urlencode(params)}', headers={'User-Agent': USER_AGENT}
     )
 
     def attempt():

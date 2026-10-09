@@ -17,6 +17,7 @@ import sys
 from urllib.parse import urlsplit
 from urllib.request import Request
 
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener
 from .map_parcel_lockers import (
     CARRIERS,
@@ -42,7 +43,7 @@ def validate_url(url):
 def fetch(url):
     validate_url(url)
     request = Request(
-        url, headers={"User-Agent": "Salikums/1.0 public-map", "Accept": "application/json"}
+        url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
     )
     with _HTTP.open(request, timeout=60) as response:
         if response.url != url:

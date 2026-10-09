@@ -17,6 +17,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from .crawler import USER_AGENT
 from .address_context import (
     API_URL,
     BUILDING_RESOURCE,
@@ -34,7 +35,7 @@ MAX_DOWNLOAD = 512 * 1024 * 1024
 def catalogue():
     with urlopen(
         Request(
-            API_URL + 'package_show?id=' + DATASET_ID, headers={'User-Agent': 'Salikums/1.0 address-snapshot'}
+            API_URL + 'package_show?id=' + DATASET_ID, headers={'User-Agent': USER_AGENT}
         ),
         timeout=30,
     ) as response:
@@ -67,7 +68,7 @@ def download(resource, directory):
     try:
         with (
             urlopen(
-                Request(resource['url'], headers={'User-Agent': 'Salikums/1.0 address-snapshot'}), timeout=90
+                Request(resource['url'], headers={'User-Agent': USER_AGENT}), timeout=90
             ) as response,
             temporary.open('wb') as output,
         ):

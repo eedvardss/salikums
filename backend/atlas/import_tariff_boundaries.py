@@ -9,6 +9,7 @@ import shapefile
 from pyproj import Transformer
 from shapely.geometry import shape, mapping
 from shapely.ops import transform
+from .crawler import USER_AGENT
 from .map_tariff_areas import SNAPSHOT, BOUNDARY_SOURCE
 
 RESOURCE = 'https://data.gov.lv/dati/api/3/action/resource_show?id=b643b1b3-223f-4394-9beb-18524f8b0b82'
@@ -18,7 +19,7 @@ MAX_BYTES = 100 * 1024 * 1024
 
 def fetch(url):
     with urlopen(
-        Request(url, headers={'User-Agent': 'Salikums/1.0 boundary-import'}), timeout=90
+        Request(url, headers={'User-Agent': USER_AGENT}), timeout=90
     ) as response:
         if response.url != url:
             raise ValueError('Unexpected redirect')

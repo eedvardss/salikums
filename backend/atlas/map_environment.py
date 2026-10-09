@@ -19,6 +19,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from PIL import Image, ImageDraw
 
+from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener, write_atomic
 from .map_tiles import WORLD, checked_tile_bounds, intersects as _intersects
 import contextlib
@@ -237,7 +238,7 @@ def _refresh_records(kind, *, only_if_missing=False):
         if _FAILURES.get(kind, 0) > now:
             raise HTTPException(502, 'Avots pašlaik nav pieejams')
         try:
-            request = Request(SOURCES[kind], headers={'User-Agent': 'Salikums/1.0 official-open-data-map'})
+            request = Request(SOURCES[kind], headers={'User-Agent': USER_AGENT})
             with _HTTP.open(request, timeout=8) as response:
                 raw = response.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:

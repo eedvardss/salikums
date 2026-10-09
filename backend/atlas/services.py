@@ -17,7 +17,7 @@ from .domain import (
 from .identity_store import company_resolutions
 from .industry_catalogue import CLASSIFICATION, catalogue
 from .licences import licence_count
-from .people import present_people
+from .people import is_legal_entity_role, present_people
 from .person_discovery import search_person_directory as _search_person_directory
 from .person_enrichment import ownership_percentages, role_dates
 from .person_search import search_people as _search_people
@@ -26,7 +26,7 @@ from .procurement_activity import activity_counts
 from .professional_service import get_professional as _get_professional
 from .professional_service import get_professional_matches as _get_professional_matches
 from .professional_service import search_professionals as _search_professionals
-from .publication import require_publication
+from .publication import person_publication_enabled, require_publication, wage_min_employees
 from .sanctions import tables_available as sanctions_available
 from .wages import ANNUAL_TAX, QUARTERLY_TAX, wage_history
 
@@ -67,7 +67,25 @@ TITLES = {
 }
 # Tables presented in dedicated response fields rather than as generic sections.
 DEDICATED_TABLES = {"officers", "members", "stockholders", "beneficial_owners", ANNUAL_TAX, RATING, VAT}
-COVERAGE_NOTES = [
+# Register sections whose rows name natural persons; left out of company-only responses.
+PERSON_SECTIONS = {
+    "arbitration_members",
+    "members_joint_owners",
+    "stockholders_joint_owners",
+    "property_investment_appraisers_list",
+    "beneficial_owners",
+}
+PERSON_NOTE = "Personu lomas apvienotas"
+
+
+def coverage_notes(persons=True):
+    notes = _COVERAGE_NOTES
+    if not persons:
+        notes = [n for n in notes if not n.startswith(PERSON_NOTE)]
+    return [n.replace("{minimum}", str(wage_min_employees())) for n in notes]
+
+
+_COVERAGE_NOTES = [
     "Faila datums ir vietējās avota kopijas datums, nevis apliecinājums par aktuālo stāvokli.",
     "Tukšs lauks nozīmē, ka šajā avota kopijā nav datu. Publicēta nulle tiek saglabāta.",
     "Individuālie un konsolidētie pārskati netiek summēti. "
@@ -75,12 +93,12 @@ COVERAGE_NOTES = [
     "Vēsturiskie LVL pārskati nav pārrēķināti EUR. Nezināms mērogs netiek minēts.",
     "VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir atšķirīgi rādītāji.",
     "Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
-    "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā 3 nodarbinātajiem "
+    "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
     "aplēse netiek rādīta.",
     "NACE kods saglabāts no VID avota. Klasifikatora versija nav norādīta, tādēļ nozares nosaukums "
     "netiek minēts pēc citas versijas vārdnīcas.",
     "Pašreizējā kopijā VID gada nodokļi aptver 2023.–2024. gadu; ceturkšņi — 2025. IV līdz 2026. II.",
-    "Personu lomas apvienotas pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
+    f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
     "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi.",
     "Ierakstu neesamība risku reģistrā nav apliecinājums risku neesamībai.",
 ]
@@ -256,10 +274,19 @@ def _sections(records, sources):
     return sections
 
 
+def _legal_entities_only(people):
+    """Company-only mode: keep organisations holding roles, drop every natural person."""
+    return {
+        kind: [p for p in values if is_legal_entity_role(p.get("kind") or kind, p["raw"])]
+        for kind, values in people.items()
+    }
+
+
 def get_company(registration_number):
-    # Both role groups and supplemental registry rows can identify people.
-    # Deny the whole response instead of incompletely redacting selected fields.
-    require_publication(person=True)
+    # Without person approval the response omits natural persons (role groups
+    # and supplemental registry rows alike) but stays available.
+    require_publication()
+    persons = person_publication_enabled()
     params = {"reg": registration_number}
     with engine().connect() as conn:
         row = (
@@ -291,7 +318,7 @@ def get_company(registration_number):
             ).mappings()
         ]
         provenance = snapshot(conn)
-        resolutions = company_resolutions(conn, registration_number)
+        resolutions = company_resolutions(conn, registration_number) if persons else {}
         funding_count = None
         if conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
             funding_count = conn.execute(
@@ -318,10 +345,15 @@ def get_company(registration_number):
         "raw": d,
     }
     people = _people(records)
+    if not persons:
+        # After _people: ownership percentages need every holder to reconcile.
+        people = _legal_entities_only(people)
+        records = defaultdict(list, {t: rows for t, rows in records.items() if t not in PERSON_SECTIONS})
     people["groups"] = present_people(people, resolutions)
+    people["withheld"] = not persons
     financials = [financial_view(r) for r in latest_reports(reports)]
     # Sources consulted for the dedicated fields are listed even when they hold no rows.
-    relevant = {"register", *records, *DEDICATED_TABLES}
+    relevant = {"register", *records, *DEDICATED_TABLES} - (PERSON_SECTIONS if not persons else set())
     if reports:
         relevant.update(
             ("financial_statements", "income_statements", "balance_sheets", "cash_flow_statements")
@@ -346,14 +378,15 @@ def get_company(registration_number):
         "coverage": {
             "snapshot_at": observed_at,
             "financial_count": len(financials),
-            "notes": list(COVERAGE_NOTES),
+            "notes": coverage_notes(persons),
         },
     }
 
 
 def get_relationships(registration_number, depth=1):
-    require_publication(person=True)
-    from .relationship_network import GraphSource, expand_network
+    require_publication()
+    persons = person_publication_enabled()
+    from .relationship_network import NOTES, GraphSource, expand_network
 
     with engine().connect() as conn:
         name = conn.execute(
@@ -368,7 +401,8 @@ def get_relationships(registration_number, depth=1):
             "registration_number": registration_number,
             "person_ref": None,
         }
-        return expand_network(root, GraphSource(conn).neighbors, depth)
+        # The first note describes person matching, which company-only mode omits.
+        return expand_network(root, GraphSource(conn, persons).neighbors, depth, notes=NOTES if persons else NOTES[1:])
 
 
 def health():
