@@ -22,3 +22,14 @@ export function periodCaption(report: Financial, reports: Financial[]) {
     ? `${date(report.period_start)}–${date(report.period_end)}`
     : null;
 }
+
+const statementNames: Record<string, string> = {
+  balance: "Bilance",
+  income: "Peļņas vai zaudējumu aprēķins",
+  cash_flow: "Naudas plūsmas pārskats",
+  metadata: "Gada pārskata vispārīgā informācija",
+};
+
+/** The annual-report part a source field comes from, in plain Latvian. */
+export const statementName = (field: string) =>
+  statementNames[field.split(".")[0]] ?? "Gada pārskats";

@@ -126,11 +126,11 @@
   padding-right: 0;
   white-space: nowrap;
 }
-.inputs code {
+.inputs th small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 400;
   color: var(--secondary);
-  overflow-wrap: anywhere;
 }
 .note {
   color: var(--secondary);
@@ -176,7 +176,7 @@
   .panel {
     margin-left: 0;
   }
-  .inputs code {
+  .inputs th small {
     display: none;
   }
 }

@@ -15,6 +15,7 @@ import {
   HIGHLIGHT_VERSION,
   type Highlight,
 } from "@/lib/financial-highlights";
+import { statementName } from "@/lib/financial";
 import { date, reportLabel } from "@/lib/format";
 import styles from "./financial-highlights.module.css";
 
@@ -103,7 +104,7 @@ export default function FinancialHighlights({
                         <tr key={`${input.field}-${input.reportId}`}>
                           <th scope="row">
                             {input.label}
-                            <code>{input.field}</code>
+                            <small>{statementName(input.field)}</small>
                           </th>
                           <td>{input.period}</td>
                           <td>

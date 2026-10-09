@@ -298,11 +298,11 @@
   padding-right: 0;
   white-space: nowrap;
 }
-.inputs code {
+.inputs th small {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 400;
   color: var(--secondary);
-  overflow-wrap: anywhere;
 }
 .missing {
   margin: 0 0 6px;
@@ -343,7 +343,7 @@
   .how {
     align-self: end;
   }
-  .inputs code {
+  .inputs th small {
     display: none;
   }
 }

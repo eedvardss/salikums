@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState, type CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
+import { statementName } from "@/lib/financial";
 import { date, number } from "@/lib/format";
 import {
   GROUPS,
@@ -114,7 +115,7 @@ function RatioRow({ metric, data }: { metric: RatioMetric; data: Ratios }) {
                 <tr key={input.key}>
                   <th scope="row">
                     {input.label}
-                    <code>{input.field}</code>
+                    <small>{statementName(input.field)}</small>
                   </th>
                   <td>{input.period}</td>
                   <td>{input.value}</td>
