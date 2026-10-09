@@ -1,0 +1,104 @@
+.rows {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rows > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 14px;
+  min-width: 0;
+}
+.rows dt {
+  color: #77746b;
+}
+.rows dd {
+  margin: 0;
+  color: #302f29;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.rows .sub dt {
+  padding-left: 12px;
+}
+.rows .sub dd {
+  color: #6f6c63;
+}
+.rows .wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rows .wide dd {
+  text-align: left;
+}
+.rows .total {
+  border-top: 1px solid #e3e0d7;
+  padding-top: 8px;
+  font-weight: 650;
+}
+.rows .total dt {
+  color: #3d4039;
+}
+.rows .owner dt::after {
+  content: " · reģistrētais veids";
+  color: #3d6859;
+  font-size: 11px;
+}
+.flag {
+  margin: 0 0 12px;
+  padding: 7px 10px;
+  border-left: 3px solid #b8863b;
+  background: #faf5ea;
+  color: #4d4433;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  display: grid;
+  gap: 10px;
+}
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 1px 12px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #393a34;
+}
+.list small {
+  grid-column: 1 / -1;
+  color: #888479;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.list .amount {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: #888479;
+}
+.note a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.objects {
+  margin-bottom: 9px;
+}
+details > .objects {
+  margin-top: 10px;
+}
+.spaced {
+  margin-top: 18px !important;
+}
