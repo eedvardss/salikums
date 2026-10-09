@@ -237,45 +237,6 @@ a {
   gap: 22px;
   align-items: center;
 }
-.centrs-summary .financial-insights {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.centrs-summary .insight-heading {
-  gap: 15px;
-  margin-bottom: 6px;
-}
-.centrs-summary .insight-heading h3 {
-  font-size: 13px;
-}
-.centrs-summary .insight-heading span {
-  font-size: 11px;
-}
-.centrs-summary .financial-insights ul {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.centrs-summary .financial-insights li p {
-  font-size: 13px;
-  line-height: 1.5;
-}
-.centrs-summary .financial-insights li + li {
-  margin-top: 4px;
-}
-.centrs-summary .insight-details {
-  margin-top: 6px;
-}
-.centrs-summary .insight-details summary {
-  font-size: 11px;
-}
-.centrs-summary .insight-details p {
-  font-size: 12px;
-}
-.centrs-summary .insight-details[open] {
-  max-width: 100%;
-}
 .centrs-summary:has(details[open]) {
   align-items: start;
 }
@@ -603,9 +564,6 @@ body:has(.centrs-dialog[open]) {
   }
   .centrs-plot {
     height: 210px;
-  }
-  .centrs-summary .financial-insights li p {
-    font-size: 12px;
   }
   .centrs-chart-caption {
     margin-bottom: 6px;

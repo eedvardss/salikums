@@ -29,7 +29,7 @@ import {
 } from "@/lib/financial";
 import { companyInsightName } from "@/lib/financial-insights";
 import Select from "@/components/select";
-import FinancialInsights from "@/components/financial-insights";
+import FinancialHighlights from "@/components/financial-highlights";
 import People from "@/components/people";
 import RegistryView from "@/components/registry-view";
 import IncomeSankey from "@/components/income-sankey";
@@ -340,9 +340,15 @@ export default function CompanyProfile({
     setVisited((current) =>
       current.includes(key) ? current : [...current, key],
     );
+  // Apply a new server-provided section only once: effects re-run when React
+  // reconnects this subtree, which must not undo a tab the visitor chose.
+  const appliedSection = useRef(initialSection);
   useEffect(() => {
-    setTopic(initialSection);
-    visit(initialSection);
+    if (appliedSection.current !== initialSection) {
+      appliedSection.current = initialSection;
+      setTopic(initialSection);
+      visit(initialSection);
+    }
     // Streamed loading shells do not contain the fragment target yet.
     if (window.location.hash === "#details") {
       const target = document.getElementById("details");
@@ -366,6 +372,8 @@ export default function CompanyProfile({
       return stop;
     }
   }, [initialSection]);
+  // Report preselected in the full statement when a highlight's source is opened.
+  const [reportFocus, setReportFocus] = useState<string>();
   const [factsOpen, setFactsOpen] = useState(false),
     [sources, setSources] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -659,12 +667,12 @@ export default function CompanyProfile({
           </section>
           <div className="centrs-summary">
             {selected && (
-              <FinancialInsights
-                left={{
-                  name: displayName,
-                  registrationNumber: id,
-                  reports,
-                  report: selected,
+              <FinancialHighlights
+                selected={selected}
+                reports={series}
+                onOpenReport={(reportId) => {
+                  setReportFocus(reportId);
+                  chooseTopic("reports", true);
                 }}
               />
             )}
@@ -752,7 +760,11 @@ export default function CompanyProfile({
                   <ReportTable key={type} reports={reports} company={id} />
                   <div className="centrs-full-report">
                     <h2>Finanšu pārskats</h2>
-                    <CompleteReports reports={financials} />
+                    <CompleteReports
+                      key={reportFocus}
+                      reports={financials}
+                      initialId={reportFocus}
+                    />
                   </div>
                 </>
               )}

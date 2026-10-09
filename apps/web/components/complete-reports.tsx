@@ -27,8 +27,14 @@ const reportType = (type: string) =>
     legacy: "Vēsturiskais pārskats",
   })[type] || "Cits pārskats";
 
-export default function CompleteReports({ reports }: { reports: Financial[] }) {
-  const [selected, setSelected] = useState(reports[0]?.id || "");
+export default function CompleteReports({
+  reports,
+  initialId,
+}: {
+  reports: Financial[];
+  initialId?: string;
+}) {
+  const [selected, setSelected] = useState(initialId || reports[0]?.id || "");
   const [tab, setTab] = useState<StatementKind>("balance");
   const id = useId();
   const report = reports.find((r) => r.id === selected) || reports[0];
