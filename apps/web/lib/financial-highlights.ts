@@ -64,7 +64,7 @@ export type HighlightResult = {
 };
 
 const DAY = 86400000;
-const finite = (v: unknown): v is number =>
+export const finite = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v);
 const validDate = (v: string | null): v is string =>
   !!v &&
@@ -73,7 +73,7 @@ const validDate = (v: string | null): v is string =>
   new Date(v).toISOString().slice(0, 10) === v;
 const days = (r: Financial) =>
   (Date.parse(r.period_end!) - Date.parse(r.period_start!)) / DAY;
-const scale = (r: Financial) =>
+export const scale = (r: Financial) =>
   ({ ONES: 1, THOUSANDS: 1000 })[
     String(r.raw?.metadata?.rounded_to_nearest)
   ] as number | undefined;
@@ -82,7 +82,8 @@ const usable = (r: Financial) =>
   validDate(r.period_start) &&
   validDate(r.period_end) &&
   r.period_end >= r.period_start;
-const annual = (r: Financial) => usable(r) && days(r) >= 364 && days(r) <= 365;
+export const annual = (r: Financial) =>
+  usable(r) && days(r) >= 364 && days(r) <= 365;
 
 /** Typographic minus for negatives; explicit plus only when `signed`. */
 export function signedNumber(value: number, digits = 0, signed = false) {
