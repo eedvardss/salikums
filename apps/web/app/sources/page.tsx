@@ -85,6 +85,24 @@ export default async function SourcesPage() {
           pamatlikmes; tā nav pašvaldības aprēķins.
         </p>
         <p>
+          Darījumu vēsture ēkās un zemes vienībās: VZD Nekustamā īpašuma tirgus
+          datu bāzes atvērtie dati —{" "}
+          <a href="https://data.gov.lv/dati/dataset/darijumi-ar-telpu-grupam">
+            darījumi ar telpu grupām
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/darijumi-ar-zemes-vienibam-un-buvem">
+            zemes vienībām un būvēm
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/darijumi-ar-zemes-vienibam">
+            zemes vienībām
+          </a>
+          , <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          . Pircējiem un pārdevējiem rādām tikai avotā publicēto juridisko
+          statusu un tipu, bez vārdiem. Datu datums redzams objekta panelī.
+        </p>
+        <p>
           Foto karte:{" "}
           <a href="https://www.lgia.gov.lv/lv/atvertie-dati">
             LĢIA atvērtie dati

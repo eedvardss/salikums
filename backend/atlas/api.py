@@ -7,8 +7,8 @@ from typing import Annotated, Literal
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
-from starlette.background import BackgroundTask
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.background import BackgroundTask
 
 from . import (
     company_web_publication,
@@ -37,6 +37,7 @@ from . import (
     map_planning,
     map_prices,
     map_property_context,
+    map_property_deals,
     map_property_layers,
     map_property_tiles,
     map_reality,
@@ -98,6 +99,7 @@ for module in (
     map_property_tiles,
     map_cadastre,
     map_property_context,
+    map_property_deals,
     map_utilities,
     map_cadastral_profile,
     map_cadastral_details,
@@ -135,7 +137,11 @@ def _error(status, detail, headers=None):
 
 @app.exception_handler(PublicationUnavailable)
 async def publication_not_enabled(request, exc):
-    return _error(503, "Datu publicēšana šajā pakalpojumā vēl nav iespējota.", {"Cache-Control": "no-store"})
+    return _error(
+        503,
+        "Datu publicēšana šajā pakalpojumā vēl nav iespējota.",
+        {"Cache-Control": "no-store"},
+    )
 
 
 @app.exception_handler(ProfessionalNotFound)
@@ -172,10 +178,15 @@ def professional(
     credential_offset: Offset = 0,
     history_offset: Offset = 0,
 ):
-    return services.get_professional(reference, limit, affiliation_offset, credential_offset, history_offset)
+    return services.get_professional(
+        reference, limit, affiliation_offset, credential_offset, history_offset
+    )
 
 
-@app.get("/api/v1/people/{reference}/professional-matches", response_model=ProfessionalMatches)
+@app.get(
+    "/api/v1/people/{reference}/professional-matches",
+    response_model=ProfessionalMatches,
+)
 def person_professionals(reference: str, limit: Limit = 20, offset: Offset = 0):
     return services.get_professional_matches(reference, limit, offset)
 
@@ -207,8 +218,13 @@ def search(q: SearchText = "", limit: Limit = 20, offset: Offset = 0):
     return services.search_companies(q, limit, offset)
 
 
-@app.get("/api/v1/companies/{registration_number}/relationships", response_model=Relationships)
-def relationships(registration_number: str, depth: Annotated[int, Query(ge=1, le=4)] = 1):
+@app.get(
+    "/api/v1/companies/{registration_number}/relationships",
+    response_model=Relationships,
+)
+def relationships(
+    registration_number: str, depth: Annotated[int, Query(ge=1, le=4)] = 1
+):
     return services.get_relationships(registration_number, depth)
 
 
@@ -226,7 +242,9 @@ def financial_export(registration_number: str):
     return Response(
         "﻿" + output.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={"Content-Disposition": f'attachment; filename="{filename}-financials.csv"'},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}-financials.csv"'
+        },
     )
 
 
@@ -243,7 +261,9 @@ def industry_comparison(
     require_publication()
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
-    result = load_competitors(registration_number, year, scope, sort, direction, similar, offset)
+    result = load_competitors(
+        registration_number, year, scope, sort, direction, similar, offset
+    )
     if result is None:
         raise services.CompanyNotFound(registration_number)
     return result
@@ -301,7 +321,9 @@ def person_directory(q: SearchText = "", limit: Limit = 20, offset: Offset = 0):
 
 
 @app.get("/api/v1/people/{reference}", response_model=PersonOverview)
-def person_overview(reference: str, limit: Limit = 20, offset: Offset = 0, candidate_offset: Offset = 0):
+def person_overview(
+    reference: str, limit: Limit = 20, offset: Offset = 0, candidate_offset: Offset = 0
+):
     return services.get_person(reference, limit, offset, candidate_offset)
 
 
@@ -328,7 +350,16 @@ def discovery_selection(
     margin_falling: bool = False,
 ):
     """The discovery filters and sort shared by the list and its CSV export."""
-    filters = (q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max)
+    filters = (
+        q,
+        location,
+        industry,
+        year,
+        turnover_min,
+        turnover_max,
+        employees_min,
+        employees_max,
+    )
     growth = (profitable_3y, turnover_growing, employees_growing, margin_falling)
     return filters, status, sort, growth
 
@@ -351,7 +382,9 @@ def company_discovery(
 def company_discovery_export(selection: DiscoverySelection):
     require_publication()
     filters, status, sort, growth = selection
-    total, filename, chunks, close = discovery_export.export(*filters, status, sort, *growth)
+    total, filename, chunks, close = discovery_export.export(
+        *filters, status, sort, *growth
+    )
     return StreamingResponse(
         chunks,
         media_type="text/csv; charset=utf-8",
@@ -392,12 +425,14 @@ def company_rankings(
 class ScreeningRequest(BaseModel):
     """One company per entry (registration number or name), as split by the client."""
 
-    lines: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(max_length=screening.MAX_ENTRIES)
+    lines: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(
+        max_length=screening.MAX_ENTRIES
+    )
     year: int | None = Field(default=None, ge=1900, le=2200)
     # Entry text -> registration number the user picked among ambiguous candidates.
-    choices: dict[str, Annotated[str, StringConstraints(pattern=r"^[0-9]{9}(?:[0-9]{2})?$")]] = Field(
-        default_factory=dict, max_length=screening.MAX_COMPANIES
-    )
+    choices: dict[
+        str, Annotated[str, StringConstraints(pattern=r"^[0-9]{9}(?:[0-9]{2})?$")]
+    ] = Field(default_factory=dict, max_length=screening.MAX_COMPANIES)
 
 
 def _screening_call(function, request):
@@ -420,7 +455,10 @@ def company_screening_export(request: ScreeningRequest):
         body,
         media_type="text/csv; charset=utf-8",
         # Built from the validated year and snapshot date only.
-        headers={"Content-Disposition": f'attachment; filename="{filename}"', "Cache-Control": "no-store"},
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
