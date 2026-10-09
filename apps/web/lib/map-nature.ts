@@ -1,7 +1,9 @@
-import { featureInfoQuery, type OverlayInspection } from "./map-overlays";
+import {
+  gatewayInfo,
+  gatewayLegend,
+  type OverlayInspection,
+} from "./map-overlays";
 
-const FOREST =
-  "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f";
 function dap(
   key: string,
   label: string,
@@ -55,7 +57,7 @@ export const NATURE_OVERLAYS = {
     sourceUrl: "https://data.gov.lv/dati/dataset/mea-zemes-inspire-wms",
     attribution: "VMD / INSPIRE · CC0",
     tileUrl: "/api/v1/map/context/forestStands/{z}/{x}/{y}.png?v=1",
-    legendUrl: `${FOREST}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=vmd_lc_values&FORMAT=image/png`,
+    legendUrl: gatewayLegend("forestStands"),
   },
 };
 export type NatureOverlayKind = keyof typeof NATURE_OVERLAYS;
@@ -83,15 +85,13 @@ export async function inspectNature(
     if (!response.ok) throw new Error("DAP dati pašlaik nav pieejami");
     return response.json();
   }
-  const params = featureInfoQuery("vmd_lc_values", lng, lat, {
-    srs: "EPSG:900913",
-    halfSize: 15,
-    infoFormat: "application/json",
-    featureCount: 7,
-  });
-  const response = await fetch(`${FOREST}?${params}`, { signal });
-  if (!response.ok) throw new Error("VMD dati pašlaik nav pieejami");
-  const data = await response.json();
+  const data = (await gatewayInfo(
+    kind,
+    lng,
+    lat,
+    signal,
+    "VMD dati pašlaik nav pieejami",
+  )) as { features?: unknown };
   if (!Array.isArray(data.features)) throw new Error("Nederīga VMD atbilde");
   return {
     limited: data.features.length > 6,

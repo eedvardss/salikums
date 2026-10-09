@@ -1,8 +1,25 @@
 import restrictionCodes from "./restriction-codes.json" with { type: "json" };
 
-/** Official TAPIS gateway; bounded GetMap/GetFeatureInfo verified 2026-10-01. */
-const TAPIS_ENDPOINT =
-  "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Teritorija_451_GKJOzb/96f059e4-9ed2-479c-976f-dcbed668972f";
+/** Same-origin legend image for an official WMS overlay (see atlas.map_gateway). */
+export const gatewayLegend = (kind: string) =>
+  `/api/v1/map/gateway/${kind}/legend.png`;
+
+/** Point information from an official WMS overlay, fetched by our server. */
+export async function gatewayInfo(
+  kind: string,
+  lng: number,
+  lat: number,
+  signal: AbortSignal,
+  unavailable: string,
+): Promise<unknown> {
+  const params = new URLSearchParams({ lng: String(lng), lat: String(lat) });
+  const response = await fetch(`/api/v1/map/gateway/${kind}/info?${params}`, {
+    signal,
+  });
+  if (!response.ok) throw new Error(unavailable);
+  return response.json();
+}
+
 const TAPIS_SOURCE =
   "https://data.gov.lv/dati/dataset/teritorijas-attstbas-plnoanas-informcijas-sistmas-tapis-eotelpiskie-dati-wms";
 const LIMIT = 6;
@@ -29,7 +46,7 @@ function overlay(
     attribution: "TAPIS / VDAA · CC0",
     // 900913 is the service's advertised Web Mercator alias.
     tileUrl: `/api/v1/map/planning/${kind}/{z}/{x}/{y}.png`,
-    legendUrl: `${TAPIS_ENDPOINT}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetLegendGraphic&LAYER=${layer}&FORMAT=image/png`,
+    legendUrl: gatewayLegend(kind),
     minzoom,
   };
 }
@@ -175,39 +192,6 @@ export function assertMercatorPoint(lng: number, lat: number) {
 }
 
 /** WMS 1.1.1 GetFeatureInfo at the centre of a 256px box around a point. */
-export function featureInfoQuery(
-  layer: string,
-  lng: number,
-  lat: number,
-  options: {
-    srs: string;
-    /** Half the box width, Web Mercator metres. */
-    halfSize: number;
-    infoFormat: string;
-    featureCount: number;
-  },
-) {
-  const x = (lng * 20037508.342789244) / 180;
-  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) * 6378137;
-  const half = options.halfSize;
-  return new URLSearchParams({
-    SERVICE: "WMS",
-    VERSION: "1.1.1",
-    REQUEST: "GetFeatureInfo",
-    LAYERS: layer,
-    QUERY_LAYERS: layer,
-    STYLES: "",
-    SRS: options.srs,
-    BBOX: [x - half, y - half, x + half, y + half].join(","),
-    WIDTH: "256",
-    HEIGHT: "256",
-    X: "128",
-    Y: "128",
-    INFO_FORMAT: options.infoFormat,
-    FEATURE_COUNT: String(options.featureCount),
-  });
-}
-
 export async function inspectOverlay(
   kind: MapOverlayKind,
   lng: number,
@@ -215,15 +199,14 @@ export async function inspectOverlay(
   signal: AbortSignal,
 ): Promise<OverlayInspection> {
   assertMercatorPoint(lng, lat);
-  const { layer, filter } = MAP_OVERLAYS[kind];
-  const params = featureInfoQuery(layer, lng, lat, {
-    srs: "EPSG:900913",
-    halfSize: 32,
-    infoFormat: "application/json",
-    featureCount: LIMIT + 1,
-  });
-  if (filter) params.set("CQL_FILTER", filter);
-  const response = await fetch(`${TAPIS_ENDPOINT}?${params}`, { signal });
-  if (!response.ok) throw new Error("TAPIS dati pašlaik nav pieejami");
-  return parseOverlayInspection(kind, await response.json());
+  return parseOverlayInspection(
+    kind,
+    await gatewayInfo(
+      kind,
+      lng,
+      lat,
+      signal,
+      "TAPIS dati pašlaik nav pieejami",
+    ),
+  );
 }

@@ -27,7 +27,13 @@ test("planning facts retain source dates and omit unrelated provider person fiel
   assert.match(result.items[0].title, /navigācijas.*tālās ietekmes zona/i);
   assert.deepEqual(
     result.items[0].facts.map((x) => x.value),
-    ["navigācijas tehniskā līdzekļa aviācijas gaisa kuģu lidojumu drošības nodrošināšanai tālās ietekmes zona", "7312070202", "Plānojums", "15.02.2023.", "09.09.2026."],
+    [
+      "navigācijas tehniskā līdzekļa aviācijas gaisa kuģu lidojumu drošības nodrošināšanai tālās ietekmes zona",
+      "7312070202",
+      "Plānojums",
+      "15.02.2023.",
+      "09.09.2026.",
+    ],
   );
   assert.equal(result.limited, false);
 });
@@ -50,22 +56,17 @@ test("overlapping results are retained with an explicit display limit", () => {
   assert.throws(() => parseOverlayInspection("zoning", { features: [null] }));
 });
 
-test("clicks are bounded in the verified CRS and service failures remain errors", async (t) => {
+test("clicks go to the same-origin gateway and service failures remain errors", async (t) => {
   let captured;
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    captured = { url: new URL(url), options };
+    captured = { url: new URL(url, "http://localhost"), options };
     return { ok: true, json: async () => ({ features: [] }) };
   });
   const signal = new AbortController().signal;
   await inspectOverlay("zoning", 24.12, 56.95, signal);
-  assert.equal(captured.url.searchParams.get("SRS"), "EPSG:900913");
-  assert.equal(captured.url.searchParams.get("FEATURE_COUNT"), "7");
-  assert.equal(
-    captured.url.searchParams.get("QUERY_LAYERS"),
-    "funkcionalais_zonejums",
-  );
-  const bbox = captured.url.searchParams.get("BBOX").split(",").map(Number);
-  assert.equal(bbox[2] - bbox[0], 64);
+  assert.equal(captured.url.pathname, "/api/v1/map/gateway/zoning/info");
+  assert.equal(captured.url.searchParams.get("lng"), "24.12");
+  assert.equal(captured.url.searchParams.get("lat"), "56.95");
   assert.equal(captured.options.signal, signal);
   globalThis.fetch = async () => ({ ok: false });
   await assert.rejects(
@@ -80,20 +81,22 @@ test("clicks are bounded in the verified CRS and service failures remain errors"
     MAP_OVERLAYS.restrictions.tileUrl ===
       "/api/v1/map/planning/restrictions/{z}/{x}/{y}.png",
   );
+  assert.equal(
+    MAP_OVERLAYS.restrictions.legendUrl,
+    "/api/v1/map/gateway/restrictions/legend.png",
+  );
 });
 
-test("local and detailed plan tiles and inspections apply the same verified document classification", async (t) => {
+test("local and detailed plan tiles and inspections use their own layer kinds", async (t) => {
   const urls = [];
   t.mock.method(globalThis, "fetch", async (url) => {
-    urls.push(new URL(url));
+    urls.push(new URL(url, "http://localhost"));
     return { ok: true, json: async () => ({ features: [] }) };
   });
-  for (const [kind, code] of [
-    ["localPlans", "40603"],
-    ["detailedPlans", "40605"],
-  ]) {
+  for (const kind of ["localPlans", "detailedPlans"]) {
     await inspectOverlay(kind, 24.12, 56.95, new AbortController().signal);
-    assert.equal(urls.at(-1).searchParams.get("CQL_FILTER"), `kods='${code}'`);
+    // The document-type filter is applied server-side (atlas.map_gateway).
+    assert.equal(urls.at(-1).pathname, `/api/v1/map/gateway/${kind}/info`);
     assert.equal(
       MAP_OVERLAYS[kind].tileUrl,
       `/api/v1/map/planning/${kind}/{z}/{x}/{y}.png`,
@@ -133,23 +136,49 @@ test("national planning layers are visible and explain the overview symbols", ()
   }
 });
 
-
 test("restriction codes resolve to the official classification, with document provenance", () => {
-  const { items } = parseOverlayInspection("restrictions", { features: [{ properties: {
-    kods: "7312070202", dok_id: 28443, piezimes: "15 km",
-  }}] });
+  const { items } = parseOverlayInspection("restrictions", {
+    features: [
+      {
+        properties: {
+          kods: "7312070202",
+          dok_id: 28443,
+          piezimes: "15 km",
+        },
+      },
+    ],
+  });
   assert.match(items[0].title, /navigācijas.*tālās ietekmes zona/i);
-  assert.ok(items[0].facts.some(f => f.label === "Apgrūtinājuma veids" && /tālās ietekmes zona/.test(f.value)));
+  assert.ok(
+    items[0].facts.some(
+      (f) =>
+        f.label === "Apgrūtinājuma veids" &&
+        /tālās ietekmes zona/.test(f.value),
+    ),
+  );
   assert.equal(items[0].url, "https://geolatvija.lv/geo/tapis#document_28443");
   assert.match(items[0].classificationUrl, /atis-datu-un-kadastra/);
 });
 
 test("unknown restriction codes stay explicit and provider descriptions are preserved", () => {
-  const unknown = parseOverlayInspection("restrictions", { features: [{ properties: { kods: "7999999999" } }] }).items[0];
+  const unknown = parseOverlayInspection("restrictions", {
+    features: [{ properties: { kods: "7999999999" } }],
+  }).items[0];
   assert.match(unknown.title, /7999999999/);
   assert.equal(unknown.classificationUrl, undefined);
-  const supplied = parseOverlayInspection("restrictions", { features: [{ properties: { kods: "7999999999", nosaukums: "Avota konkrētais nosaukums" } }] }).items[0];
+  const supplied = parseOverlayInspection("restrictions", {
+    features: [
+      {
+        properties: {
+          kods: "7999999999",
+          nosaukums: "Avota konkrētais nosaukums",
+        },
+      },
+    ],
+  }).items[0];
   assert.equal(supplied.title, "Avota konkrētais nosaukums");
-  const zoning = parseOverlayInspection("zoning", { features: [{ properties: { kods: "7312070202" } }] }).items[0];
-  assert.ok(!zoning.facts.some(f => f.label === "Apgrūtinājuma veids"));
+  const zoning = parseOverlayInspection("zoning", {
+    features: [{ properties: { kods: "7312070202" } }],
+  }).items[0];
+  assert.ok(!zoning.facts.some((f) => f.label === "Apgrūtinājuma veids"));
 });

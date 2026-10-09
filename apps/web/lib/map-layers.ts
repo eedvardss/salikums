@@ -1,25 +1,14 @@
-/** Official VZD INSPIRE provenance; requests use the bounded, cached same-origin adapter. */
-export const CADASTRAL_LAYERS = {
-  parcels: {
-    layer: "CP.CadastralParcel",
-    endpoint:
-      "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Zemes_vien_296_ko1IlI/818190b9-5cfd-4435-9707-17ca24f22de5",
-  },
-  buildings: {
-    layer: "BU.Building",
-    endpoint:
-      "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/aa10065e-0b8f-43b9-a40e-4834058ae5c4",
-  },
-};
+/** VZD INSPIRE cadastre layers, served through the same-origin adapter. */
+export type CadastralKind = "parcels" | "buildings";
 /** Raster tile coverage of the official Latvian services. */
 export const LATVIA_TILE_BOUNDS: [number, number, number, number] = [
   20.9, 55.6, 28.3, 58.15,
 ];
-export function cadastralTile(kind: keyof typeof CADASTRAL_LAYERS) {
+export function cadastralTile(kind: CadastralKind) {
   return `/api/v1/map/cadastre/${kind}/{z}/{x}/{y}.png?v=256`;
 }
 export async function inspectCadastre(
-  kind: keyof typeof CADASTRAL_LAYERS,
+  kind: CadastralKind,
   lng: number,
   lat: number,
   signal: AbortSignal,
