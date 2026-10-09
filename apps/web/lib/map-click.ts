@@ -10,6 +10,7 @@ import {
   isCommunityLayer,
 } from "./map-community";
 import { isMobilityLayer, mobilityInspection } from "./map-mobility";
+import { isParcelLayer, parcelLockerInspection } from "./map-parcel-lockers";
 import type { OverlayInspection } from "./map-overlays";
 import {
   closestPointFeatures,
@@ -69,6 +70,7 @@ export function clickedFeatures(
       `${kind}-vector-point`,
       `${kind}-stops`,
       `${kind}-stop-icons`,
+      `${kind}-clusters`,
     ]),
   );
   const points = closestPointFeatures(
@@ -177,9 +179,11 @@ export function pointInspections(features: MapGeoJSONFeature[]) {
       ? communityInspection(p)
       : isMobilityLayer(kind)
         ? mobilityInspection(p)
-        : kind === "heatTariffs"
-          ? tariffAreaInspection(p)
-          : (groupedPointInspection(p) ?? propertyFeatureInspection(p));
+        : isParcelLayer(kind)
+          ? parcelLockerInspection(p)
+          : kind === "heatTariffs"
+            ? tariffAreaInspection(p)
+            : (groupedPointInspection(p) ?? propertyFeatureInspection(p));
     const previous = results[kind] ?? { items: [], limited: false };
     if (!previous.items.some((item) => item.id === result.items[0].id)) {
       if (kind === "publicTransport" || previous.items.length < MAX_ITEMS)

@@ -1803,3 +1803,69 @@
 .map-community-lines i.unknown {
   border-top: 3px dotted #8e9089;
 }
+
+/* Parcel lockers: carrier colour + letter, ring for staffed pickup points. */
+.map-parcel-legend {
+  margin: 4px 6px 10px 38px;
+  display: grid;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted, #797b73);
+}
+.map-parcel-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-parcel-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.map-parcel-legend li small {
+  color: #8a8c84;
+}
+.map-parcel-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+.map-parcel-dot.ring {
+  background: #fff;
+  border-width: 3px;
+  box-shadow: none;
+}
+.map-parcel-dot.shape {
+  background: #6f7670;
+}
+.map-parcel-dot.shape.ring {
+  background: #fff;
+  border-color: #6f7670;
+}
+.map-parcel-dot.group {
+  width: 19px;
+  height: 19px;
+  background: #38504a;
+  color: #fff;
+  font-weight: 500;
+}
+.map-parcel-excluded summary {
+  cursor: pointer;
+}
+.map-parcel-excluded ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}

@@ -17,6 +17,7 @@ import {
 import { INTERNET_LAYERS } from "./map-internet";
 import { COMMUNITY_LAYERS } from "./map-community";
 import { MOBILITY_LAYERS } from "./map-mobility";
+import { PARCEL_LAYERS } from "./map-parcel-lockers";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
 
 export type MapLayer = {
@@ -44,6 +45,7 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...PROPERTY_OVERLAYS,
   ...MOBILITY_LAYERS,
   ...COMMUNITY_LAYERS,
+  ...PARCEL_LAYERS,
   internetCoverage: INTERNET_LAYERS.internetCoverage,
   heatTariffs: {
     type: "geojson",

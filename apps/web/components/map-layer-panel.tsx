@@ -7,6 +7,7 @@ import MapInternetControl from "./map-internet-control";
 import MapNoiseControl from "./map-noise-control";
 import MapMobilityInfo from "./map-mobility-info";
 import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
+import { MapParcelLegend, MapParcelSource } from "./map-parcel-lockers";
 import { MapInfoFooter, MapInfoItem, MapInfoProvider } from "./map-info";
 import {
   MAP_LAYERS,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/map-catalog";
 import { isCommunityLayer, type CommunityMetadata } from "@/lib/map-community";
 import { PHOTO_MAP } from "@/lib/map-imagery";
+import { isParcelLayer, type ParcelMetadata } from "@/lib/map-parcel-lockers";
 import { INTERNET_KINDS } from "@/lib/map-internet";
 import {
   isMobilityLayer,
@@ -31,6 +33,7 @@ export type LayerData = {
   status: Record<string, string>;
   communityMetadata: Record<string, CommunityMetadata>;
   mobilityMetadata: Record<string, MobilityMetadata>;
+  parcelMetadata?: ParcelMetadata;
   vectorOverlays: Set<string>;
   vectorMetadata: Record<string, VectorLayer>;
 };
@@ -88,6 +91,7 @@ function LayerOption({
   const on = !!overlays[kind];
   const community = isCommunityLayer(kind);
   const mobility = isMobilityLayer(kind);
+  const parcel = isParcelLayer(kind);
   const mobilityMetadata = data.mobilityMetadata[kind];
   const forestVector = kind === "forestStands" && data.vectorOverlays.has(kind);
   return (
@@ -145,6 +149,7 @@ function LayerOption({
           }}
         />
       )}
+      {parcel && on && <MapParcelLegend metadata={data.parcelMetadata} />}
       {kind === "heatTariffs" && on && (
         <div
           className="map-tariff-legend"
@@ -173,6 +178,7 @@ function LayerOption({
           {mobility && (
             <MapMobilityInfo kind={kind} metadata={mobilityMetadata} />
           )}
+          {parcel && <MapParcelSource metadata={data.parcelMetadata} />}
           {layer.legendUrl &&
             !forestVector &&
             (layer.group !== "Teritorijas plānojums" || zoom >= 13) && (
@@ -184,7 +190,7 @@ function LayerOption({
                 />
               </div>
             )}
-          {!mobility && !community && (
+          {!mobility && !community && !parcel && (
             <a
               href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}
               target="_blank"

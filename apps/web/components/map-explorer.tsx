@@ -184,6 +184,7 @@ export default function MapExplorer() {
     status: points.status,
     communityMetadata: points.communityMetadata,
     mobilityMetadata: points.mobilityMetadata,
+    parcelMetadata: points.parcelMetadata,
     vectorOverlays: vector.installed,
     vectorMetadata: vector.metadata,
   };
