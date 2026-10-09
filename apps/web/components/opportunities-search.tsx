@@ -185,6 +185,7 @@ export default function OpportunitiesSearch() {
             Finansējuma konkursi CFLA{" "}
             <ArrowUpRight size={14} aria-hidden="true" />
           </a>
+          <Link href="/procurement/tenders">Atvērtie konkursi →</Link>
           <Link
             href={`/procurement${selection.company ? `?company=${selection.company}` : ""}`}
           >

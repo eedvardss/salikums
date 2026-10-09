@@ -127,6 +127,8 @@ Research and release decisions: [competitor comparison](docs/research/competitor
 
 `/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details.
 
+`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.import_procurement_notices`; see the [review](docs/review/procurement-tenders-and-bidding-2026-10-09.md).
+
 The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes shipped changes from the researched next slices. Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
 
 ## Company discovery and funding

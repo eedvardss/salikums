@@ -67,6 +67,9 @@ const CompanyRecords = dynamic(() => import("@/components/company-records"));
 const CompanySanctions = dynamic(
   () => import("@/components/company-sanctions"),
 );
+const CompanyProcurementActivity = dynamic(
+  () => import("@/components/company-procurement-activity"),
+);
 const Chronology = dynamic(() => import("@/components/chronology"));
 const CompanyFunding = dynamic(() =>
   import("@/components/funding-search").then((module) => module.CompanyFunding),
@@ -804,18 +807,23 @@ export default function CompanyProfile({
                   />
                 </>
               )}
-              {key === "contracts" && contracts && (
+              {key === "contracts" && (
                 <>
-                  <div className="section-title">
-                    <h2>Publiskie iepirkumi</h2>
-                    <span>{number(contracts.rows.length)} ieraksti</span>
-                  </div>
-                  <p className="procurement-profile-link">
-                    <Link href={`/procurement?company=${id}`}>
-                      Meklēt šī uzņēmuma iepirkumu ierakstos
-                    </Link>
-                  </p>
-                  <SupplementalSection section={contracts} company={id} />
+                  <CompanyProcurementActivity company={id} />
+                  {contracts && (
+                    <>
+                      <div className="section-title">
+                        <h2>Publiskie iepirkumi</h2>
+                        <span>{number(contracts.rows.length)} ieraksti</span>
+                      </div>
+                      <p className="procurement-profile-link">
+                        <Link href={`/procurement?company=${id}`}>
+                          Meklēt šī uzņēmuma iepirkumu ierakstos
+                        </Link>
+                      </p>
+                      <SupplementalSection section={contracts} company={id} />
+                    </>
+                  )}
                 </>
               )}
               {key === "funding" && (

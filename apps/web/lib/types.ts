@@ -80,6 +80,12 @@ export type Profile = {
   register_facts?: import("./register-facts").RegisterFactsOverview | null;
   /** Official sanctions lists are imported; the tab loads its own screening. */
   sanctions_lists?: boolean;
+  /** Imported EIS/IUB activity under this exact number; null: not imported. */
+  procurement_activity?: {
+    open_tenders: number;
+    bids: number;
+    offer_lots: number;
+  } | null;
   company: Company;
   financials: Financial[];
   people: {

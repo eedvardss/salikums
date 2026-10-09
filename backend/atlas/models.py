@@ -232,6 +232,8 @@ class CompanyOverview(BaseModel):
     register_facts: dict | None = None
     # True when official sanctions lists are imported (see /companies/{id}/sanctions).
     sanctions_lists: bool = False
+    # Open tenders as buyer, bid procurements and lots with offer counts; None: not imported.
+    procurement_activity: dict | None = None
     company: Company
     financials: list[Financial]
     people: People
