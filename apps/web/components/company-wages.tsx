@@ -88,9 +88,6 @@ export function CompanyWageMetric({
           </span>
         )}
       </span>
-      {minWage && (
-        <span className="company-wage-flag">{minWageNote(minWage)}</span>
-      )}
     </button>
   );
 }

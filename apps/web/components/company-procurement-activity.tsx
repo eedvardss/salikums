@@ -218,7 +218,7 @@ export default function CompanyProcurementActivity({
                     ? row.lots > 1
                       ? `Līgums ${number(row.won_lots)} ${plural(row.won_lots, "daļai", "daļām")}`
                       : "Līgums noslēgts"
-                    : "Līgums nav atrasts"}
+                    : "Līgums nav publicēts"}
                 </span>
               </li>
             ))}
