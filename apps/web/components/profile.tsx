@@ -19,6 +19,7 @@ import {
   date,
   money,
   number,
+  plural,
   reportLabel,
   statusLabel,
 } from "@/lib/format";
@@ -783,7 +784,7 @@ export default function CompanyProfile({
                     <h2>Cilvēki un īpašnieki</h2>
                     <span>
                       {number(people.groups.length)}{" "}
-                      {people.groups.length === 1 ? "ieraksts" : "ieraksti"}
+                      {plural(people.groups.length, "ieraksts", "ieraksti")}
                     </span>
                   </div>
                   <People groups={people.groups} />
@@ -833,7 +834,14 @@ export default function CompanyProfile({
                     <>
                       <div className="section-title">
                         <h2>Publiskie iepirkumi</h2>
-                        <span>{number(contracts.rows.length)} ieraksti</span>
+                        <span>
+                          {number(contracts.rows.length)}{" "}
+                          {plural(
+                            contracts.rows.length,
+                            "ieraksts",
+                            "ieraksti",
+                          )}
+                        </span>
                       </div>
                       <p className="procurement-profile-link">
                         <Link href={`/procurement?company=${id}`}>
