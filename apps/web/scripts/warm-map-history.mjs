@@ -99,6 +99,7 @@ if (opt["dry-run"] || !tiles.length) process.exit(0);
 let done = 0,
   hits = 0,
   failed = 0,
+  failures = [],
   bytes = 0,
   next = 0;
 const started = Date.now();
@@ -106,8 +107,10 @@ async function worker() {
   while (next < tiles.length) {
     const tile = tiles[next++];
     for (let attempt = 0; attempt < 3; attempt++) {
+      let reason = "network error";
       try {
         const r = await fetch(`${opt.base}/api/map-history/${tile.path}`);
+        reason = `HTTP ${r.status}`;
         const body = await r.arrayBuffer();
         if (r.ok) {
           bytes += body.byteLength;
@@ -116,7 +119,10 @@ async function worker() {
         }
         if (r.status === 400) break;
       } catch {}
-      if (attempt === 2) failed++;
+      if (attempt === 2) {
+        failed++;
+        if (failures.length < 10) failures.push(`${tile.path} (${reason})`);
+      }
       else
         await new Promise((resolve) =>
           setTimeout(resolve, 1000 * 3 ** attempt),
@@ -134,6 +140,8 @@ await Promise.all(
   Array.from({ length: Math.max(1, Math.min(8, +opt.concurrency)) }, worker),
 );
 console.log(
-  failed ? `\n${failed} tiles failed; rerun to retry them.` : "\nDone.",
+  failed
+    ? `\n${failed} tiles failed; rerun to retry them. First failures:\n  ${failures.join("\n  ")}`
+    : "\nDone.",
 );
 process.exit(failed ? 1 : 0);
