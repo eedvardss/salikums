@@ -1,0 +1,197 @@
+from shapely.geometry import Point, box
+
+from atlas import map_property_risks as risks
+from atlas.map_vector_store import VectorStore, publish_snapshot
+
+LNG, LAT = 24.1068, 56.9555
+X, Y = risks._TO_MERCATOR(LNG, LAT)
+LAT_SCALE = 0.5456  # cos(56.9555°): ground metres per EPSG:3857 metre
+
+
+def parcel(size=40):
+    return box(X - size, Y - size, X + size, Y + size)
+
+
+def ctx(geometry=None, encumbrances=None, in_riga=True):
+    return {
+        "geometry": geometry or parcel(),
+        "lat": LAT,
+        "in_riga": in_riga,
+        "encumbrance": lambda pick: None if encumbrances is None else pick(encumbrances),
+        "encumbrance_date": "2026-09-26",
+    }
+
+
+def make_store(tmp_path, name, kinds, features):
+    path = tmp_path / f"{name}.sqlite"
+    publish_snapshot(path, {kind: {"geometryType": "Polygon"} for kind in kinds}, features)
+    return VectorStore(path, kinds, f"/{name}")
+
+
+def band(kind, low, high, geometry, source_id):
+    return {
+        "kind": kind,
+        "source_id": source_id,
+        "geometry": geometry,
+        "properties": {"db_min": low, "db_max": high, "period_end": "2021-12-31T23:00:00Z"},
+    }
+
+
+def states(row):
+    return {part["label"]: part["state"] for part in row["parts"]}
+
+
+def noise_store(directory, features):
+    kinds = ("noiseRiga", "noiseRigaNight", "noiseRail", "noiseAirport")
+    return make_store(directory, "noise", kinds, features)
+
+
+def test_noise_signal_uses_loudest_band_covering_enough_of_the_parcel(tmp_path, monkeypatch):
+    around = box(X - 5000, Y - 5000, X + 5000, Y + 5000)
+    corner = box(X + 38, Y + 38, X + 400, Y + 400)  # touches under 10 % of the parcel
+    monkeypatch.setattr(
+        risks,
+        "NOISE_STORE",
+        noise_store(
+            tmp_path,
+            [
+                band("noiseRiga", 50, 54, around, "a"),
+                band("noiseRiga", 70, 74, corner, "b"),
+                band("noiseRigaNight", 40, 44, around, "c"),
+            ],
+        ),
+    )
+    row = risks.check_noise(ctx())
+    assert row["state"] == "clear"
+    assert states(row)["Rīgas aglomerācija (visi avoti)"] == "clear"
+    assert row["parts"][0]["value"] == "Lden 50–54 dB · Lnight 40–44 dB"
+    assert states(row)["Lidosta"] == "nodata"  # no airport contours within 15 km
+
+    loud = box(X - 20, Y - 20, X + 400, Y + 400)  # covers a quarter of the parcel
+    monkeypatch.setattr(
+        risks, "NOISE_STORE", noise_store(tmp_path / "loud", [band("noiseRiga", 55, 59, loud, "d")])
+    )
+    row = risks.check_noise(ctx())
+    assert row["state"] == "signal"
+    assert row["parts"][0]["value"] == "Lden 55–59 dB · Lnight zem 40 dB"
+
+
+def test_noise_without_agglomeration_contours_is_not_covered(tmp_path, monkeypatch):
+    far = box(X + 80000, Y, X + 90000, Y + 5000)
+    monkeypatch.setattr(risks, "NOISE_STORE", noise_store(tmp_path, [band("noiseRiga", 60, 64, far, "x")]))
+    row = risks.check_noise(ctx())
+    assert states(row)["Rīgas aglomerācija (visi avoti)"] == "nodata"
+    assert row["parts"][0]["value"] is None
+
+
+def test_site_distance_is_ground_metres_with_fixed_signal_threshold(tmp_path, monkeypatch):
+    def environment(offset_ground_m):
+        point = Point(X + 40 + offset_ground_m / LAT_SCALE, Y)
+        features = [
+            {
+                "kind": "pollutionHistorical",
+                "source_id": "S1",
+                "geometry": point,
+                "properties": {"category": "x"},
+            }
+        ]
+        kinds = ("pollutionHistorical", "degradedBuildings")
+        return make_store(tmp_path / str(offset_ground_m), "environment", kinds, features)
+
+    names = {"S1": {"title": "DUS Brīvības iela", "facts": [["Adrese", "Brīvības iela 31"]]}}
+    monkeypatch.setattr(risks, "_environment_names", lambda kind: (names, 0))
+    monkeypatch.setattr(risks, "ENVIRONMENT_STORE", environment(80))
+    near = risks.check_contamination(ctx())
+    assert near["state"] == "signal"
+    assert near["parts"][0]["value"] == "DUS Brīvības iela · 80 m"
+    monkeypatch.setattr(risks, "ENVIRONMENT_STORE", environment(400))
+    mid = risks.check_contamination(ctx())
+    assert mid["state"] == "clear"
+    assert "tuvākā: DUS Brīvības iela, 400 m" in mid["parts"][0]["value"]
+    monkeypatch.setattr(risks, "ENVIRONMENT_STORE", environment(5000))
+    far = risks.check_contamination(ctx())
+    assert far["state"] == "clear" and far["parts"][0]["value"] == "nav konstatēts līdz 2 km"
+
+
+def test_degraded_buildings_outside_riga_are_not_covered(tmp_path, monkeypatch):
+    store = make_store(
+        tmp_path,
+        "environment",
+        ("pollutionHistorical", "degradedBuildings"),
+        [{"kind": "degradedBuildings", "source_id": "B", "geometry": parcel(), "properties": {}}],
+    )
+    monkeypatch.setattr(risks, "ENVIRONMENT_STORE", store)
+    monkeypatch.setattr(risks, "_environment_names", lambda kind: ({"B": {"title": "Dzirnavu 58"}}, 0))
+    assert risks.check_degraded(ctx(in_riga=False))["state"] == "nodata"
+    row = risks.check_degraded(ctx(in_riga=True))
+    assert row["state"] == "signal" and row["parts"][0]["value"] == "Dzirnavu 58 · 0 m"
+
+
+ENCUMBRANCES = [
+    {"code": "7314010602", "name": "valsts nozīmes pilsētbūvniecības piemineklis"},
+    {"code": "7314010700", "name": "kultūras piemineklis, kas atbilstoši UNESCO Konvencijai ..."},
+    {"code": "7312010300", "name": "ekspluatācijas aizsargjoslas teritorija gar pašteces kanalizācijas vadu"},
+]
+
+
+def test_heritage_separates_monument_unesco_and_protection_zone():
+    row = risks.check_heritage(ctx(encumbrances=ENCUMBRANCES))
+    assert row["state"] == "signal"
+    assert states(row) == {
+        "Kultūras piemineklis": "signal",
+        "UNESCO pasaules mantojums": "signal",
+        "Aizsardzības zona ap pieminekli": "clear",
+    }
+    assert row["parts"][0]["value"] == "Valsts nozīmes pilsētbūvniecības piemineklis"
+    assert row["parts"][1]["value"] == "Iekļauts UNESCO pasaules mantojuma sarakstā"
+    none = risks.check_heritage(ctx(encumbrances=[ENCUMBRANCES[2]]))
+    assert none["state"] == "clear"  # covered, nothing found
+    assert risks.check_heritage(ctx(encumbrances=None))["state"] == "unavailable"
+
+
+def test_flood_reports_cadastral_ten_percent_and_modelled_one_percent(tmp_path, monkeypatch):
+    water = box(X - 20, Y - 500, X + 500, Y + 500)  # about a third of the parcel
+    stores = {
+        kind: make_store(
+            tmp_path / kind,
+            kind,
+            (kind,),
+            [{"kind": kind, "source_id": "1", "geometry": water, "properties": {"probability": 1}}]
+            if kind == "floodSpring"
+            else [
+                {
+                    "kind": kind,
+                    "source_id": "1",
+                    "geometry": box(X + 9000, Y, X + 9100, Y + 100),
+                    "properties": {},
+                }
+            ],
+        )
+        for kind in ("floodSea", "floodSpring", "floodIce")
+    }
+    monkeypatch.setattr(risks, "FLOOD_STORES", stores)
+    row = risks.check_flood(ctx(encumbrances=[{"code": "7311020400", "name": "applūstošā teritorija"}]))
+    assert row["state"] == "signal"
+    parts = {part["label"]: part for part in row["parts"]}
+    assert parts["Reizi 10 gados (10 %)"]["state"] == "signal"
+    one = parts["Reizi 100 gados (1 %)"]
+    assert one["state"] == "signal" and one["value"].startswith("pavasara plūdi ")
+    assert "0,5" not in json_labels(row)  # the 0.5 % scenario is not imported, so it is not listed
+
+    dry = risks.check_flood(ctx(geometry=box(X - 900, Y + 2000, X - 800, Y + 2100), encumbrances=[]))
+    assert states(dry)["Reizi 100 gados (1 %)"] == "clear"
+    remote = risks.check_flood(ctx(geometry=box(X + 90000, Y, X + 90100, Y + 100), encumbrances=[]))
+    assert states(remote)["Reizi 100 gados (1 %)"] == "nodata"
+
+
+def json_labels(row):
+    return " ".join(part["label"] for part in row["parts"])
+
+
+def test_row_state_prefers_signal_then_clear_then_nodata():
+    part = lambda state: {"label": state, "state": state, "value": None, "date": None}
+    assert risks._row("x", "X", [part("clear"), part("signal")], [])["state"] == "signal"
+    assert risks._row("x", "X", [part("nodata"), part("clear")], [])["state"] == "clear"
+    assert risks._row("x", "X", [part("nodata")], [])["state"] == "nodata"
+    assert risks._row("x", "X", [part("unavailable"), part("clear")], [])["state"] == "clear"
+    assert risks._row("x", "X", [part("unavailable")], [])["state"] == "unavailable"
