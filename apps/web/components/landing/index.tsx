@@ -3,13 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ChevronRight, Menu, X } from "lucide-react";
-import { useRecentCompanies } from "../use-recent-companies";
 import {
-  RecentBody,
-  ResultsBody,
-  SearchField,
-  type RecentStatus,
-} from "./search-panel";
+  clearRecentCompanies,
+  useRecentCompanies,
+} from "../use-recent-companies";
+import type { RecentCompany } from "@/lib/recent-companies";
+import { RecentBody, ResultsBody, SearchField } from "./search-panel";
 import { Segmented, useReveal } from "./segmented";
 import { useLandingSearch } from "./use-landing-search";
 import "./landing.css";
@@ -27,25 +26,27 @@ export default function Landing() {
   const typing = !!search.trimmed;
   const { mounted, shown } = useReveal(typing);
   const recent = useRecentCompanies();
-  const [recentStatus, setRecentStatus] = useState<RecentStatus>("");
   const recentItems = recent?.items ?? [];
   // One card under the search: recently viewed companies while the field is
   // empty, results while typing. Its content swaps in place.
-  const showRecent = !typing && (recentItems.length > 0 || !!recentStatus);
-  const view = showRecent ? "recent" : "results";
+  const recentShown = !typing && recentItems.length > 0;
+  // Clearing the history collapses the card; keep its last rows while it does.
+  const recentReveal = useReveal(recentShown);
+  const lastRecent = useRef<RecentCompany[]>([]);
+  if (recentItems.length) lastRecent.current = recentItems;
+  const view = !typing && recentReveal.mounted ? "recent" : "results";
+  const [announcement, setAnnouncement] = useState("");
   // Typing from the recent card keeps the field where it is; only an empty
   // homepage lifts the search toward the top.
   const [anchored, setAnchored] = useState(false);
   const recentWasShown = useRef(false);
   useEffect(() => {
     if (!typing) setAnchored(false);
-    else {
-      if (recentWasShown.current) setAnchored(true);
-      setRecentStatus("");
-    }
+    else if (recentWasShown.current) setAnchored(true);
+    if (typing) setAnnouncement("");
   }, [typing]);
   useEffect(() => {
-    recentWasShown.current = showRecent;
+    recentWasShown.current = recentShown;
   });
   const card = useCardHeight(view, anchored);
 
@@ -130,11 +131,17 @@ export default function Landing() {
           </div>
           <div
             className={`${styles.reveal} ap-reveal`}
-            data-shown={shown || showRecent || undefined}
+            data-shown={
+              shown ||
+              recentShown ||
+              // Hold the card open while typing swaps recent rows for results.
+              (typing && recentReveal.mounted) ||
+              undefined
+            }
             data-view={view}
           >
             <div>
-              {(mounted || showRecent) && (
+              {(mounted || view === "recent") && (
                 <div
                   ref={card.outer}
                   className={styles.card}
@@ -145,9 +152,15 @@ export default function Landing() {
                   <div ref={card.inner} className={styles.cardInner}>
                     {view === "recent" ? (
                       <RecentBody
-                        items={recentItems}
-                        status={recentStatus}
-                        onStatus={setRecentStatus}
+                        items={lastRecent.current}
+                        onClear={() => {
+                          clearRecentCompanies();
+                          setAnnouncement("Skatīto uzņēmumu vēsture notīrīta.");
+                          // The card collapses; keep focus in the search.
+                          root.current
+                            ?.querySelector<HTMLInputElement>(".fl-input")
+                            ?.focus({ preventScroll: true });
+                        }}
                       />
                     ) : (
                       <ResultsBody search={search} />
@@ -157,6 +170,9 @@ export default function Landing() {
               )}
             </div>
           </div>
+          <p className="sr-only" role="status">
+            {announcement}
+          </p>
           {!mounted && (
             <nav className={styles.quick} aria-label="Citas sadaļas">
               <Link href={MAP_HREF}>

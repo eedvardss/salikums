@@ -17,7 +17,6 @@ import { searchKinds, type SearchHit } from "../use-universal-search";
 import { hitId, resultListId, type LandingSearch } from "./use-landing-search";
 import type { RecentCompany } from "../../lib/recent-companies";
 import { RecentViewTime } from "../recent-companies";
-import { clearRecentCompanies } from "../use-recent-companies";
 
 const statusLabels: Record<string, string> = { inactive: "Neaktīvs" };
 
@@ -328,8 +327,6 @@ export function ResultsBody({ search }: { search: LandingSearch }) {
 
 const recentRowId = (index: number) => `recent-company-${index}`;
 const RECENT_COLLAPSED = 5;
-export type RecentStatus = "" | "cleared";
-
 /**
  * Recently viewed companies in the results card while the field is empty:
  * the same rows, highlight and type as search results, so typing swaps the
@@ -337,27 +334,13 @@ export type RecentStatus = "" | "cleared";
  */
 export function RecentBody({
   items,
-  status,
-  onStatus,
+  onClear,
 }: {
   items: RecentCompany[];
-  status: RecentStatus;
-  onStatus: (status: RecentStatus) => void;
+  onClear: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(-1);
-  const statusLine = useRef<HTMLParagraphElement>(null);
-  useEffect(() => {
-    if (status) statusLine.current?.focus({ preventScroll: true });
-  }, [status]);
-  if (status)
-    return (
-      <div className="fl-results fl-recent">
-        <p ref={statusLine} className="fl-msg" role="status" tabIndex={-1}>
-          Skatīto uzņēmumu vēsture notīrīta.
-        </p>
-      </div>
-    );
   const now = Date.now();
   const shown = expanded ? items : items.slice(0, RECENT_COLLAPSED);
   return (
@@ -367,14 +350,7 @@ export function RecentBody({
     >
       <div className="fl-count fl-recent-head">
         <h2 id="recent-companies-title">Nesen skatītie uzņēmumi</h2>
-        <button
-          type="button"
-          className="fl-link"
-          onClick={() => {
-            clearRecentCompanies();
-            onStatus("cleared");
-          }}
-        >
+        <button type="button" className="fl-link" onClick={onClear}>
           Notīrīt vēsturi
         </button>
       </div>

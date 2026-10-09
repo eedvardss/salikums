@@ -389,9 +389,6 @@ body:has(.landing-design-prototype) .site-content {
 .fl-recent-foot {
   font-size: 13px;
 }
-.fl-recent .fl-msg:focus {
-  outline: none;
-}
 /* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
 .fl-scroll-frame {
   position: relative;
