@@ -52,6 +52,7 @@ from . import (
     opportunity_api,
     procurement,
     rankings,
+    register_facts,
     screening,
     services,
     universal_search,
@@ -206,9 +207,10 @@ def source_status():
     require_publication()
     with engine().connect() as conn:
         data = services.snapshot(conn)
+        official = register_facts.catalogue(conn)
     return {
         "snapshot_at": data["observed_at"].isoformat(),
-        "sources": data["sources"],
+        "sources": data["sources"] + official,
         "counts": data["counts"],
     }
 
@@ -303,6 +305,14 @@ def company_licences(registration_number: str):
     return licences.company_licences(registration_number)
 
 
+@app.get("/api/v1/companies/{registration_number}/records")
+def company_records(registration_number: str):
+    """Official register facts (decisions, lists, complaints, statuses) under this number."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return register_facts.company_records(registration_number)
+
+
 @app.get("/api/v1/companies/{registration_number}", response_model=CompanyOverview)
 def overview(registration_number: str):
     result = services.get_company(registration_number)
@@ -348,6 +358,15 @@ def discovery_selection(
     turnover_growing: bool = False,
     employees_growing: bool = False,
     margin_falling: bool = False,
+    flag: Literal[
+        "",
+        "min_wage",
+        "ptac_blacklist",
+        "ptac_decision",
+        "public_benefit",
+        "interest_representative",
+        "excise",
+    ] = "",
 ):
     """The discovery filters and sort shared by the list and its CSV export."""
     filters = (
@@ -360,7 +379,8 @@ def discovery_selection(
         employees_min,
         employees_max,
     )
-    growth = (profitable_3y, turnover_growing, employees_growing, margin_falling)
+    # The official register flag follows the growth signals positionally.
+    growth = (profitable_3y, turnover_growing, employees_growing, margin_falling, flag)
     return filters, status, sort, growth
 
 

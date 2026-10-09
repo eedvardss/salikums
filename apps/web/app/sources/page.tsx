@@ -30,6 +30,41 @@ export default async function SourcesPage() {
           Neatrasts maksātnespējas, sankciju vai cita reģistra ieraksts
           neapliecina risku neesamību.
         </p>
+        <h2>Iestāžu lēmumi, saraksti un atļaujas</h2>
+        <p>
+          Uzņēmuma lapā, hronoloģijā, sarakstu pārbaudē un atlasē izmantojam
+          iestāžu atvērtos datus, kas publicēti ar{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>{" "}
+          licenci:{" "}
+          <a href="https://data.gov.lv/dati/dataset/pdb_dd_minalgasmaksataji_odata">
+            VID darba devēji ar vidējo algu ≤ minimālā
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/sabiedriska-labuma-organizacijas">
+            VID sabiedriskā labuma organizācijas
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/specialas-atlaujas-licences-un-izzinas-darbibam-ar-akcizes-precem">
+            VID akcīzes preču speciālās atļaujas
+          </a>
+          , PTAC{" "}
+          <a href="https://data.gov.lv/dati/dataset/melnais-saraksts">
+            melnais saraksts
+          </a>
+          , <a href="https://data.gov.lv/dati/dataset/ptac-lemumi">lēmumi</a> un{" "}
+          <a href="https://data.gov.lv/dati/dataset/rakstveida-apnemsanas">
+            rakstveida apņemšanās
+          </a>
+          , IUB <a href="https://data.gov.lv/dati/dataset/sudzibas">sūdzības</a>{" "}
+          un UR{" "}
+          <a href="https://data.gov.lv/dati/dataset/interest-representatives">
+            interešu pārstāvju saraksts
+          </a>
+          . Ieraksti sasaistīti pēc precīza reģistrācijas numura; IUB sūdzībās
+          numura nav, tāpēc tikai pēc viennozīmīga precīza nosaukuma. Fizisku
+          personu ieraksti netiek glabāti. Ieraksts nozīmē tikai to, ka iestāde
+          to publicējusi; tas nav mūsu vērtējums.
+        </p>
         <h2>Adreses un īpašumi</h2>
         <p>
           Adrešu kontekstu iegūstam no VZD Valsts adrešu reģistra pēc UR

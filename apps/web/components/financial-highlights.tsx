@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  CircleAlert,
   CircleMinus,
   Coins,
   Info,
@@ -16,6 +17,11 @@ import {
   type Highlight,
 } from "@/lib/financial-highlights";
 import { statementName } from "@/lib/financial";
+import {
+  factLine,
+  factSourceCaption,
+  type RegisterHighlight,
+} from "@/lib/register-facts";
 import { date, reportLabel } from "@/lib/format";
 import styles from "./financial-highlights.module.css";
 
@@ -49,17 +55,87 @@ const filed = (r: Financial) => {
   return /^\d{4}-\d{2}-\d{2}/.test(value) ? date(value.slice(0, 10)) : null;
 };
 
+/** A dated fact published by an authority (VID, PTAC), with its source on demand. */
+function RegisterItem({
+  flag,
+  onOpenRecords,
+}: {
+  flag: RegisterHighlight;
+  onOpenRecords: () => void;
+}) {
+  return (
+    <li data-tone="negative">
+      <details className={styles.item}>
+        <summary>
+          <CircleAlert size={15} aria-hidden={true} className={styles.icon} />
+          <span className={styles.text}>{flag.text}</span>
+          <span className={styles.period}>{flag.period}</span>
+          <span className={styles.how}>
+            Avots
+            <ChevronDown size={13} aria-hidden="true" />
+          </span>
+        </summary>
+        <div className={styles.panel}>
+          <p className={styles.formula}>{flag.explanation}</p>
+          <ul className={styles.sources} aria-label="Ieraksti">
+            {flag.items.map((item) => (
+              <li key={item.id}>{factLine(item)}</li>
+            ))}
+          </ul>
+          {flag.source && (
+            <p className={styles.note}>
+              <a
+                href={flag.source.dataset_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {flag.source.title}
+              </a>{" "}
+              · {flag.source.publisher} · {flag.source.licence_id} ·{" "}
+              {factSourceCaption(flag.source)} · sasaistīts pēc reģistrācijas
+              numura ·{" "}
+              <a
+                href="?section=records#details"
+                onClick={(event) => {
+                  if (
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  onOpenRecords();
+                }}
+              >
+                Visi ieraksti
+              </a>
+            </p>
+          )}
+        </div>
+      </details>
+    </li>
+  );
+}
+
 /** Factual highlights for the report selected in the finance section. */
 export default function FinancialHighlights({
   selected,
   reports,
+  flags = [],
   onOpenReport,
+  onOpenRecords,
 }: {
-  selected: Financial;
+  selected?: Financial;
   reports: Financial[];
+  /** Official register facts (VID, PTAC) shown first, independent of the report. */
+  flags?: RegisterHighlight[];
   onOpenReport: (id: string) => void;
+  onOpenRecords: () => void;
 }) {
-  const { highlights, unavailable } = financialHighlights(selected, reports);
+  const { highlights, unavailable } = selected
+    ? financialHighlights(selected, reports)
+    : { highlights: [], unavailable: [] };
   return (
     <section
       className={styles.highlights}
@@ -68,94 +144,104 @@ export default function FinancialHighlights({
     >
       <div className={styles.heading}>
         <h2 id="highlights-title">Svarīgākais</h2>
-        <span>
-          {periodLabel(selected)} · {reportLabel(selected.type)} ·{" "}
-          {selected.currency}
-        </span>
+        {selected && (
+          <span>
+            {periodLabel(selected)} · {reportLabel(selected.type)} ·{" "}
+            {selected.currency}
+          </span>
+        )}
       </div>
-      {highlights.length > 0 ? (
+      {highlights.length + flags.length > 0 ? (
         <ul className={styles.list}>
-          {highlights.map((h) => (
-            <li key={`${h.kind}-${selected.id}`} data-tone={h.tone}>
-              <details className={styles.item}>
-                <summary>
-                  <Icon highlight={h} />
-                  <span className={styles.text}>{h.text}</span>
-                  <span className={styles.period}>{h.period}</span>
-                  <span className={styles.how}>
-                    Kā aprēķināts
-                    <ChevronDown size={13} aria-hidden="true" />
-                  </span>
-                </summary>
-                <div className={styles.panel}>
-                  <p className={styles.formula}>{h.formula}</p>
-                  <p className={styles.formula}>{h.result}</p>
-                  <table className={styles.inputs}>
-                    <caption className="sr-only">Aprēķina dati</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Posteņis</th>
-                        <th scope="col">Datums vai periods</th>
-                        <th scope="col">Vērtība</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {h.inputs.map((input) => (
-                        <tr key={`${input.field}-${input.reportId}`}>
-                          <th scope="row">
-                            {input.label}
-                            <small>{statementName(input.field)}</small>
-                          </th>
-                          <td>{input.period}</td>
-                          <td>
-                            {signedNumber(
-                              input.value,
-                              Number.isInteger(input.value) ? 0 : 2,
-                            )}{" "}
-                            {input.currency}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  {h.notes.map((note) => (
-                    <p className={styles.note} key={note}>
-                      {note}
-                    </p>
-                  ))}
-                  <ul className={styles.sources} aria-label="Avota pārskati">
-                    {h.reports.map((r) => (
-                      <li key={r.id}>
-                        {date(r.period_start)}–{date(r.period_end)} ·{" "}
-                        {reportLabel(r.type)} · {r.currency}
-                        {filed(r) && <> · iesniegts {filed(r)}</>} ·{" "}
-                        <a href={sourceUrl} target="_blank" rel="noreferrer">
-                          {r.source}
-                        </a>
-                        , pārskats {r.id} ·{" "}
-                        <a
-                          href="?section=reports#details"
-                          onClick={(event) => {
-                            if (
-                              event.metaKey ||
-                              event.ctrlKey ||
-                              event.shiftKey ||
-                              event.altKey
-                            )
-                              return;
-                            event.preventDefault();
-                            onOpenReport(r.id);
-                          }}
-                        >
-                          Atvērt pārskatu
-                        </a>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
-            </li>
+          {flags.map((flag) => (
+            <RegisterItem
+              key={flag.family}
+              flag={flag}
+              onOpenRecords={onOpenRecords}
+            />
           ))}
+          {selected &&
+            highlights.map((h) => (
+              <li key={`${h.kind}-${selected.id}`} data-tone={h.tone}>
+                <details className={styles.item}>
+                  <summary>
+                    <Icon highlight={h} />
+                    <span className={styles.text}>{h.text}</span>
+                    <span className={styles.period}>{h.period}</span>
+                    <span className={styles.how}>
+                      Kā aprēķināts
+                      <ChevronDown size={13} aria-hidden="true" />
+                    </span>
+                  </summary>
+                  <div className={styles.panel}>
+                    <p className={styles.formula}>{h.formula}</p>
+                    <p className={styles.formula}>{h.result}</p>
+                    <table className={styles.inputs}>
+                      <caption className="sr-only">Aprēķina dati</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">Posteņis</th>
+                          <th scope="col">Datums vai periods</th>
+                          <th scope="col">Vērtība</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {h.inputs.map((input) => (
+                          <tr key={`${input.field}-${input.reportId}`}>
+                            <th scope="row">
+                              {input.label}
+                              <small>{statementName(input.field)}</small>
+                            </th>
+                            <td>{input.period}</td>
+                            <td>
+                              {signedNumber(
+                                input.value,
+                                Number.isInteger(input.value) ? 0 : 2,
+                              )}{" "}
+                              {input.currency}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {h.notes.map((note) => (
+                      <p className={styles.note} key={note}>
+                        {note}
+                      </p>
+                    ))}
+                    <ul className={styles.sources} aria-label="Avota pārskati">
+                      {h.reports.map((r) => (
+                        <li key={r.id}>
+                          {date(r.period_start)}–{date(r.period_end)} ·{" "}
+                          {reportLabel(r.type)} · {r.currency}
+                          {filed(r) && <> · iesniegts {filed(r)}</>} ·{" "}
+                          <a href={sourceUrl} target="_blank" rel="noreferrer">
+                            {r.source}
+                          </a>
+                          , pārskats {r.id} ·{" "}
+                          <a
+                            href="?section=reports#details"
+                            onClick={(event) => {
+                              if (
+                                event.metaKey ||
+                                event.ctrlKey ||
+                                event.shiftKey ||
+                                event.altKey
+                              )
+                                return;
+                              event.preventDefault();
+                              onOpenReport(r.id);
+                            }}
+                          >
+                            Atvērt pārskatu
+                          </a>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </details>
+              </li>
+            ))}
         </ul>
       ) : (
         <p className={styles.empty}>

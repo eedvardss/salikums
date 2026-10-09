@@ -3,7 +3,7 @@
  * entry per company, and presenting the API's explicit resolution states.
  * The server owns matching; this module never guesses a company.
  */
-import { date, number, plural } from "./format.ts";
+import { date, money, number, plural } from "./format.ts";
 
 /** Companies per check; the API refuses more with a 422. */
 export const screeningLimit = 50;
@@ -27,6 +27,16 @@ export type RegisterRecord = {
   ended_on: string | null;
   /** True: the source records no end; false: ended; null: the source has no end field. */
   open: boolean | null;
+};
+/** VID minimum-wage list and PTAC records, summarised per family. */
+export type OfficialRecord = {
+  family: string;
+  label: string;
+  count: number;
+  latest_on: string | null;
+  period_end: string | null;
+  fines_eur: number | null;
+  source: string;
 };
 export type SanctionRecord = {
   list: string | null;
@@ -70,6 +80,7 @@ export type ScreeningCompany = {
     date: string | null;
   } | null;
   register_records: RegisterRecord[];
+  official_records?: OfficialRecord[];
   sanctions: SanctionRecord[];
 };
 export type Resolution =
@@ -301,6 +312,22 @@ export function recordDetails(record: RegisterRecord) {
       : record.open === false && record.ended_on
         ? `beidzās ${date(record.ended_on)}`
         : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+export function officialDetails(record: OfficialRecord) {
+  if (record.family === "min_wage")
+    return record.latest_on
+      ? `${date(record.latest_on)}–${date(record.period_end)}`
+      : "";
+  return [
+    record.count > 1 ? `${record.count}×` : "",
+    record.latest_on ? `pēdējais ${date(record.latest_on)}` : "",
+    record.fines_eur != null
+      ? `soda ${record.count > 1 ? "naudas kopā" : "nauda"} ${money(record.fines_eur)}`
+      : "",
   ]
     .filter(Boolean)
     .join(" · ");

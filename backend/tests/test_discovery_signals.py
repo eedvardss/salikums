@@ -33,7 +33,7 @@ def test_api_boolean_contract_and_existing_pagination_are_forwarded(monkeypatch)
     assert response.status_code == 200
     assert seen[0][3] == 2025
     assert seen[0][10:12] == (25, 25)
-    assert seen[0][12:] == (True, True, False, False)
+    assert seen[0][12:] == (True, True, False, False, '')
     seen.clear()
     assert client.get('/api/v1/discovery?profitable_3y=maybe').status_code == 422
     assert seen == []

@@ -228,6 +228,8 @@ class CompanyOverview(BaseModel):
     funding_count: int | None = None
     # PTAC and future register records under this exact number; None: not imported.
     licence_count: int | None = None
+    # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
+    register_facts: dict | None = None
     company: Company
     financials: list[Financial]
     people: People

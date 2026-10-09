@@ -83,6 +83,18 @@ export const sourceLabels: Record<string, string> = {
   reitings_uznemumi: "VID nodokļu maksātāju reitingi",
   pdb_saimndarbibaaptureta_odata: "VID apturēta saimnieciskā darbība",
   vat_history: "PVN reģistrācijas vēsture",
+  "vid:min_wage": "VID: darba devēji ar vidējo algu ≤ minimālā",
+  "vid:public_benefit": "VID: sabiedriskā labuma organizācijas",
+  "vid:excise": "VID: akcīzes preču speciālās atļaujas",
+  "ptac:blacklist": "PTAC melnais saraksts",
+  "ptac:decisions": "PTAC lēmumi",
+  "ptac:commitments": "PTAC rakstveida apņemšanās",
+  "ptac:consumer_credit": "PTAC: patērētāju kreditēšana",
+  "ptac:debt_recovery": "PTAC: parāda atgūšana",
+  "ptac:mortgage_credit_intermediaries": "PTAC: hipotekāro kredītu starpnieki",
+  "ptac:tourism": "PTAC: tūrisma pakalpojumi",
+  "iub:complaints": "IUB sūdzības",
+  "ur:interest_representatives": "UR interešu pārstāvju saraksts",
 };
 type Field = [
   key: string,

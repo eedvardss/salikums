@@ -698,6 +698,22 @@ input[type="number"]::-webkit-outer-spin-button {
 .company-wage-period {
   color: var(--secondary);
 }
+/* VID's own minimum-wage list entry: a dated source fact, not part of the estimate. */
+.company-wage-flag {
+  display: block;
+  margin-top: 2px;
+  color: #b65750;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.company-wage-flag-line {
+  margin: 0 0 8px;
+  padding-left: 8px;
+  border-left: 2px solid #b65750;
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+}
 .company-wages {
   min-width: 0;
 }

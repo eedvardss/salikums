@@ -219,7 +219,7 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
     assert 'filename="uznemumu-atlase-2025-dati-2026-09-20.csv"' in response.headers['content-disposition']
     assert response.content.startswith(b'\xef\xbb\xbfa\r\n1')
     assert seen[0][2:4] == ('62', 2025) and seen[0][8:10] == ('all', 'wage')
-    assert seen[0][10:] == (True, False, False, False) and closed == [1]
+    assert seen[0][10:] == (True, False, False, False, '') and closed == [1]
 
 
 @pytest.mark.parametrize(

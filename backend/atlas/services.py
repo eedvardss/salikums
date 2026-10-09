@@ -5,6 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import text
 
+from . import register_facts
 from .db import engine
 from .domain import (
     clean,
@@ -296,6 +297,7 @@ def get_company(registration_number):
                 params,
             ).scalar_one()
         licences_held = licence_count(conn, registration_number)
+        official_records = register_facts.overview(conn, registration_number)
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
@@ -325,6 +327,7 @@ def get_company(registration_number):
     return {
         "funding_count": funding_count,
         "licence_count": licences_held,
+        "register_facts": official_records,
         "company": company,
         "financials": financials,
         "people": people,

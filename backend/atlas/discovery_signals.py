@@ -63,3 +63,46 @@ def growth_predicates(
             f'{current_profit} / NULLIF(f.turnover,0) < {previous_profit} / NULLIF(previous.turnover,0)'
         )
     return joins, conditions
+
+
+def _fact(condition):
+    return f'''EXISTS (SELECT 1 FROM register_facts r
+        WHERE r.company_number=c.registration_number AND r.in_latest AND {condition})'''
+
+
+# Official register flags: (label, table it needs, predicate). Facts are joined by exact number.
+REGISTER_FLAGS = {
+    'min_wage': ('VID: darbinieku vidējā alga ≤ minimālā', 'register_facts', _fact("r.family='min_wage'")),
+    'ptac_blacklist': ('PTAC melnajā sarakstā', 'register_facts', _fact("r.family='blacklist'")),
+    'ptac_decision': (
+        'PTAC lēmums vai apņemšanās',
+        'register_facts',
+        _fact("r.family IN ('decisions','commitments')"),
+    ),
+    'public_benefit': (
+        'Sabiedriskā labuma organizācija',
+        'register_facts',
+        _fact("r.family='public_benefit' AND r.status='active'"),
+    ),
+    'interest_representative': (
+        'Interešu pārstāvju sarakstā',
+        'register_facts',
+        _fact("r.family='interest_representatives'"),
+    ),
+    'excise': (
+        'Spēkā esoša akcīzes preču atļauja',
+        'licences',
+        '''EXISTS (SELECT 1 FROM licences l WHERE l.holder_country='LV'
+        AND l.holder_identifier=c.registration_number AND l.source_key='vid:excise' AND l.status='active')''',
+    ),
+}
+
+
+def register_flag_predicate(flag):
+    """(predicate, required table) for one official register flag; ('', None) for none."""
+    if not flag:
+        return '', None
+    if flag not in REGISTER_FLAGS:
+        raise ValueError('Unknown register flag')
+    _, table, predicate = REGISTER_FLAGS[flag]
+    return predicate, table

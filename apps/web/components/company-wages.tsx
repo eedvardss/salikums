@@ -24,6 +24,12 @@ import {
   type WagePoint,
   type Wages,
 } from "@/lib/wages";
+import { factPeriod, type RegisterFact } from "@/lib/register-facts";
+
+/** The dated VID minimum-wage list entry shown beside the wage estimate. */
+function minWageNote(fact: RegisterFact) {
+  return `VID sarakstā ${factPeriod(fact.start_on, fact.end_on)}: vidējā alga ≤ minimālā`;
+}
 
 function changeText(point: WagePoint | null) {
   if (!point || point.status !== "estimated") return "";
@@ -39,11 +45,13 @@ function unavailableLabel(point: WagePoint | null) {
 
 export function CompanyWageMetric({
   point,
+  minWage,
   year,
   selected,
   onSelect,
 }: {
   point: WagePoint | null;
+  minWage?: RegisterFact | null;
   year?: number;
   selected: boolean;
   onSelect: () => void;
@@ -59,9 +67,10 @@ export function CompanyWageMetric({
       aria-controls="company-wage-history"
       onClick={onSelect}
       title={
-        available
+        (available
           ? `${wagePeriod(point.period)} · ${wageValue(point)}${changeDescription && point.change_from ? ` · ${changeDescription} pret ${wagePeriod(point.change_from)}` : ""}`
-          : wageUnavailable(point)
+          : wageUnavailable(point)) +
+        (minWage ? ` · ${minWageNote(minWage)}` : "")
       }
     >
       <span>Bruto alga, aplēse · VID</span>
@@ -79,6 +88,9 @@ export function CompanyWageMetric({
           </span>
         )}
       </span>
+      {minWage && (
+        <span className="company-wage-flag">{minWageNote(minWage)}</span>
+      )}
     </button>
   );
 }
@@ -101,9 +113,11 @@ function WageTooltip({ point }: { point: WagePoint }) {
 export default function CompanyWages({
   wages,
   year,
+  minWage,
 }: {
   wages: Wages;
   year?: number;
+  minWage?: RegisterFact | null;
 }) {
   const kinds = [...new Set(wages.history.map((point) => point.period_kind))];
   const preferredKind = wageForYear(wages, year)?.period_kind || "annual";
@@ -168,6 +182,14 @@ export default function CompanyWages({
           </p>
         )}
       </div>
+      {minWage && (
+        <p className="company-wage-flag-line">
+          VID darba devēju sarakstā par{" "}
+          {factPeriod(minWage.start_on, minWage.end_on)}: darbinieku vidējais
+          mēneša atalgojums ir minimālās mēneša darba algas apmērā vai mazāks.
+          Tas ir VID publicēts fakts, nevis šī aplēse.
+        </p>
+      )}
       {points.some((point) => point.value != null) ? (
         <div
           className="centrs-plot"

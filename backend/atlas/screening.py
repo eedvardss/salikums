@@ -13,6 +13,7 @@ from collections import defaultdict
 
 from sqlalchemy import bindparam, text
 
+from . import register_facts
 from .db import engine
 from .discovery import options as discovery_options
 from .discovery import ready
@@ -111,6 +112,8 @@ COLUMNS = (
     'vid_rating',
     'vid_rating_date',
     'register_records',
+    'official_records',
+    'vid_min_wage_period',
     'ur_sanctions_records',
     'ur_sanctions_source_file_date',
     'candidates',
@@ -389,7 +392,52 @@ def _financial(row, year):
     }
 
 
-def company_row(row, records, year):
+# Official register facts summarised per company in a batch (newest list first).
+OFFICIAL_FAMILIES = {
+    'min_wage': 'VID: darbinieku vidējā alga ≤ minimālā',
+    'blacklist': 'PTAC melnais saraksts',
+    'decisions': 'PTAC lēmumi',
+    'commitments': 'PTAC rakstveida apņemšanās',
+}
+
+
+def official_records(facts):
+    """Per family: label, count, newest date and fines; minimum wage only from the newest VID list."""
+    grouped = defaultdict(list)
+    for fact in facts or ():
+        grouped[fact['family']].append(fact)
+    summaries = []
+    for family, label in OFFICIAL_FAMILIES.items():
+        items = grouped.get(family, [])
+        if family == 'min_wage':
+            items = [item for item in items if item['in_latest']]
+        if not items:
+            continue
+        dates = [item['event_on'] or item['start_on'] for item in items if item['event_on'] or item['start_on']]
+        fines = [item['amount'] for item in items if item['amount'] is not None]
+        summaries.append({
+            'family': family,
+            'label': label,
+            'count': len(items),
+            'latest_on': max(dates) if dates else None,
+            'period_end': max((item['end_on'] for item in items if item['end_on']), default=None),
+            'fines_eur': sum(fines) if fines else None,
+            'source': items[0]['source'],
+        })  # fmt: skip
+    return summaries
+
+
+def official_summary(record):
+    """'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas kopā 290000.5 EUR)' for the CSV."""
+    details = [f"{record['count']}×"]
+    if record['latest_on']:
+        details.append(f"pēdējais {record['latest_on']}")
+    if record['fines_eur']:
+        details.append(f"soda {'naudas kopā' if record['count'] > 1 else 'nauda'} {csv_number(record['fines_eur'])} EUR")
+    return f"{record['label']} ({', '.join(details)})"
+
+
+def company_row(row, records, year, facts=None):
     vat, rating = _vat(records.get(VAT, [])), _rating(records.get(RATING, []))
     if vat:
         vat = {
@@ -420,6 +468,7 @@ def company_row(row, records, year):
         'vat': vat,
         'tax_rating': rating,
         'register_records': register_records(records),
+        'official_records': official_records(facts),
         'sanctions': sanctions(records.get(SANCTIONS, [])),
     }
 
@@ -535,13 +584,16 @@ def screen(entries, year=None, choices=None):
             statement = text(RECORDS_SQL).bindparams(bindparam('tables', expanding=True))
             for row in conn.execute(statement, {'numbers': numbers, 'tables': list(RECORD_TABLES)}).mappings():
                 records[row['company_number']][row['table_name']].append(row['data'])
+        facts_available = register_facts.tables_available(conn)
+        facts = register_facts.batch_facts(conn, numbers, OFFICIAL_FAMILIES) if facts_available else {}
+        fact_sources = {s['key']: s for s in register_facts.sources(conn)} if facts_available else {}
     items, first_line = [], {}
     for position, entry in enumerate(prepared, start=1):
         company = None
         number = entry.get('number')
         if number and entry['resolution'] in ('registration_number', 'name', 'choice'):
             if number in rows:
-                company = company_row(rows[number], records[number], year)
+                company = company_row(rows[number], records[number], year, facts.get(number))
             else:
                 entry.update(resolution='not_found', candidates=[])
         repeated = first_line.get(number) if company else None
@@ -569,6 +621,13 @@ def screen(entries, year=None, choices=None):
             # Only the UR register's own sanctions table is in this snapshot.
             'ur_sanctions': SANCTIONS in sources,
             'licences': False,
+            # VID minimum-wage list and PTAC records (blacklist, decisions, commitments).
+            'official_records': facts_available,
+        },
+        'official_sources': {
+            key: {k: source[k] for k in ('title', 'publisher', 'dataset_url', 'source_modified_at', 'acquired_at')}
+            for key, source in fact_sources.items()
+            if key.split(':')[1] in OFFICIAL_FAMILIES
         },
         'sources': sources,
         'counts': {key: counts[key] for key in ('resolved', 'ambiguous', 'not_found', 'invalid')},
@@ -593,6 +652,13 @@ def sanction_summary(record):
     if record['entry_date']:
         parts.append(f"iekļauts {record['entry_date']}")
     return ' · '.join(part for part in parts if part)
+
+
+def min_wage_period(company):
+    record = next((r for r in company.get('official_records', []) if r['family'] == 'min_wage'), None)
+    if not record or not record['latest_on']:
+        return ''
+    return f"{record['latest_on']}–{record['period_end'] or ''}"
 
 
 def candidate_summary(candidate):
@@ -636,6 +702,8 @@ def export_row(item, context):
         csv_text(rating.get('value')),
         csv_date(rating.get('date')),
         csv_text('; '.join(record_summary(r) for r in company.get('register_records', []))),
+        csv_text('; '.join(official_summary(r) for r in company.get('official_records', []))),
+        min_wage_period(company),
         csv_text('; '.join(sanction_summary(r) for r in company.get('sanctions', []))),
         context['sanctions_date'] if company else '',
         csv_text('; '.join(candidate_summary(c) for c in item['candidates'])) if not company else '',

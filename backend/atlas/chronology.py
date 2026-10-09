@@ -13,6 +13,7 @@ from datetime import date
 
 from sqlalchemy import text
 
+from . import register_facts
 from .db import engine
 from .domain import clean, number
 from .people import (
@@ -50,6 +51,10 @@ DATE_KINDS = {
     "ended": "Beidzies",
     "until": "Lietots līdz",
     "listed": "Iekļauts sarakstā",
+    "decision": "Lēmuma datums",
+    "received": "Saņemta",
+    "period": "Periods no",
+    "period_end": "Periods līdz",
 }
 CATEGORIES = {
     "registered": "register",
@@ -70,6 +75,13 @@ CATEGORIES = {
     "suspension": "status",
     "securing_measure": "status",
     "sanction": "status",
+    "min_wage": "tax",
+    "ptac_blacklist": "authority",
+    "ptac_decision": "authority",
+    "ptac_commitment": "authority",
+    "iub_complaint": "authority",
+    "public_benefit": "register",
+    "interest_representative": "register",
 }
 LABELS = {
     "registered": "Uzņēmums reģistrēts",
@@ -90,13 +102,21 @@ LABELS = {
     "sanction": "Sankciju saraksta ieraksts",
     "vat_registered": "Reģistrēts PVN maksātāju reģistrā",
     "vat_excluded": "Izslēgts no PVN maksātāju reģistra",
+    "min_wage": "VID sarakstā: darbinieku vidējā alga ≤ minimālā",
+    "ptac_blacklist": "PTAC melnais saraksts",
+    "ptac_decision": "PTAC lēmums",
+    "ptac_commitment": "Rakstveida apņemšanās PTAC",
+    "iub_complaint": "Sūdzība IUB",
+    "public_benefit": "Sabiedriskā labuma organizācijas statuss",
+    "interest_representative": "Iekļauts interešu pārstāvju sarakstā",
 }
 # Same-day order, newest first: an end/status change above roles, registration last.
 TYPE_ORDER = {
     kind: rank
     for rank, kind in enumerate((
         "terminated", "liquidation", "insolvency_ended", "insolvency_started", "suspension",
-        "securing_measure", "sanction", "reorganization", "name_change", "capital",
+        "securing_measure", "sanction", "ptac_blacklist", "ptac_decision", "ptac_commitment", "iub_complaint",
+        "min_wage", "public_benefit", "interest_representative", "reorganization", "name_change", "capital",
         "beneficial_owner", "stockholder", "member", "officer", "vat_excluded", "vat_registered",
         "memorandum", "registered",
     ))
@@ -148,6 +168,8 @@ COMPANY_NOTES = (
     "iecelšanas vai lēmuma datuma. Ja avotā ir arī spēkā stāšanās vai dokumenta datums, abi norādīti atsevišķi.",
     "Gada pārskati nav iekļauti: finanšu datu kopā publicēts tikai ieraksta izveides laiks, nevis iesniegšanas datums.",
     "PVN reģistrācijas notikumi ir no VID PVN maksātāju reģistra.",
+    "VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
+    "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma.",
 )
 PERSON_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
@@ -356,6 +378,64 @@ def _record_events(reg, table, source_id, record, resolutions, names):
     return None
 
 
+FACT_TYPES = {
+    "min_wage": "min_wage",
+    "blacklist": "ptac_blacklist",
+    "decisions": "ptac_decision",
+    "commitments": "ptac_commitment",
+    "complaints": "iub_complaint",
+    "public_benefit": "public_benefit",
+    "interest_representatives": "interest_representative",
+}
+COMPLAINT_LABELS = {"buyer": "Sūdzība par iepirkumu (IUB)", "complainant": "Iesniegta sūdzība (IUB)"}
+MAX_DETAIL = 280
+
+
+def _short(value):
+    value = " ".join((value or "").split())
+    return value if len(value) <= MAX_DETAIL else value[: MAX_DETAIL - 1].rstrip() + "…"
+
+
+def fact_events(facts):
+    """Events from official register facts (``register_facts.item_view`` rows)."""
+    events = []
+    for fact in facts:
+        kind = FACT_TYPES.get(fact["family"])
+        source, record = fact["source"], fact["record_number"]
+        details = fact.get("details") or {}
+        if kind == "min_wage":
+            events.append(event(kind, source, record, [("period", fact["start_on"]), ("period_end", fact["end_on"])]))
+        elif kind in ("ptac_blacklist", "ptac_decision", "ptac_commitment"):
+            reference = details.get("reference")
+            parts = [fact.get("title"), f"Nr. {reference}" if reference else None, fact.get("status_label")]
+            if kind == "ptac_blacklist":
+                parts.append(details.get("description"))
+            events.append(event(kind, source, record, [("decision", fact["event_on"])],
+                                detail=_short(" · ".join(filter(None, parts))) or None,
+                                amount=fact.get("amount"), currency=fact.get("currency")))  # fmt: skip
+        elif kind == "iub_complaint":
+            other = details.get("counterpart_name")
+            party = {
+                "name": other,
+                "kind": "entity",
+                "registration_number": company_ref(details.get("counterpart_number")),
+                "person_ref": None,
+            } if other else None  # fmt: skip
+            detail = " · ".join(filter(None, (fact.get("title"), details.get("procurement_id"), fact.get("status_label"))))
+            events.append(event(kind, source, record, [("received", fact["event_on"])], party=party,
+                                label=COMPLAINT_LABELS.get(fact.get("role"), LABELS[kind]),
+                                role=(details.get("counterpart_role") or "").lower() or None if party else None,
+                                detail=_short(detail) or None))  # fmt: skip
+        elif kind == "public_benefit":
+            for position, decision in enumerate(details.get("decisions") or []):
+                events.append(event(kind, source, f"{record}:{position}",
+                                    [("effective", decision.get("effective_on")), ("decision", decision.get("decided_on"))],
+                                    detail=decision.get("decision")))  # fmt: skip
+        elif kind == "interest_representative":
+            events.append(event(kind, source, record, [("listed", fact["start_on"])]))
+    return [e for e in events if e]
+
+
 def order(events):
     """Newest first; same-day ties in a stable, readable type order."""
     ordered = sorted(events, key=lambda e: (TYPE_ORDER[e["type"]], (e.get("party") or {}).get("name") or "", e["id"]))
@@ -440,7 +520,17 @@ def load_company(registration_number, limit=50, offset=0):
             ).mappings()
         }
         snapshot_at, sources = _sources(conn, {"register", *(t for t, _, _ in rows)})
+        facts = []
+        if register_facts.tables_available(conn):
+            facts = register_facts.company_facts(conn, registration_number)
+            used = {fact["source"] for fact in facts}
+            sources += [
+                {"name": s["key"], "url": s["dataset_url"], "observed_at": s["source_modified_at"] or s["acquired_at"]}
+                for s in register_facts.sources(conn)
+                if s["key"] in used
+            ]
     events, undated = company_events(dict(company), rows, resolutions=resolutions, company_names=names)
+    events = order(events + fact_events(facts))
     return {
         "company_number": registration_number,
         **page(events, limit, offset),

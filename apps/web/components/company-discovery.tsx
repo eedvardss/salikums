@@ -69,6 +69,8 @@ type Options = {
   industry_classification: string;
   industry_source_url: string;
   places: { municipality: string; count: number }[];
+  /** Official register flags (VID, PTAC, UR lists); available once imported. */
+  flags?: { value: string; label: string; available: boolean }[];
   snapshot_at: string;
   export_limit?: number;
 };
@@ -100,6 +102,7 @@ const fields = [
   "employees_min",
   "employees_max",
   "status",
+  "flag",
   "sort",
 ] as const;
 // Older saved links may still carry the retired signal filters or request
@@ -421,6 +424,20 @@ export default function CompanyDiscovery() {
                     label: String(y),
                   }))}
                   onValueChange={(v) => set("year", v, 0)}
+                />
+              )}
+              {options?.flags?.some((flag) => flag.available) && (
+                <Select
+                  label="Atzīme"
+                  showLabel
+                  value={draft.flag || "all"}
+                  options={[
+                    { value: "all", label: "Visi" },
+                    ...options.flags
+                      .filter((flag) => flag.available)
+                      .map(({ value, label }) => ({ value, label })),
+                  ]}
+                  onValueChange={(v) => set("flag", v === "all" ? "" : v, 0)}
                 />
               )}
               <Select

@@ -2,6 +2,7 @@
 
 python -m atlas.import_licences ptac             # download, validate, publish atomically
 python -m atlas.import_licences ptac --dry-run   # download and validate only
+python -m atlas.import_licences vid              # VID excise-goods special permits (~220 MB CSV)
 
 Every source of the register is downloaded and validated before a database
 transaction opens. A failure, or a source losing more than half of its
@@ -25,6 +26,10 @@ def fetch(register):
         from .ptac_licences import fetch_snapshot
 
         return fetch_snapshot()
+    if register == 'vid':
+        from .vid_registers import fetch_excise_snapshot
+
+        return fetch_excise_snapshot()
     raise ValueError(f'Unknown licence register: {register}')
 
 
@@ -48,7 +53,7 @@ def summary(snapshot):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('register', choices=('ptac',))
+    parser.add_argument('register', choices=('ptac', 'vid'))
     parser.add_argument('--dry-run', action='store_true', help='validate without writing to the database')
     parser.add_argument(
         '--allow-drop', action='store_true', help='accept a source losing over half of its published rows'
