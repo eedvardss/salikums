@@ -165,6 +165,37 @@ export default async function SourcesPage() {
           numura. Fiziskas personas un ārvalstu pretendenti netiek identificēti.
         </p>
         <p>
+          Līgumi ārpus EIS: IUB{" "}
+          <a href="https://data.gov.lv/dati/dataset/publisko-iepirkumu-pazinojumi">
+            rezultātu paziņojumi
+          </a>{" "}
+          (eForms, kopš 2023. gada 25. oktobra),{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">
+            CC0 1.0
+          </a>
+          . Līgums netiek rādīts, ja EIS līgumu datos ir tas pats iepirkuma ID
+          vai paziņojums; katrai rindai norādīts avots. Summa ir uzvarējušā
+          piedāvājuma vērtība; ietvara līgumu kopīgais maksimums netiek summēts.
+          Fiziskas personas un ārvalstu uzvarētāji netiek identificēti.
+        </p>
+        <p>
+          EIS e-katalogs: VDAA{" "}
+          <a href="https://data.gov.lv/dati/dataset/pirkuma-pasutijumu-datu-grupa">
+            pirkuma pasūtījumi
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/piegazu-datu-grupa">
+            piegādes
+          </a>
+          ,{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">
+            CC0 1.0
+          </a>
+          . Rādām tikai gada kopsummas pa katalogiem un darījuma partneriem (bez
+          PVN, pēdējie pieci gadi). Tie nav iepirkumu līgumi, un pasūtījumi ar
+          piegādēm netiek summēti ne savā starpā, ne ar līgumiem.
+        </p>
+        <p>
           Nozares etaloni ir mūsu aprēķini no salīdzināmiem UR pārskatiem.
           “Pirms un pēc” salīdzina pilnus pārskatu periodus ap norādīto datumu;
           tas nenosaka izmaiņu cēloni. Līgumu vēsture savieno tikai avotā
@@ -214,6 +245,36 @@ export default async function SourcesPage() {
           , <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
           . Pircējiem un pārdevējiem rādām tikai avotā publicēto juridisko
           statusu un tipu, bez vārdiem. Datu datums redzams objekta panelī.
+        </p>
+        <p>
+          Būvniecība: Būvniecības valsts kontroles biroja BIS atvērtie dati —{" "}
+          <a href="https://data.gov.lv/dati/dataset/bis_jlyakg7hgslonjnwyrwc6w">
+            būvniecības lietu saraksts
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/bis_tln9s3hrpjlnucmjip9r3g">
+            lietu objekti
+          </a>{" "}
+          (kartes paneļa lietas pēc ēkas vai zemes vienības kadastra
+          apzīmējuma), kā arī{" "}
+          <a href="https://data.gov.lv/dati/dataset/bis_wq7zpdvxsjck04rrekp-eg">
+            būvuzņēmumu saraksts
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/dataset/bis_jyjuxga3ihwkq31bv_qznq">
+            statusu izmaiņu vēsture
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/dataset/bis_trsffj40aqhi52ch4mctsw">
+            komersanta darbības rādītāji
+          </a>{" "}
+          (uzņēmuma lapas sadaļa “Būvniecība”),{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">
+            CC0 1.0
+          </a>
+          . Avots nepublicē pieteicējus vai īpašniekus; ieceres stadijā esošās
+          un ierobežotas pieejamības lietas nav iekļautas. Apjomi un nodarbināto
+          skaits ir paša komersanta deklarēti; specialistiem rādām tikai skaitu.
         </p>
         <p>
           Foto karte:{" "}

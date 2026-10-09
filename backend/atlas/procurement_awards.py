@@ -1,0 +1,168 @@
+"""Parse IUB eForms result notices into contract awards (winners per lot).
+
+Pure functions only; ``atlas.import_procurement_awards`` downloads and publishes.
+The source is the same CC0-1.0 IUB notice feed as the open tenders
+(``open.iub.gov.lv/data/notice``). Only result notices (award and concluded
+contract notices) are read. For every lot and winner the newest non-superseded
+version is kept, so a correction replaces the original and an award notice and a
+later concluded-contract notice of the same contract count once.
+
+Only winners with a Latvian or foreign legal-entity number are kept: natural
+persons, winner names, addresses and contact points are dropped on read.
+"""
+
+import hashlib
+import re
+from collections import defaultdict
+from datetime import datetime
+
+from . import procurement_notices as notices
+
+# Every IUB field the awards read. Winner names, addresses and contact points are not cached.
+AWARD_FIELDS = {
+    "identifier": None, "procurementProcedureIdentifier": None, "clonedFrom": {"identifier": None},
+    "formType": None, "noticeType": None, "name": None, "cpvType": None, "procedureLegalBasis": None,
+    "organizationData": {"identifier": None, "name": None, "personType": None},
+    "procurementProject": {"procurementIdentifier": None, "mainNatureType": None},
+    "tenderingProcess": {"documentsURL": None}, "tenderingTerms": {"submissionURL": None},
+    "lots": {
+        "sequenceNumber": None, "result": {"decisionDate": None, "winnerSelectionStatus": None},
+        "contracts": {
+            "identifier": None, "conclusionDate": None, "url": None, "durationEndDate": None,
+            "frameworkAgreement": None, "frameworkMaximumValue": None,
+            "winners": {"tenderValue": None,
+                        "winnerBusinessParties": {"companyId": None, "countryCode": None, "isNaturalPerson": None}},
+        },
+    },
+}  # fmt: skip
+
+
+def award_projection(notice):
+    """The allowlisted part of a result notice, or None for any other form."""
+    return (
+        notices._pick(notice, AWARD_FIELDS)
+        if notice.get("formType") == "result"
+        else None
+    )
+
+
+def _winner_number(party):
+    """A Latvian legal-entity number, or None: natural persons and foreign winners are never kept."""
+    if party.get("isNaturalPerson") is not False or party.get("countryCode") != "LVA":
+        return None
+    return notices.organisation(str(party.get("companyId") or ""))
+
+
+def _money(value):
+    return notices.amount(str(value)) if value is not None else None
+
+
+def awards(raw):
+    """Award rows from projected result notices (each carrying ``_day``).
+
+    Returns (rows, discarded) where ``discarded`` counts winners left out and why.
+    """
+    by_procedure = defaultdict(list)
+    for position, notice in enumerate(raw):
+        identifier, procedure = (
+            notice.get("identifier"),
+            notice.get("procurementProcedureIdentifier"),
+        )
+        if (
+            notice.get("formType") == "result"
+            and notices.UUID.fullmatch(identifier or "")
+            and notices.UUID.fullmatch(procedure or "")
+        ):
+            by_procedure[procedure].append((position, notice))
+    rows, discarded = {}, defaultdict(int)
+    for procedure, versions in by_procedure.items():
+        superseded = {
+            (n.get("clonedFrom") or {}).get("identifier") for _, n in versions
+        }
+        live = [(p, n) for p, n in versions if n["identifier"] not in superseded]
+        ids = sorted({n["identifier"] for _, n in versions})
+        for position, notice in sorted(
+            live, key=lambda v: (v[1].get("_day") or datetime.min.date(), v[0])
+        ):
+            organization = notice.get("organizationData") or {}
+            buyer = notices.organisation(str(organization.get("identifier") or ""))
+            if (
+                organization.get("personType") not in (None, "legal")
+                or not buyer
+                or not notice.get("name")
+            ):
+                discarded["buyer"] += 1
+                continue
+            project = notice.get("procurementProject") or {}
+            cpv = notice.get("cpvType")
+            linked = notices._iub_eis_id(notice)
+            for lot in notices._items(notice.get("lots")):
+                lot_no = notices.lot_key(str(lot.get("sequenceNumber") or ""))
+                ordinal = defaultdict(
+                    int
+                )  # The n-th contract of a winner in a lot keeps its key across versions.
+                decided = (
+                    notices.day(
+                        (lot.get("result") or {}).get("decisionDate"), "%d/%m/%Y"
+                    )
+                    if isinstance(lot.get("result"), dict)
+                    else None
+                )
+                for contract in notices._items(lot.get("contracts")):
+                    contract_url = notices.eis_id(contract.get("url"))
+                    reference = notices.text(contract.get("identifier"))
+                    concluded = notices.day(contract.get("conclusionDate"), "%d/%m/%Y")
+                    for winner in notices._items(contract.get("winners")):
+                        numbers = {
+                            _winner_number(p)
+                            for p in notices._items(winner.get("winnerBusinessParties"))
+                        }
+                        numbers.discard(None)
+                        parties = len(
+                            notices._items(winner.get("winnerBusinessParties"))
+                        )
+                        if not numbers:
+                            discarded["winner"] += max(parties, 1)
+                            continue
+                        value = _money(winner.get("tenderValue"))
+                        framework = (
+                            contract.get("frameworkAgreement") or "none"
+                        ) != "none"
+                        # A joint tender lists several parties: each is shown with the whole value.
+                        for number in sorted(numbers):
+                            ordinal[number] += 1
+                            key = (procedure, lot_no, number, str(ordinal[number]))
+                            rows[key] = {
+                                "id": hashlib.sha1("|".join(key).encode()).hexdigest()[:20],
+                                "procedure_id": procedure,
+                                "notice_id": notice["identifier"],
+                                "notice_ids": ids,
+                                "eis_procurement_id": contract_url or linked,
+                                "notice_type": notice.get("noticeType"),
+                                "title": notices.text(notice.get("name")),
+                                "reference": notices.text(project.get("procurementIdentifier")),
+                                "buyer_number": buyer,
+                                "buyer_name": notices.text(organization.get("name")),
+                                "supplier_number": number,
+                                "lot": lot_no,
+                                "contract_reference": reference,
+                                "amount": value if value is not None else _money(contract.get("frameworkMaximumValue")),
+                                "amount_kind": "tender" if value is not None else ("framework_maximum" if _money(contract.get("frameworkMaximumValue")) is not None else None),
+                                "currency": "EUR",
+                                "framework": framework,
+                                "decided_on": decided,
+                                "concluded_on": concluded,
+                                "published_on": notice.get("_day"),
+                                "ends_on": notices.day(contract.get("durationEndDate"), "%d/%m/%Y"),
+                                "cpv_code": cpv if isinstance(cpv, str) and re.fullmatch(r"[0-9]{8}-[0-9]", cpv) else None,
+                                "legal_framework": notices.IUB_LEGAL_BASIS.get(notice.get("procedureLegalBasis")),
+                                "subject_type": {"supplies": "Piegāde", "services": "Pakalpojums", "works": "Būvdarbi"}.get(project.get("mainNatureType")),
+                                "iub_url": notices.iub_url(notice["identifier"]),
+                                "eis_url": notices.eis_url(contract_url or linked) if (contract_url or linked) else None,
+                            }  # fmt: skip
+    for row in rows.values():
+        row["year"] = (row["concluded_on"] or row["decided_on"] or row["published_on"]).year if (
+            row["concluded_on"] or row["decided_on"] or row["published_on"]) else None  # fmt: skip
+    return sorted(
+        rows.values(), key=lambda r: (r["published_on"] or datetime.min.date(), r["id"])
+    ), dict(discarded)

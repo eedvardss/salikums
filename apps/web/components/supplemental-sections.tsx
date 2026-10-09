@@ -240,6 +240,9 @@ function Contract({ row, company }: { row: Row; company: string }) {
           ))}
         </dl>
         <div className={`contract-links ${styles.links}`}>
+          <span className={styles.sourceTag} title="Avots: EIS līgumu dati">
+            EIS
+          </span>
           {safeUrl(row.Hipersaite_uz_IUB_publikaciju) && (
             <External href={row.Hipersaite_uz_IUB_publikaciju}>
               IUB publikācija

@@ -108,8 +108,14 @@ _TENDER_SELECT = f"""SELECT t.*, {public_name_sql("c")} AS company_name
     FROM procurement_tenders t LEFT JOIN companies c ON c.registration_number = t.buyer_number"""
 
 
-def _sources(conn):
-    rows = conn.execute(text("SELECT * FROM procurement_notice_sources ORDER BY key")).mappings()
+NOTICE_SOURCES = ("eis_announced", "eis_amendments", "eis_openings", "iub_notices")
+
+
+def source_list(conn, keys=NOTICE_SOURCES, table="procurement_notice_sources"):
+    """Catalogue entries (licence, publisher, dates) of the imported datasets with these keys."""
+    if not conn.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar():
+        return []
+    rows = conn.execute(text(f"SELECT * FROM {table} WHERE key = ANY(:keys) ORDER BY key"), {"keys": list(keys)}).mappings()
     return [
         {
             "key": row["key"],
@@ -174,7 +180,7 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, now=None):
             buyer_name = conn.execute(
                 text(f"SELECT {public_name_sql()} FROM companies WHERE registration_number=:buyer"), params
             ).scalar_one_or_none()
-        sources = _sources(conn)
+        sources = source_list(conn)
     return {
         "available": True,
         "items": items,
@@ -357,7 +363,7 @@ def company_activity(registration_number, *, now=None):
             "open_tenders": {"total": open_total, "items": open_items},
             "competition": _competition(conn, reg, from_year),
             "bidding": _bidding(conn, reg),
-            "sources": _sources(conn),
+            "sources": source_list(conn),
             "notes": {"tenders": TENDER_NOTE, "bidding": BIDDING_NOTE, "competition": COMPETITION_NOTE},
         }
     return result

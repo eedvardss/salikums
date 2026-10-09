@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import text
 
-from . import register_facts
+from . import construction_activity, register_facts
 from .db import engine
 from .domain import (
     clean,
@@ -22,7 +22,7 @@ from .person_discovery import search_person_directory as _search_person_director
 from .person_enrichment import ownership_percentages, role_dates
 from .person_search import search_people as _search_people
 from .person_service import get_person as _get_person
-from .procurement_activity import activity_counts
+from .procurement_overview import counts as procurement_overview
 from .professional_service import get_professional as _get_professional
 from .professional_service import get_professional_matches as _get_professional_matches
 from .professional_service import search_professionals as _search_professionals
@@ -328,7 +328,8 @@ def get_company(registration_number):
         licences_held = licence_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
-        procurement_counts = activity_counts(conn, registration_number)
+        procurement_counts = procurement_overview(conn, registration_number)
+        construction = construction_activity.overview(conn, registration_number)
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
@@ -366,6 +367,7 @@ def get_company(registration_number):
         "register_facts": official_records,
         "sanctions_lists": sanctions_lists,
         "procurement_activity": procurement_counts,
+        "construction_register": construction,
         "company": company,
         "financials": financials,
         "people": people,

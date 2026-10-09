@@ -238,6 +238,8 @@ class CompanyOverview(BaseModel):
     sanctions_lists: bool = False
     # Open tenders as buyer, bid procurements and lots with offer counts; None: not imported.
     procurement_activity: dict | None = None
+    # BIS construction-merchant register status and class; None: not a registered merchant.
+    construction_register: dict | None = None
     company: Company
     financials: list[Financial]
     people: People

@@ -82,10 +82,17 @@ export type Profile = {
   sanctions_lists?: boolean;
   /** Imported EIS/IUB activity under this exact number; null: not imported. */
   procurement_activity?: {
-    open_tenders: number;
-    bids: number;
-    offer_lots: number;
+    open_tenders?: number;
+    bids?: number;
+    offer_lots?: number;
+    /** IUB contract awards that EIS does not publish. */
+    awards?: number;
+    /** EIS e-catalogue order lines as supplier / as buyer. */
+    catalogue_supplier?: number;
+    catalogue_buyer?: number;
   } | null;
+  /** BIS construction-merchant register entry; null: not registered. */
+  construction_register?: { status: string; class: string | null } | null;
   company: Company;
   financials: Financial[];
   people: {

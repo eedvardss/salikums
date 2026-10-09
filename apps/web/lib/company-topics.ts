@@ -13,13 +13,18 @@ export const registrySections = (data: Profile) =>
       !(s.id === "eu_projects" && data.funding_count != null),
   );
 
-/** EIS contract documents, open tenders as buyer, offers received or bids. */
+/** EIS contract documents, open tenders as buyer, offers received, bids, IUB awards or catalogue orders. */
 export const hasProcurement = (data: Profile) => {
   const activity = data.procurement_activity;
   return Boolean(
     data.sections.some((s) => s.id === "eis_contracts") ||
     (activity &&
-      (activity.open_tenders || activity.bids || activity.offer_lots)),
+      (activity.open_tenders ||
+        activity.bids ||
+        activity.offer_lots ||
+        activity.awards ||
+        activity.catalogue_supplier ||
+        activity.catalogue_buyer)),
   );
 };
 
@@ -38,6 +43,7 @@ export function companyTopics(data: Profile): [string, string][] {
     ...(data.company.address ? [["address", "Adrese"]] : []),
     ...(hasTaxes ? [["tax", "Nodokļi"]] : []),
     ...(hasProcurement(data) ? [["contracts", "Iepirkumi"]] : []),
+    ...(data.construction_register ? [["construction", "Būvniecība"]] : []),
     ...(data.funding_count ? [["funding", "Finansējums"]] : []),
     ...(factCount(data.register_facts)
       ? [["records", "Lēmumi un statusi"]]
