@@ -358,6 +358,60 @@
   font-size: 12px;
   color: #73806e;
 }
+/* Period groups keep ~150 maps scannable: a compact heading, then dense rows. */
+.tm-period + .tm-period {
+  margin-top: 6px;
+}
+.tm-period h3 {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 7px 5px;
+  background: #fff;
+  border-bottom: 1px solid #e3e7de;
+  font-size: 12px;
+  font-weight: 650;
+  color: #3b4a40;
+}
+.tm-period h3 span {
+  font-size: 11px;
+  font-weight: 500;
+  color: #7b857a;
+}
+.tm-catalog-list .tm-period > button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #f0f2ec;
+  background: white;
+  padding: 7px 7px;
+  cursor: pointer;
+  border-radius: 3px;
+}
+.tm-catalog-list .tm-period > button:hover {
+  background: #f4f6f0;
+}
+.tm-catalog-list .tm-period > button[aria-pressed="true"] {
+  background: #e9f2e3;
+}
+.tm-period .tm-row-date {
+  min-width: 68px;
+  max-width: 68px;
+  overflow-wrap: anywhere;
+}
+.tm-period strong {
+  overflow-wrap: anywhere;
+}
+.tm-source-title {
+  overflow-wrap: anywhere;
+}
 .tm-catalog-foot {
   font-size: 10px;
   line-height: 1.5;

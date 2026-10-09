@@ -1,32 +1,19 @@
 import {
   HISTORIC_MAPS,
+  archiveMaxZoom,
+  isLocalMap,
   type HistoricMap,
   type MapBounds,
 } from "./map-history-catalog.ts";
 import { historyTileAt, historyTileSpan, toLks } from "./map-history.ts";
-import archives from "./map-history-archives.json" with { type: "json" };
 
-const scales = new Map(archives.map((a) => [a.id, a.scale]));
+export { archiveMaxZoom, isLocalMap };
 
 /** Tile requests the time machine makes, for prefilling the local store. */
 export type WarmTile = { map: string; path: string };
 
 const ARCHIVE_MIN_ZOOM = 5;
 const ARCHIVE_MAX_ZOOM = 17;
-// A 300 dpi scan resolves ~0.085 mm on paper per pixel.
-const SCAN_METRES_PER_MAP_MM = 0.085 / 1000;
-
-/** Zoom at which a 512px tile is as sharp as the scan, capped at the layer maximum. */
-export function archiveMaxZoom(scale: string | undefined, latitude: number) {
-  const denominator = Number(
-    scale?.match(/1\s*:\s*([\d,.\s]+)/)?.[1]?.replace(/[,\s]/g, ""),
-  );
-  if (!Number.isFinite(denominator) || denominator <= 0) return 15;
-  const scan = denominator * SCAN_METRES_PER_MAP_MM;
-  const equator = (40075016.686 * Math.cos((latitude * Math.PI) / 180)) / 512;
-  const zoom = Math.ceil(Math.log2(equator / scan));
-  return Math.max(ARCHIVE_MIN_ZOOM, Math.min(ARCHIVE_MAX_ZOOM, zoom));
-}
 
 export function lonLatTile(lon: number, lat: number, z: number) {
   const n = 2 ** z,
@@ -62,20 +49,34 @@ export function* archiveTiles(
 ): Generator<WarmTile> {
   const box = area ? intersect(map.bounds, area) : map.bounds;
   if (!box) return;
-  const top = Math.min(
-    maxZoom ?? ARCHIVE_MAX_ZOOM,
-    archiveMaxZoom(
-      scales.get(map.id) ?? undefined,
-      (map.bounds[1] + map.bounds[3]) / 2,
-    ),
-  );
+  const top = Math.min(maxZoom ?? ARCHIVE_MAX_ZOOM, map.maxZoom ?? 15);
+  // Sheet series leave gaps in their bounding box: skip tiles touching no sheet.
+  const sheets = map.footprint?.map(ringBounds);
   for (let z = ARCHIVE_MIN_ZOOM; z <= top; z++) {
     const [x0, y0] = lonLatTile(box[0], box[3], z);
     const [x1, y1] = lonLatTile(box[2], box[1], z);
     for (let x = x0; x <= x1; x++)
-      for (let y = y0; y <= y1; y++)
+      for (let y = y0; y <= y1; y++) {
+        const tile = tileBounds(z, x, y);
+        if (sheets && !sheets.some((sheet) => intersect(sheet, tile))) continue;
         yield { map: map.id, path: `archive/${map.id}/${z}/${x}/${y}?v=3` };
+      }
   }
+}
+
+const ringBounds = (ring: number[][]): MapBounds => [
+  Math.min(...ring.map((p) => p[0])),
+  Math.min(...ring.map((p) => p[1])),
+  Math.max(...ring.map((p) => p[0])),
+  Math.max(...ring.map((p) => p[1])),
+];
+
+/** Lon/lat box of an XYZ tile. */
+export function tileBounds(z: number, x: number, y: number): MapBounds {
+  const n = 2 ** z,
+    lat = (row: number) =>
+      (Math.atan(Math.sinh(Math.PI * (1 - (2 * row) / n))) * 180) / Math.PI;
+  return [(x / n) * 360 - 180, lat(y + 1), ((x + 1) / n) * 360 - 180, lat(y)];
 }
 
 export function* nativeTiles(
@@ -111,11 +112,10 @@ export function* nativeTiles(
   }
 }
 
-/** Union of the archive maps' extents for a place name (e.g. "Rīga"). */
+/** Union of the town-scale archive maps' extents for a place name (e.g. "Rīga"). */
 export function placeBounds(place: string): MapBounds | null {
   const maps = HISTORIC_MAPS.filter(
-    (m) =>
-      m.type === "archive" && m.place.toLowerCase() === place.toLowerCase(),
+    (m) => isLocalMap(m) && m.place.toLowerCase() === place.toLowerCase(),
   );
   if (!maps.length) return null;
   return [
