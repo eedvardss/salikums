@@ -36,7 +36,8 @@ def address_codes(db, geometry):
     codes = set(parents)
     for parent in parents:
         children = db.execute(
-            """SELECT code,data FROM addresses
+            # Without ANALYZE stats SQLite picks the primary key and scans the whole resource.
+            """SELECT code,data FROM addresses INDEXED BY address_parent
             WHERE resource=? AND json_extract(data,'$.VKUR_CD')=? LIMIT 10001""",
             (PREMISES_RESOURCE, parent),
         ).fetchall()

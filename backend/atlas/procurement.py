@@ -9,6 +9,7 @@ counterparty names/codes and unrelated source fields are not public projections.
 
 import math
 import re
+import time
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
@@ -17,6 +18,7 @@ from sqlalchemy import text
 
 from .db import engine
 from .domain import clean, contains_pattern, public_name_sql
+from .map_cache import ByteLRU
 from .publication import require_publication
 
 SOURCE_URL = "https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa"
@@ -35,6 +37,10 @@ ROLES = {"buyer": "Pasūtītājs", "supplier": "Piegādātājs"}
 MAX_LIMIT = 50
 MAX_OFFSET = 100_000
 STATEMENT_TIMEOUT = "8s"
+# The unfiltered list counts every contract row (~0.4 s); imports are rare, so a
+# few minutes of caching keeps the landing view fast without a stale-data risk.
+LIST_CACHE_SECONDS = 300
+_list_cache = ByteLRU(max_entries=32, size=lambda _: 1)
 COVERAGE_NOTE = (
     "Importēti uzņēmuma un līguma dokumenta lomas ieraksti, nevis unikāli līgumi. "
     "Viens dokuments var būt saistīts gan ar pasūtītāju, gan piegādātāju; "
@@ -219,6 +225,19 @@ _PAGE_ORDER = "publication_key DESC NULLS LAST, source_id DESC, company_number"
 
 
 def search(q="", company="", role="all", limit=20, offset=0):
+    if (q or "").strip() or (company or "").strip() or role != "all":
+        return _search(q, company, role, limit, offset)
+    require_publication(person=True)
+    key = (limit, offset)
+    cached = _list_cache.get(key)
+    if cached and cached[0] > time.monotonic():
+        return cached[1]
+    result = _search(q, company, role, limit, offset)
+    _list_cache.put(key, (time.monotonic() + LIST_CACHE_SECONDS, result))
+    return result
+
+
+def _search(q, company, role, limit, offset):
     # Raw imported rows can contain names even though this projection omits them.
     require_publication(person=True)
     q = (q or "").strip()[:200]

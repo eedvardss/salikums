@@ -34,18 +34,18 @@ export function searchSelection(
 
 export function useMapSearch(query: string, kind: SearchKind) {
   const [items, setItems] = useState<SearchItem[]>([]);
-  const [searching, setSearching] = useState(false);
+  // The query a search last finished for. Until it matches the typed query the
+  // box shows "Meklē…" instead of flashing "Nekas nav atrasts." for one render.
+  const [settled, setSettled] = useState("");
   const [error, setError] = useState("");
+  const key = `${kind}:${query.trim()}`;
   useEffect(() => {
     const q = query.trim();
     setItems([]);
+    setSettled("");
     setError("");
-    if (!isSearchQuery(q)) {
-      setSearching(false);
-      return;
-    }
+    if (!isSearchQuery(q)) return;
     const abort = new AbortController();
-    setSearching(true);
     const timer = setTimeout(async () => {
       try {
         const url =
@@ -62,7 +62,7 @@ export function useMapSearch(query: string, kind: SearchKind) {
         if (!abort.signal.aborted)
           setError("Meklēšana pašlaik nav pieejama. Mēģini vēlreiz.");
       } finally {
-        if (!abort.signal.aborted) setSearching(false);
+        if (!abort.signal.aborted) setSettled(`${kind}:${q}`);
       }
     }, DEBOUNCE_MS);
     return () => {
@@ -70,7 +70,7 @@ export function useMapSearch(query: string, kind: SearchKind) {
       abort.abort();
     };
   }, [query, kind]);
-  return { items, searching, error };
+  return { items, searching: isSearchQuery(query) && settled !== key, error };
 }
 
 export function MapSearchBox({

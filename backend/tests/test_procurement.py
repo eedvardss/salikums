@@ -136,6 +136,20 @@ class ProcurementProjectionTest(unittest.TestCase):
                     module.search(**kwargs)
             database.assert_not_called()
 
+    def test_unfiltered_first_pages_are_cached_but_filters_and_the_gate_are_not(self):
+        module._list_cache = module.ByteLRU(max_entries=4, size=lambda _: 1)
+        with patch.object(module, "_search", side_effect=lambda *a: {"args": a}) as search, patch.object(
+            module, "require_publication"
+        ) as gate:
+            self.assertEqual(module.search(), module.search())
+            self.assertEqual(search.call_count, 1)
+            self.assertEqual(gate.call_count, 2)
+            module.search(offset=20)
+            module.search(q="pasts")
+            module.search(q="pasts")
+            module.search(company="40003900011")
+            self.assertEqual(search.call_count, 5)
+
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "requires local imported EIS snapshot")
 class ProcurementIntegrationTest(unittest.TestCase):
