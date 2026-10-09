@@ -12,6 +12,7 @@ import { useCadastralProfile } from "@/lib/map-cadastral-profile";
 import MapHoverSurface from "./map-hover-surface";
 import { MapInfoItem } from "./map-info";
 import MapBuildingEnergy from "./map-building-energy";
+import MapRigaPropertyFacts from "./map-riga-property-facts";
 import MapCadastralValues from "./map-cadastral-values";
 import MapCadastralEncumbrances from "./map-cadastral-encumbrances";
 import MapMarketContext from "./map-market-context";
@@ -316,6 +317,7 @@ export default function MapPropertyContext({
         </details>
       )}
       {isBuilding && <MapBuildingEnergy designation={p.reference} />}
+      <MapRigaPropertyFacts designation={p.reference} />
       <MapInfoItem title="Zeme un ēkas · kadastra dati" order={10}>
         <p>
           Ēku saraksts rāda kadastra kartes objektus pie šīs zemes vienības. Tas

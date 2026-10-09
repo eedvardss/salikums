@@ -235,6 +235,8 @@ export function installBaseLayers(map: maplibregl.Map, show3d: boolean) {
       installGeoJsonOverlay(map, kind);
       continue;
     }
+    // Local vector snapshots install from their manifest (useVectorOverlays).
+    if (layer.type === "vector") continue;
     map.addSource(kind, {
       type: "raster",
       tiles: [layer.tileUrl!],

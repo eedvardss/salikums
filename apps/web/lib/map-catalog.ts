@@ -18,6 +18,7 @@ import { INTERNET_LAYERS } from "./map-internet";
 import { COMMUNITY_LAYERS } from "./map-community";
 import { MOBILITY_LAYERS } from "./map-mobility";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
+import { GEORIGA_LAYERS, inspectGeoriga, isGeorigaLayer } from "./map-georiga";
 
 export type MapLayer = {
   label: string;
@@ -31,7 +32,8 @@ export type MapLayer = {
   tileUrl?: string;
   legendUrl?: string;
   inspectable?: boolean;
-  type?: "geojson";
+  /** geojson: browser-loaded data; vector: local vector tiles only (no raster fallback). */
+  type?: "geojson" | "vector";
   dataUrl?: string;
   dataScope?: "national";
   color?: string;
@@ -44,6 +46,7 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...PROPERTY_OVERLAYS,
   ...MOBILITY_LAYERS,
   ...COMMUNITY_LAYERS,
+  ...GEORIGA_LAYERS,
   internetCoverage: INTERNET_LAYERS.internetCoverage,
   heatTariffs: {
     type: "geojson",
@@ -74,7 +77,9 @@ export function inspectMapLayer(
   lng: number,
   lat: number,
   signal: AbortSignal,
+  zoom = 15,
 ): Promise<OverlayInspection> {
+  if (isGeorigaLayer(kind)) return inspectGeoriga(kind, lng, lat, zoom, signal);
   if (kind === "internetCoverage")
     return fetch(`/api/v1/map/internet/inspect/${kind}?lng=${lng}&lat=${lat}`, {
       signal,

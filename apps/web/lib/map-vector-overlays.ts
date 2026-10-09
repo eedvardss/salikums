@@ -4,6 +4,12 @@ import type {
   Map as MapLibreMap,
   VectorTileSource,
 } from "maplibre-gl";
+import {
+  GEORIGA_KINDS,
+  GEORIGA_MANIFEST,
+  georigaStyle,
+  isGeorigaLayer,
+} from "./map-georiga.ts";
 
 export const VECTOR_MANIFESTS = [
   {
@@ -49,6 +55,7 @@ export const VECTOR_MANIFESTS = [
       "forestStands",
     ],
   },
+  { url: GEORIGA_MANIFEST, kinds: GEORIGA_KINDS as string[] },
 ];
 
 export type VectorLayer = {
@@ -61,6 +68,16 @@ export type VectorLayer = {
   attribution?: string;
   geometryType?: string;
   sourceUrl?: string;
+  /** Optional provenance carried by local snapshot manifests (GEO RĪGA). */
+  featureCount?: number;
+  legend?: [string, string][];
+  sources?: {
+    title?: string;
+    packageUrl?: string;
+    publishedAt?: string;
+    fetchedAt?: string;
+  }[];
+  importedAt?: string;
 };
 
 /** Only a complete, local snapshot can replace the official raster fallback. */
@@ -131,9 +148,45 @@ export function vectorLayers(
         attribution: layer.attribution,
         geometryType: layer.geometryType,
         sourceUrl: layer.sourceUrl ?? layer.sourceURL ?? layer.catalogURL,
+        ...provenance(layer),
       } as VectorLayer,
     ];
   });
+}
+
+/** Bounded, typed provenance fields; anything malformed is dropped. */
+function provenance(layer: Record<string, unknown>): Partial<VectorLayer> {
+  const text = (value: unknown, limit = 200) =>
+    typeof value === "string" ? value.slice(0, limit) : undefined;
+  const result: Partial<VectorLayer> = {};
+  if (Number.isInteger(layer.featureCount))
+    result.featureCount = layer.featureCount as number;
+  if (Array.isArray(layer.legend))
+    result.legend = layer.legend
+      .filter(
+        (entry): entry is [string, string] =>
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          typeof entry[1] === "string" &&
+          /^#[0-9a-fA-F]{6}$/.test(entry[1]),
+      )
+      .slice(0, 16)
+      .map(([label, color]) => [label.slice(0, 120), color]);
+  if (Array.isArray(layer.sources))
+    result.sources = layer.sources.slice(0, 8).map((entry) => {
+      const source = (entry ?? {}) as Record<string, unknown>;
+      return {
+        title: text(source.title),
+        packageUrl: text(source.packageUrl)?.startsWith("https://data.gov.lv/")
+          ? text(source.packageUrl)
+          : undefined,
+        publishedAt: text(source.publishedAt, 40),
+        fetchedAt: text(source.fetchedAt, 40),
+      };
+    });
+  const imported = text(layer.importedAt, 40);
+  if (imported) result.importedAt = imported;
+  return result;
 }
 
 export const vectorLayerIds = (kind: string) =>
@@ -246,6 +299,7 @@ export function installVectorLayers(
           visibility: active[kind] ? ("visible" as const) : ("none" as const),
         },
       };
+      const riga = isGeorigaLayer(kind) ? georigaStyle(kind) : null;
       const styles: LayerSpecification[] = [
         {
           ...common,
@@ -254,8 +308,9 @@ export function installVectorLayers(
           filter: ["==", ["geometry-type"], "Polygon"],
           paint: {
             "fill-color": color,
-            "fill-opacity":
-              kind === "zoning"
+            "fill-opacity": riga
+              ? riga.fillOpacity
+              : kind === "zoning"
                 ? 0.66
                 : kind.startsWith("noise")
                   ? 0.5
@@ -281,19 +336,42 @@ export function installVectorLayers(
           ],
           paint: {
             "line-color": color,
-            "line-width": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              4,
-              0.25,
-              10,
-              0.65,
-              16,
-              kind === "degradedBuildings" ? 1.6 : 1.1,
-            ],
-            "line-opacity":
-              kind === "zoning" || kind.startsWith("noise") ? 0.45 : 0.85,
+            "line-width": riga
+              ? [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  10,
+                  [
+                    "case",
+                    ["==", ["geometry-type"], "Polygon"],
+                    riga.lineWidth[0][1],
+                    riga.lineWidth[0][0],
+                  ],
+                  16,
+                  [
+                    "case",
+                    ["==", ["geometry-type"], "Polygon"],
+                    riga.lineWidth[1][1],
+                    riga.lineWidth[1][0],
+                  ],
+                ]
+              : [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  4,
+                  0.25,
+                  10,
+                  0.65,
+                  16,
+                  kind === "degradedBuildings" ? 1.6 : 1.1,
+                ],
+            "line-opacity": riga
+              ? riga.lineOpacity
+              : kind === "zoning" || kind.startsWith("noise")
+                ? 0.45
+                : 0.85,
           },
         },
         {
@@ -303,17 +381,17 @@ export function installVectorLayers(
           filter: ["==", ["geometry-type"], "Point"],
           paint: {
             "circle-color": color,
-            "circle-radius": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              4,
-              0.9,
-              9,
-              1.6,
-              15,
-              3.4,
-            ],
+            "circle-radius": riga
+              ? [
+                  "interpolate",
+                  ["linear"],
+                  ["zoom"],
+                  10,
+                  riga.radius[0],
+                  16,
+                  riga.radius[1],
+                ]
+              : ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 1.6, 15, 3.4],
             "circle-opacity": 0.85,
             "circle-stroke-color": "#ffffff",
             "circle-stroke-width": [

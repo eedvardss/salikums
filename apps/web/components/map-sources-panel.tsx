@@ -62,6 +62,15 @@ export default function MapSourcesPanel({
         — zemes vienību un ēku slāņi, CC BY 4.0. Objekta panelī norādīta
         ieraksta versija; dati var būt senāki par pašreizējo situāciju.
       </p>
+      <p>
+        <a href="https://georiga.eu/atvertie-dati/" {...external}>
+          GEO RĪGA atvērtie dati
+        </a>{" "}
+        — Rīgas pašvaldības slāņi (apkaimes, pašvaldības īpašumi un darījumi,
+        plānojumi, sarkanās līnijas, būves, energoefektivitāte, troksnis u.c.),
+        © GEO RĪGA, CC BY 4.0. Lejupielādēti no data.gov.lv un rādīti no mūsu
+        servera; katra slāņa avota datums ir tā aprakstā.
+      </p>
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
       <Link href="/privacy">Privātums</Link>
