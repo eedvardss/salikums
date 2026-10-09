@@ -88,6 +88,8 @@ export type ScreeningItem = {
   candidates: ScreeningCandidate[];
   candidate_total: number;
   form_mismatch: boolean;
+  /** The only exact match is inactive while active companies carry a similar name. */
+  inactive_exact?: boolean;
   company: ScreeningCompany | null;
   same_as_line: number | null;
 };

@@ -163,6 +163,7 @@ class Connection:
                 matches = {
                     'unique': [candidate('40000000001', 'Unique')],
                     'twins': [candidate('40000000002', 'Twins'), candidate('40000000003', 'Twins', 'inactive')],
+                    'old': [candidate('40000000010', 'Old', 'inactive')],
                 }.get(core, [])
                 rows += [{**m, 'position': position, 'total': len(matches), 'form_total': len(matches)}
                          for m in matches]  # fmt: skip
@@ -170,7 +171,8 @@ class Connection:
         if 'LIMIT 5) s' in sql:
             return Rows([{**candidate('40000000009', '=Similar'), 'position': 1}])
         if 'latest_report_year' in sql:
-            known = {'40000000001': company('40000000001', 'Unique', **REPORT), '40000000004': company('40000000004', 'Bez')}
+            known = {'40000000001': company('40000000001', 'Unique', **REPORT), '40000000004': company('40000000004', 'Bez'),
+                     '40000000010': company('40000000010', 'Old')}  # fmt: skip
             return Rows([known[n] for n in params['numbers'] if n in known])
         if 'source_records' in sql:
             return Rows([{'company_number': '40000000001', 'table_name': 'sanctions',
@@ -327,3 +329,23 @@ def test_real_snapshot_resolution_and_key_parity():
             assert row['core'] == name_key(quoted.group(1) if quoted else folded)
             assert row['full'] == name_key(folded)
 
+
+
+def test_a_lone_inactive_exact_match_asks_when_active_namesakes_exist(fake_database):
+    item = screening.screen(['Old'])['items'][0]
+    assert item['resolution'] == 'ambiguous' and item['inactive_exact'] is True
+    assert [c['registration_number'] for c in item['candidates']] == ['40000000010', '40000000009']
+    assert item['company'] is None
+
+
+def test_a_lone_inactive_exact_match_resolves_without_active_alternatives(fake_database, monkeypatch):
+    original = fake_database.execute
+
+    def execute(statement, params=None):
+        if 'LIMIT 5) s' in str(statement):
+            return Rows([{**candidate('40000000011', 'Old Two', 'inactive'), 'position': 1}])
+        return original(statement, params)
+
+    monkeypatch.setattr(fake_database, 'execute', execute)
+    item = screening.screen(['Old'])['items'][0]
+    assert item['resolution'] == 'name' and item['inactive_exact'] is False

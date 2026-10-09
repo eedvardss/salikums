@@ -253,11 +253,14 @@ MATCHES_SQL = f'''SELECT p.position, m.*
         ORDER BY form_match DESC, status = 'active' DESC, length(name), registration_number
         LIMIT {CANDIDATE_LIMIT + 1}) m'''
 # Containing-name suggestions for entries without an exact match; never selected automatically.
+# Names containing the entry as whole words rank before names that merely contain its letters.
 SUGGESTIONS_SQL = f'''SELECT p.position, s.*
-    FROM unnest(CAST(:patterns AS text[])) WITH ORDINALITY AS p(pattern, position)
+    FROM unnest(CAST(:patterns AS text[]), CAST(:words AS text[])) WITH ORDINALITY AS p(pattern, words, position)
     CROSS JOIN LATERAL (SELECT {CANDIDATE_COLUMNS} FROM companies c
         WHERE c.search_name LIKE p.pattern ESCAPE '\\'
-        ORDER BY c.status = 'active' DESC, length(c.search_name), c.registration_number
+        ORDER BY c.status = 'active' DESC,
+            ' ' || {FULL_KEY} || ' ' LIKE p.words ESCAPE '\\' DESC,
+            length(c.search_name), c.registration_number
         LIMIT {CANDIDATE_LIMIT}) s'''
 ROWS_SQL = f'''SELECT c.registration_number, {public_name_sql('c')} AS name, c.name AS legal_name,
         c.status, c.address, c.registered_on, c.data->>'type_text' AS legal_form,
@@ -437,13 +440,17 @@ def _resolve_names(conn, entries):
     matches = defaultdict(list)
     for row in conn.execute(text(MATCHES_SQL), params).mappings():
         matches[row['position'] - 1].append(row)
-    unmatched = []
+    unmatched, inactive_exact = [], []
     for index, entry in enumerate(names):
         rows = matches[index]
         total = rows[0]['total'] if rows else 0
         form_total = rows[0]['form_total'] if rows else 0
         exact = form_total if entry['types'] else total
-        if exact == 1:
+        if exact == 1 and rows[0]['status'] != 'active':
+            # A lone exact match to an inactive company is not auto-picked while
+            # active companies carry a similar name; the user chooses.
+            inactive_exact.append((entry, rows[0]))
+        elif exact == 1:
             entry.update(resolution='name', number=rows[0]['registration_number'])
         elif rows:
             entry.update(
@@ -454,15 +461,39 @@ def _resolve_names(conn, entries):
             )
         else:
             unmatched.append(entry)
-    if unmatched:
-        rows = conn.execute(
-            text(SUGGESTIONS_SQL), {'patterns': [like_pattern(entry['core']) for entry in unmatched]}
-        ).mappings()
-        suggestions = defaultdict(list)
-        for row in rows:
-            suggestions[row['position'] - 1].append(_candidate(row))
-        for index, entry in enumerate(unmatched):
-            entry.update(resolution='not_found', candidates=suggestions[index])
+    lookups = unmatched + [entry for entry, _ in inactive_exact]
+    if not lookups:
+        return
+    rows = conn.execute(
+        text(SUGGESTIONS_SQL),
+        {
+            **_key_params(),
+            'patterns': [like_pattern(entry['core']) for entry in lookups],
+            'words': [f"% {escape_like(entry['core'])} %" for entry in lookups],
+        },
+    ).mappings()
+    suggestions = defaultdict(list)
+    for row in rows:
+        suggestions[row['position'] - 1].append(_candidate(row))
+    for index, entry in enumerate(unmatched):
+        entry.update(resolution='not_found', candidates=suggestions[index])
+    for offset, (entry, match) in enumerate(inactive_exact, start=len(unmatched)):
+        exact = _candidate(match)
+        active = [
+            candidate
+            for candidate in suggestions[offset]
+            if candidate['status'] == 'active' and candidate['registration_number'] != exact['registration_number']
+        ]
+        if not active:
+            entry.update(resolution='name', number=exact['registration_number'])
+            continue
+        entry.update(
+            resolution='ambiguous',
+            candidates=[exact, *active][:CANDIDATE_LIMIT],
+            candidate_total=1 + len(active),
+            form_mismatch=False,
+            inactive_exact=True,
+        )
 
 
 def _item(position, entry, company, first_line):
@@ -475,6 +506,7 @@ def _item(position, entry, company, first_line):
         'candidates': entry.get('candidates', []),
         'candidate_total': entry.get('candidate_total', len(entry.get('candidates', []))),
         'form_mismatch': entry.get('form_mismatch', False),
+        'inactive_exact': entry.get('inactive_exact', False),
         'company': company,
         'same_as_line': first_line,
     }

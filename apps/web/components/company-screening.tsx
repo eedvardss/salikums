@@ -297,9 +297,11 @@ function Chooser({
     item.resolution === "invalid"
       ? invalidReason(item.reason)
       : ambiguous
-        ? item.form_mismatch
-          ? "Precīzs nosaukums atrasts tikai ar citu uzņēmējdarbības formu. Izvēlies uzņēmumu:"
-          : `Šādu nosaukumu ${item.candidate_total > item.candidates.length ? `ir vismaz ${number(item.candidate_total)} uzņēmumiem` : "ir vairākiem uzņēmumiem"}. Izvēlies pareizo:`
+        ? item.inactive_exact
+          ? "Precīzi sakrīt tikai neaktīvs uzņēmums; ir arī aktīvi uzņēmumi ar līdzīgu nosaukumu. Izvēlies pareizo:"
+          : item.form_mismatch
+            ? "Precīzs nosaukums atrasts tikai ar citu uzņēmējdarbības formu. Izvēlies uzņēmumu:"
+            : `Šādu nosaukumu ${item.candidate_total > item.candidates.length ? `ir vismaz ${number(item.candidate_total)} uzņēmumiem` : "ir vairākiem uzņēmumiem"}. Izvēlies pareizo:`
         : /^(?:LV)?[\d\s.-]+$/i.test(item.input)
           ? "Šāds reģistrācijas numurs datu kopijā nav atrasts."
           : item.candidates.length
