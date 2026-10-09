@@ -30,6 +30,8 @@ import {
 import { companyInsightName } from "@/lib/financial-insights";
 import Select from "@/components/select";
 import FinancialHighlights from "@/components/financial-highlights";
+import RiskIndicator from "@/components/risk-indicator";
+import PrintReportAction from "@/components/print-report";
 import People from "@/components/people";
 import RegistryView from "@/components/registry-view";
 import IncomeSankey from "@/components/income-sankey";
@@ -523,6 +525,12 @@ export default function CompanyProfile({
                   Rekvizīti
                 </button>
                 <SaveCompanyButton company={{ id, name: company.name }} />
+                <PrintReportAction
+                  data={data}
+                  facts={facts}
+                  series={series}
+                  selected={selected}
+                />
                 <a className="button primary" href={`/compare?left=${id}`}>
                   Salīdzināt <ArrowUpRight size={15} />
                 </a>
@@ -685,18 +693,29 @@ export default function CompanyProfile({
             )}
           </section>
           <div className="centrs-summary">
-            {(selected || flags.length > 0) && (
-              <FinancialHighlights
+            <div className="centrs-summary-main">
+              {(selected || flags.length > 0) && (
+                <FinancialHighlights
+                  selected={selected}
+                  flags={flags}
+                  onOpenRecords={() => chooseTopic("records", true)}
+                  reports={series}
+                  onOpenReport={(reportId) => {
+                    setReportFocus(reportId);
+                    chooseTopic("reports", true);
+                  }}
+                />
+              )}
+              <RiskIndicator
+                data={data}
                 selected={selected}
-                flags={flags}
-                onOpenRecords={() => chooseTopic("records", true)}
-                reports={series}
                 onOpenReport={(reportId) => {
                   setReportFocus(reportId);
                   chooseTopic("reports", true);
                 }}
+                onOpenSection={(key) => chooseTopic(key, true)}
               />
-            )}
+            </div>
             <a
               className="explore"
               href="#details"

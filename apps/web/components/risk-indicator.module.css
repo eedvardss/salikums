@@ -1,0 +1,80 @@
+/* Altman Z″ zone scale and the compact signal rows; the rest reuses the
+   "Svarīgākais" styles. */
+.scale {
+  margin: 2px 0 10px;
+}
+.track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.track span {
+  border-radius: 4px;
+  opacity: 0.45;
+}
+.track [data-zone="distress"] {
+  background: #b65750;
+}
+.track [data-zone="grey"] {
+  background: #aab1ad;
+}
+.track [data-zone="safe"] {
+  background: var(--green);
+}
+/* The marker sits on the track at the score, clamped to the scale ends. */
+.track i {
+  position: absolute;
+  top: -3px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: var(--ink);
+}
+.limits {
+  display: flex;
+  gap: 2px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.limits span {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.term {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.term p {
+  margin: 0 0 2px;
+}
+.signal {
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 7px 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.signal a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 760px) {
+  .signal {
+    grid-template-columns: 15px minmax(0, 1fr);
+    padding-block: 9px;
+  }
+  .signal > :nth-child(n + 3) {
+    grid-column: 2;
+  }
+  .limits span:nth-child(2) {
+    text-align: center;
+  }
+}

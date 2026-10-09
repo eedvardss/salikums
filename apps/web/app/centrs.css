@@ -240,6 +240,11 @@ a {
 .centrs-summary:has(details[open]) {
   align-items: start;
 }
+.centrs-summary-main {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
 .explore {
   color: var(--green);
   display: inline-flex;
