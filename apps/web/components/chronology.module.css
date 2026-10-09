@@ -20,6 +20,9 @@
 .chronology [data-category="tax"] {
   --dot: #7d6f9e;
 }
+.chronology [data-category="authority"] {
+  --dot: #a0607e;
+}
 .heading {
   display: flex;
   align-items: baseline;

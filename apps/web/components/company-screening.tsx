@@ -33,6 +33,7 @@ import {
   parseEntries,
   recordDetails,
   resolutionLabels,
+  officialDetails,
   sanctionDetails,
   screeningCounts,
   screeningFileLimit,
@@ -148,6 +149,36 @@ function RegisterCell({ company }: { company: ScreeningCompany }) {
         >
           <span>{record.label}</span>
           <small>{recordDetails(record)}</small>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function OfficialCell({
+  company,
+  checked,
+}: {
+  company: ScreeningCompany;
+  checked: boolean;
+}) {
+  const records = company.official_records || [];
+  if (!records.length)
+    return (
+      <Missing
+        title={
+          checked
+            ? `${unknown}: pēdējā VID minimālās algas sarakstā un PTAC sarakstos ierakstu nav`
+            : `${unknown}: VID un PTAC saraksti nav importēti`
+        }
+      />
+    );
+  return (
+    <ul className={styles.records}>
+      {records.map((record) => (
+        <li key={record.family} data-open>
+          <span>{record.label}</span>
+          <small>{officialDetails(record)}</small>
         </li>
       ))}
     </ul>
@@ -348,7 +379,7 @@ function Chooser({
   );
 }
 
-const columns = 12;
+const columns = 13;
 
 export default function CompanyScreening() {
   const params = useSearchParams();
@@ -860,6 +891,7 @@ export default function CompanyScreening() {
                   <th scope="col">PVN</th>
                   <th scope="col">VID reitings</th>
                   <th scope="col">UR ieraksti</th>
+                  <th scope="col">VID · PTAC</th>
                   <th scope="col">
                     UR sankcijas
                     {sanctionsSource && (
@@ -1022,6 +1054,12 @@ export default function CompanyScreening() {
                         <RegisterCell company={company} />
                       </td>
                       <td>
+                        <OfficialCell
+                          company={company}
+                          checked={!!result?.checks.official_records}
+                        />
+                      </td>
+                      <td>
                         <SanctionsCell
                           company={company}
                           sourceDate={sanctionsSource}
@@ -1085,6 +1123,13 @@ export default function CompanyScreening() {
           ka uzņēmums nav sankciju sarakstos. FID, ES, ANO un citu sankciju
           sarakstu pārbaude, kā arī licenču un atļauju pārbaude vēl nav
           pieejama.
+        </p>
+        <p>
+          VID · PTAC: uzņēmums pēdējā publicētajā VID sarakstā par darba
+          devējiem, kuru darbinieku vidējais mēneša atalgojums ir minimālās
+          algas apmērā vai mazāks, un PTAC melnā saraksta, lēmumu un rakstveida
+          apņemšanos ieraksti (CC0 atvērtie dati, sasaistīti pēc reģistrācijas
+          numura). Ieraksta neesamība nav apliecinājums, ka pārkāpumu nav.
         </p>
         <p>
           Faili tiek nolasīti pārlūkā; serverim tiek nosūtīts tikai ierakstu

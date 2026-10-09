@@ -428,12 +428,12 @@ def official_records(facts):
 
 
 def official_summary(record):
-    """'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas 285000 EUR)' for the CSV."""
+    """'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas kopā 290000.5 EUR)' for the CSV."""
     details = [f"{record['count']}×"]
     if record['latest_on']:
         details.append(f"pēdējais {record['latest_on']}")
     if record['fines_eur']:
-        details.append(f"soda naudas {csv_number(record['fines_eur'])} EUR")
+        details.append(f"soda {'naudas kopā' if record['count'] > 1 else 'nauda'} {csv_number(record['fines_eur'])} EUR")
     return f"{record['label']} ({', '.join(details)})"
 
 

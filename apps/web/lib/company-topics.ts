@@ -1,5 +1,6 @@
 import type { Profile } from "./types";
 import { quarterSection } from "./supplemental";
+import { factCount } from "./register-facts";
 
 /** Register sections without a tab of their own; they share "Reģistrs". */
 export const registrySections = (data: Profile) =>
@@ -28,6 +29,9 @@ export function companyTopics(data: Profile): [string, string][] {
       ? [["contracts", "Iepirkumi"]]
       : []),
     ...(data.funding_count ? [["funding", "Finansējums"]] : []),
+    ...(factCount(data.register_facts)
+      ? [["records", "Lēmumi un statusi"]]
+      : []),
     ...(data.licence_count ? [["licences", "Licences"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
   ] as [string, string][];

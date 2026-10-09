@@ -270,7 +270,7 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     # Only the newest VID list counts as a current minimum-wage listing.
     assert min_wage['family'] == 'min_wage' and min_wage['count'] == 1 and min_wage['latest_on'] == '2026-07-01'
     assert decisions['count'] == 2 and decisions['latest_on'] == '2026-07-16' and decisions['fines_eur'] == 290000.5
-    assert screening.official_summary(decisions) == 'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas 290000.5 EUR)'
+    assert screening.official_summary(decisions) == 'PTAC lēmumi (2×, pēdējais 2026-07-16, soda naudas kopā 290000.5 EUR)'
     assert screening.min_wage_period(unique) == '2026-07-01–2026-07-31'
     assert items['40000000004']['company']['official_records'] == []
     assert set(result['official_sources']) == {'vid:min_wage'}

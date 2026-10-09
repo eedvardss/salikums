@@ -35,6 +35,7 @@ import RegistryView from "@/components/registry-view";
 import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
+import { currentMinWage, registerHighlights } from "@/lib/register-facts";
 import { CompanyContacts } from "./company-web";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
@@ -62,6 +63,7 @@ const CompetitorComparison = dynamic(
 );
 const CompanyAddress = dynamic(() => import("@/components/company-address"));
 const CompanyLicences = dynamic(() => import("@/components/company-licences"));
+const CompanyRecords = dynamic(() => import("@/components/company-records"));
 const Chronology = dynamic(() => import("@/components/chronology"));
 const CompanyFunding = dynamic(() =>
   import("@/components/funding-search").then((module) => module.CompanyFunding),
@@ -293,6 +295,8 @@ export default function CompanyProfile({
   const { company, financials, people, taxes, vat, rating } = data,
     id = company.registration_number;
   const wages = data.wages || { latest: null, history: [] };
+  const flags = registerHighlights(data.register_facts);
+  const minWage = currentMinWage(data.register_facts?.items || []);
   useRecordCompanyView(id, company.name);
   const types = [...new Set(financials.map((r) => r.type))];
   const [type, setType] = useState(
@@ -622,6 +626,7 @@ export default function CompanyProfile({
                     ))}
                   <CompanyWageMetric
                     point={wageForYear(wages, selected?.year)}
+                    minWage={minWage}
                     year={selected?.year}
                     selected={chartView === "wages" || !selected}
                     onSelect={() => setChartView("wages")}
@@ -629,7 +634,11 @@ export default function CompanyProfile({
                 </div>
                 <div className="centrs-chart-view">
                   {chartView === "wages" || !selected ? (
-                    <CompanyWages wages={wages} year={selected?.year} />
+                    <CompanyWages
+                      wages={wages}
+                      year={selected?.year}
+                      minWage={minWage}
+                    />
                   ) : (
                     <>
                       <div
@@ -670,9 +679,11 @@ export default function CompanyProfile({
             )}
           </section>
           <div className="centrs-summary">
-            {selected && (
+            {(selected || flags.length > 0) && (
               <FinancialHighlights
                 selected={selected}
+                flags={flags}
+                onOpenRecords={() => chooseTopic("records", true)}
                 reports={series}
                 onOpenReport={(reportId) => {
                   setReportFocus(reportId);
@@ -821,6 +832,7 @@ export default function CompanyProfile({
               )}
               {key === "address" && <CompanyAddress company={id} />}
               {key === "licences" && <CompanyLicences company={id} />}
+              {key === "records" && <CompanyRecords company={id} />}
               {key === "registry" && <RegistryView sections={other} />}
             </div>
           ))}
