@@ -32,6 +32,7 @@ import {
   useDiscoveryExport,
 } from "./discovery-export";
 import exportStyles from "./discovery-export.module.css";
+import { SaveCompanyIcon, SaveDialog, type SaveRequest } from "./save-company";
 
 function WageSnapshot({ point }: { point: WagePoint | null }) {
   const change = wageChange(point);
@@ -147,6 +148,8 @@ const MAX_OFFSET = 10000;
 export default function CompanyDiscovery() {
   const params = useSearchParams();
   const rowSurface = useRef<HTMLDivElement>(null);
+  const [saving, setSaving] = useState<SaveRequest | null>(null);
+  const saveOpener = useRef<HTMLElement | null>(null);
   const [rowHighlight, setRowHighlight] = useState<{
     top: number;
     height: number;
@@ -297,7 +300,13 @@ export default function CompanyDiscovery() {
       <BrowseHeader title="Uzņēmumi">
         <Link href="/top">TOP uzņēmumi</Link>
         <Link href="/screening">Pārbaudīt sarakstu (līdz 50)</Link>
+        <Link href="/saved">Saglabātie</Link>
       </BrowseHeader>
+      <SaveDialog
+        request={saving}
+        opener={saveOpener}
+        onClose={() => setSaving(null)}
+      />
       <form
         ref={form}
         className="discovery-form"
@@ -587,14 +596,27 @@ export default function CompanyDiscovery() {
                               <WageSnapshot point={c.wage_estimate ?? null} />
                             </td>
                             <td role="cell">
-                              <Link
-                                className="compare-discovery"
-                                href={`/compare?left=${c.registration_number}`}
-                                aria-label={`Salīdzināt ${c.name}`}
-                                title="Salīdzināt"
-                              >
-                                <ArrowLeftRight size={17} />
-                              </Link>
+                              <span className="discovery-row-actions">
+                                <SaveCompanyIcon
+                                  className="compare-discovery"
+                                  company={{
+                                    id: c.registration_number,
+                                    name: c.name,
+                                  }}
+                                  onOpen={(company, element) => {
+                                    saveOpener.current = element;
+                                    setSaving({ companies: [company] });
+                                  }}
+                                />
+                                <Link
+                                  className="compare-discovery"
+                                  href={`/compare?left=${c.registration_number}`}
+                                  aria-label={`Salīdzināt ${c.name}`}
+                                  title="Salīdzināt"
+                                >
+                                  <ArrowLeftRight size={17} />
+                                </Link>
+                              </span>
                             </td>
                           </tr>
                         ))}

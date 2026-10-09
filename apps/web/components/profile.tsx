@@ -50,6 +50,7 @@ import entryStyles from "./feature-entry-points.module.css";
 import { useShownRows } from "./use-shown-rows";
 import { animateDialogOpen } from "./dialog-motion";
 import { useRecordCompanyView } from "./use-recent-companies";
+import { SaveCompanyButton } from "./save-company";
 
 // Detail tabs render on demand, so their code loads with the first visit.
 const RelationshipGraph = dynamic(
@@ -510,6 +511,7 @@ export default function CompanyProfile({
                 >
                   Rekvizīti
                 </button>
+                <SaveCompanyButton company={{ id, name: company.name }} />
                 <a className="button primary" href={`/compare?left=${id}`}>
                   Salīdzināt <ArrowUpRight size={15} />
                 </a>

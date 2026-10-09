@@ -387,7 +387,14 @@ body:has(.landing-design-prototype) .site-content {
   text-underline-offset: 3px;
 }
 .fl-recent-foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
   font-size: 13px;
+}
+.fl-saved-link {
+  margin-left: auto;
 }
 /* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
 .fl-scroll-frame {

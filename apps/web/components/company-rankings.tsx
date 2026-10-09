@@ -147,6 +147,7 @@ export default function CompanyRankings() {
       <BrowseHeader title="TOP uzņēmumi">
         <Link href="/companies">Uzņēmumu atlase</Link>
         <Link href="/screening">Pārbaudīt sarakstu (līdz 50)</Link>
+        <Link href="/saved">Saglabātie</Link>
       </BrowseHeader>
       <form
         className={styles.controls}

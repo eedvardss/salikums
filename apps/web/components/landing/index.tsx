@@ -7,6 +7,7 @@ import {
   clearRecentCompanies,
   useRecentCompanies,
 } from "../use-recent-companies";
+import { useSavedLists } from "../use-saved-lists";
 import type { RecentCompany } from "@/lib/recent-companies";
 import { RecentBody, ResultsBody, SearchField } from "./search-panel";
 import { Segmented, useReveal } from "./segmented";
@@ -27,6 +28,7 @@ export default function Landing() {
   const { mounted, shown } = useReveal(typing);
   const recent = useRecentCompanies();
   const recentItems = recent?.items ?? [];
+  const savedLists = useSavedLists()?.lists.length ?? 0;
   // One card under the search: recently viewed companies while the field is
   // empty, results while typing. Its content swaps in place.
   const recentShown = !typing && recentItems.length > 0;
@@ -153,6 +155,7 @@ export default function Landing() {
                     {view === "recent" ? (
                       <RecentBody
                         items={lastRecent.current}
+                        savedLists={savedLists}
                         onClear={() => {
                           clearRecentCompanies();
                           setAnnouncement("Skatīto uzņēmumu vēsture notīrīta.");
@@ -196,6 +199,17 @@ export default function Landing() {
                 </span>
                 <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
               </Link>
+              {/* Only this browser knows its lists, so the link appears after
+                  hydration — last, so nothing above it moves. */}
+              {savedLists > 0 && (
+                <Link href="/saved">
+                  <span>
+                    <strong>Saglabātie</strong>
+                    <small>Tavi uzņēmumu saraksti šajā pārlūkā</small>
+                  </span>
+                  <ChevronRight size={18} strokeWidth={2} aria-hidden="true" />
+                </Link>
+              )}
             </nav>
           )}
         </main>

@@ -3587,6 +3587,24 @@ table {
   color: var(--green);
   background: var(--soft);
 }
+.discovery-row-actions {
+  display: inline-flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.discovery-row-actions .compare-discovery {
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.discovery-row-actions .compare-discovery:hover {
+  background: var(--soft);
+}
+.discovery-row-actions .compare-discovery[data-saved] {
+  color: var(--ap-blue-text, var(--green));
+}
 .browse-empty {
   padding: 40px 0;
   color: var(--secondary);
