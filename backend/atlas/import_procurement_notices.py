@@ -78,7 +78,7 @@ INDEXES = {
     "procurement_lot_offers": ["(buyer_number, year)"],
     "procurement_cpv_labels": [],
 }
-SOURCE_TABLE = """CREATE TABLE IF NOT EXISTS procurement_notice_sources(
+SOURCE_TABLE = """CREATE TABLE IF NOT EXISTS {table}(
     key text PRIMARY KEY, title text NOT NULL, publisher text NOT NULL, dataset_url text NOT NULL,
     licence text NOT NULL, files jsonb NOT NULL, source_modified_at timestamptz,
     acquired_at timestamptz NOT NULL, rows integer NOT NULL)"""
@@ -186,14 +186,17 @@ def eis_rows(files, required, label):
                 yield row
 
 
-def iub_days(first, last, refresh_days, root=ROOT):
-    """Daily IUB notice files; days already archived are reused except the newest ones."""
+def iub_days(first, last, refresh_days, root=ROOT, folder="iub-notices", project=notices.iub_projection):
+    """Daily IUB notice files; days already archived are reused except the newest ones.
+
+    ``project`` reduces each notice to an allowlist before it is cached under ``folder``;
+    returning None drops the notice."""
     _package(IUB_PACKAGE, IUB_PUBLISHER)
     shutil.rmtree(root / "iub", ignore_errors=True)  # Unprojected files of an earlier version.
     files, day = [], first
     while day <= last:
         name = day.strftime("%d-%m-%Y.json")
-        path = root / "iub-notices" / str(day.year) / f"{name}.gz"
+        path = root / folder / str(day.year) / f"{name}.gz"
         missing = path.with_suffix(".missing")
         recent = (last - day).days < refresh_days
         if recent or not (path.exists() or missing.exists()):
@@ -213,7 +216,7 @@ def iub_days(first, last, refresh_days, root=ROOT):
                 batch = json.loads(body)
                 if not isinstance(batch, list):
                     raise ValueError(f"Unexpected IUB notice file: {name}")
-                projected = [notices.iub_projection(notice) for notice in batch if isinstance(notice, dict)]
+                projected = [p for p in (project(n) for n in batch if isinstance(n, dict)) if p is not None]
                 path.write_bytes(gzip.compress(json.dumps(projected, ensure_ascii=False).encode()))
                 missing.unlink(missing_ok=True)
             elif not recent:
@@ -282,44 +285,60 @@ def _rows(table, records):
     return [tuple(Jsonb(r[c]) if c == "cpv_additional" else r.get(c) for c in columns) for r in records]
 
 
+def swap_table(conn, table, ddl, indexes, rows):
+    """Load ``rows`` into ``table_next`` and swap it in; the old copy stays as ``table_previous``."""
+    existing = conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]
+    conn.execute(f"DROP TABLE IF EXISTS {table}_next")
+    conn.execute(f"CREATE TABLE {table}_next ({ddl})")
+    with conn.cursor().copy(f"COPY {table}_next FROM STDIN") as copy:
+        for row in rows:
+            copy.write_row(row)
+    for position, expression in enumerate(indexes):
+        conn.execute(f"CREATE INDEX {table}_next_{position} ON {table}_next {expression}")
+    conn.execute(f"DROP TABLE IF EXISTS {table}_previous")
+    if existing:
+        conn.execute(f"ALTER TABLE {table} RENAME TO {table}_previous")
+        for position in range(len(indexes)):
+            conn.execute(f"ALTER INDEX IF EXISTS {table}_{position} RENAME TO {table}_previous_{position}")
+    conn.execute(f"ALTER TABLE {table}_next RENAME TO {table}")
+    for position in range(len(indexes)):
+        conn.execute(f"ALTER INDEX {table}_next_{position} RENAME TO {table}_{position}")
+
+
+def save_source(conn, item, table="procurement_notice_sources"):
+    conn.execute(SOURCE_TABLE.format(table=table))
+    conn.execute(
+        f"""INSERT INTO {table} VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+        ON CONFLICT (key) DO UPDATE SET title=EXCLUDED.title, publisher=EXCLUDED.publisher,
+        dataset_url=EXCLUDED.dataset_url, licence=EXCLUDED.licence, files=EXCLUDED.files,
+        source_modified_at=EXCLUDED.source_modified_at, acquired_at=EXCLUDED.acquired_at,
+        rows=EXCLUDED.rows""",
+        (item["key"], item["title"], item["publisher"], item["dataset_url"], item["licence"],
+         Jsonb(item["files"]), item["source_modified_at"], item["acquired_at"], item["rows"]),
+    )  # fmt: skip
+
+
+def check_drop(conn, table, count, allow):
+    """Refuse a snapshot that lost most of the previous rows."""
+    if allow or not conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]:
+        return
+    previous = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
+    if count < previous * MAX_DROP:
+        raise ValueError(f"Unexpected coverage drop in {table}: {previous} -> {count}")
+
+
 def publish(result, *, allow_coverage_drop=False):
     data = {"procurement_tenders": result["tenders"], "procurement_bids": result["bids"],
             "procurement_lot_offers": result["offers"], "procurement_cpv_labels": result["cpv_labels"]}  # fmt: skip
     with psycopg.connect(psycopg_url()) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         for table, records in data.items():
-            existing = conn.execute("SELECT to_regclass(%s)", (table,)).fetchone()[0]
             # Open tenders legitimately come and go; history tables only grow.
-            if existing and table in ("procurement_bids", "procurement_lot_offers") and not allow_coverage_drop:
-                previous = conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
-                if len(records) < previous * MAX_DROP:
-                    raise ValueError(f"Unexpected coverage drop in {table}: {previous} -> {len(records)}")
-            conn.execute(f"DROP TABLE IF EXISTS {table}_next")
-            conn.execute(f"CREATE TABLE {table}_next ({TABLES[table]})")
-            with conn.cursor().copy(f"COPY {table}_next FROM STDIN") as copy:
-                for row in _rows(table, records):
-                    copy.write_row(row)
-            for position, expression in enumerate(INDEXES[table]):
-                conn.execute(f"CREATE INDEX {table}_next_{position} ON {table}_next {expression}")
-            conn.execute(f"DROP TABLE IF EXISTS {table}_previous")
-            if existing:
-                conn.execute(f"ALTER TABLE {table} RENAME TO {table}_previous")
-                for position in range(len(INDEXES[table])):
-                    conn.execute(f"ALTER INDEX IF EXISTS {table}_{position} RENAME TO {table}_previous_{position}")
-            conn.execute(f"ALTER TABLE {table}_next RENAME TO {table}")
-            for position in range(len(INDEXES[table])):
-                conn.execute(f"ALTER INDEX {table}_next_{position} RENAME TO {table}_{position}")
-        conn.execute(SOURCE_TABLE)
+            if table in ("procurement_bids", "procurement_lot_offers"):
+                check_drop(conn, table, len(records), allow_coverage_drop)
+            swap_table(conn, table, TABLES[table], INDEXES[table], _rows(table, records))
         for item in result["sources"]:
-            conn.execute(
-                """INSERT INTO procurement_notice_sources VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (key) DO UPDATE SET title=EXCLUDED.title, publisher=EXCLUDED.publisher,
-                dataset_url=EXCLUDED.dataset_url, licence=EXCLUDED.licence, files=EXCLUDED.files,
-                source_modified_at=EXCLUDED.source_modified_at, acquired_at=EXCLUDED.acquired_at,
-                rows=EXCLUDED.rows""",
-                (item["key"], item["title"], item["publisher"], item["dataset_url"], item["licence"],
-                 Jsonb(item["files"]), item["source_modified_at"], item["acquired_at"], item["rows"]),
-            )  # fmt: skip
+            save_source(conn, item)
         for table in data:
             conn.execute(f"ANALYZE {table}")
     return {table: len(records) for table, records in data.items()}

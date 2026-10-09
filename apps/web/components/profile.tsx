@@ -73,6 +73,15 @@ const CompanySanctions = dynamic(
 const CompanyProcurementActivity = dynamic(
   () => import("@/components/company-procurement-activity"),
 );
+const CompanyProcurementAwards = dynamic(
+  () => import("@/components/company-procurement-awards"),
+);
+const CompanyCatalogueOrders = dynamic(
+  () => import("@/components/company-catalogue-orders"),
+);
+const CompanyConstruction = dynamic(
+  () => import("@/components/company-construction"),
+);
 const Chronology = dynamic(() => import("@/components/chronology"));
 const CompanyFunding = dynamic(() =>
   import("@/components/funding-search").then((module) => module.CompanyFunding),
@@ -834,6 +843,8 @@ export default function CompanyProfile({
               {key === "contracts" && (
                 <>
                   <CompanyProcurementActivity company={id} />
+                  <CompanyProcurementAwards company={id} />
+                  <CompanyCatalogueOrders company={id} />
                   {contracts && (
                     <>
                       <div className="section-title">
@@ -857,6 +868,7 @@ export default function CompanyProfile({
                   )}
                 </>
               )}
+              {key === "construction" && <CompanyConstruction company={id} />}
               {key === "funding" && (
                 <>
                   <div className={entryStyles.sectionIntro}>

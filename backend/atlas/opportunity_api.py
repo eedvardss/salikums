@@ -1,10 +1,17 @@
-"""Isolated procurement plans, open tenders, bidding and contract-lineage REST endpoints."""
+"""Isolated procurement plans, tenders, bidding, awards, catalogue orders and construction REST endpoints."""
 
 import re
 
 from fastapi import APIRouter, HTTPException, Query
 
-from . import contract_history, opportunities, procurement_activity
+from . import (
+    award_activity,
+    catalogue_activity,
+    construction_activity,
+    contract_history,
+    opportunities,
+    procurement_activity,
+)
 
 router = APIRouter()
 
@@ -51,3 +58,33 @@ def company_procurement_activity(registration_number: str):
     if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return procurement_activity.company_activity(registration_number)
+
+
+def _registration(value):
+    if not re.fullmatch(r"[0-9]{11}", value):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return value
+
+
+@router.get("/api/v1/companies/{registration_number}/procurement-awards")
+def company_procurement_awards(
+    registration_number: str,
+    role: str = Query("all", pattern="^(all|supplier|buyer)$"),
+    limit: int = Query(10, ge=1, le=50),
+    offset: int = Query(0, ge=0, le=10_000),
+):
+    return award_activity.company_awards(
+        _registration(registration_number), role, limit, offset
+    )
+
+
+@router.get("/api/v1/companies/{registration_number}/catalogue-orders")
+def company_catalogue_orders(registration_number: str):
+    return catalogue_activity.company_catalogue(_registration(registration_number))
+
+
+@router.get("/api/v1/companies/{registration_number}/construction")
+def company_construction(registration_number: str):
+    return construction_activity.company_construction(
+        _registration(registration_number)
+    )
