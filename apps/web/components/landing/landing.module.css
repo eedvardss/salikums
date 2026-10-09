@@ -191,7 +191,19 @@
   padding-inline: 22px;
 }
 .card :global(.fl-scroll) {
+  padding: 0;
   border-radius: 0;
+  scrollbar-width: none;
+}
+.card :global(.fl-scroll)::-webkit-scrollbar {
+  display: none;
+}
+/* The last row sits on the card's bottom edge. */
+.card :global(.fl-scroll ul) {
+  padding-bottom: 0;
+}
+.card :global(.fl-scroll .scroll-results-end) {
+  min-height: 0;
 }
 .card :global(.fl-hit) {
   min-height: 62px;

@@ -355,6 +355,33 @@ body:has(.landing-design-prototype) .site-content {
   row-gap: 1px;
   color: var(--fl-ink);
 }
+/* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
+.fl-scroll-frame {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.fl-thumb {
+  position: absolute;
+  top: 0;
+  right: 3px;
+  width: 5px;
+  border-radius: 3px;
+  background: var(--fl-scrollbar);
+  opacity: 0.75;
+  cursor: default;
+  touch-action: none;
+  transition:
+    opacity 140ms ease,
+    width 140ms ease;
+}
+.fl-thumb:hover,
+.fl-thumb:active {
+  width: 7px;
+  opacity: 1;
+}
 /* One shared highlight slides to the active row (see SlidingHighlight). */
 .fl-list {
   position: relative;
