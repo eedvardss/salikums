@@ -197,6 +197,9 @@ def main():
         for rid, resource in resources.items()
     }
     print(json.dumps(publish_snapshot(files, metadata, args.output), indent=2))
+    if args.output == snapshot_path():
+        from .address_search_index import build as build_search_index
+        print(json.dumps({'search_index': build_search_index()}, indent=2))
 
 
 if __name__ == '__main__':

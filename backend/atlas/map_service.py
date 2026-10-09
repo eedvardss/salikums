@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import text
 
 from . import address_context as addresses
+from . import address_search_index as search_index
 from .db import engine
 from .domain import search_text
 from .publication import require_publication
@@ -35,7 +36,12 @@ _FIELDS = ("KODS", "TIPS_CD", "STATUSS", "STD", "DAT_BEIG", "DAT_MOD", "DD_N", "
 
 def _read_search_json(url):
     parsed = urlparse(url)
-    if parsed.scheme != "https" or parsed.netloc != "data.gov.lv" or parsed.username or parsed.password:
+    if (
+        parsed.scheme != "https"
+        or parsed.netloc != "data.gov.lv"
+        or parsed.username
+        or parsed.password
+    ):
         raise addresses.AddressSourceUnavailable("Unexpected source origin")
     if parsed.path != "/dati/api/3/action/datastore_search_sql":
         return addresses._read_json(url)
@@ -57,18 +63,32 @@ def _tokens(query):
 
 def _search_sql(tokens, limit):
     normalized = "translate(lower(\"STD\"),'āčēģīķļņšūž','acegiklnsuz')"
-    conditions = ["\"STATUSS\"='EKS'", "\"TIPS_CD\"=108"]
+    conditions = ["\"STATUSS\"='EKS'", '"TIPS_CD"=108']
+    number = next(
+        (token for token in tokens if token.isascii() and token.isdigit()), None
+    )
+    # Exact house number, then suffixes/korpuss, then Rīga, so the bounded source
+    # page keeps the likeliest rows; the page is re-ranked locally.
+    order = []
+    if number:
+        order.append(
+            f"CASE WHEN ({normalized}) ~ '^[^,]* {number}(,|$)' THEN 0 "
+            f"WHEN ({normalized}) ~ '^[^,]* {number}[^[:digit:],]' THEN 1 ELSE 2 END"
+        )
+    order.append("CASE WHEN \"STD\" LIKE '%, Rīga, %' THEN 0 ELSE 1 END")
     for token in tokens:
         if token.isascii() and token.isdigit():
             # 105 can match 105A, but must not match the postcode LV-1050.
-            conditions.append(f"({normalized}) ~ '(^|[^[:digit:]]){token}([^[:digit:]]|$)'")
+            conditions.append(
+                f"({normalized}) ~ '(^|[^[:digit:]]){token}([^[:digit:]]|$)'"
+            )
         else:
             conditions.append(f"({normalized}) LIKE '%{token}%'")
     columns = ",".join(f'"{name}"' for name in _FIELDS)
     return (
         f'SELECT {columns} FROM "{addresses.BUILDING_RESOURCE}" WHERE '
         + " AND ".join(conditions)
-        + f' ORDER BY "STD","KODS" LIMIT {limit + 1}'
+        + f' ORDER BY {",".join(order)},"STD","KODS" LIMIT {limit + 1}'
     )
 
 
@@ -94,12 +114,17 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
     }
     try:
         addresses._verify_source(reader, use_cache=use_source_cache)
-        source = addresses._action("datastore_search_sql", {"sql": _search_sql(tokens, limit)}, reader)
+        source = addresses._action(
+            "datastore_search_sql", {"sql": _search_sql(tokens, limit)}, reader
+        )
         rows = source.get("records")
         if (
             not isinstance(rows, list)
             or len(rows) > limit + 1
-            or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)
+            or any(
+                not isinstance(row, dict) or not set(_FIELDS) <= row.keys()
+                for row in rows
+            )
         ):
             raise addresses.AddressSourceUnavailable("Changed address search schema")
         codes = Counter(addresses._code(row["KODS"]) for row in rows)
@@ -119,18 +144,66 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
             ):
                 skipped += 1
                 continue
-            items.append({**addresses._public_address(row), "map_point": addresses._point(row, "address")})
+            items.append(
+                {
+                    **addresses._public_address(row),
+                    "map_point": addresses._point(row, "address"),
+                }
+            )
+        items.sort(
+            key=lambda item: search_index.rank(
+                item["label"], tokens, search_index.fallback_prior(item["label"])
+            )
+        )
         result.update(items=items[:limit], has_more=len(rows) > limit)
         if skipped:
-            result["notes"].append("Neapstiprināti vai dublēti avota ieraksti nav parādīti.")
+            result["notes"].append(
+                "Neapstiprināti vai dublēti avota ieraksti nav parādīti."
+            )
         result["notes"].append(
             "Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts."
         )
         return result
-    except (addresses.AddressSourceUnavailable, OSError, ValueError, TypeError, TimeoutError):
+    except (
+        addresses.AddressSourceUnavailable,
+        OSError,
+        ValueError,
+        TypeError,
+        TimeoutError,
+    ):
         result.update(status="unavailable", items=[], has_more=False)
         result["notes"] = ["VZD adrešu meklēšana šobrīd nav pieejama."]
         return result
+
+
+def _search_local(tokens, limit):
+    """Ranked search in the local VZD snapshot index; None when it is not built."""
+    try:
+        rows, has_more, info = search_index.search(
+            tokens, limit, _matches, search_index.INDEX
+        )
+    except search_index.IndexUnavailable:
+        return None
+    return {
+        "status": "available",
+        "limit": limit,
+        "has_more": has_more,
+        "total": None,
+        "items": [
+            {
+                **addresses._public_address(row),
+                "map_point": addresses._point(row, "address"),
+            }
+            for row in rows
+        ],
+        "source": addresses._source(info.get("snapshot_imported_at")),
+        "notes": [
+            (
+                "Meklēšana rāda ēku un zemes vienību adreses no VZD adrešu reģistra kopijas; "
+                "kopējais rezultātu skaits nav aprēķināts."
+            )
+        ],
+    }
 
 
 def search_addresses(query="", limit=20, *, read_json=None):
@@ -167,7 +240,9 @@ def search_addresses(query="", limit=20, *, read_json=None):
             return deepcopy(cached[1])
         if cached:
             del _search_cache[key]
-    result = _search_uncached(tokens, limit, _read_search_json, use_source_cache=True)
+    result = _search_local(tokens, limit) or _search_uncached(
+        tokens, limit, _read_search_json, use_source_cache=True
+    )
     ttl = FAILURE_CACHE_SECONDS if result["status"] == "unavailable" else CACHE_SECONDS
     with _search_lock:
         _search_cache[key] = (time.monotonic() + ttl, deepcopy(result))
@@ -196,7 +271,8 @@ def get_address(address_code, limit=20, offset=0):
         conn.execute(text("SET LOCAL statement_timeout='4s'"))
         params = {"code": code, "limit": limit, "offset": offset}
         total = conn.execute(
-            text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"), params
+            text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"),
+            params,
         ).scalar_one()
         rows = conn.execute(
             text("""SELECT registration_number,
@@ -206,7 +282,9 @@ def get_address(address_code, limit=20, offset=0):
             params,
         ).mappings()
         companies = [dict(row) for row in rows]
-        observed = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
+        observed = conn.execute(
+            text("SELECT observed_at FROM snapshots WHERE id=1")
+        ).scalar_one_or_none()
     # Release the DB transaction before any external source lookup. This also
     # retains exact registered companies when the official point is unavailable.
     resolution = addresses._cached_address(code)
@@ -220,7 +298,9 @@ def get_address(address_code, limit=20, offset=0):
         "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības vai darbības vietu.",
     ]
     if limited:
-        notes.append("Šajā skatā sasniegta adresē reģistrēto uzņēmumu lapošanas robeža.")
+        notes.append(
+            "Šajā skatā sasniegta adresē reģistrēto uzņēmumu lapošanas robeža."
+        )
     return {
         **resolution,
         "registered_companies": {

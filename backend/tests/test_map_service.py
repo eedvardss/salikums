@@ -16,8 +16,10 @@ BUILDING = {"KODS": 101000001, "TIPS_CD": 108, "STATUSS": "EKS",
 
 
 @pytest.fixture(autouse=True)
-def local_mode(monkeypatch):
+def local_mode(monkeypatch, tmp_path):
     monkeypatch.delenv("ATLAS_PUBLIC_MODE", raising=False)
+    # These tests exercise the official-source adapter, not the local index.
+    monkeypatch.setattr(maps.search_index, "INDEX", tmp_path / "missing-index.sqlite")
 
 
 def source_reader(rows, licence="CC-BY-4.0"):
