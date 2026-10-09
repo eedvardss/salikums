@@ -4,8 +4,14 @@ The upstream tile host answers in 200-600 ms per tile. After the first request
 every tile is served from this machine in about a millisecond, across browser
 cache clears and restarts. Only the fixed upstream template is reachable and
 only integer tile coordinates are accepted; this is not a general proxy.
+
+The imagery is a fixed 2016-2018 cycle, so stored tiles never need refreshing.
+A tile the source does not have (404) is remembered as an empty file for
+``MISSING_DAYS``, so it is not asked for again after a restart. The store is
+bounded by ``ATLAS_MAP_PHOTO_CACHE_GB`` (24).
 """
 
+from contextlib import suppress
 from pathlib import Path
 import threading
 import time
@@ -13,7 +19,7 @@ import time
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 
-from .map_cache import ByteLRU, write_atomic
+from .map_cache import GIB, ByteLRU, env_number, write_atomic
 from .map_tiles import valid_tile
 
 try:
@@ -26,7 +32,8 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = ROOT / ".runtime" / "photo-tiles"
 UPSTREAM = "https://tiles.versatiles.org/tiles/satellite/{z}/{x}/{y}"
 MAX_ZOOM = 17
-DISK_LIMIT = 24 * 1024**3
+DISK_LIMIT = int(env_number("ATLAS_MAP_PHOTO_CACHE_GB", 24) * GIB)
+MISSING_DAYS = 30
 HEADERS = {
     # Imagery changes rarely; a week in browsers, and stale copies stay usable.
     "Cache-Control": "public, max-age=604800, stale-while-revalidate=2592000",
@@ -85,6 +92,8 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
     path = tile_path(z, x, y)
     try:
         body = path.read_bytes()
+        if not body and time.time() - path.stat().st_mtime < MISSING_DAYS * 86400:
+            return None  # Remembered source 404.
     except FileNotFoundError:
         body = None
     if body:
@@ -114,6 +123,8 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
             if len(_MISSING) > 50_000:
                 _MISSING.clear()
             _MISSING[key] = time.monotonic() + 3600
+            with suppress(OSError):
+                write_atomic(path, b"")
             return None
         if response.status_code != 200 or response.content[:4] != b"RIFF":
             raise RuntimeError(f"photo upstream HTTP {response.status_code}")

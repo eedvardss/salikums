@@ -2,10 +2,17 @@
 
 Overview styling changes only symbol appearance, never source geometry or its
 classification. At zoom 13+ the original provider style and legend apply.
+
+Close-up tiles (zoom 9+) are kept under ``.runtime/map-planning/detail-v2`` and
+always served from there at once. Plans change, so a stored tile older than
+``ATLAS_MAP_PLANNING_REFRESH_HOURS`` (24) is refreshed in the background; a failed
+refresh keeps it. The store is bounded by ``ATLAS_MAP_PLANNING_CACHE_GB`` (16)
+and ``ATLAS_MAP_PLANNING_CACHE_FILES`` (2 million), longest-unfetched first.
 """
 
 import asyncio
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from datetime import UTC, datetime
 from io import BytesIO
 import json
@@ -22,7 +29,7 @@ import uuid
 from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 
-from .map_cache import ByteLRU, no_redirect_opener, write_atomic
+from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
 from .map_tiles import WORLD as _HALF, blank_png, block_bounds, checked_tile_bounds, tile_bounds as _bounds
 
 router = APIRouter(prefix="/api/v1/map/planning", tags=["map"])
@@ -49,17 +56,18 @@ _REFRESH_LOCK = threading.Lock()
 _REFRESHING = set()
 _REFRESH_RETRY = {}
 _REFRESH_POOL = ThreadPoolExecutor(max_workers=2, thread_name_prefix="planning-overview")
-_DETAIL_CACHE = ByteLRU(128, 24 * 1024 * 1024, size=lambda item: len(item[0]))
+_DETAIL_CACHE = ByteLRU(1024, 64 * 1024 * 1024, size=lambda item: len(item[0]))
 _DETAIL_FLIGHTS = {}
 _DETAIL_RETRY = {}
 _DETAIL_LOCK = threading.Lock()
 _DETAIL_POOL = ThreadPoolExecutor(max_workers=6, thread_name_prefix="planning-detail")
 _DETAIL_PENDING = threading.BoundedSemaphore(24)
-_DETAIL_TTL = 86400
-_DETAIL_MAX_DISK = 256 * 1024 * 1024
-_DETAIL_MAX_FILES = 2048
-_DETAIL_PRUNE_LOCK = threading.Lock()
-_DETAIL_LAST_PRUNE = 0.0
+_DETAIL_TTL = env_number("ATLAS_MAP_PLANNING_REFRESH_HOURS", 24) * 3600
+_DETAIL_MAX_DISK = int(env_number("ATLAS_MAP_PLANNING_CACHE_GB", 16) * GIB)
+_DETAIL_MAX_FILES = int(env_number("ATLAS_MAP_PLANNING_CACHE_FILES", 2_000_000))
+_DETAIL_BUDGET = DiskBudget(
+    lambda: _PREPARED_DIR / "detail-v2", "*/*/*/*.png", lambda: (_DETAIL_MAX_DISK, _DETAIL_MAX_FILES)
+)
 _HTTP = no_redirect_opener("Unexpected planning redirect")
 
 
@@ -311,33 +319,6 @@ def _detail_remember(key, data, fetched):
     _DETAIL_CACHE.put(key, (data, fetched))
 
 
-def _detail_prune():
-    global _DETAIL_LAST_PRUNE
-    if time.monotonic() - _DETAIL_LAST_PRUNE < 60 or not _DETAIL_PRUNE_LOCK.acquire(blocking=False):
-        return
-    try:
-        _DETAIL_LAST_PRUNE = time.monotonic()
-        files = []
-        for path in (_PREPARED_DIR / "detail-v2").glob("*/*/*/*.png"):
-            try:
-                stat = path.stat()
-                files.append((stat.st_mtime, stat.st_size, path))
-            except OSError:
-                pass
-        total, count = sum(size for _, size, _ in files), len(files)
-        for _, size, path in sorted(files):
-            if total <= _DETAIL_MAX_DISK and count <= _DETAIL_MAX_FILES:
-                break
-            try:
-                path.unlink()
-                count -= 1
-                total -= size
-            except OSError:
-                pass
-    finally:
-        _DETAIL_PRUNE_LOCK.release()
-
-
 def _detail_load(key):
     kind, z, x, y = key
     # Keep native 256px requests. Larger-area metatiles were measured slower
@@ -346,11 +327,8 @@ def _detail_load(key):
     params = _request_params(kind, z, _bounds(z, x, y))
     data = _detail_validate(_download(_ENDPOINT + "?" + urlencode(params)))
     fetched = time.time()
-    try:
-        write_atomic(_detail_path(key), data)
-        _detail_prune()
-    except OSError:
-        pass  # A read-only cache disk must not discard a valid provider image.
+    with suppress(OSError):  # A read-only cache disk must not discard a valid provider image.
+        _DETAIL_BUDGET.write(_detail_path(key), data)
     _detail_remember(key, data, fetched)
     return data, fetched
 

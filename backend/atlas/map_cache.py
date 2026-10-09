@@ -1,10 +1,12 @@
 """Shared bounded caches, atomic file writes and read-only SQLite reuse for map modules."""
 
+import asyncio
 from collections import OrderedDict
-from concurrent.futures import Future
-from contextlib import contextmanager
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, suppress
 import hashlib
 import json
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -135,6 +137,232 @@ class FlightCache:
         finally:
             if use_slots:
                 self.slots.release()
+
+
+GIB = 1024**3
+
+
+def env_number(name, default):
+    """A positive number from the environment; a missing or invalid value keeps ``default``."""
+    try:
+        value = float(os.environ[name])
+    except (KeyError, ValueError):
+        return default
+    return value if math.isfinite(value) and value > 0 else default
+
+
+class DiskBudget:
+    """Byte and file limits for a directory of stored tiles.
+
+    The store is counted once in the background and then tracked per write, so
+    no request walks the directory. Only after a limit is passed are the files
+    fetched longest ago removed, ``keep`` files last, until the store is back
+    under 95% of its limits.
+    """
+
+    def __init__(self, root, pattern, limits, keep=lambda path: False):
+        self.root = root  # Callables, so tests and modules can repoint them.
+        self.pattern = pattern
+        self.limits = limits
+        self.keep = keep
+        self.bytes = self.files = None
+        self._lock = threading.Lock()
+        self._prune_lock = threading.Lock()
+
+    def write(self, path, data):
+        """Atomically store ``data`` at ``path`` and account for its size."""
+        path = Path(path)
+        try:
+            old = path.stat().st_size
+        except OSError:
+            old = None
+        write_atomic(path, data)
+        self.added(len(data) - (old or 0), 0 if old is not None else 1)
+
+    def added(self, size, files=1):
+        with self._lock:
+            unknown = self.bytes is None
+            if not unknown:
+                self.bytes += size
+                self.files += files
+            due = unknown or self._over()
+        if due and not self._prune_lock.locked():
+            threading.Thread(target=self.prune, kwargs={'wait': False}, daemon=True).start()
+
+    def _over(self):
+        max_bytes, max_files = self.limits()
+        return self.bytes > max_bytes or self.files > max_files
+
+    def prune(self, wait=True):
+        """Recount the store and remove its oldest files beyond the limits."""
+        if not self._prune_lock.acquire(blocking=wait):
+            return 0
+        removed = 0
+        try:
+            files = []
+            for path in Path(self.root()).glob(self.pattern):
+                try:
+                    stat = path.stat()
+                except OSError:
+                    continue
+                files.append((self.keep(path), stat.st_mtime, stat.st_size, path))
+            total, count = sum(item[2] for item in files), len(files)
+            max_bytes, max_files = self.limits()
+            if total > max_bytes or count > max_files:
+                target_bytes, target_files = max_bytes - max_bytes // 20, max_files - max_files // 20
+                for _, _, size, path in sorted(files, key=lambda item: item[:2]):
+                    if total <= target_bytes and count <= target_files:
+                        break
+                    try:
+                        path.unlink()
+                    except OSError:
+                        continue
+                    total -= size
+                    count -= 1
+                    removed += 1
+            with self._lock:
+                self.bytes, self.files = total, count
+        finally:
+            self._prune_lock.release()
+        return removed
+
+
+class StoredTiles:
+    """Tiles kept on disk and always answered from there at once.
+
+    A copy older than ``refresh_after`` seconds is still returned immediately;
+    its replacement is fetched in the background and a failed refresh keeps it.
+    Blank provider tiles are stored like any other, so empty areas are not asked
+    again. Concurrent misses and refreshes of one key share a single ``load``;
+    loads run on a fixed pool with a bounded queue.
+    """
+
+    def __init__(
+        self,
+        root,
+        refresh_after,
+        *,
+        workers,
+        pending,
+        memory_bytes,
+        limits,
+        validate,
+        busy,
+        max_tile=2 * 1024 * 1024,
+        retry_after=30,
+        name='tiles',
+    ):
+        self.root = Path(root)
+        self.refresh_after = refresh_after
+        self.validate = validate
+        self.busy = busy
+        self.max_tile = max_tile
+        self.retry_after = retry_after
+        self.memory = ByteLRU(max_bytes=memory_bytes, size=lambda item: len(item[0]))
+        self.budget = DiskBudget(lambda: self.root, '*/*/*/*.png', limits)
+        self.flights = {}
+        self.retry = {}
+        self._lock = threading.Lock()
+        self._pending = threading.BoundedSemaphore(pending)
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
+
+    def path(self, key):
+        *parts, last = key
+        return self.root.joinpath(*map(str, parts), f'{last}.png')
+
+    def clear(self):
+        self.memory.clear()
+        with self._lock:
+            self.retry.clear()
+
+    def stale(self, fetched):
+        return time.time() - fetched > self.refresh_after
+
+    def stored(self, key):
+        """``(data, fetched_at)`` from memory or disk, or None; never the network."""
+        cached = self.memory.get(key)
+        if cached is not None:
+            return cached
+        try:
+            path = self.path(key)
+            stat = path.stat()
+            if stat.st_size > self.max_tile:
+                return None
+            cached = (self.validate(path.read_bytes()), min(stat.st_mtime, time.time()))
+        except (OSError, ValueError):
+            return None
+        self.memory.put(key, cached)
+        return cached
+
+    def save(self, key, data, fetched=None):
+        fetched = time.time() if fetched is None else fetched
+        with suppress(OSError):  # A read-only cache disk must not discard a valid official response.
+            self.budget.write(self.path(key), data)
+        self.memory.put(key, (data, fetched))
+        return data, fetched
+
+    def schedule(self, key, load):
+        """Start (or join) the single load of ``key``; None while backing off or full."""
+        with self._lock:
+            if key in self.flights:
+                return self.flights[key]
+            if self.retry.get(key, 0) > time.monotonic() or not self._pending.acquire(blocking=False):
+                return None
+            future = self.flights[key] = Future()
+
+        def run():
+            try:
+                future.set_result(self.save(key, self.validate(load())))
+            except Exception as error:
+                with self._lock:
+                    if len(self.retry) > 4096:
+                        self.retry.clear()
+                    self.retry[key] = time.monotonic() + self.retry_after
+                future.set_exception(error)
+            finally:
+                with self._lock:
+                    self.flights.pop(key, None)
+                self._pending.release()
+
+        try:
+            self._pool.submit(run)
+        except RuntimeError:
+            with self._lock:
+                self.flights.pop(key, None)
+            self._pending.release()
+            return None
+        return future
+
+    def _found(self, key, cached, load):
+        if self.stale(cached[1]):
+            self.schedule(key, load)  # Never on the request path.
+        return cached
+
+    def get(self, key, load, timeout=30):
+        """Blocking lookup for scripts and sync routes."""
+        cached = self.stored(key)
+        if cached is not None:
+            return self._found(key, cached, load)
+        future = self.schedule(key, load)
+        if future is None:
+            raise HTTPException(503, self.busy)
+        return future.result(timeout=timeout)
+
+    async def aget(self, key, load, timeout=30):
+        """Like ``get`` without holding a worker thread while the source renders."""
+        cached = self.memory.get(key)
+        if cached is None:
+            cached = await asyncio.to_thread(self.stored, key)
+        if cached is not None:
+            return self._found(key, cached, load)
+        future = self.schedule(key, load)
+        if future is None:
+            raise HTTPException(503, self.busy)
+        pending = asyncio.wrap_future(future)
+        # Observe failures even when every browser waiter has gone away, and do
+        # not let one cancelled request cancel the shared load or its disk write.
+        pending.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+        return await asyncio.wait_for(asyncio.shield(pending), timeout)
 
 
 def write_atomic(path, data, durable=False):

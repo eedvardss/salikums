@@ -3,10 +3,19 @@
 Only the fixed allowlisted public WMS layers can be requested. Country tiles can be
 prepared before traffic, so enabling them does not wait for a remote renderer.
 Blank provider tiles stay blank; no inferred risk or invented coverage is added.
+
+Every fetched tile is kept under ``.runtime/map-context-v1`` and served from there
+at once. These layers are fixed model outputs (strategic noise 2021/2022, flood
+risk 3rd cycle, VMD forest), so a stored tile is refreshed in the background only
+after ``ATLAS_MAP_CONTEXT_REFRESH_DAYS`` (30) days; a failed refresh keeps it.
+The store is bounded by ``ATLAS_MAP_CONTEXT_CACHE_GB`` (32) and
+``ATLAS_MAP_CONTEXT_CACHE_FILES`` (4 million), evicting the longest-unfetched
+close-ups first and the prepared national zooms last.
 """
 
 import asyncio
 from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import suppress
 from io import BytesIO
 import math
 from pathlib import Path
@@ -18,7 +27,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 
-from .map_cache import ByteLRU, no_redirect_opener, write_atomic
+from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
 from .map_tiles import (
     LATVIA_LNGLAT,
     WORLD as HALF,
@@ -78,19 +87,21 @@ COVERAGE = {
     'noiseAirportNight': (23.869447, 56.809232, 24.064098, 57.05745),
 }
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-context-v1'
-TTL = 86400
+TTL = env_number('ATLAS_MAP_CONTEXT_REFRESH_DAYS', 30) * 86400
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MEMORY = 96 * 1024 * 1024
-MAX_DISK = 4 * 1024 * 1024 * 1024
-MAX_FILES = 80000
+MAX_DISK = int(env_number('ATLAS_MAP_CONTEXT_CACHE_GB', 32) * GIB)
+MAX_FILES = int(env_number('ATLAS_MAP_CONTEXT_CACHE_FILES', 4_000_000))
 _CACHE = ByteLRU(1024, MAX_MEMORY, size=lambda item: len(item[0]))
 _LOCK = threading.Lock()
 _FLIGHTS = {}
 _RETRY = {}
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='context-map')
 _SLOTS = threading.BoundedSemaphore(256)
-_PRUNE_LOCK = threading.Lock()
-_LAST_PRUNE = 0.0
+# Preserve the prepared national views ahead of incidental close-ups.
+_BUDGET = DiskBudget(
+    lambda: ROOT, '*/*/*/*.png', lambda: (MAX_DISK, MAX_FILES), keep=lambda path: int(path.parts[-3]) <= 8
+)
 
 
 _HTTP = no_redirect_opener('Unexpected provider redirect')
@@ -207,42 +218,14 @@ def _remember(key, data, fetched):
 
 
 def _prune():
-    global _LAST_PRUNE
-    if time.monotonic() - _LAST_PRUNE < 60 or not _PRUNE_LOCK.acquire(blocking=False):
-        return
-    try:
-        _LAST_PRUNE = time.monotonic()
-        files = []
-        for path in ROOT.glob('*/*/*/*.png'):
-            try:
-                stat = path.stat()
-                files.append((path, stat.st_size, stat.st_mtime))
-            except OSError:
-                continue
-        total = sum(item[1] for item in files)
-        count = len(files)
-        # Preserve the prepared national views ahead of incidental closeups.
-        files.sort(key=lambda item: (int(item[0].parts[-3]) <= 8, item[2]))
-        for path, size, _ in files:
-            if count <= MAX_FILES and total <= MAX_DISK:
-                break
-            try:
-                path.unlink()
-                total -= size
-                count -= 1
-            except OSError:
-                pass
-    finally:
-        _PRUNE_LOCK.release()
+    """Bring the store within its limits now (normally triggered by writes)."""
+    return _BUDGET.prune()
 
 
 def _save(key, data, fetched):
-    try:
-        write_atomic(_path(key), data)
-        _prune()
-    except OSError:
-        # Read-only cache disks must not discard a valid official response.
-        pass
+    # Read-only cache disks must not discard a valid official response.
+    with suppress(OSError):
+        _BUDGET.write(_path(key), data)
     _remember(key, data, fetched)
     return data, fetched
 

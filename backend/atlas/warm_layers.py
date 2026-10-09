@@ -8,16 +8,34 @@ First-time tile generation costs 100-5000 ms per tile; the API keeps what it
 generates, so requesting tiles ahead of users makes their first view instant.
 Source manifests are read from the API, so new layers and generations are
 picked up automatically. Safe to interrupt and repeat.
+
+Rasters rendered live by the state WMS (and Foto karte imagery) for the eleven
+largest cities, which the API then keeps permanently:
+
+    PYTHONPATH=backend backend/.venv/bin/python -m atlas.warm_layers --plan city-rasters --dry-run
+    PYTHONPATH=backend backend/.venv/bin/python -m atlas.warm_layers --plan city-rasters
+
+City extents come from the VZD address register snapshot. Only rasters the map
+actually requests are included: one whose local vector replacement is complete
+(per the API's manifests) is skipped unless ``--include-fallback``. Stored tiles
+are skipped; the API's own per-source limits bound the load on the official
+services, whatever ``--workers`` is.
 """
 
 import argparse
 import http.client
 import json
+import math
+import os
 import sys
 import threading
 import time
 import urllib.request
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlsplit
 
 from .map_tiles import tile_range
 
@@ -94,7 +112,10 @@ def fetch(url):
         try:
             connection = getattr(_LOCAL, "connection", None)
             if connection is None:
-                connection = _LOCAL.connection = http.client.HTTPConnection("127.0.0.1", 8100, timeout=90)
+                address = urlsplit(API)
+                connection = _LOCAL.connection = http.client.HTTPConnection(
+                    address.hostname, address.port or 80, timeout=150
+                )
             connection.request("GET", path)
             response = connection.getresponse()
             response.read()
@@ -109,14 +130,283 @@ def fetch(url):
     return False
 
 
+CITIES = (
+    "Rīga",
+    "Jūrmala",
+    "Daugavpils",
+    "Liepāja",
+    "Jelgava",
+    "Ventspils",
+    "Rēzekne",
+    "Valmiera",
+    "Jēkabpils",
+    "Ogre",
+    "Cēsis",
+)
+_CITY_ADDRESSES = """
+    SELECT json_extract(data, '$.STD'), CAST(json_extract(data, '$.DD_E') AS REAL),
+           CAST(json_extract(data, '$.DD_N') AS REAL)
+    FROM addresses
+    WHERE json_extract(data, '$.TIPS_CD') = '108' AND json_extract(data, '$.STATUSS') = 'EKS'
+      AND coalesce(json_extract(data, '$.DAT_BEIG'), '') = ''
+      AND CAST(json_extract(data, '$.DD_E') AS REAL) BETWEEN 20 AND 29
+      AND CAST(json_extract(data, '$.DD_N') AS REAL) BETWEEN 55 AND 59
+"""
+
+
+def city_extents(rows, names=CITIES, pad=0.005):
+    """WGS84 (west, south, east, north) around each city's existing building addresses.
+
+    A city address names the city as a component of its own ("Brīvības iela 1,
+    Rīga, LV-1010"); municipality and parish components ("Ogres nov.") never equal it.
+    """
+    wanted = set(names)
+    extents = {}
+    for text, lng, lat in rows:
+        if not text or lng is None or lat is None:
+            continue
+        for name in wanted.intersection(text.split(", ")[1:]):
+            west, south, east, north = extents.get(name, (lng, lat, lng, lat))
+            extents[name] = (min(west, lng), min(south, lat), max(east, lng), max(north, lat))
+    missing = [name for name in names if name not in extents]
+    if missing:
+        raise ValueError("No addresses for " + ", ".join(missing))
+    return {
+        name: (
+            round(extents[name][0] - pad, 4),
+            round(extents[name][1] - pad, 4),
+            round(extents[name][2] + pad, 4),
+            round(extents[name][3] + pad, 4),
+        )
+        for name in names
+    }
+
+
+def city_boxes(names=CITIES):
+    from .address_register import open_snapshot
+
+    with open_snapshot() as (db, _):
+        return city_extents(db.execute(_CITY_ADDRESSES), names)
+
+
+@dataclass
+class RasterLayer:
+    name: str
+    template: str
+    minzoom: int
+    maxzoom: int
+    stored: Callable[[int, int, int], Path]
+    bounds: tuple | None = None
+    tiles_per_request: int = 1  # Context close-ups share one 2x2 native metatile.
+    sample: Path | None = None
+    default_bytes: int = 6000
+
+
+def complete_vectors(manifest):
+    """Kinds whose local vector replacement the map uses (complete and available)."""
+    if "layers" not in manifest:
+        return {"*"} if manifest.get("complete") is True and manifest.get("available") is True else set()
+    layers = manifest["layers"]
+    entries = [{"id": kind, **value} for kind, value in layers.items()] if isinstance(layers, dict) else layers
+    return {
+        entry.get("id")
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("complete") is True and entry.get("available") is True
+    }
+
+
+def _api_vectors():
+    found = {}
+    for name, path in (
+        ("context", "/api/v1/map/context-vector/manifest"),
+        ("planning", "/api/v1/map/planning/vector/manifest"),
+        ("cadastre", "/api/v1/map/cadastre/vector/manifest"),
+    ):
+        try:
+            found[name] = complete_vectors(get_json(path))
+        except Exception as error:
+            print(f"manifest {path} unavailable ({error}); keeping its rasters", file=sys.stderr)
+            found[name] = set()
+    return found
+
+
+def raster_layers(include_fallback=False, vectors=None):
+    """Raster tile sources the map requests, at the zooms it requests them.
+
+    MapLibre asks a 256px raster source for round(map zoom + 1), so city
+    browsing at map zoom 8-16 needs z9-17; prepared national atlases cover z4-8.
+    """
+    from . import map_cadastre, map_context_tiles, map_photo, map_planning
+
+    vectors = _api_vectors() if vectors is None else vectors
+    layers = [
+        RasterLayer(
+            kind,
+            f"/api/v1/map/context/{kind}/{{z}}/{{x}}/{{y}}.png?v=1",
+            9,
+            17,
+            lambda z, x, y, kind=kind: map_context_tiles._path((kind, z, x, y)),
+            map_context_tiles.COVERAGE.get(kind),
+            4,
+            map_context_tiles.ROOT / kind,
+        )
+        for kind in map_context_tiles.LAYERS
+        if include_fallback or kind not in vectors["context"]
+    ]
+    layers += [
+        RasterLayer(
+            f"planning:{kind}",
+            f"/api/v1/map/planning/{kind}/{{z}}/{{x}}/{{y}}.png",
+            9,
+            17,
+            lambda z, x, y, kind=kind: map_planning._detail_path((kind, z, x, y)),
+            sample=map_planning._PREPARED_DIR / "detail-v2" / kind,
+        )
+        for kind in map_planning._LAYERS
+        if include_fallback or kind not in vectors["planning"]
+    ]
+    layers += [
+        RasterLayer(
+            f"cadastre:{kind}",
+            f"/api/v1/map/cadastre/{kind}/{{z}}/{{x}}/{{y}}.png?v=256",
+            9,
+            17,
+            lambda z, x, y, kind=kind: map_cadastre._TILES.path((kind, z, x, y)),
+            sample=map_cadastre._TILES.root / kind,
+            default_bytes=12000,
+        )
+        for kind in map_cadastre._SOURCES
+        if include_fallback or "*" not in vectors["cadastre"]
+    ]
+    # Foto karte: 512px images drawn at about 304-430 px, so map zoom 9-16
+    # requests source levels 10-17 (the last native level).
+    layers.append(
+        RasterLayer(
+            "photo",
+            "/api/v1/map/photo/{z}/{x}/{y}.webp",
+            10,
+            map_photo.MAX_ZOOM,
+            map_photo.tile_path,
+            sample=map_photo.CACHE,
+            default_bytes=30000,
+        )
+    )
+    return layers
+
+
+def average_bytes(root, default, limit=400):
+    """Mean size of up to ``limit`` stored tiles, closest zooms first; ``default`` if none."""
+    sizes = []
+    root = Path(root) if root is not None else None
+    if root is None or not root.is_dir():
+        return default
+    for zoom in sorted((p for p in root.iterdir() if p.name.isdigit()), key=lambda p: -int(p.name)):
+        for directory, _, files in os.walk(zoom):
+            for name in files:
+                try:
+                    size = os.path.getsize(os.path.join(directory, name))
+                except OSError:
+                    continue
+                if size and name.endswith((".png", ".webp")):
+                    sizes.append(size)
+            if len(sizes) >= limit:
+                return sum(sizes) / len(sizes)
+    return sum(sizes) / len(sizes) if sizes else default
+
+
+def plan_rasters(layers, boxes, minzoom=None, maxzoom=None):
+    """Per layer, every (z, x, y) inside a city box and the layer's extent, once."""
+    plans = []
+    for layer in layers:
+        low = max(layer.minzoom, minzoom or layer.minzoom)
+        high = min(layer.maxzoom, maxzoom or layer.maxzoom)
+        tiles = []
+        for z in range(low, high + 1):
+            seen = {tile for box in boxes for tile in tiles_for(box, z, layer.bounds)}
+            # Neighbours sharing a native metatile are requested together.
+            tiles += [(z, x, y) for x, y in sorted(seen, key=lambda t: (t[1] // 2, t[0] // 2, t[1], t[0]))]
+        plans.append((layer, tiles))
+    return plans
+
+
+def raster_report(plans):
+    rows = []
+    for layer, tiles in plans:
+        todo = [tile for tile in tiles if not layer.stored(*tile).exists()]
+        zooms = sorted({tile[0] for tile in tiles})
+        rows.append(
+            {
+                "layer": layer.name,
+                "zooms": f"{zooms[0]}-{zooms[-1]}" if zooms else "-",
+                "tiles": len(tiles),
+                "stored": len(tiles) - len(todo),
+                "fetch": len(todo),
+                "requests": math.ceil(len(todo) / layer.tiles_per_request),
+                "estimatedMB": len(todo) * average_bytes(layer.sample, layer.default_bytes) / 1024**2,
+                "todo": todo,
+            }
+        )
+    return rows
+
+
+def print_report(rows, boxes):
+    for name, box in boxes.items():
+        print(f"{name}: {box}")
+    columns = ("tiles", "stored", "fetch", "requests", "estimatedMB")
+    print(f"{'layer':<26}{'zooms':>7}{'tiles':>10}{'stored':>10}{'to fetch':>10}{'requests':>10}{'est. MB':>10}")
+    for row in [*rows, {"layer": "total", "zooms": "", **{key: sum(r[key] for r in rows) for key in columns}}]:
+        print(
+            f"{row['layer']:<26}{row['zooms']:>7}{row['tiles']:>10}{row['stored']:>10}"
+            f"{row['fetch']:>10}{row['requests']:>10}{row['estimatedMB']:>10.0f}",
+            flush=True,
+        )
+
+
+def warm_city_rasters(args):
+    boxes = {"bbox": tuple(args.bbox)} if args.bbox else city_boxes(args.cities or CITIES)
+    layers = raster_layers(args.include_fallback)
+    if args.layers:
+        layers = [layer for layer in layers if layer.name in args.layers]
+    rows = raster_report(plan_rasters(layers, list(boxes.values()), args.minzoom, args.maxzoom))
+    print_report(rows, boxes)
+    if args.dry_run:
+        return 0
+    urls = [
+        API + layer.template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+        for layer, row in zip(layers, rows, strict=True)
+        for z, x, y in row["todo"]
+    ]
+    started, done, failed = time.monotonic(), 0, 0
+    with ThreadPoolExecutor(args.workers) as pool:
+        for future in as_completed([pool.submit(fetch, url) for url in urls]):
+            done += 1
+            failed += 0 if future.result() else 1
+            if done % 1000 == 0 or done == len(urls):
+                print(f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s", flush=True)
+    return 1 if failed else 0
+
+
 def main(argv=None):
+    global API
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster"])
+    parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters"])
     parser.add_argument("--bbox", nargs=4, type=float)
     parser.add_argument("--minzoom", type=int)
     parser.add_argument("--maxzoom", type=int)
     parser.add_argument("--workers", type=int, default=8)
+    parser.add_argument("--api", default=API, help="the running API that stores the tiles")
+    parser.add_argument("--dry-run", action="store_true", help="city-rasters: print counts and sizes only")
+    parser.add_argument("--cities", nargs="+", choices=CITIES, help="city-rasters: only these cities")
+    parser.add_argument("--layers", nargs="+", help="city-rasters: only these layer names")
+    parser.add_argument(
+        "--include-fallback",
+        action="store_true",
+        help="city-rasters: also rasters whose complete local vector replacement the map uses",
+    )
     args = parser.parse_args(argv)
+    API = args.api.rstrip("/")
+    if args.plan == "city-rasters":
+        return warm_city_rasters(args)
     jobs = []
     if args.bbox:
         jobs.append((tuple(args.bbox), args.minzoom or 13, args.maxzoom or 16))
