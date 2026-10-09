@@ -228,6 +228,8 @@ class CompanyOverview(BaseModel):
     funding_count: int | None = None
     # PTAC and future register records under this exact number; None: not imported.
     licence_count: int | None = None
+    # True when official sanctions lists are imported (see /companies/{id}/sanctions).
+    sanctions_lists: bool = False
     company: Company
     financials: list[Financial]
     people: People

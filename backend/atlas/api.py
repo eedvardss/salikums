@@ -50,6 +50,7 @@ from . import (
     opportunity_api,
     procurement,
     rankings,
+    sanctions,
     screening,
     services,
     universal_search,
@@ -281,6 +282,14 @@ def company_licences(registration_number: str):
     return licences.company_licences(registration_number)
 
 
+@app.get("/api/v1/companies/{registration_number}/sanctions")
+def company_sanctions(registration_number: str):
+    """The company and its UR role holders screened against the imported sanctions lists."""
+    if not re.fullmatch(r"\d{9}|\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return sanctions.company_sanctions(registration_number)
+
+
 @app.get("/api/v1/companies/{registration_number}", response_model=CompanyOverview)
 def overview(registration_number: str):
     result = services.get_company(registration_number)
@@ -301,6 +310,12 @@ def person_directory(q: SearchText = "", limit: Limit = 20, offset: Offset = 0):
 @app.get("/api/v1/people/{reference}", response_model=PersonOverview)
 def person_overview(reference: str, limit: Limit = 20, offset: Offset = 0, candidate_offset: Offset = 0):
     return services.get_person(reference, limit, offset, candidate_offset)
+
+
+@app.get("/api/v1/people/{reference}/sanctions")
+def person_sanctions(reference: str):
+    """Only UR-recorded sanctions links of this person's register roles; never name-only matches."""
+    return sanctions.person_page(reference)
 
 
 @app.get("/api/v1/discovery/options")

@@ -18,6 +18,7 @@ from .discovery import options as discovery_options
 from .discovery import ready
 from .discovery_export import csv_date, csv_number, csv_text, encode, financial_basis
 from .domain import clean, escape_like, financial_view, public_name_sql, search_text
+from .sanctions import checked_sources, screen_companies
 from .services import _rating, _vat, snapshot
 
 MAX_COMPANIES = 50
@@ -113,6 +114,8 @@ COLUMNS = (
     'register_records',
     'ur_sanctions_records',
     'ur_sanctions_source_file_date',
+    'sanctions_list_matches',
+    'sanctions_lists_checked',
     'candidates',
     'same_as_line',
     'register_source_file_date',
@@ -389,7 +392,30 @@ def _financial(row, year):
     }
 
 
-def company_row(row, records, year):
+def list_screening(result):
+    """Compact sanctions-list screening of one company: shown matches only, plus counts."""
+    if result is None:
+        return None
+    return {
+        'counts': result['counts'],
+        'matches': [
+            {
+                'level': m['level'],
+                'strength': m['strength'],
+                'evidence': m['evidence'],
+                'role': m['subject']['role_label'],
+                'subject_name': m['subject']['name'],
+                'entry_name': m['entry']['name'],
+                'source': m['entry']['source'],
+                'regimes': m['entry']['regimes'],
+                'url': m['entry']['url'],
+            }
+            for m in result['matches']
+        ],
+    }
+
+
+def company_row(row, records, year, listed=None):
     vat, rating = _vat(records.get(VAT, [])), _rating(records.get(RATING, []))
     if vat:
         vat = {
@@ -421,6 +447,7 @@ def company_row(row, records, year):
         'tax_rating': rating,
         'register_records': register_records(records),
         'sanctions': sanctions(records.get(SANCTIONS, [])),
+        'sanctions_lists': list_screening(listed),
     }
 
 
@@ -535,13 +562,15 @@ def screen(entries, year=None, choices=None):
             statement = text(RECORDS_SQL).bindparams(bindparam('tables', expanding=True))
             for row in conn.execute(statement, {'numbers': numbers, 'tables': list(RECORD_TABLES)}).mappings():
                 records[row['company_number']][row['table_name']].append(row['data'])
+        listed = screen_companies(conn, numbers) if numbers else None
+        lists = checked_sources(conn) if listed is not None else []
     items, first_line = [], {}
     for position, entry in enumerate(prepared, start=1):
         company = None
         number = entry.get('number')
         if number and entry['resolution'] in ('registration_number', 'name', 'choice'):
             if number in rows:
-                company = company_row(rows[number], records[number], year)
+                company = company_row(rows[number], records[number], year, (listed or {}).get(number))
             else:
                 entry.update(resolution='not_found', candidates=[])
         repeated = first_line.get(number) if company else None
@@ -568,9 +597,12 @@ def screen(entries, year=None, choices=None):
             'register': True,
             # Only the UR register's own sanctions table is in this snapshot.
             'ur_sanctions': SANCTIONS in sources,
+            # Official sanctions lists (EU, UN, OFAC, UK, FID, UR risks) when imported.
+            'sanctions_lists': bool(lists),
             'licences': False,
         },
         'sources': sources,
+        'sanctions_lists': lists,
         'counts': {key: counts[key] for key in ('resolved', 'ambiguous', 'not_found', 'invalid')},
         'items': items,
     }
@@ -593,6 +625,19 @@ def sanction_summary(record):
     if record['entry_date']:
         parts.append(f"iekļauts {record['entry_date']}")
     return ' · '.join(part for part in parts if part)
+
+
+LEVEL_LABELS = {'confirmed': 'apstiprināts', 'strong': 'stipra', 'medium': 'vidēja', 'weak': 'vāja'}
+
+
+def list_match_summary(match):
+    if match['strength'] == 'identifier':
+        kind = 'atbilst identifikators'
+    elif match['strength'] == 'register_link':
+        kind = 'UR sasaiste'
+    else:
+        kind = f"iespējama vārda sakritība ({LEVEL_LABELS[match['level']]})"
+    return f"{match['source']}: {match['entry_name']} · {match['role']} {match['subject_name']} · {kind}"
 
 
 def candidate_summary(candidate):
@@ -638,6 +683,10 @@ def export_row(item, context):
         csv_text('; '.join(record_summary(r) for r in company.get('register_records', []))),
         csv_text('; '.join(sanction_summary(r) for r in company.get('sanctions', []))),
         context['sanctions_date'] if company else '',
+        csv_text('; '.join(list_match_summary(m) for m in company['sanctions_lists']['matches']))
+        if company.get('sanctions_lists')
+        else '',
+        context['lists_checked'] if company.get('sanctions_lists') else '',
         csv_text('; '.join(candidate_summary(c) for c in item['candidates'])) if not company else '',
         str(item['same_as_line'] or ''),
         context['register_date'] if company else '',
@@ -662,6 +711,12 @@ def export(entries, year=None, choices=None):
         'register_date': source_date('register'),
         'financial_date': source_date('financial_statements', 'income_statements', 'balance_sheets'),
         'sanctions_date': source_date(SANCTIONS),
+        'lists_checked': csv_text(
+            '; '.join(
+                f"{s['short_title']} {csv_date(s['published_at'] or s['acquired_at'])}"
+                for s in result['sanctions_lists']
+            )
+        ),
     }
     body = encode([COLUMNS]) + encode(export_row(item, context) for item in result['items'])
     year = result['year'] if result['year'] is not None else 'gads'
