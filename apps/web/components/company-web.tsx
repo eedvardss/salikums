@@ -26,12 +26,18 @@ export function CompanyIcon({ presence }: { presence?: WebPresence | null }) {
 }
 
 /** The company's own site icon beside its name; nothing when there is none or it fails to load. */
-export function CompanyLogo({ url }: { url?: string | null }) {
+export function CompanyLogo({
+  url,
+  className = styles.logo,
+}: {
+  url?: string | null;
+  className?: string;
+}) {
   const [failed, setFailed] = useState<string | null>(null);
   if (!url || failed === url) return null;
   return (
     <img
-      className={styles.logo}
+      className={className}
       src={url}
       width={44}
       height={44}
@@ -43,8 +49,10 @@ export function CompanyLogo({ url }: { url?: string | null }) {
 
 export function CompanyContacts({
   presence,
+  className = styles.contacts,
 }: {
   presence?: WebPresence | null;
+  className?: string;
 }) {
   if (!presence?.website && !presence?.phones?.length) return null;
   const checked = presence.checked_at
@@ -54,7 +62,7 @@ export function CompanyContacts({
     ? `Uzņēmuma vietnē pārbaudīts ${checked}`
     : "Avots: uzņēmuma vietne";
   return (
-    <div className={styles.contacts} aria-label="Uzņēmuma kontakti">
+    <div className={className} aria-label="Uzņēmuma kontakti">
       {presence.website && (
         <a
           href={presence.website}

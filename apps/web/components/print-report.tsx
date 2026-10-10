@@ -570,11 +570,16 @@ export default function PrintReportAction({
   facts,
   series,
   selected,
+  className = "button",
+  compact = false,
 }: {
   data: Profile;
   facts: [string, string | null | undefined][];
   series: Financial[];
   selected?: Financial;
+  className?: string;
+  /** Icon only; the label stays as the accessible name and tooltip. */
+  compact?: boolean;
 }) {
   const id = data.company.registration_number;
   const [mounted, setMounted] = useState(false);
@@ -618,9 +623,15 @@ export default function PrintReportAction({
   };
   return (
     <>
-      <button className="button" onClick={print} disabled={busy}>
-        <Printer size={14} aria-hidden="true" />
-        Drukāt / PDF
+      <button
+        className={className}
+        onClick={print}
+        disabled={busy}
+        aria-label={compact ? "Drukāt / PDF" : undefined}
+        title={compact ? "Drukāt / PDF" : undefined}
+      >
+        <Printer size={compact ? 16 : 14} aria-hidden="true" />
+        {!compact && "Drukāt / PDF"}
       </button>
       {mounted &&
         createPortal(

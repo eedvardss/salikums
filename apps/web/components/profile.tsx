@@ -45,7 +45,7 @@ import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
 import { currentMinWage, registerHighlights } from "@/lib/register-facts";
-import { CompanyContacts, CompanyLogo } from "./company-web";
+import CompanyHero, { heroStyles } from "./company-hero";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
@@ -539,99 +539,27 @@ export default function CompanyProfile({
     <>
       <main className="centrs" id="main">
         <section className="centrs-opening">
-          <div className="centrs-hero">
-            <div className="centrs-meta">
-              <span
-                className={`centrs-company-status${company.status === "active" ? " active-status" : ""}`}
-              >
-                {statusLabel(company.status)}
-              </span>
-              {vat && (
-                <span>
-                  {vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra"}
-                </span>
-              )}
-              <span>
-                {id}
-                <CopyButton
-                  value={id}
-                  label="Kopēt reģistrācijas numuru"
-                  compact
-                />
-              </span>
-            </div>
-            <CompanyLogo url={data.web_presence?.icon_url} />
-            <h1>{displayName}</h1>
-            <div className="centrs-hero-bottom">
-              <p>
-                {company.address && (
-                  <a
-                    className="hero-address"
-                    href={`?section=address#details`}
-                    onClick={() => chooseTopic("address")}
-                  >
-                    {company.address}
-                  </a>
-                )}
-                {company.industry && (
-                  <>
-                    {" "}
-                    · {company.industry_label || `NACE ${company.industry}`}
-                    {company.industry_label && (
-                      <small> · NACE {company.industry}</small>
-                    )}
-                  </>
-                )}
-              </p>
-              <CompanyContacts presence={data.web_presence} />
-              <div className="centrs-actions">
-                <button
-                  className="button"
-                  onClick={(event) => {
-                    opener.current = event.currentTarget;
-                    setFactsOpen(true);
-                  }}
-                >
-                  Rekvizīti
-                </button>
-                <PrintReportAction
-                  data={data}
-                  facts={facts}
-                  series={series}
-                  selected={selected}
-                />
-                <a className="button primary" href={`/compare?left=${id}`}>
-                  Salīdzināt <ArrowUpRight size={15} />
-                </a>
-              </div>
-            </div>
-            {entryPoints.length > 0 && (
-              <nav
-                className={entryStyles.companyLinks}
-                aria-label="Izpētīt uzņēmumu"
-              >
-                {entryPoints.map(([key, label]) => (
-                  <a
-                    key={key}
-                    href={`?section=${key}#details`}
-                    onClick={(event) => {
-                      if (
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      )
-                        return;
-                      event.preventDefault();
-                      chooseTopic(key, true);
-                    }}
-                  >
-                    {label} <ArrowDown size={13} aria-hidden="true" />
-                  </a>
-                ))}
-              </nav>
-            )}
-          </div>
+          <CompanyHero
+            data={data}
+            name={displayName}
+            onFacts={(button) => {
+              opener.current = button;
+              setFactsOpen(true);
+            }}
+            onTopic={chooseTopic}
+            print={
+              <PrintReportAction
+                data={data}
+                facts={facts}
+                series={series}
+                selected={selected}
+                className={heroStyles.icon}
+                compact
+              />
+            }
+            industryCompare={entryPoints.some(([key]) => key === "competitors")}
+            links={entryPoints.filter(([key]) => key !== "competitors")}
+          />
           <section className="centrs-finance">
             <div className="section-title">
               <h2>Finanses</h2>
