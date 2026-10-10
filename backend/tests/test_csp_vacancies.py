@@ -328,14 +328,14 @@ def test_pull_resumes_then_refreshes_incrementally_and_logs_snapshots():
         assert done['status'] == 'complete' and done['mode'] == 'backfill' and done['cursor'] == 4
         assert 'id > 2 ' in client.queries[1]
         assert done['snapshot']['stored'] == 4 and done['snapshot']['open'] == 4 and done['snapshot']['employers'] == 1
-        # Later runs read only vacancies seen since a few days before the stored day.
+        # Later runs read only vacancies seen since one day before the stored day.
         client = FakeClient(
             [page(4, 5, last_seen='2026-10-10')], [{'src': n, 'as_of': '2026-10-10'} for n in (1, 2, 3, 4)]
         )
         later = csp.run(client, conn, size=5, now=NOW, schema='pg_temp')
         assert (
             later['mode'] == 'incremental'
-            and "DATE '2026-10-06'" in client.queries[1]
+            and "DATE '2026-10-08'" in client.queries[1]
             and 'id > 0 ' in client.queries[1]
         )
         states = dict(conn.execute('SELECT record_number, in_latest FROM pg_temp.csp_vacancies').fetchall())

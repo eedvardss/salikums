@@ -25,6 +25,12 @@ export type Vacancy = {
   source: string;
   /** Portal the ad was published on. */
   portal: string;
+  /** How the employer was found: 1 registration number, 2/3 name, 4 ad text; null for the NVA open data. */
+  link_method: number | null;
+  /** Staffing agency that posted the ad for this client (company number, when known). */
+  via_agency: string | null;
+  /** Agency name as posted, set together with via_agency. */
+  via_label: string | null;
 };
 
 export type VacancyMonth = {
@@ -52,6 +58,8 @@ export type CompanyVacancies = {
   open_count: number;
   as_of?: string | null;
   items: Vacancy[];
+  /** Ads this agency posted for clients it could not name; not part of its hiring. */
+  intermediated: { count: number; items: Vacancy[] };
   history: VacancyMonth[];
   sources: VacancySource[];
   notes: string[];
@@ -106,6 +114,21 @@ const portals: Record<string, string> = {
 
 /** The portal a vacancy was published on, as shown in the list. */
 export const portalLabel = (portal: string) => portals[portal] ?? portal;
+
+const linkLabels: Record<number, string> = {
+  1: "pēc reģistrācijas numura",
+  2: "pēc nosaukuma",
+  3: "pēc nosaukuma",
+  4: "pēc sludinājuma teksta",
+};
+
+/** How the ad was tied to its employer: "caur CV-Online Recruitment", "pēc nosaukuma", ...; empty for official data. */
+export function linkLabel(
+  item: Pick<Vacancy, "link_method" | "via_label">,
+): string {
+  if (item.via_label) return `caur ${item.via_label}`;
+  return item.link_method == null ? "" : (linkLabels[item.link_method] ?? "");
+}
 
 /** NVA writes professions in capitals; show them as a sentence. */
 export function vacancyTitle(title: string): string {

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   hasTrend,
+  linkLabel,
   monthLabel,
   portalLabel,
   salarySpan,
@@ -31,6 +32,9 @@ const vacancy = (extra = {}) => ({
   first_seen_on: "2026-10-10",
   source: "nva:vacancies",
   portal: "nva.gov.lv",
+  link_method: null,
+  via_agency: null,
+  via_label: null,
   ...extra,
 });
 
@@ -127,4 +131,28 @@ test("portal labels, remote work and capitalised professions", () => {
     "Business Support Specialist",
   );
   assert.equal(vacancyTitle("2024"), "2024");
+});
+
+test("the link label says how the employer was found and which agency posted the ad", () => {
+  assert.equal(linkLabel(vacancy()), "");
+  assert.equal(
+    linkLabel(vacancy({ link_method: 1 })),
+    "pēc reģistrācijas numura",
+  );
+  assert.equal(linkLabel(vacancy({ link_method: 2 })), "pēc nosaukuma");
+  assert.equal(linkLabel(vacancy({ link_method: 3 })), "pēc nosaukuma");
+  assert.equal(
+    linkLabel(vacancy({ link_method: 4 })),
+    "pēc sludinājuma teksta",
+  );
+  assert.equal(
+    linkLabel(
+      vacancy({
+        link_method: 4,
+        via_agency: "40003900044",
+        via_label: "CV-Online Recruitment",
+      }),
+    ),
+    "caur CV-Online Recruitment",
+  );
 });

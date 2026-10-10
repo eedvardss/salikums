@@ -188,19 +188,21 @@ _CSP_OPEN = f"""{_OPEN}
         SELECT 1 FROM vacancies n WHERE n.source_key = '{SOURCE_KEY}' AND n.record_number = v.nva_number))"""
 _ITEM_COLUMNS = (
     'id, record_number, title, category, salary_from, salary_to, salary_unit, salary_basis, workload, schedule, '
-    'remote, hours_per_week, location, posted_on, updated_on, valid_until, url, first_seen_on, source, portal'
+    'remote, hours_per_week, location, posted_on, updated_on, valid_until, url, first_seen_on, source, portal, '
+    'link_method, via_agency, via_label'
 )  # fmt: skip
 _NVA_SELECT = (
     'SELECT v.id, v.record_number, v.title, v.category, v.salary_from, v.salary_to, v.salary_unit, '
     'NULL::text AS salary_basis, v.workload, v.schedule, NULL::text AS remote, v.hours_per_week, v.location, '
     'v.posted_on, v.updated_on, v.valid_until, v.url, v.first_seen_on, v.source_key AS source, '
-    "'nva.gov.lv' AS portal FROM vacancies v WHERE v.company_number = :reg AND " + _OPEN
+    "'nva.gov.lv' AS portal, NULL::smallint AS link_method, NULL::text AS via_agency, NULL::text AS via_label "
+    'FROM vacancies v WHERE v.company_number = :reg AND ' + _OPEN
 )  # fmt: skip
 _CSP_SELECT = (
     'SELECT v.id, v.record_number, v.title, NULL::text AS category, v.salary_from, v.salary_to, v.salary_unit, '
     'v.salary_basis, v.workload, v.schedule, v.remote, NULL::numeric AS hours_per_week, v.location, v.posted_on, '
-    'NULL::date AS updated_on, v.valid_until, v.url, v.first_seen_on, v.source_key AS source, v.portal '
-    'FROM csp_vacancies v WHERE v.company_number = :reg AND '
+    'NULL::date AS updated_on, v.valid_until, v.url, v.first_seen_on, v.source_key AS source, v.portal, '
+    'v.link_method, v.via_agency, v.via_label FROM csp_vacancies v WHERE v.company_number = :reg AND '
 )  # fmt: skip
 HISTORY_START = '2025-08-01'  # CSP began collecting on 6 August 2025
 
@@ -216,12 +218,14 @@ def tables_available(conn):
     return bool(nva), bool(csp)
 
 
-def _open_union(nva, csp):
+def _open_union(nva, csp, intermediated=False):
+    """Open ads of one employer. Agency ads without a known client (``intermediated``) are never counted with them."""
     parts = []
-    if nva:
+    if nva and not intermediated:
         parts.append(_NVA_SELECT)
     if csp:
-        parts.append(_CSP_SELECT + (_CSP_OPEN if nva else _OPEN))
+        flag = '' if intermediated else 'NOT '
+        parts.append(_CSP_SELECT + f'{flag}v.intermediated AND ' + (_CSP_OPEN if nva else _OPEN))
     return ' UNION ALL '.join(parts)
 
 
@@ -282,8 +286,8 @@ def csp_history(conn, registration_number):
                     (SELECT as_of FROM s)) AS at
                 FROM generate_series(CAST(:start AS date), (SELECT as_of FROM s), interval '1 month') d)
             SELECT to_char(m.start, 'YYYY-MM') AS month, m.at AS snapshot_on, count(v.id) AS open_vacancies
-            FROM m LEFT JOIN csp_vacancies v ON v.company_number=:reg AND v.first_seen_on <= m.at
-                AND v.last_seen_on >= m.at
+            FROM m LEFT JOIN csp_vacancies v ON v.company_number=:reg AND NOT v.intermediated
+                AND v.first_seen_on <= m.at AND v.last_seen_on >= m.at
             GROUP BY m.start, m.at ORDER BY m.start"""
         ),
         {'source': csp_vacancies.SOURCE_KEY, 'start': HISTORY_START, 'reg': registration_number},
@@ -354,9 +358,13 @@ def notes(nva, csp):
             'kopa «Vakances» (CC0, valsts sektors). NVA vakanci, kas ir abos avotos, rādām vienu reizi.'
         )
         out.append(
-            'Uzņēmums piesaistīts pēc CSP piesaistes: reģistrācijas numura vai precīzas reģistrētā nosaukuma '
-            'sakritības. No CSP datiem izvēlēti un normalizēti tikai strukturētie lauki; sludinājumu tekstu un '
-            'kontaktpersonu datus neuzglabājam un nerādām.'
+            'Uzņēmums piesaistīts pēc CSP piesaistes (reģistrācijas numurs vai precīzs reģistrētais nosaukums), pēc '
+            'sludinājumā norādītā nosaukuma, ko vienoti salīdzinām ar reģistra, bijušajiem, mājaslapu un zīmolu '
+            'nosaukumiem, vai, ja sludinājumu ievietojis personāla atlases starpnieks, pēc sludinājuma teksta, kurā '
+            'nosaukts klients (to apstiprina lokāls lēmumu modelis; sludinājuma tekstu neglabājam un nerādām). '
+            'Šādus sludinājumus atzīmējam «caur …». Starpnieku sludinājumi, kuros klients nav nosaukts, ir '
+            'atsevišķā grupā un uzņēmuma vakanču skaitā nav ieskaitīti. No CSP datiem izvēlēti un normalizēti tikai '
+            'strukturētie lauki; kontaktpersonu datus neuzglabājam un nerādām.'
         )
         out.append(
             'Skaitīti sludinājumi: viena vakance var būt izlikta vairākos portālos, un tad tā ir ieskaitīta katrā. '
@@ -372,6 +380,22 @@ def notes(nva, csp):
     return out
 
 
+def brokered_ads(conn, nva, csp, params):
+    """Open ads this agency posted for clients it could not name: shown apart, not part of its hiring."""
+    if not csp:
+        return {'count': 0, 'items': []}
+    union = _open_union(nva, csp, intermediated=True)
+    count = conn.execute(text(f'SELECT count(*) FROM ({union}) u'), params).scalar_one()
+    rows = conn.execute(
+        text(
+            f"""SELECT {_ITEM_COLUMNS} FROM ({union}) u
+            ORDER BY coalesce(u.posted_on, u.first_seen_on) DESC, u.record_number LIMIT :limit"""
+        ),
+        {**params, 'limit': MAX_ITEMS},
+    ).mappings()
+    return {'count': count, 'items': [item_view(row) for row in rows]}
+
+
 def build_company_vacancies(conn, registration_number):
     nva, csp = tables_available(conn)
     result = {
@@ -379,6 +403,7 @@ def build_company_vacancies(conn, registration_number):
         'registration_number': registration_number,
         'open_count': 0,
         'items': [],
+        'intermediated': {'count': 0, 'items': []},
         'history': [],
         'sources': [],
         'notes': notes(nva, csp),
@@ -396,6 +421,7 @@ def build_company_vacancies(conn, registration_number):
         {**params, 'limit': MAX_ITEMS},
     ).mappings()
     items = [item_view(row) for row in rows]
+    brokered = brokered_ads(conn, nva, csp, params)
     sources, dates = [], []
     if nva:
         sources += [
@@ -418,6 +444,7 @@ def build_company_vacancies(conn, registration_number):
         'available': True,
         'open_count': total,
         'items': items,
+        'intermediated': brokered,
         'history': monthly_history(conn, registration_number),
         'as_of': as_of.isoformat() if as_of else None,
         'sources': sources,

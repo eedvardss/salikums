@@ -49,6 +49,15 @@ LOCK = 621931
 # Portal numbers of vacancies_raw_all.src.
 PORTALS = {1: 'nva.gov.lv', 2: 'cv.lv', 3: 'visidarbi.lv', 4: 'ss.lv'}
 LINK_METHODS = (1, 2)
+# Links made here, not by CSP (atlas.csp_employer_links): 3 = alias or brand name, 4 = ad text confirmed by a model.
+# ``via_agency``/``via_label``: the staffing agency that posted an ad now counted for its client; ``intermediated``:
+# an agency ad whose client is unknown, kept on the agency's page and left out of every hiring count.
+ADDED_COLUMNS = {
+    'link_confidence': 'real',
+    'via_agency': 'text',
+    'via_label': 'text',
+    'intermediated': 'boolean NOT NULL DEFAULT false',
+}
 
 WINDOW = 15 * 60
 REQUEST_BUDGET = 90  # of the 100 requests per window the server allows, as headroom for other callers
@@ -78,6 +87,7 @@ TABLE_DEFINITIONS = {
         salary_basis text CHECK (salary_basis IN ('gross', 'net')), workload text, schedule text, remote text,
         location text, posted_on date, valid_until date, url text, first_seen_on date NOT NULL,
         last_seen_on date NOT NULL, in_latest boolean NOT NULL, fetched_at timestamptz NOT NULL,
+        link_confidence real, via_agency text, via_label text, intermediated boolean NOT NULL DEFAULT false,
         UNIQUE (source_key, record_number)""",
     'csp_vacancy_company_counts': """snapshot_id bigint NOT NULL REFERENCES csp_vacancy_snapshots (id),
         company_number text NOT NULL, open_count integer NOT NULL, PRIMARY KEY (snapshot_id, company_number)""",
@@ -91,6 +101,7 @@ INDEXES = (
         '(nva_number) WHERE nva_number IS NOT NULL',
     ),
     ('csp_vacancies_seen_idx', 'csp_vacancies', '(portal, last_seen_on)'),
+    ('csp_vacancies_intermediated_idx', 'csp_vacancies', '(company_number) WHERE intermediated'),
 )
 VACANCY_COLUMNS = (
     'id', 'source_key', 'record_number', 'portal', 'portal_ad_id', 'nva_number', 'company_number', 'link_method',
@@ -108,6 +119,12 @@ def ensure_schema(conn, schema='public'):
         )
         conn.execute(
             sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, table), sql.SQL(definition))
+        )
+    for column, definition in ADDED_COLUMNS.items():  # tables created before these columns existed
+        conn.execute(
+            sql.SQL('ALTER TABLE {} ADD COLUMN IF NOT EXISTS {} {}').format(
+                sql.Identifier(schema, 'csp_vacancies'), sql.Identifier(column), sql.SQL(definition)
+            )
         )
     for name, table, expression in INDEXES:
         conn.execute(
@@ -581,7 +598,18 @@ def set_state(conn, key, value):
 
 def upsert(conn, records, fetched_at):
     names = sql.SQL(',').join(map(sql.Identifier, VACANCY_COLUMNS))
-    changes = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in VACANCY_COLUMNS[1:])
+    # An ad whose employer was found from its text keeps that attribution; CSP's own link stands for every other ad.
+    attributed = 'csp_vacancies.via_agency IS NOT NULL OR csp_vacancies.intermediated'
+
+    def assignment(column):
+        value = sql.SQL('EXCLUDED.{0}').format(sql.Identifier(column))
+        if column in ('company_number', 'link_method'):
+            value = sql.SQL('CASE WHEN {a} THEN csp_vacancies.{c} ELSE {v} END').format(
+                a=sql.SQL(attributed), c=sql.Identifier(column), v=value
+            )
+        return sql.SQL('{}={}').format(sql.Identifier(column), value)
+
+    changes = sql.SQL(',').join(assignment(c) for c in VACANCY_COLUMNS[1:])
     with conn.cursor() as cursor:
         cursor.executemany(
             sql.SQL(
@@ -625,8 +653,8 @@ def finish(conn, *, mode, as_of, requests, pulled, stored, diagnostics, acquired
     snapshot_on = acquired_at.astimezone(RIGA).date()
     newest = max(as_of.values())
     totals = conn.execute(
-        'SELECT count(*), count(*) FILTER (WHERE in_latest), count(DISTINCT company_number) FILTER (WHERE in_latest) '
-        'FROM csp_vacancies'
+        'SELECT count(*), count(*) FILTER (WHERE in_latest AND NOT intermediated), '
+        'count(DISTINCT company_number) FILTER (WHERE in_latest AND NOT intermediated) FROM csp_vacancies'
     ).fetchone()
     labels = {
         'family': 'Vakances',
@@ -653,7 +681,8 @@ def finish(conn, *, mode, as_of, requests, pulled, stored, diagnostics, acquired
     ).fetchone()[0]  # fmt: skip
     conn.execute(
         """INSERT INTO csp_vacancy_company_counts (snapshot_id, company_number, open_count)
-        SELECT %s, company_number, count(*) FROM csp_vacancies WHERE in_latest GROUP BY company_number""",
+        SELECT %s, company_number, count(*) FROM csp_vacancies WHERE in_latest AND NOT intermediated
+        GROUP BY company_number""",
         (snapshot_id,),
     )
     return {

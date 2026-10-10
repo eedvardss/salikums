@@ -14,6 +14,7 @@ import {
 import { date, number, plural } from "@/lib/format";
 import {
   hasTrend,
+  linkLabel,
   monthLabel,
   portalLabel,
   salarySpan,
@@ -28,10 +29,11 @@ import styles from "./company-vacancies.module.css";
 const failure = "Vakances neizdevās ielādēt.";
 const firstRows = 8;
 
-function Row({ item }: { item: Vacancy }) {
+function Row({ item, labelled = true }: { item: Vacancy; labelled?: boolean }) {
   const salary = vacancySalary(item);
   const terms = vacancyTerms(item);
   const title = vacancyTitle(item.title);
+  const link = labelled ? linkLabel(item) : "";
   return (
     <li className={styles.row}>
       <div className={styles.main}>
@@ -48,6 +50,7 @@ function Row({ item }: { item: Vacancy }) {
         <p className={styles.meta}>
           <span className={styles.portal}>{portalLabel(item.portal)}</span>
           {[item.location, terms].filter(Boolean).join(" · ")}
+          {link && <span className={styles.link}>{link}</span>}
         </p>
       </div>
       <div className={styles.side}>
@@ -91,6 +94,7 @@ export default function CompanyVacancies({ company }: { company: string }) {
   }, [company, attempt]);
 
   const items = data?.items || [];
+  const brokered = data?.intermediated;
   const shown = all ? items : items.slice(0, firstRows);
   const span = salarySpan(items);
   const csp = data?.sources.find((source) => source.key === "csp:vacancies");
@@ -154,6 +158,22 @@ export default function CompanyVacancies({ company }: { company: string }) {
                   ? `Rādīt ${number(items.length)} jaunākās no ${number(data.open_count)}`
                   : `Rādīt visas ${number(data.open_count)} vakances`}
             </button>
+          )}
+          {brokered && brokered.count > 0 && (
+            <details className={styles.brokered}>
+              <summary>
+                Starpniecības sludinājumi · {number(brokered.count)}
+              </summary>
+              <p className={styles.note}>
+                Personāla atlases starpnieka sludinājumi, kuros darba devējs nav
+                nosaukts. Tie nav ieskaitīti šī uzņēmuma vakanču skaitā.
+              </p>
+              <ul className={styles.list}>
+                {brokered.items.map((item) => (
+                  <Row key={item.id} item={item} labelled={false} />
+                ))}
+              </ul>
+            </details>
           )}
           {csp && (
             <p className={styles.attribution}>

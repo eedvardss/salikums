@@ -117,12 +117,24 @@ export default async function SourcesPage() {
           to dod. Sludinājumu tekstu, kontaktpersonas, e-pastus un tālruņus
           neglabājam un nerādām; fizisku personu darba devējus izlaižam.
           Uzņēmums sasaistīts, kā to dara CSP: pēc reģistrācijas numura vai
-          precīzas reģistrētā nosaukuma sakritības. NVA vakanci, kas ir abos
-          avotos, rādām vienu reizi; vienu vakanci, kas izlikta vairākos
-          portālos, skaitām katrā. Alga ir tāda, kā to norādījis portāls (vai
-          CSP iegūta no sludinājuma); NVA atvērto datu summas līdz 100 €
-          uzskatām par stundas likmi. Vakanču skaita vēsture pa mēnešiem nāk no
-          CSP novērojumu datumiem.
+          precīzas reģistrētā nosaukuma sakritības. Sludinājumus, ko CSP
+          nesasaistīja, saistām paši: pēc sludinājumā norādītā nosaukuma, ko
+          vienoti salīdzinām ar reģistra, bijušajiem, mājaslapu un zīmolu
+          nosaukumiem (tikai viena atbilde), un ss.lv sludinājumus, kuros
+          norādīts reģistrācijas numurs. Ja sludinājumu ievietojis personāla
+          atlases starpnieks (NACE 78.10, 78.20, 78.30 vai tamlīdzīgs
+          nosaukums), klientu meklējam sludinājuma tekstā: tekstu lasām tikai
+          īslaicīgi, neglabājam un nerādām, un klientu piešķiram tikai tad, ja
+          tekstā ir nosaukts viens uzņēmums kopā ar juridisko formu, pēdiņām vai
+          reģistrācijas numuru un to apstiprina lokāls lēmumu modelis (Laya,
+          Apache-2.0). Šādi sludinājumi apzīmēti «caur …»; starpnieku
+          sludinājumi bez nosaukta klienta ir atsevišķā grupā un uzņēmuma
+          vakanču skaitā nav ieskaitīti. NVA vakanci, kas ir abos avotos, rādām
+          vienu reizi; vienu vakanci, kas izlikta vairākos portālos, skaitām
+          katrā. Alga ir tāda, kā to norādījis portāls (vai CSP iegūta no
+          sludinājuma); NVA atvērto datu summas līdz 100 € uzskatām par stundas
+          likmi. Vakanču skaita vēsture pa mēnešiem nāk no CSP novērojumu
+          datumiem.
         </p>
         <h2>Sankciju saraksti</h2>
         <p>
