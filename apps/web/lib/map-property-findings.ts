@@ -510,7 +510,7 @@ function riskFinding(row: RiskRow, part: RiskPart): Tagged | null {
     case "noise":
       return {
         ...common,
-        title: `Troksnis virs 55 dB dienā vai 50 dB naktī (${part.label}: ${value}) — pēc 2021. gada stratēģiskajām trokšņa kartēm, nevis mērījumiem.`,
+        title: `Troksnis ${value} — virs 55 dB dienā vai 50 dB naktī (${part.label}); pēc 2021. gada stratēģiskajām kartēm, nevis mērījumiem.`,
         severity: 1,
         official: [`${part.label}: ${value}`],
         rank: 6,
@@ -531,7 +531,7 @@ function riskFinding(row: RiskRow, part: RiskPart): Tagged | null {
     case "pollutionHistorical":
       return {
         ...common,
-        title: `Tuvumā ir piesārņota vai potenciāli piesārņota vieta (${value}) — pati par sevi ierobežojumu neuzliek, bet vērts pārbaudīt.`,
+        title: `Piesārņota vieta tuvumā — ${value ? `${value}; ` : ""}pati par sevi ierobežojumu neuzliek, bet vērts pārbaudīt.`,
         severity: 1,
         official: [value || part.label],
         rank: 6,
@@ -539,7 +539,7 @@ function riskFinding(row: RiskRow, part: RiskPart): Tagged | null {
     case "degradedBuildings":
       return {
         ...common,
-        title: `Tuvumā ir degradēta būve (${value}) — pašvaldības klasifikācija, ierobežojumu neuzliek.`,
+        title: `Degradēta būve tuvumā — ${value ? `${value}; ` : ""}pašvaldības klasifikācija, ierobežojumu neuzliek.`,
         severity: 1,
         official: [value || part.label],
         rank: 6,
