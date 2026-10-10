@@ -1815,24 +1815,21 @@
   }
 }
 
-/* Company tab strip: a soft fade on the side where more tabs hide (data-fade is set from
-   the strip's scroll position), so a tab is never hard-clipped mid-word. */
+/* Company tab strip: a soft fade on each side where more tabs hide. The widths
+   (--fade-start, --fade-end, 0–48px) follow the scroll position, set in profile.tsx,
+   so the fade eases in as the strip scrolls rather than snapping on. */
 :root:root .centrs-topics {
+  --fade-start: 0px;
+  --fade-end: 0px;
   overflow-x: auto;
   overscroll-behavior-x: contain;
-}
-:root:root .centrs-topics[data-fade~="end"] {
-  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
-}
-:root:root .centrs-topics[data-fade~="start"] {
-  mask-image: linear-gradient(to right, transparent, #000 48px);
-}
-:root:root .centrs-topics[data-fade~="start"][data-fade~="end"] {
   mask-image: linear-gradient(
     to right,
     transparent,
-    #000 48px,
-    #000 calc(100% - 48px),
+    #0000008c calc(var(--fade-start) * 0.45),
+    #000 var(--fade-start),
+    #000 calc(100% - var(--fade-end)),
+    #0000008c calc(100% - var(--fade-end) * 0.45),
     transparent
   );
 }

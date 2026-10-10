@@ -417,16 +417,21 @@ export default function CompanyProfile({
     const delta = nav.getBoundingClientRect().top - anchor;
     if (Math.abs(delta) > 1) window.scrollBy(0, delta);
   }, [topic]);
-  // The tab strip fades at an edge only where more tabs hide, and keeps the chosen tab in view.
+  // The tab strip fades at an edge where more tabs hide. The fade width follows the
+  // distance left to scroll, so it grows and shrinks with the scroll instead of switching.
   useEffect(() => {
     const nav = topicsRef.current;
     if (!nav) return;
     const update = () => {
-      const start = nav.scrollLeft > 2;
-      const end = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
-      nav.dataset.fade = [start && "start", end && "end"]
-        .filter(Boolean)
-        .join(" ");
+      const rest = nav.scrollWidth - nav.clientWidth - nav.scrollLeft;
+      nav.style.setProperty(
+        "--fade-start",
+        `${Math.min(48, Math.max(0, nav.scrollLeft))}px`,
+      );
+      nav.style.setProperty(
+        "--fade-end",
+        `${Math.min(48, Math.max(0, rest))}px`,
+      );
     };
     update();
     nav.addEventListener("scroll", update, { passive: true });
