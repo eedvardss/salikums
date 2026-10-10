@@ -73,14 +73,14 @@ export default async function SourcesPage() {
           </a>{" "}
           atvērtos datus (
           <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>;
-          atjaunojas reizi nedēļā). Glabājam tikai ierakstus, kuru īpašnieks ir juridiska persona
-          Latvijā; fizisku personu īpašnieki, pārstāvji un autori netiek
-          glabāti. Īpašnieka reģistrācijas numurs datos nav norādīts, tāpēc
-          ieraksts sasaistīts ar uzņēmumu tikai pēc precīza nosaukuma (arī
-          agrākā) un juridiskās formas, ja tā atbilst vienam uzņēmumam; pārējie
-          netiek sasaistīti. Patentu reģistrā īpašnieku nav, tāpēc patentus
-          nerādām. Preču zīmju attēlus Patentu valde atvērtajos datos nepublicē.
-          CC0 neietekmē preču zīmju tiesības.
+          atjaunojas reizi nedēļā). Glabājam tikai ierakstus, kuru īpašnieks ir
+          juridiska persona Latvijā; fizisku personu īpašnieki, pārstāvji un
+          autori netiek glabāti. Īpašnieka reģistrācijas numurs datos nav
+          norādīts, tāpēc ieraksts sasaistīts ar uzņēmumu tikai pēc precīza
+          nosaukuma (arī agrākā) un juridiskās formas, ja tā atbilst vienam
+          uzņēmumam; pārējie netiek sasaistīti. Patentu reģistrā īpašnieku nav,
+          tāpēc patentus nerādām. Preču zīmju attēlus Patentu valde atvērtajos
+          datos nepublicē. CC0 neietekmē preču zīmju tiesības.
         </p>
         <h2>Vakances</h2>
         <p>
