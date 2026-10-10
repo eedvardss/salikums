@@ -14,6 +14,7 @@ from .domain import (
     latest_reports,
     number,
 )
+from .environment import environment_count
 from .identity_store import company_resolutions
 from .industry_catalogue import CLASSIFICATION, catalogue
 from .ip_rights import rights_count
@@ -330,6 +331,7 @@ def get_company(registration_number):
         licences_held = licence_count(conn, registration_number)
         ip_rights_held = rights_count(conn, registration_number)
         rural_support = rural_support_count(conn, registration_number)
+        environment_records = environment_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
         open_vacancies = vacancies.open_count(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
@@ -371,6 +373,7 @@ def get_company(registration_number):
         "licence_count": licences_held,
         "ip_rights_count": ip_rights_held,
         "rural_support_count": rural_support,
+        "environment_count": environment_records,
         "register_facts": official_records,
         "vacancy_count": open_vacancies,
         "sanctions_lists": sanctions_lists,

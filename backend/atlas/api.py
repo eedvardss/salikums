@@ -14,6 +14,7 @@ from . import (
     company_web_publication,
     discovery,
     discovery_export,
+    environment,
     funding,
     insights_api,
     ip_rights,
@@ -352,6 +353,14 @@ def company_rural_support(registration_number: str):
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return lad_support.company_support(registration_number)
+
+
+@app.get("/api/v1/companies/{registration_number}/environment")
+def company_environment(registration_number: str):
+    """VVD permits plus EU ETS / E-PRTR installations linked to this exact registration number."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return environment.company_environment(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}/records")
