@@ -8,6 +8,7 @@ stop at a size cap. Exact bytes are archived content-addressed under ``.runtime`
 import hashlib
 import json
 from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, build_opener
@@ -41,6 +42,16 @@ def read_url(url, maximum, hosts=('data.gov.lv',)):
     if len(body) > maximum:
         raise ValueError('Source exceeds size limit')
     return body
+
+
+def read_response(url, maximum, hosts=('data.gov.lv',)):
+    """(body, Last-Modified as an aware datetime or None): live files carry their own export date."""
+    with _open(url, hosts) as response:
+        body = response.read(maximum + 1)
+        stamp = response.headers.get('Last-Modified')
+    if len(body) > maximum:
+        raise ValueError('Source exceeds size limit')
+    return body, parsedate_to_datetime(stamp) if stamp else None
 
 
 def download(url, path, maximum, hosts=('data.gov.lv',)):

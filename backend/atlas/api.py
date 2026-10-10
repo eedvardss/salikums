@@ -318,11 +318,18 @@ def company_address(
 
 
 @app.get("/api/v1/companies/{registration_number}/licences")
-def company_licences(registration_number: str):
+def company_licences(
+    registration_number: str,
+    source: Annotated[
+        str | None, Query(pattern=r"^[a-z]+:[a-z_]+$", max_length=64)
+    ] = None,
+    offset: Annotated[int, Query(ge=0, le=100000)] = 0,
+    limit: Annotated[int, Query(ge=1, le=licences.MAX_PAGE)] = licences.PAGE,
+):
     """Licence/register records held under this exact registration number."""
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
-    return licences.company_licences(registration_number)
+    return licences.company_licences(registration_number, source, offset, limit)
 
 
 @app.get("/api/v1/companies/{registration_number}/trademarks")
