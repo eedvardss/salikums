@@ -239,6 +239,8 @@ export default function MapPropertyFindings({
   checks,
   encumbranceShown,
   encumbranceTotal,
+  encumbranceMissing,
+  onEncumbranceRetry,
 }: {
   findings: Findings;
   checking: boolean;
@@ -249,6 +251,9 @@ export default function MapPropertyFindings({
   checks: Check[];
   encumbranceShown: number;
   encumbranceTotal: number;
+  /** VZD's encumbrance file was briefly unreachable for this object. */
+  encumbranceMissing?: boolean;
+  onEncumbranceRetry?: () => void;
 }) {
   const { items } = findings;
   const quiet = quietLine(findings);
@@ -309,7 +314,7 @@ export default function MapPropertyFindings({
           ))}
         </Disclosure>
       )}
-      {!items.length && !checking && !riskError && (
+      {!items.length && !checking && !riskError && !encumbranceMissing && (
         <p className={ui.status}>
           Reģistros šim objektam nav atrastu apgrūtinājumu vai riska atzīmju.
         </p>
@@ -317,6 +322,18 @@ export default function MapPropertyFindings({
       {checking && (
         <p className={ui.status} role="status">
           Pārbauda reģistrus…
+        </p>
+      )}
+      {encumbranceMissing && (
+        <p className={ui.status}>
+          Kadastra apgrūtinājumi pašlaik nav pieejami.{" "}
+          <button
+            type="button"
+            className={ui.more}
+            onClick={onEncumbranceRetry}
+          >
+            Mēģināt vēlreiz
+          </button>
         </p>
       )}
       {riskError && (

@@ -282,6 +282,7 @@ export default function MapPropertyContext({
         profile={profile.data}
         details={details.data}
         reference={p.reference}
+        onRetry={profile.retry}
       />
       <MapPropertyFindings
         findings={findings}
@@ -292,6 +293,8 @@ export default function MapPropertyContext({
         checks={place.checks}
         encumbranceShown={profile.data?.encumbrances.length ?? 0}
         encumbranceTotal={profile.data?.encumbranceCount ?? 0}
+        encumbranceMissing={profile.data?.unavailable.includes("encumbrance")}
+        onEncumbranceRetry={profile.retry}
       />
       {validReference && (
         <MapPropertyTrade

@@ -511,7 +511,7 @@ function riskFinding(row: RiskRow, part: RiskPart): Tagged | null {
     case "noise":
       return {
         ...common,
-        title: `Troksnis ${value} — virs 55 dB dienā vai 50 dB naktī (${part.label}); pēc 2021. gada stratēģiskajām kartēm, nevis mērījumiem.`,
+        title: `Troksnis ${value} — virs 55 dB dienā vai 50 dB naktī; pēc 2021. gada trokšņa kartēm.`,
         severity: 1,
         official: [`${part.label}: ${value}`],
         rank: 6,

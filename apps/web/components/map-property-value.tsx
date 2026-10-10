@@ -56,10 +56,12 @@ export default function MapPropertyValue({
   profile,
   details,
   reference,
+  onRetry,
 }: {
   profile: CadastralProfile | undefined;
   details: CadastralDetails | undefined;
   reference: string;
+  onRetry: () => void;
 }) {
   const values = [...(profile?.values ?? [])].sort((a, b) =>
     a.kind.localeCompare(b.kind),
@@ -73,10 +75,22 @@ export default function MapPropertyValue({
       : [];
   const lines = tax ? taxLines(tax) : [];
   const reason = tax?.reason ? TAX_REASONS[tax.reason] : "";
-  if (!values.length && !others.length && !lines.length && !reason) return null;
+  // VZD's valuation file can be briefly unreachable; say so rather than show nothing.
+  const missing =
+    !values.length && Boolean(profile?.unavailable.includes("valuation"));
+  if (!values.length && !others.length && !lines.length && !reason && !missing)
+    return null;
   const preparedAt = profile?.sources.find((s) => s.preparedAt)?.preparedAt;
   return (
     <PropertySection title="Kadastrālā vērtība" icon={Coins}>
+      {missing && (
+        <p className={ui.status}>
+          Vērtības dati pašlaik nav pieejami.{" "}
+          <button type="button" className={ui.more} onClick={onRetry}>
+            Mēģināt vēlreiz
+          </button>
+        </p>
+      )}
       <Stats
         items={values.map((value) => ({
           label: KIND[value.kind],

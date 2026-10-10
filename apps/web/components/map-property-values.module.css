@@ -180,34 +180,45 @@
 }
 .companyList {
   list-style: none;
-  margin: 12px 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
-  gap: 4px;
 }
 .companyList li {
   min-width: 0;
 }
+.companyList li + li {
+  border-top: 1px solid #f0eee8;
+}
+/* Same row as a sale: hover tint reaching past the text column. */
 .companyList a {
   display: grid;
-  gap: 2px;
-  padding: 7px 0;
+  gap: 1px;
+  margin: 0 -8px;
+  padding: 9px 8px;
+  border-radius: 10px;
   color: inherit;
   text-decoration: none;
+  transition: background 140ms ease;
 }
-.companyList a:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.companyList a:hover {
+  background: #f5f3ef;
+}
+.companyList a:focus-visible {
+  outline: 2px solid #426a59;
+  outline-offset: -2px;
 }
 .companyList strong {
+  color: #302f29;
   font-size: 14px;
-  font-weight: 550;
+  line-height: 1.4;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
 .companyList small {
   display: block;
-  color: #7b786f;
-  font-size: 11px;
+  color: #6c685f;
+  font-size: 12px;
   line-height: 1.4;
 }
 .more,
