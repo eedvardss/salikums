@@ -234,6 +234,24 @@ export default async function SourcesPage() {
           </a>
           .
         </p>
+        <h2>Valsts atbalsts (de minimis)</h2>
+        <p>
+          Finanšu ministrijas de minimis atbalsta uzskaites sistēmas eksports —{" "}
+          <a href="https://data.gov.lv/dati/dataset/pieskirtais-de-minimis-atbalsts-latvija">
+            Piešķirtais de minimis atbalsts Latvijā
+          </a>{" "}
+          (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+          ). Tajā ir atbalsts, ko sniedzēji (ALTUM, LIAA, LAD, NVA, pašvaldības
+          u. c.) piešķīruši kārtējā un divos iepriekšējos fiskālajos gados;
+          ieraksts sasaistīts ar uzņēmumu pēc reģistrācijas numura. Fizisko
+          personu saņēmēji netiek glabāti. Datu kopas metadatos norādīts 2023.
+          gads, bet eksports satur arī jaunākos ierakstus; lapā redzams eksporta
+          saņemšanas datums.{" "}
+          <a href="https://deminimis.fm.gov.lv/public/mekletajs">
+            Finanšu ministrijas meklētājs
+          </a>
+          .
+        </p>
         <h2>Iepirkumi</h2>
         <p>
           VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}

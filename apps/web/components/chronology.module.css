@@ -23,6 +23,9 @@
 .chronology [data-category="authority"] {
   --dot: #a0607e;
 }
+.chronology [data-category="support"] {
+  --dot: #3f8a6a;
+}
 .heading {
   display: flex;
   align-items: baseline;

@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from . import construction_activity, register_facts, vacancies
 from .db import engine
+from .deminimis import aid_count
 from .domain import (
     clean,
     contains_pattern,
@@ -312,6 +313,8 @@ def get_company(registration_number):
         ).mappings()
         for r in source_rows:
             records[r["table_name"]].append(r["data"])
+        # De minimis aid has its own tables and tab; a leftover register copy is never shown.
+        records.pop("deminimis", None)
         reports = [
             dict(r)
             for r in conn.execute(
@@ -332,6 +335,7 @@ def get_company(registration_number):
         ip_rights_held = rights_count(conn, registration_number)
         rural_support = rural_support_count(conn, registration_number)
         environment_records = environment_count(conn, registration_number)
+        state_aid = aid_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
         open_vacancies = vacancies.open_count(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
@@ -374,6 +378,7 @@ def get_company(registration_number):
         "ip_rights_count": ip_rights_held,
         "rural_support_count": rural_support,
         "environment_count": environment_records,
+        "state_aid_count": state_aid,
         "register_facts": official_records,
         "vacancy_count": open_vacancies,
         "sanctions_lists": sanctions_lists,

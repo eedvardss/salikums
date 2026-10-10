@@ -25,4 +25,4 @@ include = ["atlas*"]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-atlas = ["data/*.csv", "data/*.sld"]
+atlas = ["data/*.csv", "data/*.sld", "data/*.pem"]

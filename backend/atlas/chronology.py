@@ -13,7 +13,7 @@ from datetime import date
 
 from sqlalchemy import text
 
-from . import register_facts
+from . import deminimis, register_facts
 from .db import engine
 from .domain import clean, number
 from .people import (
@@ -54,6 +54,7 @@ DATE_KINDS = {
     "listed": "Iekļauts sarakstā",
     "decision": "Lēmuma datums",
     "received": "Saņemta",
+    "assigned": "Piešķirts",
     "period": "Periods no",
     "period_end": "Periods līdz",
 }
@@ -83,6 +84,7 @@ CATEGORIES = {
     "iub_complaint": "authority",
     "public_benefit": "register",
     "interest_representative": "register",
+    "state_aid": "support",
 }
 LABELS = {
     "registered": "Uzņēmums reģistrēts",
@@ -110,6 +112,7 @@ LABELS = {
     "iub_complaint": "Sūdzība IUB",
     "public_benefit": "Sabiedriskā labuma organizācijas statuss",
     "interest_representative": "Iekļauts interešu pārstāvju sarakstā",
+    "state_aid": "De minimis atbalsts",
 }
 # Same-day order, newest first: an end/status change above roles, registration last.
 TYPE_ORDER = {
@@ -117,7 +120,7 @@ TYPE_ORDER = {
     for rank, kind in enumerate((
         "terminated", "liquidation", "insolvency_ended", "insolvency_started", "suspension",
         "securing_measure", "sanction", "ptac_blacklist", "ptac_decision", "ptac_commitment", "iub_complaint",
-        "min_wage", "public_benefit", "interest_representative", "reorganization", "name_change", "capital",
+        "min_wage", "public_benefit", "interest_representative", "state_aid", "reorganization", "name_change", "capital",
         "beneficial_owner", "stockholder", "member", "officer", "vat_excluded", "vat_registered",
         "memorandum", "registered",
     ))
@@ -171,6 +174,8 @@ COMPANY_NOTES = (
     "PVN reģistrācijas notikumi ir no VID PVN maksātāju reģistra.",
     "VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
     "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma.",
+    "De minimis atbalsts ir no Finanšu ministrijas reģistra, kas rāda kārtējo un divus iepriekšējos fiskālos gadus; "
+    "datums ir atbalsta piešķiršanas datums.",
 )
 PERSON_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
@@ -437,6 +442,16 @@ def fact_events(facts):
     return [e for e in events if e]
 
 
+def aid_events(rows):
+    """One event per de minimis record (``deminimis.company_rows`` items), dated by the grant."""
+    return [
+        event("state_aid", "deminimis", row["id"], [("assigned", row["assigned_on"])],
+              detail=_short(" · ".join(filter(None, (row["institution_short"] or row["institution"], row["programme"])))),
+              amount=row["amount"], currency=row["currency"])  # fmt: skip
+        for row in rows
+    ]
+
+
 def order(events):
     """Newest first; same-day ties in a stable, readable type order."""
     ordered = sorted(events, key=lambda e: (TYPE_ORDER[e["type"]], (e.get("party") or {}).get("name") or "", e["id"]))
@@ -533,8 +548,14 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
                 for s in register_facts.sources(conn)
                 if s["key"] in used
             ]
+        aid = deminimis.company_rows(conn, registration_number, deminimis.CHRONOLOGY_ITEMS, persons)
+        if aid and (aid_source := deminimis.source_view(conn)):
+            sources.append({
+                "name": aid_source["key"], "url": aid_source["dataset_url"],
+                "observed_at": aid_source["source_modified_at"] or aid_source["acquired_at"],
+            })  # fmt: skip
     events, undated = company_events(dict(company), rows, resolutions=resolutions, company_names=names)
-    events = order(events + fact_events(facts))
+    events = order(events + fact_events(facts) + [e for e in aid_events(aid) if e])
     return {
         "company_number": registration_number,
         **page(events, limit, offset),
