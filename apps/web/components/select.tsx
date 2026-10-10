@@ -18,6 +18,8 @@ type SelectProps = {
   onValueChange: (value: string) => void;
   showLabel?: boolean;
   disabled?: boolean;
+  /** The option under the pointer or keyboard focus while open; null when the menu closes. */
+  onHighlight?: (value: string | null) => void;
 };
 
 /** Shared single-select: compact trigger, portalled menu, native-like keyboard support. */
@@ -28,6 +30,7 @@ export default function Select({
   onValueChange,
   showLabel = false,
   disabled = false,
+  onHighlight,
 }: SelectProps) {
   const [highlight, setHighlight] = useState<{
     top: number;
@@ -39,7 +42,10 @@ export default function Select({
       value={value}
       onValueChange={onValueChange}
       disabled={disabled || options.length === 0}
-      onOpenChange={() => setHighlight(null)}
+      onOpenChange={(open) => {
+        setHighlight(null);
+        if (!open) onHighlight?.(null);
+      }}
     >
       <SelectPrimitive.Trigger
         className="atlas-select-trigger"
@@ -103,12 +109,13 @@ export default function Select({
                 disabled={option.disabled}
                 textValue={option.label}
                 className="atlas-select-option"
-                onFocus={(event) =>
+                onFocus={(event) => {
                   setHighlight({
                     top: event.currentTarget.offsetTop,
                     height: event.currentTarget.offsetHeight,
-                  })
-                }
+                  });
+                  onHighlight?.(option.value);
+                }}
               >
                 <SelectPrimitive.ItemText>
                   {option.label}

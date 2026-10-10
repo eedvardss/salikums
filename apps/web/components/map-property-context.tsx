@@ -13,6 +13,7 @@ import { useCadastralDetails } from "@/lib/map-cadastral-details";
 import { buildFindings, CADASTRE_SOURCE } from "@/lib/map-property-findings";
 import { usePlaceChecks, usePropertyRisks } from "@/lib/use-property-checks";
 import { formatDate } from "@/lib/map-format";
+import { showHoverShape } from "@/lib/map-hover-point";
 import MapHoverSurface from "./map-hover-surface";
 import { MapInfoItem } from "./map-info";
 import MapBuildingEnergy from "./map-building-energy";
@@ -253,6 +254,16 @@ export default function MapPropertyContext({
             label: `Ēka ${index + 1} · ${item.properties.reference}`,
           }))}
           onValueChange={setReference}
+          onHighlight={(value) =>
+            showHoverShape(
+              (value &&
+                value !== reference &&
+                data.buildings.find(
+                  (item) => item.properties.reference === value,
+                )) ||
+                null,
+            )
+          }
         />
       )}
       <MapPropertyHeader

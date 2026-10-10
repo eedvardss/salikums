@@ -5,6 +5,23 @@
 export type HoverPoint = { lng: number; lat: number } | null;
 
 const EVENT = "salikums:map-hover-point";
+const SHAPE_EVENT = "salikums:map-hover-shape";
+
+/** A cadastral object outline the map draws dashed while its row is highlighted. */
+export type HoverShape = GeoJSON.Feature | null;
+
+export function showHoverShape(shape: HoverShape) {
+  window.dispatchEvent(
+    new CustomEvent<HoverShape>(SHAPE_EVENT, { detail: shape }),
+  );
+}
+
+export function onHoverShape(listener: (shape: HoverShape) => void) {
+  const handle = (event: Event) =>
+    listener((event as CustomEvent<HoverShape>).detail);
+  window.addEventListener(SHAPE_EVENT, handle);
+  return () => window.removeEventListener(SHAPE_EVENT, handle);
+}
 
 export function showHoverPoint(point: HoverPoint) {
   window.dispatchEvent(new CustomEvent<HoverPoint>(EVENT, { detail: point }));

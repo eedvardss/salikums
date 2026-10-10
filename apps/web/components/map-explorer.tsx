@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { onHoverPoint } from "@/lib/map-hover-point";
+import { onHoverPoint, onHoverShape } from "@/lib/map-hover-point";
 import dynamic from "next/dynamic";
 import * as maplibregl from "maplibre-gl";
 import type {
@@ -566,6 +566,24 @@ export default function MapExplorer() {
     return () => {
       stop();
       marker.remove();
+    };
+  }, [map]);
+
+  useEffect(() => {
+    if (!map) return;
+    const clear = () =>
+      map
+        .getSource<GeoJSONSource>("hover-object")
+        ?.setData({ type: "FeatureCollection", features: [] });
+    const stop = onHoverShape((shape) =>
+      map.getSource<GeoJSONSource>("hover-object")?.setData({
+        type: "FeatureCollection",
+        features: shape ? [shape] : [],
+      }),
+    );
+    return () => {
+      stop();
+      clear();
     };
   }, [map]);
 

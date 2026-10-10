@@ -299,6 +299,24 @@ export function installBaseLayers(map: maplibregl.Map, show3d: boolean) {
     source: "selected-object",
     paint: { "line-color": SELECTION_COLOR, "line-width": 2.5 },
   });
+  // A highlighted (not selected) object, e.g. a building in the building menu: dashed.
+  map.addSource("hover-object", { type: "geojson", data: EMPTY_COLLECTION });
+  map.addLayer({
+    id: "hover-fill",
+    type: "fill",
+    source: "hover-object",
+    paint: { "fill-color": SELECTION_COLOR, "fill-opacity": 0.08 },
+  });
+  map.addLayer({
+    id: "hover-outline",
+    type: "line",
+    source: "hover-object",
+    paint: {
+      "line-color": SELECTION_COLOR,
+      "line-width": 2,
+      "line-dasharray": [2, 1.5],
+    },
+  });
   map.addSource("measurement", { type: "geojson", data: EMPTY_COLLECTION });
   map.addLayer({
     id: "measure-fill",
