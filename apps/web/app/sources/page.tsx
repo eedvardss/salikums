@@ -82,6 +82,19 @@ export default async function SourcesPage() {
           nerādām. Preču zīmju attēlus Patentu valde atvērtajos datos nepublicē.
           CC0 neietekmē preču zīmju tiesības.
         </p>
+        <h2>Vakances</h2>
+        <p>
+          Uzņēmuma lapas sadaļā «Vakances» rādām Nodarbinātības valsts aģentūras
+          atvērto datu kopu{" "}
+          <a href="https://data.gov.lv/dati/dataset/vakances">«Vakances»</a> (
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>,
+          atjaunojas katru dienu). Tajā ir NVA portālā publicētās vakances ar
+          darba devēja reģistrācijas numuru; tā nav visu Latvijas darba
+          piedāvājumu apkopojums. Alga ir tāda, kā to norādījis darba devējs;
+          summas līdz 100 € uzskatām par stundas likmi. Mēs katru dienu
+          saglabājam datu kopijas, tāpēc vakanču skaita vēsture veidojas no
+          pirmās kopijas dienas.
+        </p>
         <h2>Sankciju saraksti</h2>
         <p>
           Uzņēmumu un to personas salīdzinām ar oficiālajiem sarakstiem:{" "}
@@ -427,7 +440,7 @@ export default async function SourcesPage() {
         <h2>Licences</h2>
         <p>
           Uzņēmumu reģistra, VID, EIS, IUB, CFLA, PTAC, BIS, LAD, LVĢMC, DAP,
-          VMD, ATD un Rīgas satiksmes atvērtie dati:{" "}
+          VMD, ATD, NVA un Rīgas satiksmes atvērtie dati:{" "}
           <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
           VZD, LĢIA, CSP un Rīgas pašvaldības (GEO RĪGA) dati:{" "}
           <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;

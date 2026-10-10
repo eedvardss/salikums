@@ -1,0 +1,221 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { date, number, plural } from "@/lib/format";
+import {
+  hasTrend,
+  monthLabel,
+  salarySpan,
+  vacancySalary,
+  vacancyTerms,
+  type CompanyVacancies as Result,
+  type Vacancy,
+} from "@/lib/vacancies";
+import styles from "./company-vacancies.module.css";
+
+const failure = "Vakances neizdevās ielādēt.";
+const firstRows = 8;
+
+function Row({ item }: { item: Vacancy }) {
+  const salary = vacancySalary(item);
+  const terms = vacancyTerms(item);
+  return (
+    <li className={styles.row}>
+      <div className={styles.main}>
+        <h3>
+          {item.url ? (
+            <a href={item.url} target="_blank" rel="noreferrer">
+              {item.title}
+              <ArrowUpRight size={12} aria-hidden="true" />
+            </a>
+          ) : (
+            item.title
+          )}
+        </h3>
+        <p className={styles.meta}>
+          {[item.location, terms].filter(Boolean).join(" · ")}
+        </p>
+      </div>
+      <div className={styles.side}>
+        <strong>{salary || "Alga nav norādīta"}</strong>
+        <span>
+          {item.valid_until && <>līdz {date(item.valid_until)}</>}
+          {item.posted_on && item.valid_until && " · "}
+          {item.posted_on && <>izsludināta {date(item.posted_on)}</>}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** Open vacancies of this employer and the open count at each month's last import. */
+export default function CompanyVacancies({ company }: { company: string }) {
+  const [data, setData] = useState<Result | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    const abort = new AbortController();
+    setBusy(true);
+    setError("");
+    fetch(`/api/v1/companies/${company}/vacancies`, { signal: abort.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error(failure);
+        return response.json() as Promise<Result>;
+      })
+      .then((result) => {
+        if (!abort.signal.aborted) setData(result);
+      })
+      .catch(() => {
+        if (!abort.signal.aborted) setError(failure);
+      })
+      .finally(() => {
+        if (!abort.signal.aborted) setBusy(false);
+      });
+    return () => abort.abort();
+  }, [company, attempt]);
+
+  const items = data?.items || [];
+  const shown = all ? items : items.slice(0, firstRows);
+  const span = salarySpan(items);
+  const source = data?.sources[0];
+  const chart = (data?.history || []).map((point) => ({
+    ...point,
+    label: monthLabel(point.month),
+  }));
+  return (
+    <section
+      className={styles.vacancies}
+      aria-labelledby="vacancies-title"
+      aria-busy={busy}
+    >
+      <div className="section-title">
+        <h2 id="vacancies-title">Vakances</h2>
+        {data?.available && (
+          <span>
+            {number(data.open_count)}{" "}
+            {plural(data.open_count, "atvērta vakance", "atvērtas vakances")}
+            {span && <> · alga {span}</>}
+          </span>
+        )}
+      </div>
+      {busy && !data && (
+        <p role="status" className="empty-inline">
+          Ielādējam vakances…
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="empty-inline">
+          {error}{" "}
+          <button
+            className="text-action"
+            onClick={() => setAttempt((n) => n + 1)}
+          >
+            Mēģināt vēlreiz
+          </button>
+        </p>
+      )}
+      {data && !data.available && (
+        <p className="empty-inline">Vakanču dati vēl nav importēti.</p>
+      )}
+      {data?.available && (
+        <>
+          {items.length ? (
+            <ul className={styles.list}>
+              {shown.map((item) => (
+                <Row key={item.id} item={item} />
+              ))}
+            </ul>
+          ) : (
+            <p className="empty-inline">
+              NVA datos šim uzņēmumam šobrīd atvērtu vakanču nav.
+            </p>
+          )}
+          {items.length > firstRows && (
+            <button className="text-action" onClick={() => setAll(!all)}>
+              {all
+                ? "Rādīt mazāk"
+                : `Rādīt visas ${number(data.open_count)} vakances`}
+            </button>
+          )}
+          {hasTrend(data.history) && (
+            <figure className={styles.trend}>
+              <figcaption>Atvērto vakanču skaits pa mēnešiem</figcaption>
+              <div
+                className={styles.plot}
+                role="img"
+                aria-label={`Atvērto vakanču skaits pa mēnešiem: ${chart
+                  .map((point) => `${point.label} ${point.open_vacancies}`)
+                  .join(", ")}`}
+              >
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={chart}
+                    margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
+                  >
+                    <CartesianGrid vertical={false} stroke="#e9eeeb" />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={16}
+                      tick={{ fontSize: 11, fill: "#78817c" }}
+                    />
+                    <YAxis
+                      width={32}
+                      allowDecimals={false}
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fontSize: 11, fill: "#78817c" }}
+                    />
+                    <Tooltip
+                      isAnimationActive={false}
+                      cursor={{ fill: "#f1f4f2" }}
+                      formatter={(value) => [value, "Atvērtas vakances"]}
+                      labelFormatter={(label) => String(label)}
+                    />
+                    <Bar
+                      dataKey="open_vacancies"
+                      fill="#1d6653"
+                      maxBarSize={28}
+                      isAnimationActive={false}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+              <p className={styles.note}>
+                Vakanču skaits pēdējā datu kopijā katrā mēnesī.
+              </p>
+            </figure>
+          )}
+          <details className="registry-source">
+            <summary>Par datiem</summary>
+            {data.notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+            {source && (
+              <p>
+                <a href={source.dataset_url} target="_blank" rel="noreferrer">
+                  {source.title}
+                </a>{" "}
+                · {source.publisher} · {source.licence_id} · kopija iegūta{" "}
+                {date(source.acquired_at)}
+              </p>
+            )}
+          </details>
+        </>
+      )}
+    </section>
+  );
+}

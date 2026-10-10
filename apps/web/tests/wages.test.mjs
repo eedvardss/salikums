@@ -8,6 +8,8 @@ import {
   wageChangeAmount,
   wageUnavailable,
   wageChartPoints,
+  wageNetRuleLines,
+  wageNetValue,
 } from "../lib/wages.ts";
 
 const point = (period = "2026-Q2", extra = {}) => ({
@@ -186,4 +188,31 @@ test("annual and quarterly histories remain distinct with annual gaps", () => {
     ["2026-Q1"],
   );
   assert.deepEqual(wageChartPoints([], "quarter"), []);
+});
+
+test("net estimate is shown only with an estimated gross and lists the year's rules", () => {
+  const rules = {
+    employee_insurance_rate: 0.105,
+    contribution_ceiling_eur: 105300,
+    non_taxable_minimum_eur: 510,
+    income_tax_brackets: [
+      { up_to_eur: 105300, rate: 0.255 },
+      { up_to_eur: null, rate: 0.33 },
+    ],
+    differentiated_minimum_applied: false,
+    assumptions: [],
+    source_url: "https://www.vid.gov.lv/",
+  };
+  const estimated = point("2025", {
+    estimated_monthly_net_eur: 1090.87,
+    net_rules: rules,
+  });
+  assert.match(wageNetValue(estimated), /^≈ 1\s?091 €\/mēn\.$/);
+  assert.equal(wageNetValue(point("2025", { status: "small_group" })), "—");
+  assert.equal(wageNetValue(point("2025")), "—");
+  assert.equal(wageNetValue(null), "—");
+  const lines = wageNetRuleLines(rules);
+  assert.match(lines[0], /10,5%/);
+  assert.match(lines[1], /510 €/);
+  assert.match(lines[2], /25,5% līdz .*105.*300 €, 33% virs .*105.*300 €/);
 });

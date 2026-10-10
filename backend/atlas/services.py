@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy import text
 
-from . import construction_activity, register_facts
+from . import construction_activity, register_facts, vacancies
 from .db import engine
 from .domain import (
     clean,
@@ -329,6 +329,7 @@ def get_company(registration_number):
         licences_held = licence_count(conn, registration_number)
         ip_rights_held = rights_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
+        open_vacancies = vacancies.open_count(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
         procurement_counts = procurement_overview(conn, registration_number)
         construction = construction_activity.overview(conn, registration_number)
@@ -368,6 +369,7 @@ def get_company(registration_number):
         "licence_count": licences_held,
         "ip_rights_count": ip_rights_held,
         "register_facts": official_records,
+        "vacancy_count": open_vacancies,
         "sanctions_lists": sanctions_lists,
         "procurement_activity": procurement_counts,
         "construction_register": construction,

@@ -162,6 +162,9 @@ class WagePoint(BaseModel):
     period_end: str
     months: Literal[3, 12]
     estimated_monthly_gross_eur: float | None
+    # Approximate net of the same estimate under that year's rules; None without an estimate.
+    estimated_monthly_net_eur: float | None = None
+    net_rules: dict | None = None
     status: Literal[
         'estimated',
         'small_group',
@@ -236,6 +239,8 @@ class CompanyOverview(BaseModel):
     ip_rights_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
+    # Currently open NVA vacancies under this exact number; None: not imported.
+    vacancy_count: int | None = None
     # True when official sanctions lists are imported (see /companies/{id}/sanctions).
     sanctions_lists: bool = False
     # Open tenders as buyer, bid procurements and lots with offer counts; None: not imported.

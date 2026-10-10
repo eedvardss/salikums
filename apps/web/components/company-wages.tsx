@@ -20,6 +20,8 @@ import {
   wagePeriod,
   wageUnavailable,
   minimumEmployees,
+  wageNetRuleLines,
+  wageNetValue,
   wageValue,
   type WageChartPoint,
   type WagePoint,
@@ -70,7 +72,7 @@ export function CompanyWageMetric({
       onClick={onSelect}
       title={
         (available
-          ? `${wagePeriod(point.period)} · ${wageValue(point)}${changeDescription && point.change_from ? ` · ${changeDescription} pret ${wagePeriod(point.change_from)}` : ""}`
+          ? `${wagePeriod(point.period)} · ${wageValue(point)}${point.estimated_monthly_net_eur != null ? ` (neto, aptuveni ${wageNetValue(point)})` : ""}${changeDescription && point.change_from ? ` · ${changeDescription} pret ${wagePeriod(point.change_from)}` : ""}`
           : wageUnavailable(point)) +
         (minWage ? ` · ${minWageNote(minWage)}` : "")
       }
@@ -90,6 +92,11 @@ export function CompanyWageMetric({
           </span>
         )}
       </span>
+      {available && point.estimated_monthly_net_eur != null && (
+        <span className="company-wage-net">
+          neto, aptuveni ≈ {number(point.estimated_monthly_net_eur)} €
+        </span>
+      )}
     </button>
   );
 }
@@ -100,6 +107,9 @@ function WageTooltip({ point }: { point: WagePoint }) {
     <div className="financial-tooltip company-wage-tooltip">
       <span>{wagePeriod(point.period)} · VID</span>
       <strong>{wageValue(point)}</strong>
+      {point.estimated_monthly_net_eur != null && (
+        <span>neto, aptuveni {wageNetValue(point)}</span>
+      )}
       {change && point.change_from && (
         <span>
           {change} pret {wagePeriod(point.change_from)}
@@ -138,6 +148,16 @@ export default function CompanyWages({
     year == null ? rows[0] || null : wageForYear(wages, year, kind);
   const change = changeText(newest);
   const source = newest || rows[0] || wages.latest;
+  // One rule line per tax year shown, newest first: periods of different years differ.
+  const ruleYears = [
+    ...new Map(
+      rows.flatMap((point) =>
+        point.net_rules ? [[point.year, point.net_rules] as const] : [],
+      ),
+    ),
+  ]
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 4);
   return (
     <section
       className="company-wages"
@@ -278,6 +298,7 @@ export default function CompanyWages({
                   <tr>
                     <th>VID periods</th>
                     <th>Bruto, €/mēn.</th>
+                    <th>Neto, aptuveni</th>
                     <th>Izmaiņa</th>
                     <th>VID darbinieki</th>
                   </tr>
@@ -294,6 +315,12 @@ export default function CompanyWages({
                             {unavailableLabel(point)}
                           </span>
                         )}
+                      </td>
+                      <td>
+                        {point.status === "estimated" &&
+                        point.estimated_monthly_net_eur != null
+                          ? `≈ ${number(point.estimated_monthly_net_eur)}`
+                          : "—"}
                       </td>
                       <td
                         title={
@@ -312,12 +339,47 @@ export default function CompanyWages({
             </div>
           </details>
         )}
+        {ruleYears.length > 0 && (
+          <details className="company-wage-details">
+            <summary>Kā aprēķināts neto</summary>
+            <div className="company-wage-method">
+              <p>
+                Neto, aptuveni: vidējā bruto alga mīnus darbinieka sociālās
+                iemaksas un iedzīvotāju ienākuma nodoklis pēc attiecīgā gada
+                noteikumiem.
+              </p>
+              <ul>
+                {ruleYears.map(([year, rules]) => (
+                  <li key={year}>
+                    <strong>{year}. gads:</strong>{" "}
+                    {wageNetRuleLines(rules).join(" ")}
+                    {rules.differentiated_minimum_applied &&
+                      " Darba devēji augstākai algai piemēroja mazāku (diferencēto) minimumu, tāpēc neto šim gadam var būt pārvērtēts."}
+                  </li>
+                ))}
+                {ruleYears[0][1].assumptions.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="company-wage-source">
+                <a
+                  href={ruleYears[0][1].source_url}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  VID: IIN izmaiņas ↗
+                </a>
+              </p>
+            </div>
+          </details>
+        )}
         <details className="company-wage-details">
           <summary>Aprēķins un avots</summary>
           <div className="company-wage-method">
             <p>
               Aplēse no samaksātajām sociālajām iemaksām; tā nav uzņēmuma
-              deklarētā vidējā alga vai neto alga.
+              deklarētā vidējā alga. Neto ir aptuvens aprēķins no šīs bruto
+              aplēses.
             </p>
             <p>
               VSAOI ÷ kopējā standarta likme ÷ tā paša VID perioda vidējais
@@ -339,7 +401,8 @@ export default function CompanyWages({
               Maksājumu kavējumi, parādi, korekcijas, atšķirīgas iemaksu likmes
               un nepilns darba laiks var ietekmēt rezultātu. Izmaiņa nenozīmē,
               ka katra darbinieka alga ir mainījusies. Trūkstoši periodi netiek
-              savienoti; aplēses ar mazāk par 3 darbiniekiem nerādām.
+              savienoti; aplēses ar mazāk par{" "}
+              {source ? minimumEmployees(source) : 3} darbiniekiem nerādām.
             </p>
             {source && (
               <p className="company-wage-source">

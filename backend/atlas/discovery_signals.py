@@ -95,6 +95,12 @@ REGISTER_FLAGS = {
         '''EXISTS (SELECT 1 FROM licences l WHERE l.holder_country='LV'
         AND l.holder_identifier=c.registration_number AND l.source_key='vid:excise' AND l.status='active')''',
     ),
+    'open_vacancies': (
+        'Ir atvērtas vakances',
+        'vacancies',
+        '''EXISTS (SELECT 1 FROM vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
+        AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date))''',
+    ),
 }
 
 

@@ -1,5 +1,17 @@
 import { number } from "./format.ts";
 
+/** The tax year's employee-side rules behind the net estimate. */
+export type WageNetRules = {
+  employee_insurance_rate: number;
+  contribution_ceiling_eur: number;
+  non_taxable_minimum_eur: number;
+  income_tax_brackets: { up_to_eur: number | null; rate: number }[];
+  /** Employers applied a lower, income-dependent minimum to higher pay that year. */
+  differentiated_minimum_applied: boolean;
+  assumptions: string[];
+  source_url: string;
+};
+
 export type WagePoint = {
   period: string;
   period_kind: "quarter" | "annual";
@@ -9,6 +21,9 @@ export type WagePoint = {
   period_end: string;
   months: 3 | 12;
   estimated_monthly_gross_eur: number | null;
+  /** Approximate net of the same estimate; null without an estimate. */
+  estimated_monthly_net_eur?: number | null;
+  net_rules?: WageNetRules | null;
   status:
     | "estimated"
     | "small_group"
@@ -75,6 +90,37 @@ export function wageValue(point: WagePoint | null | undefined): string {
     point.estimated_monthly_gross_eur != null
     ? `≈ ${number(point.estimated_monthly_gross_eur)} €/mēn.`
     : "—";
+}
+
+/** "≈ 1 091 €/mēn." for the approximate net, or an em dash. */
+export function wageNetValue(point: WagePoint | null | undefined): string {
+  return point?.status === "estimated" &&
+    point.estimated_monthly_net_eur != null
+    ? `≈ ${number(point.estimated_monthly_net_eur)} €/mēn.`
+    : "—";
+}
+
+const percent = (rate: number) => `${number(rate * 100, 1)}%`;
+
+/** The point's year rules in plain language, one line each ("Kā aprēķināts"). */
+export function wageNetRuleLines(rules: WageNetRules): string[] {
+  const brackets = rules.income_tax_brackets
+    .map((bracket, index, all) => {
+      const from = index ? all[index - 1].up_to_eur : null;
+      const range =
+        bracket.up_to_eur == null
+          ? `virs ${number(from)} €`
+          : from == null
+            ? `līdz ${number(bracket.up_to_eur)} €`
+            : `${number(from)}–${number(bracket.up_to_eur)} €`;
+      return `${percent(bracket.rate)} ${range}`;
+    })
+    .join(", ");
+  return [
+    `Darbinieka sociālās iemaksas ${percent(rules.employee_insurance_rate)} (līdz ${number(rules.contribution_ceiling_eur)} € gadā).`,
+    `Neapliekamais minimums ${number(rules.non_taxable_minimum_eur)} € mēnesī.`,
+    `Iedzīvotāju ienākuma nodoklis gada apliekamajam ienākumam: ${brackets}.`,
+  ];
 }
 
 export function wageChange(point: WagePoint | null | undefined): string {
