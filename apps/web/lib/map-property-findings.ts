@@ -15,6 +15,7 @@ import {
   capitalise,
   type Severity,
 } from "./encumbrance-explanations.ts";
+import { plural } from "./format.ts";
 import { formatDate } from "./map-format.ts";
 import type { PropertyRisks, RiskPart, RiskRow } from "./map-property-risks.ts";
 import type { Check, CheckItem } from "./place-signals.ts";
@@ -805,17 +806,16 @@ export function buildFindings(input: FindingsInput): Findings {
   };
 }
 
-/** "Pārbaudīts bez atzīmēm: … · nav datu: …". */
+/** "10 pārbaudes bez atzīmēm · 1 bez datiem": counts only; the names open below it. */
 export function quietLine(findings: Findings) {
-  const names = (entries: QuietEntry[]) => [
-    ...new Set(entries.map((entry) => entry.label)),
-  ];
+  const count = (entries: QuietEntry[]) =>
+    new Set(entries.map((entry) => entry.label)).size;
+  const clear = count(findings.clear);
   const parts = [
-    findings.clear.length &&
-      `Pārbaudīts bez atzīmēm: ${names(findings.clear).join(", ")}`,
-    findings.nodata.length && `nav datu: ${names(findings.nodata).join(", ")}`,
+    clear && `${clear} ${plural(clear, "pārbaude", "pārbaudes")} bez atzīmēm`,
+    findings.nodata.length && `${count(findings.nodata)} bez datiem`,
     findings.unavailable.length &&
-      `neizdevās pārbaudīt: ${names(findings.unavailable).join(", ")}`,
+      `${count(findings.unavailable)} neizdevās pārbaudīt`,
   ].filter(Boolean);
   return parts.join(" · ");
 }

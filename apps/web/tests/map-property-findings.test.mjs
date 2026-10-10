@@ -301,7 +301,7 @@ test("checks without findings become one quiet line that keeps no-data apart", (
   assert.equal(result.items.length, 1); // only the zone
   assert.equal(
     quietLine(result),
-    "Pārbaudīts bez atzīmēm: kultūras mantojums, troksnis, plūdi, piesārņojums, plānošanas dokumentu apgrūtinājumi · nav datu: degradētas būves · neizdevās pārbaudīt: plānošanas riska teritorijas",
+    "5 pārbaudes bez atzīmēm · 1 bez datiem · 1 neizdevās pārbaudīt",
   );
   assert.equal(result.nodata[0].detail[0].state, "nodata");
 });
