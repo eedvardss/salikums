@@ -265,6 +265,8 @@ a {
 .centrs-details {
   border-top: 1px solid var(--line);
   scroll-margin-top: 16px;
+  /* Tab panels swap in place; the profile keeps the tab bar steady itself. */
+  overflow-anchor: none;
 }
 .centrs-topics {
   display: flex;
