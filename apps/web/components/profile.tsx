@@ -70,6 +70,9 @@ const CompanyIpRights = dynamic(() => import("@/components/company-ip-rights"));
 const CompanyRuralSupport = dynamic(
   () => import("@/components/company-rural-support"),
 );
+const CompanyEnvironment = dynamic(
+  () => import("@/components/company-environment"),
+);
 const CompanyRecords = dynamic(() => import("@/components/company-records"));
 const CompanyVacancies = dynamic(
   () => import("@/components/company-vacancies"),
@@ -895,6 +898,7 @@ export default function CompanyProfile({
               {key === "licences" && <CompanyLicences company={id} />}
               {key === "trademarks" && <CompanyIpRights company={id} />}
               {key === "rural" && <CompanyRuralSupport company={id} />}
+              {key === "environment" && <CompanyEnvironment company={id} />}
               {key === "records" && <CompanyRecords company={id} />}
               {key === "vacancies" && <CompanyVacancies company={id} />}
               {key === "sanctions" && <CompanySanctions company={id} />}
