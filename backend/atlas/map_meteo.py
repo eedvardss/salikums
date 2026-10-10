@@ -26,6 +26,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 from pyproj import Transformer
 
+from .crawler import USER_AGENT
 from .map_cache import encode_snapshot, no_redirect_opener, write_atomic
 from .map_mobility import collection, coordinates, feature, text
 
@@ -65,7 +66,7 @@ def fetch(url):
     parts = urlsplit(url)
     if parts.scheme != "https" or parts.hostname != "data.gov.lv":
         raise ValueError("Unexpected meteo source")
-    request = Request(url, headers={"User-Agent": "Salikums/1.0 public-map"})
+    request = Request(url, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=60) as response:
         raw = response.read(MAX_BYTES + 1)
     if len(raw) > MAX_BYTES:

@@ -25,6 +25,7 @@ from PIL import Image
 from pyproj import Transformer
 
 from .georiga_relief import block_mean, hillshade, shade_rgba
+from .crawler import USER_AGENT
 from .map_cache import file_sha256, no_redirect_opener, staging_file, stream_download, write_atomic
 from .map_relief import HEIGHTS, MAXZOOM, MINZOOM, NODATA, ROOT, TILES, Grid
 from .map_tiles import LATVIA_LNGLAT, country_tiles, tile_bounds
@@ -40,7 +41,7 @@ _TO_LKS = Transformer.from_crs(3857, 3059, always_xy=True)
 
 
 def download(path):
-    request = Request(SOURCE_URL, headers={"User-Agent": "Salikums/1.0 public-map"})
+    request = Request(SOURCE_URL, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=120) as response:
         stream_download(response, path, MAX_ARCHIVE, "Relief archive too large", "Relief download incomplete")
 
