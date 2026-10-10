@@ -76,6 +76,8 @@ export type Profile = {
   funding_count?: number | null;
   /** Licence/register records under this exact number; null: none imported. */
   licence_count?: number | null;
+  /** Patent Office trademarks and designs linked to this company; null: not imported. */
+  ip_rights_count?: number | null;
   /** VID, PTAC, IUB and UR register facts under this exact number. */
   register_facts?: import("./register-facts").RegisterFactsOverview | null;
   /** Official sanctions lists are imported; the tab loads its own screening. */

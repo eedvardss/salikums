@@ -66,6 +66,7 @@ const CompetitorComparison = dynamic(
 );
 const CompanyAddress = dynamic(() => import("@/components/company-address"));
 const CompanyLicences = dynamic(() => import("@/components/company-licences"));
+const CompanyIpRights = dynamic(() => import("@/components/company-ip-rights"));
 const CompanyRecords = dynamic(() => import("@/components/company-records"));
 const CompanySanctions = dynamic(
   () => import("@/components/company-sanctions"),
@@ -886,6 +887,7 @@ export default function CompanyProfile({
               )}
               {key === "address" && <CompanyAddress company={id} />}
               {key === "licences" && <CompanyLicences company={id} />}
+              {key === "trademarks" && <CompanyIpRights company={id} />}
               {key === "records" && <CompanyRecords company={id} />}
               {key === "sanctions" && <CompanySanctions company={id} />}
               {key === "registry" && <RegistryView sections={other} />}
