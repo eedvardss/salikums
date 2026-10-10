@@ -8,6 +8,7 @@ import {
   type MarketKind,
 } from "../lib/map-market";
 import styles from "./map-property-values.module.css";
+import { Disclosure, SourceLine, ui } from "./map-property-ui";
 import { formatDate } from "@/lib/map-format";
 
 const price = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
@@ -72,43 +73,46 @@ export default function MapMarketContext({
   const data = current.data;
   if (current.error)
     return (
-      <p className={styles.error}>
-        Darījumu dati nav pieejami.{" "}
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+      <p className={ui.status}>
+        Darījumu dati apkārtnē nav pieejami.{" "}
+        <button
+          type="button"
+          className={ui.more}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
           Mēģināt vēlreiz
         </button>
       </p>
     );
   if (!data)
     return (
-      <p className={styles.note} role="status">
-        Ielādē darījumu cenas…
+      <p className={ui.status} role="status">
+        Ielādē apkārtnes darījumu cenas…
       </p>
     );
   if (!data.count) return null;
   return (
-    <section className={styles.section} aria-label={names[kind]}>
-      <h2>{names[kind]}</h2>
+    <>
+      <p className={ui.sub3}>{names[kind]}</p>
       {data.statistics && (
         <>
-          <p className={styles.price}>
+          <p className={ui.price}>
             <strong>{price.format(data.statistics.medianPriceM2)}</strong>
             <span>€/m² · mediāna</span>
           </p>
-          <p className={styles.meta}>
+          <p className={ui.note}>
             Vidējie 50% darījumu:{" "}
             {price.format(data.statistics.middleHalfLowM2)}–
             {price.format(data.statistics.middleHalfHighM2)} €/m²
           </p>
         </>
       )}
-      <p className={styles.meta}>
+      <p className={ui.note}>
         {data.limited ? "Vismaz " : ""}
         {data.count} darījumi · {price.format(data.radiusM / 1000)} km · pēdējie
         3 gadi
       </p>
-      <details className={styles.disclosure}>
-        <summary>Skatīt darījumus · {data.count}</summary>
+      <Disclosure lead={false} quiet title={`Skatīt darījumus · ${data.count}`}>
         <ul className={styles.sales}>
           {data.items.map((sale) => (
             <li className={styles.sale} key={sale.id}>
@@ -128,10 +132,13 @@ export default function MapMarketContext({
             Parādīti {data.items.length} jaunākie darījumi no {data.count}.
           </p>
         )}
-      </details>
-      <MapInfoItem title="Darījumi tuvumā · atlase un aprēķins" order={40}>
-        {" "}
-        <p className={styles.note}>
+      </Disclosure>
+      <MapInfoItem
+        title="Darījumi tuvumā · atlase un aprēķins"
+        order={16}
+        anchor="market"
+      >
+        <p className={ui.note}>
           {kind === "house"
             ? "Cena ietver māju un zemi; €/m² pēc ēkas platības."
             : kind === "apartment"
@@ -142,7 +149,7 @@ export default function MapMarketContext({
           Nav šī īpašuma vērtējums.
         </p>
         <p>
-          Periods {formatDate(data.period.from)}–{formatDate(data.period.to)}.{" "}
+          Periods {formatDate(data.period.from)}–{formatDate(data.period.to)}{" "}
           {kind === "house"
             ? "Viena māja un viena zemes vienība darījumā."
             : kind === "land"
@@ -169,15 +176,17 @@ export default function MapMarketContext({
             stāvoklis, platība un pārdošanas apstākļi var būtiski ietekmēt cenu.
           </p>
         )}
-        <p>
-          <a href={data.source.url} target="_blank" rel="noreferrer">
-            VZD · CC BY 4.0
-          </a>
-          {data.source.modifiedAt && (
-            <> · atjaunots {formatDate(data.source.modifiedAt)}</>
-          )}
-        </p>
+        <SourceLine
+          name="VZD · tirgus darījumi"
+          url={data.source.url}
+          licence="CC BY 4.0"
+          publishedDate={
+            data.source.modifiedAt
+              ? formatDate(data.source.modifiedAt)
+              : undefined
+          }
+        />
       </MapInfoItem>
-    </section>
+    </>
   );
 }

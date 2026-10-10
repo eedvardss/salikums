@@ -2,7 +2,8 @@
 import { useEffect, useState } from "react";
 import { formatDate } from "@/lib/map-format";
 import { bisSafeUrl, type ConstructionCases } from "../lib/procurement-extras";
-import base from "./map-property-values.module.css";
+import { MapInfoItem } from "./map-info";
+import { Disclosure, PropertySection, SourceLine, ui } from "./map-property-ui";
 import styles from "./map-property-construction.module.css";
 
 const PAGE = 5;
@@ -47,9 +48,13 @@ export default function MapPropertyConstruction({
   const data = current.data;
   if (current.error)
     return (
-      <p className={base.error}>
+      <p className={ui.status}>
         Būvniecības lietas nav pieejamas.{" "}
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <button
+          type="button"
+          className={ui.more}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
           Mēģināt vēlreiz
         </button>
       </p>
@@ -59,71 +64,90 @@ export default function MapPropertyConstruction({
     (source) => source.key === "bis_cases",
   )?.source_modified_at;
   return (
-    <section className={base.section} aria-label="Būvniecības lietas">
-      <h2>
-        {kind === "building" ? "Būvniecības lietas ēkā" : "Būvniecības lietas"}
-      </h2>
-      <p className={styles.summary}>
-        <strong>{data.count}</strong> {data.count === 1 ? "lieta" : "lietas"}
-        {data.active ? (
-          <span className={styles.live}> · {data.active} notiek</span>
-        ) : null}
-      </p>
-      <ul className={styles.cases}>
-        {data.items.slice(0, shown).map((item) => (
-          <li className={styles.case} key={item.case_number}>
-            <span className={styles.stage} data-active={item.active}>
-              {item.stage}
-            </span>
-            <span className={styles.date}>
-              {item.created_on ? formatDate(item.created_on) : ""}
-            </span>
-            <span className={styles.what}>
-              {item.name || item.application_type || "Būvniecības lieta"}
-              <small>
-                {[item.construction_kind, item.application_type]
-                  .filter(
-                    (part, index, all) => part && all.indexOf(part) === index,
-                  )
-                  .filter((part) => part !== item.name)
-                  .join(" · ")}
-              </small>
-              <small>
-                {item.case_number}
-                {item.authority ? ` · ${item.authority}` : ""}
-              </small>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {shown < data.items.length && (
-        <button
-          type="button"
-          className={base.more}
-          onClick={() => setShown((n) => n + 20)}
-        >
-          Rādīt vēl · {data.items.length - shown}
-        </button>
-      )}
-      {data.count > data.items.length && (
-        <p className={base.note}>
-          Parādītas {data.items.length} jaunākās no {data.count} lietām.
+    <PropertySection
+      title={
+        kind === "building" ? "Būvniecības lietas ēkā" : "Būvniecības lietas"
+      }
+      label="Būvniecības lietas"
+      aside={
+        <>
+          {data.count} {data.count === 1 ? "lieta" : "lietas"}
+          {data.active ? (
+            <span className={styles.live}> · {data.active} notiek</span>
+          ) : null}
+        </>
+      }
+      anchor="construction"
+    >
+      <Disclosure
+        lead={false}
+        quiet
+        open={data.count <= 2}
+        title={`Skatīt lietas · ${data.count}`}
+      >
+        <ul className={styles.cases}>
+          {data.items.slice(0, shown).map((item) => (
+            <li className={styles.case} key={item.case_number}>
+              <span className={styles.stage} data-active={item.active}>
+                {item.stage}
+              </span>
+              <span className={styles.date}>
+                {item.created_on ? formatDate(item.created_on) : ""}
+              </span>
+              <span className={styles.what}>
+                {item.name || item.application_type || "Būvniecības lieta"}
+                <small>
+                  {[item.construction_kind, item.application_type]
+                    .filter(
+                      (part, index, all) => part && all.indexOf(part) === index,
+                    )
+                    .filter((part) => part !== item.name)
+                    .join(" · ")}
+                </small>
+                <small>
+                  {item.case_number}
+                  {item.authority ? ` · ${item.authority}` : ""}
+                </small>
+              </span>
+            </li>
+          ))}
+        </ul>
+        {shown < data.items.length && (
+          <button
+            type="button"
+            className={ui.more}
+            onClick={() => setShown((n) => n + 20)}
+          >
+            Rādīt vēl · {data.items.length - shown}
+          </button>
+        )}
+        {data.count > data.items.length && (
+          <p className={ui.note}>
+            Parādītas {data.items.length} jaunākās no {data.count} lietām.
+          </p>
+        )}
+      </Disclosure>
+      <MapInfoItem
+        title="Būvniecības lietas · BIS atvērtie dati"
+        order={22}
+        anchor="construction"
+      >
+        <SourceLine
+          name="BVKB · Būvniecības lietu saraksts"
+          url="https://data.gov.lv/dati/dataset/bis_jlyakg7hgslonjnwyrwc6w"
+          licence="CC0"
+          publishedDate={modified ? formatDate(modified) : undefined}
+        />
+        <p>
+          <a href={bisSafeUrl(data.bis_url)} target="_blank" rel="noreferrer">
+            Meklēt lietu BIS ↗
+          </a>
         </p>
-      )}
-      <p className={styles.source}>
-        Avots: BVKB ·{" "}
-        <a
-          href="https://data.gov.lv/dati/dataset/bis_jlyakg7hgslonjnwyrwc6w"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Būvniecības lietu saraksts
-        </a>
-        {modified && <>, publicēts {formatDate(modified)}</>} · CC0 ·{" "}
-        <a href={bisSafeUrl(data.bis_url)} target="_blank" rel="noreferrer">
-          Meklēt lietu BIS
-        </a>
-      </p>
-    </section>
+        <p>
+          Būvniecības lietas pēc kadastra apzīmējuma; dati neapliecina pašreiz
+          notiekošus būvdarbus.
+        </p>
+      </MapInfoItem>
+    </PropertySection>
   );
 }

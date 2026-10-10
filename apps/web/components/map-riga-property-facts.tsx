@@ -1,12 +1,18 @@
 "use client";
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   fetchRigaPropertyFacts,
   type RigaPropertyFacts,
 } from "@/lib/map-georiga";
 import { formatDate } from "@/lib/map-format";
 import { MapInfoItem } from "./map-info";
-import styles from "./map-georiga.module.css";
+import {
+  Disclosure,
+  PropertySection,
+  Rows,
+  SourceLine,
+  ui,
+} from "./map-property-ui";
 
 type State = { designation: string; data?: RigaPropertyFacts };
 
@@ -41,58 +47,58 @@ export default function MapRigaPropertyFacts({
   return (
     <>
       {data.groups.map((group) => (
-        <details
+        <PropertySection
           key={group.kind}
-          className={`map-object-section ${styles.facts}`}
+          title={group.label}
+          aside={`${group.items.length}${group.limited ? "+" : ""} ${
+            group.items.length === 1 ? "ieraksts" : "ieraksti"
+          }`}
+          anchor={`riga-${group.kind}`}
         >
-          <summary>
-            {group.label}
-            <small>
-              · {group.items.length}
-              {group.limited ? "+" : ""}{" "}
-              {group.items.length === 1 ? "ieraksts" : "ieraksti"}
-            </small>
-          </summary>
           {group.items.map((item) => (
-            <div key={item.id} className={styles.record}>
-              {group.items.length > 1 && <h4>{item.title}</h4>}
-              <dl>
-                {item.facts.map((fact) => (
-                  <Fragment key={fact.label}>
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
-                  </Fragment>
-                ))}
-              </dl>
-            </div>
+            <Disclosure
+              key={item.id}
+              lead={false}
+              quiet
+              open={group.items.length === 1}
+              title={group.items.length > 1 ? item.title : "Ieraksta dati"}
+            >
+              <Rows
+                rows={item.facts.map((fact) => ({
+                  label: fact.label,
+                  value: fact.value,
+                }))}
+              />
+            </Disclosure>
           ))}
           {group.limited && (
-            <p className="map-caption">
+            <p className={ui.note}>
               Parādīta daļa ierakstu. Pilnu sarakstu skati kartes slānī.
             </p>
           )}
-          <p className="map-caption">
-            Sasaiste pēc precīza kadastra apzīmējuma {designation}.{" "}
-            {group.source.publishedAt &&
-              `Avots atjaunots ${formatDate(group.source.publishedAt, "")}`}
-          </p>
-          <MapInfoItem title={`${group.label} · avots`} order={85}>
-            <p>
-              {group.source.title} · © GEO RĪGA · CC BY 4.0
-              {group.source.fetchedAt && (
-                <>
-                  <br />
-                  Datu kopija: {formatDate(group.source.fetchedAt, "")}
-                </>
-              )}
-            </p>
-            {group.source.url && (
-              <a href={group.source.url} target="_blank" rel="noreferrer">
-                GEO RĪGA datu kopa ↗
-              </a>
-            )}
+          <MapInfoItem
+            title={`${group.label} · avots`}
+            order={28}
+            anchor={`riga-${group.kind}`}
+          >
+            <SourceLine
+              name={`${group.source.title} · © GEO RĪGA`}
+              url={group.source.url}
+              licence="CC BY 4.0"
+              publishedDate={
+                group.source.publishedAt
+                  ? formatDate(group.source.publishedAt, "")
+                  : undefined
+              }
+              note={
+                group.source.fetchedAt
+                  ? `datu kopija ${formatDate(group.source.fetchedAt, "")}`
+                  : undefined
+              }
+            />
+            <p>Sasaiste pēc precīza kadastra apzīmējuma {designation}.</p>
           </MapInfoItem>
-        </details>
+        </PropertySection>
       ))}
     </>
   );

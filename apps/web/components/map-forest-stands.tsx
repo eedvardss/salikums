@@ -10,6 +10,7 @@ import {
   type ForestStand,
 } from "@/lib/map-forest-stands";
 import styles from "./map-forest-stands.module.css";
+import { Disclosure, PropertySection, SourceLine, ui } from "./map-property-ui";
 
 const ha = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 2 });
 const m3 = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
@@ -91,13 +92,12 @@ export default function MapForestStands({ reference }: { reference: string }) {
   const years = data.inventoryYears;
   const stands = all ? data.stands : data.stands.slice(0, SHOWN);
   return (
-    <section className={styles.card} aria-label="Meža dati">
-      <header>
-        <h2>Mežs</h2>
-        <span>
-          {ha.format(summary.forestHa)} ha · ≈ {m3.format(summary.m3Total)} m³
-        </span>
-      </header>
+    <PropertySection
+      title="Mežs"
+      label="Meža dati"
+      aside={`${ha.format(summary.forestHa)} ha · ≈ ${m3.format(summary.m3Total)} m³`}
+      anchor="forest"
+    >
       <div className={styles.shares} role="img" aria-label="Sugu īpatsvars">
         {summary.species.map((s, i) => (
           <i
@@ -114,7 +114,7 @@ export default function MapForestStands({ reference }: { reference: string }) {
           </li>
         ))}
       </ul>
-      <h3>Vecuma klases, ha</h3>
+      <p className={ui.sub3}>Vecuma klases, ha</p>
       <ul className={styles.ages}>
         {summary.ageClasses.map((c) => (
           <li key={c.label}>
@@ -140,15 +140,18 @@ export default function MapForestStands({ reference }: { reference: string }) {
           .
         </p>
       )}
-      <details className={styles.details}>
-        <summary>Nogabali · {data.recordCount}</summary>
-        <ul>
+      <Disclosure lead={false} quiet title={`Nogabali · ${data.recordCount}`}>
+        <ul className={styles.stands}>
           {stands.map((stand) => (
             <Stand key={stand.id} stand={stand} />
           ))}
         </ul>
         {!all && data.stands.length > SHOWN && (
-          <button type="button" onClick={() => setAll(true)}>
+          <button
+            type="button"
+            className={styles.all}
+            onClick={() => setAll(true)}
+          >
             Rādīt visus ({data.stands.length}
             {data.recordCount > data.stands.length
               ? ` no ${data.recordCount}`
@@ -156,12 +159,12 @@ export default function MapForestStands({ reference }: { reference: string }) {
             )
           </button>
         )}
-      </details>
-      <p className={styles.note}>
-        Koksne bieži tiek pārdota atsevišķi no zemes, tāpēc darījumu cenas var
-        neatspoguļot mežaudzes vērtību.
-      </p>
-      <MapInfoItem title="Mežs · avots un aprēķins" order={20}>
+      </Disclosure>
+      <MapInfoItem title="Mežs · avots un aprēķins" order={20} anchor="forest">
+        <p>
+          Koksne bieži tiek pārdota atsevišķi no zemes, tāpēc darījumu cenas var
+          neatspoguļot mežaudzes vērtību.
+        </p>
         <p>
           VMD Meža valsts reģistra nogabali
           {years.length ? `, inventarizācija ${years[0]}.–${years[1]}. g.` : ""}
@@ -184,10 +187,16 @@ export default function MapForestStands({ reference }: { reference: string }) {
           </a>{" "}
           (netiek vērtēta).
         </p>
-        <a href={data.source.url} target="_blank" rel="noreferrer">
-          {data.source.name} · {data.source.licence} ↗
-        </a>
+        <SourceLine
+          name={data.source.name}
+          url={data.source.url}
+          licence={data.source.licence}
+          publishedDate={
+            data.source.updated ? formatDate(data.source.updated) : undefined
+          }
+          dataDate={years.length ? `${years[0]}.–${years[1]}. g.` : undefined}
+        />
       </MapInfoItem>
-    </section>
+    </PropertySection>
   );
 }

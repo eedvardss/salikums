@@ -457,7 +457,12 @@ export async function analysePlace(
   point: PlacePoint,
   signal: AbortSignal,
   onUpdate: (analysis: PlaceAnalysis) => void,
+  /** Run only these checks (by id); the property sidebar skips those other panels cover. */
+  only?: readonly string[],
 ) {
+  const selected = only
+    ? CHECKS.filter((definition) => only.includes(definition.id))
+    : CHECKS;
   const state: PlaceAnalysis = {
     point,
     parcel: null,
@@ -466,8 +471,8 @@ export async function analysePlace(
     checks: [],
     signals: [],
     coverage: coverage([]),
-    // The cadastre job reports twice (facts, then the optional certificate).
-    pending: CHECKS.length + 2,
+    // The cadastre job reports twice (facts, then the optional certificate); a filtered run skips it.
+    pending: selected.length + (only ? 0 : 2),
     finished: false,
   };
   const publish = () => {
@@ -526,8 +531,8 @@ export async function analysePlace(
   };
 
   const jobs: (() => Promise<void>)[] = [
-    cadastre,
-    ...CHECKS.map((definition) => async () => {
+    ...(only ? [] : [cadastre]),
+    ...selected.map((definition) => async () => {
       let result: Result;
       try {
         result = await withRetry(() => definition.run(point, signal), signal);

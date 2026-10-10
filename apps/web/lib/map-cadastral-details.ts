@@ -135,6 +135,30 @@ export function ownerLabel(owners: Owner[]) {
     .map(([status, people]) => `${status}: ${people.join(", ")}`)
     .join(" · ");
 }
+/**
+ * The owner types of the selected object in one line for the header, e.g.
+ * "Īpašnieks: fiziska persona" or "Dzīvokļu īpašnieki: fiziskas personas 8".
+ * The source gives person types only, never names.
+ */
+export function ownerSummary(details: CadastralDetails | undefined) {
+  const o = details?.ownership;
+  if (!o) return "";
+  const lines = [
+    details.kind === "building" && o.building.length
+      ? ownerLabel(o.building)
+      : "",
+    ...(details.kind === "building" && o.building.length
+      ? []
+      : o.properties.map((p) => ownerLabel(p.owners))),
+    ...o.flats.map((group) => {
+      const people = Object.entries(group.persons)
+        .map(([person, count]) => `${personLabel(person, count)} ${count}`)
+        .join(", ");
+      return people ? `Dzīvokļu īpašnieki: ${people}` : "";
+    }),
+  ].filter(Boolean);
+  return [...new Set(lines)].join(" · ");
+}
 export function premisesLabel(count: number) {
   return `${count} ${count % 10 === 1 && count % 100 !== 11 ? "telpa" : "telpas"}`;
 }

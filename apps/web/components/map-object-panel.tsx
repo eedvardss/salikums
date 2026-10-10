@@ -66,7 +66,10 @@ export function MapPlacePanel({
       </button>
       <MapHistoryShortcut onOpen={onOpenHistory} />
       <MapPropertyContext point={place} onSelectionChange={onPropertyChange} />
-      <MapInfoFooter />
+      <MapInfoFooter
+        title="Avoti un aprēķini"
+        hint="Avoti, datumi, licences un oficiālie nosaukumi"
+      />
     </section>
   );
 }
