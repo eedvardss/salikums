@@ -408,36 +408,14 @@ export default function CompanyProfile({
       return stop;
     }
   }, [initialSection]);
-  // After a tab switch keep the tab bar where it was; release the held height once the
-  // new panel is as tall, after 1.5 s, or when the reader scrolls.
+  // After a tab switch keep the tab bar where it was on screen.
   useLayoutEffect(() => {
     const anchor = switchAnchor.current;
     switchAnchor.current = null;
     const nav = topicsRef.current;
-    const details = document.getElementById("details");
-    if (anchor === null || !nav || !details) return;
+    if (anchor === null || !nav) return;
     const delta = nav.getBoundingClientRect().top - anchor;
     if (Math.abs(delta) > 1) window.scrollBy(0, delta);
-    const held = parseFloat(details.style.minHeight) || 0;
-    const panel = document.getElementById(`panel-${topic}`);
-    let done = false;
-    const release = () => {
-      if (done) return;
-      done = true;
-      observer.disconnect();
-      window.clearTimeout(timer);
-      window.removeEventListener("wheel", release);
-      window.removeEventListener("touchstart", release);
-      details.style.minHeight = "";
-    };
-    const observer = new ResizeObserver(() => {
-      if (panel && panel.offsetHeight + nav.offsetHeight >= held) release();
-    });
-    if (panel) observer.observe(panel);
-    const timer = window.setTimeout(release, 1500);
-    window.addEventListener("wheel", release, { passive: true });
-    window.addEventListener("touchstart", release, { passive: true });
-    return release;
   }, [topic]);
   // The tab strip fades at an edge only where more tabs hide, and keeps the chosen tab in view.
   useEffect(() => {
@@ -509,13 +487,8 @@ export default function CompanyProfile({
   ];
   const chooseTopic = (key: string, reveal = false) => {
     const nav = topicsRef.current;
-    const details = document.getElementById("details");
-    if (!reveal && nav && details && key !== topic) {
-      // A new panel often renders short first; hold the page height so the browser
-      // does not clamp the scroll position and throw the reader upwards.
+    if (!reveal && nav && key !== topic)
       switchAnchor.current = nav.getBoundingClientRect().top;
-      details.style.minHeight = `${details.offsetHeight}px`;
-    }
     setTopic(key);
     visit(key);
     const url = new URL(window.location.href);
