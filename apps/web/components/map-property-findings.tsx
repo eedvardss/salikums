@@ -1,4 +1,22 @@
 "use client";
+import {
+  Droplets,
+  Factory,
+  Flame,
+  HardHat,
+  Landmark,
+  ListChecks,
+  Map as MapIcon,
+  Plane,
+  RadioTower,
+  Route,
+  TrainFront,
+  Trees,
+  Volume2,
+  Waves,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
 import { MapInfoItem } from "./map-info";
 import { formatDate } from "@/lib/map-format";
 import {
@@ -83,10 +101,50 @@ function FindingDetail({ finding }: { finding: Finding }) {
   );
 }
 
+/** Category icons, matched on the official names first and the plain sentence second. */
+const ICONS: [RegExp, LucideIcon][] = [
+  [/kultūr|pieminek|unesco|mantojum/i, Landmark],
+  [/aviāc|lidost|lidlauk|gaisa kuģ|radionavig|radiolokāc/i, Plane],
+  [/troksn|trokšņ/i, Volume2],
+  [/plūd|applūst|ūdensteces|krast|virszemes ūdens|ūdensobjekt/i, Waves],
+  [/piesārņ|degradēt/i, Factory],
+  [/elektr|transformator/i, Zap],
+  [/gāz|naft|siltumapgād|siltumtīkl/i, Flame],
+  [/ūdensvad|kanalizāc|meliorāc|drenāž|ūdensapgād/i, Droplets],
+  [/sakaru|elektronisko sakaru/i, RadioTower],
+  [/dzelzceļ/i, TrainFront],
+  [/ceļ|iela|sarkanās līnij|servitūt|brauktuv/i, Route],
+  [/mež|dabas|natura|mikroliegum|aizsargājam|biotop|koku/i, Trees],
+  [/būvniecības lieta|būvatļauj|jaunbūv|pārbūv|nojaukšan|patvaļīg/i, HardHat],
+  [/plānoj|zonēj|izmantošan|tin\b|apbūv|teritorij/i, MapIcon],
+];
+
+function findingIcon(finding: Finding): LucideIcon | undefined {
+  const text = [...finding.official, finding.title].join(" ");
+  return ICONS.find(([pattern]) => pattern.test(text))?.[1];
+}
+
+/** "Name — what it means": the name leads, the explanation is the muted second line. */
+function splitTitle(title: string) {
+  const at = title.indexOf(" — ");
+  return at > 0
+    ? { name: title.slice(0, at), meaning: title.slice(at + 3) }
+    : { name: title, meaning: "" };
+}
+
+const SHOWN = 4;
+
 function FindingRow({ finding }: { finding: Finding }) {
+  const { name, meaning } = splitTitle(finding.title);
   return (
     <Disclosure
-      title={finding.title}
+      title={name}
+      hint={
+        meaning
+          ? meaning.charAt(0).toLocaleUpperCase("lv") + meaning.slice(1)
+          : undefined
+      }
+      icon={findingIcon(finding)}
       severity={finding.severity}
       value={
         finding.parts.length ? (
@@ -233,13 +291,24 @@ export default function MapPropertyFindings({
   );
   return (
     <PropertySection
+      icon={ListChecks}
       title="Svarīgākais"
       aside={items.length ? marks(items.length) : undefined}
-      anchor="findings"
     >
-      {items.map((finding) => (
+      {items.slice(0, SHOWN).map((finding) => (
         <FindingRow key={finding.id} finding={finding} />
       ))}
+      {items.length > SHOWN && (
+        <Disclosure
+          quiet
+          lead={false}
+          title={`Vēl ${marks(items.length - SHOWN)}`}
+        >
+          {items.slice(SHOWN).map((finding) => (
+            <FindingRow key={finding.id} finding={finding} />
+          ))}
+        </Disclosure>
+      )}
       {!items.length && !checking && !riskError && (
         <p className={ui.status}>
           Reģistros šim objektam nav atrastu apgrūtinājumu vai riska atzīmju.

@@ -1,4 +1,5 @@
 "use client";
+import { Building2, LandPlot } from "lucide-react";
 import type { ReactNode } from "react";
 import { MapInfoItem } from "./map-info";
 import {
@@ -153,8 +154,8 @@ export default function MapCadastralDetails({
   const date = details?.sources.find((s) => s.preparedAt)?.preparedAt;
   return (
     <PropertySection
+      icon={isBuilding ? Building2 : LandPlot}
       title={isBuilding ? "Ēkas dati" : "Zemes dati"}
-      anchor="cadastre"
     >
       {state.loading && (
         <p className={ui.status} role="status">

@@ -1,4 +1,5 @@
 "use client";
+import { Coins } from "lucide-react";
 import { MapInfoItem } from "./map-info";
 import { formatDate } from "@/lib/map-format";
 import {
@@ -11,6 +12,7 @@ import {
   PropertySection,
   Rows,
   SourceLine,
+  Stats,
   ui,
 } from "./map-property-ui";
 
@@ -22,6 +24,7 @@ const euros = new Intl.NumberFormat("lv-LV", {
   maximumFractionDigits: 0,
 });
 const KIND = { fisc: "Fiskālā", univ: "Universālā" } as const;
+const whole = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
 
 /** Compact tax lines: one number when everyone pays the same, two otherwise. */
 function taxLines(tax: NonNullable<CadastralDetails["tax"]>) {
@@ -73,12 +76,12 @@ export default function MapPropertyValue({
   if (!values.length && !others.length && !lines.length && !reason) return null;
   const preparedAt = profile?.sources.find((s) => s.preparedAt)?.preparedAt;
   return (
-    <PropertySection title="Vērtība" anchor="value">
-      <Rows
-        rows={values.map((value) => ({
-          label: `${KIND[value.kind]} kadastrālā vērtība`,
-          value: euros.format(value.amount),
-          strong: value.kind === "fisc",
+    <PropertySection title="Kadastrālā vērtība" icon={Coins}>
+      <Stats
+        items={values.map((value) => ({
+          label: KIND[value.kind],
+          value: whole.format(value.amount),
+          unit: "€",
         }))}
       />
       {others.length > 0 && composition && (

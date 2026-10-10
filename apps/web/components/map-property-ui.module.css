@@ -1,24 +1,34 @@
 /*
- * One pattern for every section of the property sidebar: a quiet heading with an
- * "avots ↓" link, plain label/value rows, and disclosure rows that look like the rows
- * of the layers panel (same type sizes, hover tint and chevron).
+ * One pattern for every section of the property sidebar, in three tiers:
+ *   1. key numbers (Stats): large, dark, tabular;
+ *   2. section headings and row text: 14px, ink;
+ *   3. labels, hints and metadata: 12px or less, muted but >= 4.5:1 on white.
+ * Colour carries meaning only: amber for real restrictions, green for links.
+ * Sections are separated by space and a hairline, not by cards.
  * Scoped above the map's generic heading, paragraph and disclosure styles.
  */
 :global(:root .map-page) .section {
-  margin: 26px 0 0;
+  margin: 22px 0 0;
+  padding-top: 18px;
+  border-top: 1px solid #ecebe5;
   color: #302f29;
   min-width: 0;
 }
 :global(:root .map-page) .head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 4px 12px;
-  margin: 0 0 6px;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0 0 10px;
+}
+:global(:root .map-page) .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #5f6d61;
 }
 :global(:root .map-page) .head h2 {
   margin: 0;
-  color: #30382f;
+  color: #222820;
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
@@ -27,27 +37,55 @@
 :global(:root .map-page) .aside {
   flex: 1;
   min-width: 0;
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   line-height: 1.4;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
-:global(:root .map-page) .source {
-  flex: none;
-  padding: 2px 0;
-  border: 0;
-  background: transparent;
-  color: #8a8274;
+
+/* Key numbers: the top tier of a section */
+:global(:root .map-page) .stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 12px 16px;
+  margin: 0 0 12px;
+}
+:global(:root .map-page) .stats > div {
+  min-width: 0;
+}
+:global(:root .map-page) .stats dt {
+  margin: 0 0 2px;
+  color: #6c685f;
+  font-size: 12px;
+  line-height: 1.4;
+}
+:global(:root .map-page) .stats dd {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+:global(:root .map-page) .stats strong {
+  color: #1f231f;
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+:global(:root .map-page) .stats dd > span {
+  color: #6c685f;
+  font-size: 12px;
+}
+:global(:root .map-page) .stats .hint {
+  display: block;
+  margin-top: 2px;
+  color: #746f65;
   font-size: 11px;
   line-height: 1.4;
-  text-decoration: none;
-  cursor: pointer;
-}
-:global(:root .map-page) .source:hover {
-  color: #302f29;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  white-space: normal;
 }
 
 /* Label / value rows */
@@ -88,7 +126,7 @@
 }
 :global(:root .map-page) .rows .sub dt {
   padding-left: 12px;
-  color: #79766d;
+  color: #6c685f;
 }
 :global(:root .map-page) .rows .wide {
   grid-template-columns: minmax(0, 1fr);
@@ -98,7 +136,7 @@
 }
 :global(:root .map-page) .rows small {
   display: block;
-  color: #8a8274;
+  color: #746f65;
   font-size: 11px;
   line-height: 1.4;
 }
@@ -175,7 +213,7 @@
   overflow-wrap: anywhere;
 }
 :global(:root .map-page) .text small {
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   line-height: 1.4;
 }
@@ -189,7 +227,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  color: #8a8274;
+  color: #746f65;
   transition: transform 160ms ease;
 }
 :global(:root .map-page) .row[open] > summary > .chevron {
@@ -230,7 +268,7 @@
 }
 :global(:root .map-page) .detail dt {
   margin: 0 0 1px;
-  color: #79766d;
+  color: #6c685f;
   font-size: 11px;
   line-height: 1.4;
 }
@@ -279,7 +317,7 @@
 }
 :global(:root .map-page) .note {
   margin: 8px 0 0;
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -298,7 +336,7 @@
 }
 :global(:root .map-page) .status {
   margin: 8px 0 0;
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   line-height: 1.5;
 }
@@ -328,7 +366,7 @@
   min-width: 0;
 }
 :global(:root .map-page) .idrow > span {
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
 }
 :global(:root .map-page) .idrow > strong {
@@ -347,7 +385,7 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #8a8274;
+  color: #746f65;
   cursor: pointer;
   transition: background 140ms ease;
 }
@@ -366,7 +404,7 @@
 }
 :global(:root .map-page) .grid dt {
   margin: 0 0 2px;
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   line-height: 1.4;
 }
@@ -398,7 +436,7 @@
 :global(:root .map-page) .grid dd small {
   display: block;
   margin-top: 1px;
-  color: #8a8274;
+  color: #746f65;
   font-size: 11px;
 }
 
@@ -417,12 +455,12 @@
   font-variant-numeric: tabular-nums;
 }
 :global(:root .map-page) .price span {
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
 }
 :global(:root .map-page) .sub3 {
   margin: 14px 0 2px;
-  color: #79766d;
+  color: #6c685f;
   font-size: 12px;
   font-weight: 500;
 }

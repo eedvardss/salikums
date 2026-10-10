@@ -1,4 +1,5 @@
 "use client";
+import { Landmark } from "lucide-react";
 import { useEffect, useState } from "react";
 import {
   fetchRigaPropertyFacts,
@@ -48,12 +49,12 @@ export default function MapRigaPropertyFacts({
     <>
       {data.groups.map((group) => (
         <PropertySection
+          icon={Landmark}
           key={group.kind}
           title={group.label}
           aside={`${group.items.length}${group.limited ? "+" : ""} ${
             group.items.length === 1 ? "ieraksts" : "ieraksti"
           }`}
-          anchor={`riga-${group.kind}`}
         >
           {group.items.map((item) => (
             <Disclosure

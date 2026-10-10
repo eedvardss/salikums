@@ -1,4 +1,5 @@
 "use client";
+import { HardHat } from "lucide-react";
 import { useEffect, useState } from "react";
 import { formatDate } from "@/lib/map-format";
 import { bisSafeUrl, type ConstructionCases } from "../lib/procurement-extras";
@@ -65,6 +66,7 @@ export default function MapPropertyConstruction({
   )?.source_modified_at;
   return (
     <PropertySection
+      icon={HardHat}
       title={
         kind === "building" ? "Būvniecības lietas ēkā" : "Būvniecības lietas"
       }
@@ -77,7 +79,6 @@ export default function MapPropertyConstruction({
           ) : null}
         </>
       }
-      anchor="construction"
     >
       <Disclosure
         lead={false}

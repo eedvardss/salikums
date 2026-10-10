@@ -1,65 +1,80 @@
+/*
+ * Sale rows: what and price on the first line, date and €/m² muted on the second.
+ * Parties, shares and bundle notes open in place; the row hovers like a layers-panel row.
+ */
 .filter {
-  margin: 12px 0 2px;
+  margin: 4px 0 6px;
 }
 .deals {
   list-style: none;
   padding: 0;
-  margin: 12px 0 0;
+  margin: 0;
   display: grid;
-  gap: 14px;
+}
+.deals > li + li {
+  border-top: 1px solid #f0eee8;
+}
+.row {
+  margin: 0;
+  border-radius: 10px;
 }
 .deal {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 2px 10px;
-  font-size: 13px;
-  line-height: 1.45;
-  min-width: 0;
+  gap: 1px 12px;
+  padding: 9px 8px;
+  margin: 0 -8px;
+  border-radius: 10px;
+  list-style: none;
+  cursor: pointer;
+  transition: background 140ms ease;
 }
-.date {
-  color: #77746b;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
+.deal::-webkit-details-marker {
+  display: none;
 }
-.amount {
-  grid-row: span 2;
-  align-self: start;
-  white-space: nowrap;
-  text-align: right;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
+.deal::marker {
+  content: "";
+}
+.deal:hover,
+.row[open] > .deal {
+  background: #f5f3ef;
+}
+.deal:focus-visible {
+  outline: 2px solid #426a59;
+  outline-offset: -2px;
 }
 .what {
-  font-weight: 600;
+  min-width: 0;
+  color: #302f29;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 500;
   overflow-wrap: anywhere;
 }
-.what small {
+.core {
+  color: #6c685f;
   font-weight: 400;
-  color: #77746b;
-  font-size: 12px;
 }
-.facts,
-.parties {
-  grid-column: 1 / -1;
-  font-size: 11px;
-  color: #8a867b;
-  overflow-wrap: anywhere;
-}
-.facts b {
+.amount {
+  justify-self: end;
+  color: #1f231f;
+  font-size: 14px;
+  line-height: 1.4;
   font-weight: 600;
-  color: #6f6c63;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
-.parties {
-  color: #6f6c63;
+.meta,
+.unit {
+  color: #6c685f;
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
-.source {
-  margin: 12px 0 0;
-  font-size: 11px;
-  line-height: 1.5;
-  color: #8a867b;
+.unit {
+  justify-self: end;
+  white-space: nowrap;
 }
-.source a {
-  color: inherit;
-  text-decoration: underline;
-  text-underline-offset: 3px;
+.more {
+  padding: 6px 8px 12px;
 }

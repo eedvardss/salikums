@@ -204,13 +204,18 @@ export function partyLabel(value: DealParty | null) {
   return [value.type, ...kinds].filter(Boolean).join(" · ") || "nav norādīts";
 }
 
-/** Compact object facts: area, €/m², rooms, floor, ownership share, land share. */
-export function objectFacts(item: DealObject, priceM2?: number | null) {
+/** The facts a row leads with: area, rooms, floor. */
+export function objectCore(item: DealObject) {
   const facts: string[] = [];
   if (item.areaM2) facts.push(`${area.format(item.areaM2)} m²`);
-  if (priceM2) facts.push(`${whole.format(priceM2)} €/m²`);
   if (item.rooms) facts.push(`${item.rooms} ist.`);
   if (item.floor) facts.push(`${item.floor}. stāvs`);
+  return facts.join(" · ");
+}
+
+/** The secondary facts kept for the expanded row: building floors, ownership and land share. */
+export function objectExtra(item: DealObject) {
+  const facts: string[] = [];
   if (item.floors) facts.push(`${item.floors} st. ēka`);
   if (item.share) facts.push(`daļa ${item.share}`);
   if (item.land?.share || item.land?.areaM2)
@@ -224,3 +229,6 @@ export function objectFacts(item: DealObject, priceM2?: number | null) {
     );
   return facts.join(" · ");
 }
+
+export const priceM2Text = (value: number | null) =>
+  value ? `${whole.format(value)} €/m²` : "";

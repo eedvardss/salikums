@@ -278,6 +278,11 @@ export default function MapPropertyContext({
           </button>
         </p>
       )}
+      <MapPropertyValue
+        profile={profile.data}
+        details={details.data}
+        reference={p.reference}
+      />
       <MapPropertyFindings
         findings={findings}
         checking={!place.finished || risks.loading || profile.loading}
@@ -287,11 +292,6 @@ export default function MapPropertyContext({
         checks={place.checks}
         encumbranceShown={profile.data?.encumbrances.length ?? 0}
         encumbranceTotal={profile.data?.encumbranceCount ?? 0}
-      />
-      <MapPropertyValue
-        profile={profile.data}
-        details={details.data}
-        reference={p.reference}
       />
       {validReference && (
         <MapPropertyTrade

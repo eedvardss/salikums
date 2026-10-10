@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  objectFacts,
+  objectCore,
+  objectExtra,
   parsePropertyDeals,
   partyLabel,
+  priceM2Text,
 } from "../lib/map-property-deals.ts";
 
 function body(overrides = {}) {
@@ -92,11 +94,10 @@ test("party and object labels are compact and type-only", () => {
   assert.equal(partyLabel(deal.seller), "Fiziskā persona · LR pilsonis");
   assert.equal(partyLabel(deal.buyer), "Fiziskās personas · 2 × ārvalstnieks");
   assert.equal(partyLabel(null), "nav norādīts");
+  assert.equal(objectCore(deal.objects[0]), "51 m² · 2 ist. · 1. stāvs");
+  assert.equal(objectExtra(deal.objects[0]), "zeme 34/297, 96,6 m²");
   assert.equal(
-    objectFacts(deal.objects[0], deal.priceM2),
-    "51 m² · 1686 €/m² · 2 ist. · 1. stāvs · zeme 34/297, 96,6 m²".replace(
-      "1686",
-      new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 }).format(1686),
-    ),
+    priceM2Text(deal.priceM2),
+    `${new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 }).format(1686)} €/m²`,
   );
 });

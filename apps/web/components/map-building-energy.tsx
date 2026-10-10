@@ -1,4 +1,5 @@
 "use client";
+import { Zap } from "lucide-react";
 import { MapInfoItem } from "./map-info";
 
 import { useEffect, useState } from "react";
@@ -150,6 +151,7 @@ export default function MapBuildingEnergy({
   const latest = data?.items[0];
   return (
     <PropertySection
+      icon={Zap}
       title="Energoefektivitāte"
       label="Ēkas energoefektivitāte"
       aside={
@@ -157,7 +159,6 @@ export default function MapBuildingEnergy({
           ? `${latest.energyClass}${latest.validity === "expired" ? " · termiņš beidzies" : ""}`
           : undefined
       }
-      anchor="energy"
     >
       {current.error && (
         <p className={ui.status} role="status">

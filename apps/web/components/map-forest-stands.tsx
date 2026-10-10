@@ -1,4 +1,5 @@
 "use client";
+import { Trees } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MapInfoItem } from "./map-info";
 import { formatDate } from "@/lib/map-format";
@@ -93,10 +94,10 @@ export default function MapForestStands({ reference }: { reference: string }) {
   const stands = all ? data.stands : data.stands.slice(0, SHOWN);
   return (
     <PropertySection
+      icon={Trees}
       title="Mežs"
       label="Meža dati"
       aside={`${ha.format(summary.forestHa)} ha · ≈ ${m3.format(summary.m3Total)} m³`}
-      anchor="forest"
     >
       <div className={styles.shares} role="img" aria-label="Sugu īpatsvars">
         {summary.species.map((s, i) => (

@@ -1,4 +1,5 @@
 "use client";
+import { Briefcase } from "lucide-react";
 import { MapInfoItem } from "./map-info";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -124,14 +125,14 @@ export default function MapPropertyCompanies({
   );
   return (
     <PropertySection
+      icon={Briefcase}
       title={
         kind === "buildings"
           ? "Uzņēmumi ēkas adresēs"
           : "Uzņēmumi zemes adresēs"
       }
       label="Objektā reģistrētie uzņēmumi"
-      aside={`${number.format(data.total)} · ${data.active} aktīvi`}
-      anchor="companies"
+      aside={number.format(data.total)}
     >
       {employees.total != null && (
         <Rows

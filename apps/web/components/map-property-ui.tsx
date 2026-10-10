@@ -1,46 +1,64 @@
 "use client";
 import { Fragment, type ReactNode } from "react";
-import { ChevronRight, CircleAlert } from "lucide-react";
-import { openInfoTopic } from "./map-info";
+import { ChevronRight, CircleAlert, type LucideIcon } from "lucide-react";
 import styles from "./map-property-ui.module.css";
 
 export { styles as ui };
 
-/** A property sidebar section: quiet heading, optional one-line summary, "avots ↓". */
+/** A property sidebar section: icon, heading and an optional one-line summary. */
 export function PropertySection({
   title,
+  icon: Icon,
   aside,
-  anchor,
   label,
   children,
 }: {
   title: string;
+  icon?: LucideIcon;
   aside?: ReactNode;
-  /** Id of the footer topic that holds this section's sources. */
-  anchor?: string;
   label?: string;
   children: ReactNode;
 }) {
   return (
     <section className={styles.section} aria-label={label ?? title}>
       <header className={styles.head}>
+        {Icon && <Icon className={styles.icon} aria-hidden="true" />}
         <h2>{title}</h2>
         {aside && <span className={styles.aside}>{aside}</span>}
-        {anchor && (
-          <a
-            className={styles.source}
-            href={`#src-${anchor}`}
-            onClick={(event) => {
-              event.preventDefault();
-              openInfoTopic(anchor);
-            }}
-          >
-            avots ↓
-          </a>
-        )}
       </header>
       {children}
     </section>
+  );
+}
+
+type Stat = {
+  label: string;
+  value: ReactNode;
+  unit?: string;
+  hint?: ReactNode;
+};
+
+/** The numbers a section is opened for, side by side at the top tier. */
+export function Stats({
+  items,
+}: {
+  items: (Stat | null | false | undefined)[];
+}) {
+  const shown = items.filter(Boolean) as Stat[];
+  if (!shown.length) return null;
+  return (
+    <dl className={styles.stats}>
+      {shown.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>
+            <strong>{item.value}</strong>
+            {item.unit && <span>{item.unit}</span>}
+          </dd>
+          {item.hint && <dd className={styles.hint}>{item.hint}</dd>}
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -141,14 +159,16 @@ export function SourceLine({
 }
 
 /**
- * The layers-panel row as a disclosure. `severity` 2 gets the amber warning icon (a real
- * restriction); anything else gets a quiet dot, or no lead at all with `lead={false}`.
+ * The layers-panel row as a disclosure. The lead is the row's own `icon` (amber when
+ * `severity` is 2, a real restriction), else the warning icon for severity 2, else a quiet
+ * dot; `lead={false}` drops it.
  */
 export function Disclosure({
   title,
   hint,
   value,
   severity,
+  icon: Icon,
   lead = true,
   quiet,
   open,
@@ -158,11 +178,13 @@ export function Disclosure({
   hint?: ReactNode;
   value?: ReactNode;
   severity?: 0 | 1 | 2;
+  icon?: LucideIcon;
   lead?: boolean;
   quiet?: boolean;
   open?: boolean;
   children: ReactNode;
 }) {
+  const Lead = Icon ?? (severity === 2 ? CircleAlert : null);
   return (
     <details
       className={`${styles.row}${quiet ? ` ${styles.quiet}` : ""}`}
@@ -171,8 +193,8 @@ export function Disclosure({
     >
       <summary>
         {lead &&
-          (severity === 2 ? (
-            <CircleAlert aria-hidden="true" />
+          (Lead ? (
+            <Lead aria-hidden="true" />
           ) : (
             <span className={styles.lead} aria-hidden="true" />
           ))}
