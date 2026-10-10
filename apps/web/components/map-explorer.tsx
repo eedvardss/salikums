@@ -557,8 +557,11 @@ export default function MapExplorer() {
     element.className = "map-hover-point";
     const marker = new maplibregl.Marker({ element });
     const stop = onHoverPoint((point) => {
-      if (point) marker.setLngLat([point.lng, point.lat]).addTo(map);
-      else marker.remove();
+      if (!point) return void marker.remove();
+      marker.setLngLat([point.lng, point.lat]).addTo(map);
+      // Off-screen rows bring the map to them; on-screen ones never move it.
+      if (!map.getBounds().contains([point.lng, point.lat]))
+        map.easeTo({ center: [point.lng, point.lat], duration: 450 });
     });
     return () => {
       stop();
