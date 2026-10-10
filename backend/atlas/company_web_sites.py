@@ -1,0 +1,613 @@
+"""Site-first company contacts: Latvian websites -> owner registration number -> website, main phone, icon.
+
+The name-guessing pipeline (company_web_pipeline) starts from a company and guesses domains; most
+guesses do not exist. This pass starts from sites that do exist (published websites, PVD distance-selling
+registrations, Common Crawl's .lv hosts), reads up to four public pages per site and asks which registered
+company the site names as its owner. It also re-reads contact pages for the main phone and the largest icon.
+
+A site is attributed only when one registry number qualifies on it: the exact 11-digit number after a
+legal label (Reģ. nr., PVN, rekvizīti…), the company's meaningful name tokens in the same passage, and no
+client/partner/developer wording. A number that qualifies on more than two sites (web studios, parked
+domains) is not attributed by this pass. Phones are published only for legal entities, never next to a
+person's role, and only one main number per company.
+
+One-off command; no schedule. Robots rules, public-IP pinning and per-site spacing come from SafeFetcher.
+
+    .venv/bin/python -m atlas.company_web_sites hosts --crawl CC-MAIN-2026-30 ...
+    .venv/bin/python -m atlas.company_web_sites scan --workers 32
+    .venv/bin/python -m atlas.company_web_sites consolidate
+"""
+
+import argparse
+import collections
+import hashlib
+import http.client
+import io
+import json
+import re
+import sys
+import threading
+import time
+import zlib
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from contextlib import suppress
+from pathlib import Path
+from urllib.parse import urljoin, urlsplit
+
+from . import company_web_enrichment as base
+from .company_web_pipeline import owner_evidence_allowed
+from .db import psycopg_url
+
+ROOT = Path(__file__).resolve().parents[2] / '.runtime/company-web'
+OUT = ROOT / 'sites-v2'
+RULE = 'registry_owner_on_site'
+RULES_VERSION = 2
+MAX_PAGES = 4
+SITE_DEADLINE = 60
+NATURAL_PERSON_FORMS = {
+    'individuālais komersants',
+    'individuālais uzņēmums',
+    'zemnieku saimniecība',
+    'zvejnieku saimniecība',
+}
+NUMBER = re.compile(r'(?<!\d)(?:LV\s*)?(\d{11})(?!\d)', re.IGNORECASE)
+# Context that names someone other than the site owner.
+THIRD_PARTY = re.compile(
+    r'klient|partner|piegadataj|supplier|customer|paraugs|piemers|sponsor|atbalstitaj'
+    r'|izstradaj|izstradats|developed|design(?:ed)? by|made by|powered|hosting|mitinat|izgatavoj'
+    r'|apdrosinatajs|insurer|banka:|bank:'
+)
+PRIORITY = (
+    re.compile(r'kontakt|contact|rekviz|sazin', re.IGNORECASE),
+    re.compile(r'privat|privacy|sikdat|cookie|noteikum|terms|legal|impressum|datu-aizsardz', re.IGNORECASE),
+    re.compile(r'par-mums|par_mums|about|uznemum|company', re.IGNORECASE),
+)
+PERSON = re.compile(
+    r'vaditaj|valdes|direktor|manager|director|specialist|parstav|kontaktpersona|personal|prese|press'
+    r'|medij|gramatved|jurist|ceo|cfo|cto|agent|konsultant|treneri|arsts|dr\.'
+)
+PHONE_LABEL = re.compile(r'(?:talrun\w*|\btalr\b|\btel\b|\bt\b|phone|telephone|\bmob\w*|zvan\w*|call us)\s*[.:]?\s*$')
+
+
+def now():
+    return base.now()
+
+
+def site_key(url):
+    host = (urlsplit(url if '//' in url else '//' + url).hostname or '').lower().rstrip('.')
+    return re.sub(r'^www\d*\.', '', host)
+
+
+class SitePage(base.Page):
+    """Page that also keeps <link rel=…icon…> declarations with their sizes."""
+
+    def __init__(self, html, url):
+        self.icon_links = []
+        super().__init__(html, url)
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'link':
+            a = dict(attrs)
+            rel = (a.get('rel') or '').lower()
+            if 'icon' in rel and a.get('href'):
+                with suppress(ValueError):
+                    self.icon_links.append((urljoin(self.url, a['href']), rel, a.get('sizes') or ''))
+        super().handle_starttag(tag, attrs)
+
+
+class Fetcher(base.SafeFetcher):
+    def page(self, url):
+        if not self.allowed(url):
+            raise base.FetchError(self.robots_errors.get(base.origin(url), 'robots_disallowed'))
+        status, mime, data, final = self.raw(url)
+        if status != 200:
+            raise base.FetchError(f'http_{status}')
+        if 'html' not in mime.lower():
+            raise base.FetchError('not_html')
+        charset = re.search(r'charset=([\w-]+)', mime, re.IGNORECASE)
+        try:
+            html = data.decode(charset.group(1) if charset else 'utf-8', 'replace')
+        except LookupError:
+            html = data.decode('utf-8', 'replace')
+        if (
+            re.search(r'verify you are human|captcha|access denied|just a moment', html[:15000], re.IGNORECASE)
+            and len(html) < 50000
+        ):
+            raise base.FetchError('challenge_or_denied')
+        return SitePage(html, final)
+
+
+# ---------------------------------------------------------------- registry
+
+
+def load_registry():
+    import psycopg
+
+    registry = {}
+    with psycopg.connect(psycopg_url()) as db:
+        rows = db.execute(
+            "select registration_number, name, address, coalesce(data->>'type_text', '') "
+            "from companies where status = 'active'"
+        )
+        for number, name, address, form in rows:
+            registry[number] = {
+                'registration_number': number,
+                'name': name,
+                'address': address or '',
+                'natural_person': form.strip().lower() in NATURAL_PERSON_FORMS,
+            }
+    return registry
+
+
+# ---------------------------------------------------------------- page rules
+
+
+def owner_matches(page, registry):
+    """Registry numbers this page names as a legal owner, with the passage that shows it."""
+    found = {}
+    text = page.text
+    for m in NUMBER.finditer(text):
+        number = m.group(1)
+        company = registry.get(number)
+        if not company or number in found or not base.tokens(company['name']):
+            continue
+        before = text[max(0, m.start() - 100) : m.start()]
+        context = text[max(0, m.start() - 220) : m.end() + 180]
+        if not base.LEGAL.search(base.normalized(before)):
+            continue
+        if not base.name_matches(company['name'], context):
+            continue
+        near = base.normalized(text[max(0, m.start() - 160) : m.start()])
+        if THIRD_PARTY.search(near):
+            continue
+        evidence = {
+            'rule': RULE,
+            'registration_number': number,
+            'source_url': page.url,
+            'excerpt': context.strip(),
+            'page_sha256': hashlib.sha256(text.encode()).hexdigest(),
+        }
+        if owner_evidence_allowed(evidence):
+            found[number] = evidence
+    return found
+
+
+def _phone(raw):
+    digits = re.sub(r'\D', '', raw)
+    if digits.startswith('00371'):
+        digits = digits[5:]
+    elif digits.startswith('371') and len(digits) == 11:
+        digits = digits[3:]
+    return '+371' + digits if re.fullmatch(r'[2689]\d{7}', digits) else None
+
+
+def phone_votes(pages):
+    """Count each public number: a tel: link counts twice, a labelled number once; person contexts never."""
+    votes, sources = collections.Counter(), {}
+    for page in pages:
+        text = page.text
+        for url, label in page.links:
+            if not url.lower().startswith('tel:'):
+                continue
+            number = _phone(url[4:])
+            if not number:
+                continue
+            at = text.find(label.strip()) if label.strip() else -1
+            if at >= 0 and PERSON.search(base.normalized(text[max(0, at - 140) : at])):
+                continue
+            votes[number] += 2
+            sources.setdefault(number, page.url)
+        for m in base.PHONE.finditer(text):
+            before = base.normalized(text[max(0, m.start() - 40) : m.start()])
+            if not PHONE_LABEL.search(before) or re.search(r'(?:fax|fakss?)\s*[:.]?\s*$', before):
+                continue
+            if PERSON.search(base.normalized(text[max(0, m.start() - 140) : m.start()])):
+                continue
+            number = _phone(m.group(0))
+            if number:
+                votes[number] += 1
+                sources.setdefault(number, page.url)
+    return votes, sources
+
+
+def main_phone(pages):
+    """The site's one main number: a clear leader seen at least twice (or as a tel: link)."""
+    votes, sources = phone_votes(pages)
+    top = votes.most_common(2)
+    if not top or top[0][1] < 2 or (len(top) == 2 and top[1][1] == top[0][1]):
+        return None
+    number = top[0][0]
+    return {'number': number, 'source_url': sources[number], 'rule': 'main_site_phone', 'votes': top[0][1]}
+
+
+def icon_candidates(home):
+    def size(rel, sizes):
+        if 'apple-touch-icon' in rel:
+            return 180
+        values = [int(x) for x in re.findall(r'(\d+)x\d+', sizes)]
+        return max(values) if values else (0 if 'any' not in sizes else 64)
+
+    ranked = sorted(
+        {url: size(rel, sizes) for url, rel, sizes in home.icon_links if not url.lower().endswith('.svg')}.items(),
+        key=lambda item: -item[1],
+    )
+    origin = base.origin(home.url)
+    urls = [u for u, _ in ranked] + [origin + '/apple-touch-icon.png', origin + '/favicon.ico']
+    return list(dict.fromkeys(urls))
+
+
+def best_icon(fetcher, home, output):
+    """Largest decodable icon among the declared ones (stop once one is 96px or larger)."""
+    from PIL import Image
+
+    best = None
+    for url in icon_candidates(home)[:5]:
+        try:
+            if not fetcher.allowed(url):
+                continue
+            status, _, data, final = fetcher.raw(url)
+            if status != 200 or len(data) > 1_000_000:
+                continue
+            with Image.open(io.BytesIO(data)) as im:
+                if im.width * im.height > 4_000_000:
+                    continue
+                im.load()
+                width = min(im.width, im.height)
+                if best and width <= best[0]:
+                    continue
+                im = im.convert('RGBA')
+                im.thumbnail((128, 128))
+                buf = io.BytesIO()
+                im.save(buf, format='PNG')
+            best = (width, buf.getvalue(), final)
+            if width >= 96:
+                break
+        except (OSError, ValueError, base.FetchError, http.client.HTTPException, Image.DecompressionBombError):
+            continue
+    if not best:
+        return None
+    width, png, final = best
+    digest = hashlib.sha256(png).hexdigest()
+    path = output / 'icons' / (digest + '.png')
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(png)
+    return {'source_url': final, 'path': 'icons/' + path.name, 'sha256': digest, 'source_width': width}
+
+
+# ---------------------------------------------------------------- one site
+
+
+def scan_site(job, fetcher, registry, output):
+    """Fetch up to MAX_PAGES public pages of one site and report owners, main phone and icon."""
+    started = time.monotonic()
+    host = job['host']
+    result = {'host': host, 'checked_at': now(), 'job': job, 'pages': [], 'errors': [], 'owners': {}}
+    home = None
+    for scheme in ('https', 'http'):
+        try:
+            home = fetcher.page(f'{scheme}://{host}/')
+            break
+        except (OSError, ValueError, base.FetchError, http.client.HTTPException) as exc:
+            result['errors'].append(f'{scheme}: {str(exc)[:120]}')
+    if home is None:
+        result['status'] = 'unreachable'
+        return result
+    site = site_key(home.url)
+    result['final_origin'] = base.origin(home.url)
+    pages = [home]
+    links = [u for u, label in home.links if site_key(u) == site and base.permitted_candidate(u)]
+    chosen = []
+    for pattern in PRIORITY:
+        for u in links:
+            if pattern.search(urlsplit(u).path) and u.split('#')[0] not in chosen:
+                chosen.append(u.split('#')[0])
+                break
+    for u in chosen[: MAX_PAGES - 1]:
+        if time.monotonic() - started > SITE_DEADLINE:
+            result['errors'].append('site_deadline')
+            break
+        try:
+            page = fetcher.page(u)
+            if site_key(page.url) == site:
+                pages.append(page)
+        except (OSError, ValueError, base.FetchError, http.client.HTTPException) as exc:
+            result['errors'].append(f'{u}: {str(exc)[:120]}')
+    result['pages'] = [p.url for p in pages]
+    for page in pages:
+        for number, evidence in owner_matches(page, registry).items():
+            result['owners'].setdefault(number, evidence)
+    result['phone'] = main_phone(pages)
+    if time.monotonic() - started < SITE_DEADLINE:
+        result['icon'] = best_icon(fetcher, home, output)
+    result['status'] = 'scanned'
+    return result
+
+
+# ---------------------------------------------------------------- jobs
+
+
+def lv_hosts_from_crawl(crawl, cache):
+    """Registrable .lv domains in one Common Crawl index, from the .lv index blocks only."""
+    from . import company_web_commoncrawl as cc
+
+    directory = cache / crawl / 'cluster.idx'
+    rows = cc.lv_blocks(cc.download(f'cc-index/collections/{crawl}/indexes/cluster.idx', directory).decode())
+    hosts = set()
+    for file, offset, length in cc.groups(rows):
+        block = cache / crawl / 'blocks' / f'{Path(file).name}-{offset}.gz'
+        data = cc.download(f'cc-index/collections/{crawl}/indexes/{file}', block, offset, length)
+        while data:
+            d = zlib.decompressobj(16 + zlib.MAX_WBITS)
+            out = d.decompress(data)
+            data = d.unused_data
+            for line in out.split(b'\n'):
+                if line.startswith(b'lv,'):
+                    surt = line.split(b')', 1)[0].decode('ascii', 'replace')
+                    host = '.'.join(reversed(surt.split(',')))
+                    hosts.add('.'.join(site_key(host).split('.')[-2:]))
+    return hosts
+
+
+def pvd_jobs():
+    """PVD food-business registrations that name a distance-selling website."""
+    import psycopg
+
+    jobs = []
+    with psycopg.connect(psycopg_url()) as db:
+        rows = db.execute(
+            "select holder_identifier, details::text from licences where register = 'pvd' "
+            "and holder_identifier ~ '^[0-9]{11}$' and details::text ~* 'www\\.|https?://'"
+        )
+        for number, details in rows:
+            for domain in re.findall(r'(?:https?://)?(?:www\.)?([a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,})', details, re.IGNORECASE):
+                if re.search(r'\.(?:lv|com|eu|net|org|shop|store)$', domain, re.IGNORECASE):
+                    jobs.append({'host': site_key(domain), 'expected': number, 'source': 'pvd'})
+    return jobs
+
+
+def published_jobs():
+    path = ROOT / 'published/companies.json'
+    rows = json.loads(path.read_text()) if path.exists() else {}
+    return [
+        {'host': site_key(r['website']), 'expected': number, 'source': 'published'}
+        for number, r in rows.items()
+        if r.get('website')
+    ]
+
+
+def build_jobs(args):
+    jobs = {}
+
+    def add(job):
+        if not job['host'] or '.' not in job['host']:
+            return
+        current = jobs.get(job['host'])
+        if current is None or (job.get('expected') and not current.get('expected')):
+            jobs[job['host']] = job
+
+    for job in published_jobs():
+        add(job)
+    for job in pvd_jobs():
+        add(job)
+    for path in args.seed or []:
+        for host in Path(path).read_text().split():
+            add({'host': site_key(host), 'source': Path(path).name})
+    for crawl in args.crawl or []:
+        for host in sorted(lv_hosts_from_crawl(crawl, OUT / 'commoncrawl')):
+            add({'host': host, 'source': crawl})
+    OUT.mkdir(parents=True, exist_ok=True)
+    base.save_json(OUT / 'jobs.json', sorted(jobs.values(), key=lambda j: (not j.get('expected'), j['host'])))
+    counts = collections.Counter(j['source'] for j in jobs.values())
+    return {'jobs': len(jobs), 'by_source': dict(counts)}
+
+
+# ---------------------------------------------------------------- run
+
+
+def result_path(host):
+    return OUT / 'sites' / (hashlib.sha256(host.encode()).hexdigest() + '.json')
+
+
+def scan(args):
+    jobs = json.loads((OUT / 'jobs.json').read_text())
+    pending = [j for j in jobs if not result_path(j['host']).exists()]
+    if args.limit:
+        pending = pending[: args.limit]
+    (OUT / 'sites').mkdir(parents=True, exist_ok=True)
+    registry = load_registry()
+    fetcher = Fetcher()
+    lock = threading.Lock()
+    stats = collections.Counter()
+    started = time.time()
+
+    def run(job):
+        result = scan_site(job, fetcher, registry, OUT)
+        base.save_json(result_path(job['host']), result)
+        return result
+
+    with ThreadPoolExecutor(args.workers) as pool:
+        futures = [pool.submit(run, job) for job in pending]
+        for i, future in enumerate(as_completed(futures), 1):
+            try:
+                r = future.result()
+                with lock:
+                    stats[r['status']] += 1
+                    stats['with_owner'] += bool(r['owners'])
+                    stats['with_phone'] += bool(r.get('phone'))
+                    stats['with_icon'] += bool(r.get('icon'))
+            except Exception as exc:  # noqa: BLE001 - one broken site must not stop the run
+                stats['worker_error'] += 1
+                print(json.dumps({'error': repr(exc)[:200]}), flush=True)
+            if i % 200 == 0 or i == len(futures):
+                rate = i / max(1, time.time() - started) * 60
+                summary = {'done': i, 'pending': len(futures), 'per_minute': round(rate, 1), **stats}
+                base.save_json(OUT / 'scan-summary.json', summary)
+                print(json.dumps(summary), flush=True)
+
+
+def consolidate(args):
+    """Turn site results into publishable company records under sites-v2/companies."""
+    registry = load_registry()
+    published = json.loads((ROOT / 'published/companies.json').read_text())
+    results = [json.loads(p.read_text()) for p in (OUT / 'sites').glob('*.json')]
+    # How many sites name each number as owner (web studios and parked domains name many).
+    owner_sites = collections.Counter(n for r in results for n in r.get('owners', {}))
+    chosen = {}
+    stats = collections.Counter()
+    for r in results:
+        owners = r.get('owners', {})
+        expected = r['job'].get('expected')
+        if expected and expected in owners:
+            number = expected
+        elif expected and r['job'].get('source') == 'published':
+            number = expected  # already verified by the strict pipeline; refresh contacts only
+        elif len(owners) == 1:
+            number = next(iter(owners))
+            if owner_sites[number] > 2 and number not in published:
+                stats['multi_site_owner_dropped'] += 1
+                continue
+        else:
+            stats['ambiguous_or_none'] += 1 if owners else 0
+            continue
+        if number not in registry:
+            continue
+        previous = chosen.get(number)
+        # Prefer the site whose own evidence names the company, then the shortest host.
+        rank = (number in owners, -len(r['host']))
+        if previous and previous[0] >= rank:
+            continue
+        chosen[number] = (rank, r)
+    companies = OUT / 'companies'
+    companies.mkdir(parents=True, exist_ok=True)
+    for number, (_, r) in chosen.items():
+        company = registry[number]
+        evidence = r['owners'].get(number)
+        if evidence is None:
+            evidence = _published_evidence(number)
+            if evidence is None:
+                continue
+        phone = r.get('phone')
+        phones = (
+            [{'number': phone['number'], 'source_url': phone['source_url'], 'rule': phone['rule']}]
+            if phone and not company['natural_person']
+            else []
+        )
+        website = {'url': r.get('final_origin') or base.origin('https://' + r['host']), 'evidence': evidence}
+        if r.get('icon'):
+            website['favicon'] = r['icon']
+        elif number in published:
+            website['favicon'] = _published_icon(number)
+        base.save_json(
+            companies / (number + '.json'),
+            {
+                'registration_number': number,
+                'name': company['name'],
+                'checked_at': r['checked_at'],
+                'status': 'verified',
+                'decision': 'accepted',
+                'automatic_rules_version': RULES_VERSION,
+                'websites': [website],
+                'phones': phones,
+            },
+        )
+        stats['companies'] += 1
+        stats['new'] += number not in published
+        stats['with_phone'] += bool(phones)
+        stats['with_icon'] += bool(website.get('favicon'))
+    base.save_json(OUT / 'consolidate-summary.json', dict(stats))
+    return dict(stats)
+
+
+_SOURCES = None
+
+
+def _source_records(number):
+    """Strict-pipeline records for a published company (all source directories)."""
+    global _SOURCES
+    if _SOURCES is None:
+        _SOURCES = [p for p in ROOT.glob('*/companies') if p.parent.name != 'sites-v2']
+        _SOURCES += [p for p in ROOT.glob('*/verified/companies')]
+    for directory in _SOURCES:
+        path = directory / (number + '.json')
+        if path.exists():
+            with suppress(ValueError, OSError):
+                record = json.loads(path.read_text())
+                if record.get('decision') == 'accepted' and record.get('websites'):
+                    yield directory.parent, record
+
+
+def _published_evidence(number):
+    for _, record in _source_records(number):
+        evidence = record['websites'][0].get('evidence')
+        if evidence and evidence.get('registration_number') == number:
+            return evidence
+    return None
+
+
+def _published_icon(number):
+    """Carry an existing cached icon into this output directory."""
+    for source, record in _source_records(number):
+        icon = record['websites'][0].get('favicon')
+        if icon and (source / icon['path']).is_file():
+            target = OUT / icon['path']
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((source / icon['path']).read_bytes())
+            return icon
+    return None
+
+
+# Strict-pipeline outputs published before this pass; sites-v2 goes last so its fresher records win.
+PRIOR_SOURCES = (
+    'autonomous-next100',
+    'autonomous-all',
+    'retry-audit-v3',
+    'commoncrawl-2026-39/verified',
+    'remote-bulk',
+    'timeout-retry-mac',
+    'timeout-retry-remote',
+)
+
+
+def publish_all():
+    """Republish every source plus sites-v2; never a phone for a natural person's business."""
+    from .company_web_publication import ROOT as PUBLISHED
+    from .company_web_publication import publish
+
+    sources = [ROOT / s for s in PRIOR_SOURCES if (ROOT / s / 'companies').is_dir()] + [OUT]
+    result = publish(sources)
+    registry = load_registry()
+    path = PUBLISHED / 'companies.json'
+    rows = json.loads(path.read_text())
+    stripped = 0
+    for number, row in rows.items():
+        if row.get('phones') and registry.get(number, {}).get('natural_person'):
+            row['phones'] = []
+            stripped += 1
+    base.save_json(path, rows)
+    return {**result, 'with_phone': sum(bool(r['phones']) for r in rows.values()), 'natural_person_phones_removed': stripped}
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest='command', required=True)
+    h = sub.add_parser('hosts', help='build the job list')
+    h.add_argument('--crawl', action='append', help='Common Crawl id; .lv hosts are added')
+    h.add_argument('--seed', action='append', help='text file of extra hosts')
+    s = sub.add_parser('scan', help='scan pending sites')
+    s.add_argument('--workers', type=int, default=32)
+    s.add_argument('--limit', type=int)
+    sub.add_parser('consolidate', help='write publishable records')
+    sub.add_parser('publish', help='republish all sources with sites-v2')
+    args = p.parse_args(argv)
+    if args.command == 'hosts':
+        print(json.dumps(build_jobs(args)))
+    elif args.command == 'scan':
+        scan(args)
+    elif args.command == 'consolidate':
+        print(json.dumps(consolidate(args)))
+    else:
+        print(json.dumps(publish_all()))
+
+
+if __name__ == '__main__':
+    sys.exit(main())

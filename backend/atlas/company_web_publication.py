@@ -39,7 +39,7 @@ def _accepted(record):
         re.fullmatch(r'\d{11}', record.get('registration_number', ''))
         and record.get('decision') == 'accepted'
         and record.get('status') == 'verified'
-        and record.get('automatic_rules_version') == 1
+        and record.get('automatic_rules_version') in (1, 2)
     )
 
 
@@ -51,7 +51,7 @@ def _owner_evidence(website, reg):
         safe_url(website.get('url'))
         and safe_url(e.get('source_url'))
         and e.get('registration_number') == reg
-        and e.get('rule') == 'named_legal_owner_before_exact_identifier'
+        and e.get('rule') in ('named_legal_owner_before_exact_identifier', 'registry_owner_on_site')
         and owner_evidence_allowed(e)
     )
 
