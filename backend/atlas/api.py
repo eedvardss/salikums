@@ -17,6 +17,7 @@ from . import (
     funding,
     insights_api,
     ip_rights,
+    lad_support,
     licences,
     log_privacy,
     map_api,
@@ -336,6 +337,14 @@ def company_trademarks(
     if not re.fullmatch(r"\d{9}|\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return ip_rights.company_rights(registration_number, kind, status, limit, offset)
+
+
+@app.get("/api/v1/companies/{registration_number}/rural-support")
+def company_rural_support(registration_number: str):
+    """LAD rural and fisheries support linked to this exact registration number."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return lad_support.company_support(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}/records")
