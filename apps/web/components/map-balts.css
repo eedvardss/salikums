@@ -1222,6 +1222,15 @@
   .map-sidebar-content .map-panel-close:hover {
     background: #eeece6;
   }
+  /* The history link shares the close button's 32px row, centred on the same line. */
+  .map-sidebar-content
+    .map-detail-panel
+    > .map-panel-close
+    + .map-history-shortcut {
+    min-height: 32px;
+    margin-top: 0;
+    padding-block: 0;
+  }
   .map-sidebar-content .map-detail-panel > h1 {
     margin-right: 40px;
   }
