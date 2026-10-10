@@ -144,7 +144,7 @@
 }
 .button,
 .primary,
-.split > * {
+.split > :is(a, button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -183,7 +183,7 @@
   color: #fff;
 }
 .primary:hover,
-.split > :hover {
+.split > :is(a, button):hover {
   background: #0077ed;
 }
 .split {
@@ -191,7 +191,7 @@
   display: inline-flex;
   border-radius: 999px;
 }
-.split > * {
+.split > :is(a, button) {
   background: none;
   color: inherit;
 }
@@ -247,6 +247,7 @@
 .menu a:hover,
 .menu a:focus-visible {
   background: #f5f5f7;
+  color: var(--ink, #1d1d1f);
 }
 @keyframes menu-in {
   from {
