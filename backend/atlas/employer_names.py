@@ -280,6 +280,7 @@ class Mention:
 def mentions(text, index):
     """Longest non-overlapping spans of ``text`` that equal a registered or brand name key of ``index``."""
     tokens = [(m.start(), m.end(), fold(m.group())) for m in _TOKEN.finditer(text)]
+    raws = [text[start:end] for start, end, _ in tokens]
     found = []
     i = 0
     while i < len(tokens):
@@ -296,7 +297,13 @@ def mentions(text, index):
         start, end = tokens[i][0], tokens[i + n - 1][1]
         before = text[start - 1] if start else ' '
         after = text[end] if end < len(text) else ' '
-        near = {tokens[j][2] for j in (i - 1, i + n) if 0 <= j < len(tokens)}
+        # "as" is an English word: a short legal form counts only as "AS", "SIA" or "Sia", never "such as".
+        near = {
+            tokens[j][2]
+            for j in (i - 1, i + n)
+            if 0 <= j < len(tokens)
+            and (len(tokens[j][2]) > 3 or raws[j].isupper() or (raws[j].istitle() and tokens[j][2] != 'as'))
+        }
         found.append(
             Mention(
                 key,

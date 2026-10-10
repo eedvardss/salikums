@@ -9,6 +9,7 @@ from sqlalchemy.pool import NullPool
 from atlas import csp_employer_links as links
 from atlas import csp_vacancies as csp
 from atlas import employer_judge, vacancies
+from atlas import employer_names as names
 from atlas.db import database_url, psycopg_url
 from atlas.employer_names import NameIndex
 from tests.test_csp_vacancies import AS_OF, FIELDS, NOW
@@ -307,3 +308,28 @@ def test_discovery_flag_and_counts_leave_out_intermediated_ads():
     predicate, _ = discovery_signals.register_flag_predicate('open_vacancies')
     assert 'NOT v.intermediated' in predicate
     assert isinstance(psycopg_url(), str) and UTC and datetime and psycopg and NameIndex
+
+
+def test_a_rare_name_in_capitals_counts_only_beside_company_or_staff_words():
+    found = index()
+    found.add_company('40103900008', 'Sabiedrība ar ierobežotu atbildību "PARAUGFIRMA"', 'PARAUGFIRMA', True, '6920', 'SIA')
+    found.add_company('40203900013', 'SIA "EBITDA"', 'EBITDA', True, '7022', 'SIA')
+    found.add_company('40003900021', 'SIA "TESTĒTĀJS"', 'TESTĒTĀJS', True, '9003', 'SIA')
+    # An image ad's OCR text: the client's brand in capitals beside its staff, no legal form or quotes.
+    ocr = 'Grāmatvedība klientu portfelim un sadarbība ar citiem PARAUGFIRMA grāmatvežiem un IT komandu.'
+    got = links.candidates(ocr, found, set(), caps_block=frozenset())
+    assert [c.number for c in got] == ['40103900008'] and got[0].strong
+    # A term in brackets, a job title and a capitalised word without a company cue are no client.
+    for text in ('Izpratne par rentabilitātes rādītājiem (EBITDA) un klientu darbu.', 'TESTĒTĀJS/-A reklāmas komandā'):
+        assert not any(c.strong for c in links.candidates(text, found, set(), caps_block=frozenset()))
+    # Ordinary words (lowercase elsewhere, a dictionary word or a place) never count, cue or not.
+    blocked = frozenset({'paraugfirma'})
+    assert not any(c.strong for c in links.candidates(ocr, found, set(), caps_block=blocked))
+
+
+def test_an_english_as_is_not_the_legal_form_as():
+    found = index()
+    found.add_company('50008900001', 'Biedrība "Spring"', 'Spring', True, '9499', None)
+    mention = next(m for m in names.mentions('Experience with frameworks such as Spring and others.', found) if m.key == 'spring')
+    assert not mention.form
+    assert next(m for m in names.mentions('AS Spring aicina komandā', found) if m.key == 'spring').form

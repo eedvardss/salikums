@@ -20,12 +20,15 @@ for agency-posted ads and for the labelled evaluation sample.
 import json
 import re
 import shutil
+import sqlite3
 from collections import Counter
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from pathlib import Path
 
 from psycopg import sql
 
+from . import address_search_index as search_index
 from . import csp_vacancies as csp
 from . import employer_judge as judge
 from . import employer_names as names
@@ -35,7 +38,8 @@ RUNTIME_DIR = open_data.RUNTIME / 'csp-employer-links'
 LOCK = 621932
 METHOD_ALIAS = 3
 METHOD_TEXT = 4
-TEXT_CHARS = 4000
+TEXT_CHARS = 8000
+MIN_CAPS_NAME = 5
 TEXT_PAGE = 300
 ID_PAGE = 9000
 ROW_PAGE = 1000
@@ -62,7 +66,11 @@ UNLINKED_FIELDS = (
     "a.ad->'details'->>'registration_number' AS ss_reg, a.ad->'details'->>'employer_status' AS ss_status, "
     "coalesce(a.ad->>'positionTitle', a.ad->>'title', a.ad->>'profesija', a.ad->'details'->>'profession') AS title"
 )
-_TEXT_FIELD = "coalesce(a.ad->>'positionContent', a.ad->>'description', a.ad->>'darba_apraksts')"
+# Image ads (cv.lv) carry a stub description; their text is CSP's OCR of the image in ``img_txt``.
+_TEXT_FIELD = (
+    "concat_ws(' ', coalesce(a.ad->>'positionContent', a.ad->>'description', a.ad->>'darba_apraksts'), "
+    "a.ad->>'img_txt')"
+)
 
 
 def ensure_schema(conn, schema='public'):
@@ -233,15 +241,53 @@ def common_tokens(texts, share=0.03):
     return {word for word, n in seen.items() if n >= max(share * len(texts), 5)}
 
 
+# A brand in capitals is about the employer when company or staff words stand close: "TESTAPP ir …",
+# "ar citiem PARAUGFIRMA grāmatvežiem un IT komandu", "TESTKVIST darbinieku ēdnīcā", "klients PARAUGRAPS".
+CAPS_CUE_WINDOW = 45
+_CAPS_CUE = re.compile(r'\b(ir|is|klient\w*|uznemum\w*|company|aicina|komand\w*|darbiniek\w*|koleg\w*|gramatvez\w*|team)\b')
+CAPS_MAX_ADS = 10  # a brand set in capitals is rare; a word in more ads is a heading or a term (MANAGER, HACCP)
+_DICTIONARY = Path('/usr/share/dict/words')
+
+
+def caps_blocklist(texts):
+    """Words a capitalised one-word name must not be: frequent, written in lowercase somewhere, English or a place."""
+    seen, lowercase = Counter(), set()
+    for body in texts:
+        tokens = list(names._TOKEN.finditer(body))
+        seen.update({names.fold(m.group()) for m in tokens})
+        # A word written in lowercase somewhere is ordinary language (mākslinieks, talants), not a brand.
+        lowercase.update(names.fold(m.group()) for m in tokens if m.group().islower())
+    blocked = {word for word, n in seen.items() if n > CAPS_MAX_ADS} | lowercase
+    if _DICTIONARY.exists():
+        blocked |= {names.fold(word) for word in _DICTIONARY.read_text(errors='ignore').split()}
+    return frozenset(blocked | place_words())
+
+
+def place_words():
+    """Settlement and municipality names from the local VZD address index ("Jelgava", "Katlakalns")."""
+    path = search_index.INDEX
+    if not path.exists():
+        return set()
+    with sqlite3.connect(path) as db:
+        labels = [row[0] for row in db.execute('SELECT label FROM entries')]
+    places = set()
+    for label in labels:
+        for part in label.split(', ')[1:]:
+            if not part.startswith('LV-'):
+                places.add(names.fold(re.sub(r' (pag|nov)\.$', '', part)))
+    return {word for place in places for word in place.split()}
+
+
 def has_cue(body, start, end):
     window = names.fold(body[max(0, start - 90) : end + 90])
     return any(cue in window for cue in _CUES)
 
 
-def candidates(body, index, generic, exclude=(), keep_agencies=False, common=frozenset()):
+def candidates(body, index, generic, exclude=(), keep_agencies=False, common=frozenset(), caps_block=frozenset()):
     """Companies named in ``body`` that could be the employer, most mentioned first.
 
-    A name counts when it stands next to a legal form, quotes or a registration number; a plain name only when it is
+    A name counts when it stands next to a legal form, quotes or a registration number, or is one rare word in
+    capitals with a company or staff word close by ("PARAUGFIRMA grāmatvežiem"); a plain name only when it is
     long enough and a word such as "klients" or "sadarbībai" is close by. The decision model then has the last word.
     """
     found = {}
@@ -269,7 +315,21 @@ def candidates(body, index, generic, exclude=(), keep_agencies=False, common=fro
     for mention in names.mentions(body, index):
         if not mention.capitalised or mention.key in generic or set(mention.key.split()) <= common:
             continue
-        strong = mention.quoted or mention.form
+        raw = body[mention.start : mention.end].strip()
+        caps = (
+            len(raw) >= MIN_CAPS_NAME
+            and raw.isupper()
+            and not any(c.isspace() for c in raw)
+            and names.fold(raw) not in caps_block
+            # "(EBITDA)" is a term, "mesh/MANET" a technology and "LIETVEDIS/-E" a job title, not a client.
+            and body[mention.start - 1 : mention.start] not in ('(', '/')
+            and not body[mention.end : mention.end + 2].startswith(('/', ')'))
+            and bool(_CAPS_CUE.search(names.fold(body[max(0, mention.start - CAPS_CUE_WINDOW) : mention.end + CAPS_CUE_WINDOW])))
+        )  # fmt: skip
+        bare = raw.strip('"“”„«» ')
+        # A quoted lone word ("APPLY", "Black") is a label unless it is rare; a legal form beside it still counts.
+        quoted = mention.quoted and not (not any(c.isspace() for c in bare) and names.fold(bare) in caps_block)
+        strong = quoted or mention.form or caps
         if not strong and (len(mention.key) < MIN_WEAK_NAME or not has_cue(body, mention.start, mention.end)):
             continue
         resolution = index.resolve(mention.key, strict=True)
@@ -417,7 +477,7 @@ def ensure_texts(client, ids, texts, progress=None):
     return texts
 
 
-def attribute(ads, texts, index, generic, common, scorer=None):
+def attribute(ads, texts, index, generic, common, scorer=None, caps_block=frozenset()):
     """Find the client of each agency ad. ``ads``: [(csp id, agency number or None)].
 
     Returns ({csp id: (client number, score) or None}, number of candidates judged); ads without a text are absent.
@@ -428,7 +488,9 @@ def attribute(ads, texts, index, generic, common, scorer=None):
         body = texts.get(ad_id)
         if not body:
             continue
-        found = candidates(body, index, generic, exclude={agency} if agency else (), common=common)
+        found = candidates(
+            body, index, generic, exclude={agency} if agency else (), common=common, caps_block=caps_block
+        )
         sole = sole_client(found)
         pending.append((ad_id, sole))
         if sole:
@@ -445,10 +507,10 @@ def attribute(ads, texts, index, generic, common, scorer=None):
 
 
 def agency_ads_in_db(conn, index):
-    """CSP-linked ads of agencies that have no decision yet: [(record number, agency company number)]."""
+    """CSP-linked ads of agencies without a client yet, set-aside ones included: [(record number, agency number)]."""
     rows = conn.execute(
         'SELECT record_number, company_number FROM csp_vacancies '
-        'WHERE NOT intermediated AND via_agency IS NULL AND link_method IN (1, 2)'
+        'WHERE via_agency IS NULL AND link_method IN (1, 2)'
     )
     return [(number, company) for number, company in rows if index.is_agency(company)]
 
@@ -503,6 +565,7 @@ def make_plan(client, conn, index, scorer, *, progress=None):
         generic,
         common,
         scorer,
+        caps_block=caps_blocklist(texts.values()),
     )
 
     links, agencies, skipped = [], {}, Counter()
