@@ -39,6 +39,12 @@
 :global(:root .map-page) .footer .label small {
   display: block;
   margin: 0;
+}
+/* The layer panel indents its small text; the hint sits flush under its title. */
+:global(:root:root .map-page) .footer .label :is(strong, small) {
+  margin-inline: 0;
+}
+:global(:root .map-page) .footer .label small {
   color: #77786e;
   font-size: 11px;
   line-height: 1.4;
