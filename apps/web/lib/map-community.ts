@@ -2,6 +2,7 @@ import type { Map, ExpressionSpecification } from "maplibre-gl";
 import type { OverlayInspection } from "./map-overlays";
 import { installMapMarkerLayer } from "./map-marker-icons";
 import { firstLabelLayerId } from "./map-basemap";
+import { stopDetail } from "./map-mobility";
 
 const snapshot = (
   kind: string,
@@ -338,7 +339,12 @@ export function communityInspection(
   add("Piezīmes", "notes");
   return {
     items: [
-      { id: String(p.id), title: String(p.title || "Kartes objekts"), facts },
+      {
+        id: String(p.id),
+        title: String(p.title || "Kartes objekts"),
+        facts,
+        detail: stopDetail(p),
+      },
     ],
     limited: false,
   };

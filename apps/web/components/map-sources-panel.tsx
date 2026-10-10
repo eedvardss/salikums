@@ -75,6 +75,31 @@ export default function MapSourcesPanel({
         nevis kadastra dati.
       </p>
       <p>
+        <a href={MAP_LAYERS.melioration.sourceUrl} {...external}>
+          Meliorācijas kadastrs
+        </a>
+        ,{" "}
+        <a href={MAP_LAYERS.fieldBlocks.sourceUrl} {...external}>
+          LAD lauku bloki
+        </a>{" "}
+        un{" "}
+        <a href={MAP_LAYERS.declaredFields.sourceUrl} {...external}>
+          deklarētie lauki
+        </a>{" "}
+        — ĢEOLatvija / VRAA servisi, CC0; flīzes saglabātas mūsu serverī.
+        Reljefs visai Latvijai —{" "}
+        <a href={MAP_LAYERS.reliefLatvia.sourceUrl} {...external}>
+          LĢIA 20 m digitālais reljefa modelis
+        </a>
+        , CC BY 4.0, ēnojums aprēķināts mūsu serverī. Laiks —{" "}
+        <a href={MAP_LAYERS.meteo.sourceUrl} {...external}>
+          LVĢMC hidrometeoroloģiskie novērojumi
+        </a>{" "}
+        (CC0): stundas dati bez tiešraides; gaisa kvalitāte no LVĢMC mēneša
+        publikācijas. Reisu laiki pieturu logā — Rīgas satiksmes, ATD un Vivi
+        publicētie saraksti (CC0), bez kavējumiem.
+      </p>
+      <p>
         Citi slāņi — LVĢMC, DAP, VMD, BIS, ATD, Rīgas satiksme (CC0); VZD
         darījumi un kadastrs, CSP iedzīvotāju režģis (CC BY 4.0); DUS, uzlādes
         vietas un gājēju tīkls © OpenStreetMap līdzautori (ODbL); internets —

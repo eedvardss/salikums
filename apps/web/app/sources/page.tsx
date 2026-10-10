@@ -348,6 +348,65 @@ export default async function SourcesPage() {
           </a>
           . Koksne bieži tiek pārdota atsevišķi no zemes.
         </p>
+        <h2>Kartes slāņi: transports, laiks un lauki</h2>
+        <p>
+          Reisu laiki pieturu logā: Rīgas satiksmes{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam">
+            maršrutu saraksti
+          </a>
+          , ATD{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/atd-gtfs">
+            autobusu kustības saraksts
+          </a>{" "}
+          un Vivi{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata">
+            vilcienu saraksts
+          </a>{" "}
+          (GTFS,{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+          ). Rādām publicētos plānotos laikus Latvijas laikā ar kalendāra
+          izņēmumiem; kavējumu un atcelto reisu nav. Citu pilsētu (Jūrmala,
+          Daugavpils u. c.) plūsmām licence nav norādīta, tāpēc tās nav
+          izmantotas.
+        </p>
+        <p>
+          Laika slānis:{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/hidrometeorologiskie-noverojumi">
+            LVĢMC hidrometeoroloģiskie novērojumi
+          </a>{" "}
+          (stundas dati par pēdējām 48 stundām, tikai pamata kontrole) un{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/ikmenesa-gaisa-kvalitate">
+            ikmēneša gaisa kvalitāte
+          </a>{" "}
+          (jaunākā publicētā stunda ar datumu; nav tiešraides),{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
+          Atjauno pēc pieprasījuma ne biežāk kā reizi stundā.
+        </p>
+        <p>
+          Lauku slāņi:{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/latvijas-meliorcijas-kadastra-karte-wms">
+            Latvijas meliorācijas kadastra karte
+          </a>
+          ,{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/lauku-bloku-eotelpisk-informcija-wms">
+            lauku bloki
+          </a>{" "}
+          un{" "}
+          <a href="https://data.gov.lv/dati/lv/dataset/lauku-informcija-wms">
+            LAD deklarētie lauki
+          </a>{" "}
+          (ĢEOLatvija / VRAA,{" "}
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>)
+          — tīmekļa kartes servisi, kuru flīzes saglabājam savā serverī un
+          atjaunojam ne retāk kā reizi 30 dienās. LAD dati nesatur lauksaimnieku
+          vārdus vai numurus. Reljefs visai Latvijai:{" "}
+          <a href="https://www.lgia.gov.lv/lv/atvertie-dati">
+            LĢIA digitālais reljefa modelis ar 20 m soli
+          </a>
+          , <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          ; ēnojumu aprēķinām paši, modelis nav mainīts. Zemes dzīļu mitruma
+          (DTW) slānis nav izmantots — tas nav pieejams kā atvērtie dati.
+        </p>
         <h2>Licences</h2>
         <p>
           Uzņēmumu reģistra, VID, EIS, IUB, CFLA, PTAC, BIS, LAD, LVĢMC, DAP,

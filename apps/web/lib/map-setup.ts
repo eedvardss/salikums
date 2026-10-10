@@ -11,7 +11,6 @@ import {
   GEORIGA_ATTRIBUTION,
   RELIEF_BOUNDS,
   RELIEF_CONTOUR_TILES,
-  RELIEF_KIND,
 } from "./map-georiga-3d";
 import { photoMapSource } from "./map-imagery";
 import { INTERNET_KINDS } from "./map-internet";
@@ -20,6 +19,7 @@ import {
   installMapMarkerLayer,
   registerMapMarkerIcons,
 } from "./map-marker-icons";
+import { installMeteoLayers, isMeteoLayer } from "./map-meteo";
 import { installTransitLayers } from "./map-mobility";
 import {
   installParcelLockerLayers,
@@ -27,6 +27,7 @@ import {
   PARCEL_SOURCE_OPTIONS,
 } from "./map-parcel-lockers";
 import { pointLayerPaint } from "./map-point-presentation";
+import { HILLSHADE_KINDS, isRuralLayer } from "./map-rural";
 import { tariffAreaPaint } from "./map-tariff-areas";
 
 type MapCamera = {
@@ -89,8 +90,11 @@ function rasterOverlayPaint(
   kind: string,
 ): maplibregl.RasterLayerSpecification["paint"] {
   // The hillshade carries its own transparency (clear on flat ground).
-  if (kind === RELIEF_KIND)
+  if (HILLSHADE_KINDS.includes(kind))
     return { "raster-opacity": 0.95, "raster-fade-duration": 0 };
+  // Rural service tiles are transparent drawings; keep them crisp.
+  if (isRuralLayer(kind))
+    return { "raster-opacity": 0.9, "raster-fade-duration": 0 };
   const zoning = kind === "zoning";
   return {
     "raster-opacity": INTERNET_KINDS.some((item) => item === kind)
@@ -123,6 +127,7 @@ function installGeoJsonOverlay(map: maplibregl.Map, kind: string) {
   });
   if (isCommunityLayer(kind)) installCommunityLayers(map, kind);
   else if (isParcelLayer(kind)) installParcelLockerLayers(map, kind);
+  else if (isMeteoLayer(kind)) installMeteoLayers(map, kind);
   else if (kind === "publicTransport") {
     installTransitLayers(map);
     installMapMarkerLayer(map, kind, { id: `${kind}-stop-icons`, minzoom: 12 });
@@ -275,7 +280,7 @@ export function installBaseLayers(map: maplibregl.Map, show3d: boolean) {
       INTERNET_KINDS.some((item) => item === kind)
         ? firstLabel
         : // Ground relief belongs under 3D buildings, like the photo map.
-          kind === RELIEF_KIND
+          HILLSHADE_KINDS.includes(kind)
           ? "building-3d"
           : "parcels",
     );

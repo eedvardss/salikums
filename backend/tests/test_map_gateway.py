@@ -74,3 +74,30 @@ def test_noise_layers_keep_their_verified_source_layer_ids():
     for kind, layer in expected.items():
         assert query(gateway.feature_info_url(kind, 24.1, 56.96))["QUERY_LAYERS"] == layer
     assert query(gateway.legend_url("noiseRiga"))["LAYER"] == "9"
+
+
+ESRI_XML = (
+    b'<?xml version="1.0" encoding="UTF-8"?>\n<FeatureInfoResponse xmlns:esri_wms="http://www.esri.com/wms" '
+    b'xmlns="http://www.esri.com/wms">\n<FIELDS OBJECTID="8047820" PRODUCT_DESCRIPTION="Kvie&#353;i, ziemas" '
+    b'AREA_DECLARED="6,45"></FIELDS>\n</FeatureInfoResponse>'
+)
+
+
+def test_rural_layers_use_their_own_formats_and_reach():
+    fields = query(gateway.feature_info_url("declaredFields", 23.72, 56.55))
+    assert fields["INFO_FORMAT"] == "text/xml" and fields["LAYERS"] == "0"
+    left, _, right, _ = map(float, fields["BBOX"].split(","))
+    assert right - left == pytest.approx(24)
+    melioration = query(gateway.feature_info_url("melioration", 23.72, 56.55))
+    assert melioration["INFO_FORMAT"] == "application/json"
+    assert "zmni_ditches" in melioration["QUERY_LAYERS"] and "zmni_catchment" not in melioration["QUERY_LAYERS"]
+
+
+def test_arcgis_xml_becomes_json_features_and_doctypes_are_refused(monkeypatch):
+    client = TestClient(app)
+    monkeypatch.setattr(gateway, "_get", lambda url, accept: (ESRI_XML, "text/xml"))
+    response = client.get("/api/v1/map/gateway/declaredFields/info?lng=23.72001&lat=56.55001")
+    assert response.status_code == 200
+    assert response.json()["features"][0]["properties"]["PRODUCT_DESCRIPTION"] == "Kvieši, ziemas"
+    monkeypatch.setattr(gateway, "_get", lambda url, accept: (b'<!DOCTYPE x [<!ENTITY a "b">]><x/>', "text/xml"))
+    assert client.get("/api/v1/map/gateway/fieldBlocks/info?lng=23.72002&lat=56.55002").status_code == 502

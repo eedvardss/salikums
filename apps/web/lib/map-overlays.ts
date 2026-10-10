@@ -106,9 +106,14 @@ export type OverlayInspection = {
     facts: { label: string; value: string }[];
     url?: string;
     classificationUrl?: string;
+    /** Extra data the popup loads for this item (see components/map-item-detail.tsx). */
+    detail?: ItemDetail;
   }[];
   limited: boolean;
 };
+export type ItemDetail =
+  | { type: "departures"; feed: string; stopId: string }
+  | { type: "meteo"; stationId: string };
 
 function scalar(value: unknown): string | null {
   if (typeof value === "string") return value.trim().slice(0, 1200) || null;

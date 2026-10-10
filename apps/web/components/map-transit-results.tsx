@@ -1,5 +1,7 @@
+import { Fragment } from "react";
 import { ArrowUpRight } from "lucide-react";
 import type { OverlayInspection } from "@/lib/map-overlays";
+import MapItemDetail from "./map-item-detail";
 
 export default function MapTransitResults({
   items,
@@ -15,9 +17,8 @@ export default function MapTransitResults({
           <ArrowUpRight size={15} aria-hidden="true" />
         </>
       );
-      return item.url ? (
+      const row = item.url ? (
         <a
-          key={item.id}
           className="map-transit-result"
           href={item.url}
           target="_blank"
@@ -27,9 +28,16 @@ export default function MapTransitResults({
           {content}
         </a>
       ) : (
-        <div key={item.id} className="map-transit-result">
-          {content}
+        <div className="map-transit-result">{content}</div>
+      );
+      // A stop's next departures sit under its row, outside the link.
+      return item.detail ? (
+        <div key={item.id}>
+          {row}
+          <MapItemDetail detail={item.detail} />
         </div>
+      ) : (
+        <Fragment key={item.id}>{row}</Fragment>
       );
     });
   return (

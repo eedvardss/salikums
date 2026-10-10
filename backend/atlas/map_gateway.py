@@ -21,6 +21,7 @@ from .crawler import USER_AGENT
 from .map_cache import FlightCache, no_redirect_opener, write_atomic
 from .map_context_tiles import _GATEWAY as ENVIRONMENT_GATEWAY, LAYERS as ENVIRONMENT_LAYERS
 from .map_planning import _ENDPOINT as PLANNING_ENDPOINT, _LAYERS as PLANNING_LAYERS
+from .map_rural_layers import XML_INFO, esri_features
 
 router = APIRouter(prefix="/api/v1/map/gateway", tags=["map"])
 
@@ -43,6 +44,12 @@ def source(kind):
         return PLANNING_ENDPOINT, layer, cql, "EPSG:900913", "application/json", 32
     if kind in ENVIRONMENT_LAYERS:
         path, layer, srs = ENVIRONMENT_LAYERS[kind]
+        if kind in XML_INFO:
+            # ArcGIS WMS: XML only; field outlines are narrow, so a tight box.
+            return ENVIRONMENT_GATEWAY + path, layer, None, srs, "text/xml", 12
+        if kind == "melioration":
+            # Ditches and pipes are hairlines: allow a wider reach around the click.
+            return ENVIRONMENT_GATEWAY + path, layer, None, srs, "application/json", 60
         if kind == "forestStands":
             # Stands are small; a tighter box avoids neighbouring parcels.
             return ENVIRONMENT_GATEWAY + path, layer, None, srs, "application/json", 15
@@ -96,7 +103,10 @@ def feature_info(
     def load():
         try:
             body, _ = _get(url, "application/json")
-            json.loads(body)
+            if kind in XML_INFO:
+                body = json.dumps({"type": "FeatureCollection", "features": esri_features(body)}).encode()
+            else:
+                json.loads(body)
         except (OSError, ValueError) as exc:
             raise HTTPException(502, "Kartes avots pašlaik nav pieejams") from exc
         return body

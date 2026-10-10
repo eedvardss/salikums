@@ -205,6 +205,7 @@ export default function MapExplorer() {
     communityMetadata: points.communityMetadata,
     mobilityMetadata: points.mobilityMetadata,
     parcelMetadata: points.parcelMetadata,
+    meteoMetadata: points.meteoMetadata,
     vectorOverlays: vector.installed,
     vectorMetadata: vector.metadata,
     vectorChecked: vector.checked,
