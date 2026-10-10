@@ -102,7 +102,7 @@ REGISTER_FLAGS = {
         '''(EXISTS (SELECT 1 FROM vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
         AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date))
         OR EXISTS (SELECT 1 FROM csp_vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
-        AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date)))''',
+        AND NOT v.intermediated AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date)))''',
     ),
 }
 

@@ -52,6 +52,23 @@
   line-height: 1.5;
   white-space: nowrap;
 }
+.link {
+  margin-left: 6px;
+  color: var(--secondary);
+  font-size: 11px;
+  white-space: nowrap;
+}
+.link::before {
+  content: "· ";
+}
+.brokered {
+  margin: 8px 0;
+  font-size: 13px;
+}
+.brokered summary {
+  cursor: pointer;
+  color: var(--secondary);
+}
 .attribution {
   margin: 0 0 6px;
   color: var(--secondary);
