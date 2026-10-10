@@ -12,7 +12,8 @@ export type ChronologyCategory =
   | "capital"
   | "status"
   | "tax"
-  | "authority";
+  | "authority"
+  | "support";
 
 export type ChronologyParty = {
   name: string;
@@ -70,6 +71,7 @@ export const categoryLabels: Record<ChronologyCategory, string> = {
   status: "Statuss un ierobežojumi",
   tax: "VID",
   authority: "Uzraudzība un sūdzības",
+  support: "Valsts atbalsts",
 };
 
 export const sourceLabels: Record<string, string> = {
@@ -95,6 +97,7 @@ export const sourceLabels: Record<string, string> = {
   "ptac:commitments": "PTAC rakstveida apņemšanās",
   "iub:complaints": "IUB sūdzības",
   "ur:interest_representatives": "UR interešu pārstāvju saraksts",
+  "fm:deminimis": "De minimis atbalsta reģistrs (FM)",
 };
 
 /** Consecutive same-year runs of an already newest-first list. */
@@ -219,6 +222,8 @@ export function eventFacts(event: ChronologyEvent) {
   if (event.type.startsWith("insolvency") && event.role)
     facts.unshift(event.role);
   if (event.type === "securing_measure" && event.role) facts.push(event.role);
+  if (event.type === "state_aid" && event.amount != null)
+    facts.push(money(event.amount, event.currency || "EUR"));
   if (event.type === "ptac_decision" && event.amount != null)
     facts.push(`soda nauda ${money(event.amount, event.currency || "EUR")}`);
   for (const other of event.other_dates)

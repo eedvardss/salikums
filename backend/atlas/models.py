@@ -241,6 +241,8 @@ class CompanyOverview(BaseModel):
     rural_support_count: int | None = None
     # VVD permits plus linked emission installations under this exact number; None: not imported.
     environment_count: int | None = None
+    # De minimis (state aid) records under this exact number; None: not imported.
+    state_aid_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
     # Currently open NVA vacancies under this exact number; None: not imported.

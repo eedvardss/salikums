@@ -53,6 +53,7 @@ export function companyTopics(data: Profile): [string, string][] {
     ...(data.ip_rights_count ? [["trademarks", "Preču zīmes"]] : []),
     ...(data.rural_support_count ? [["rural", "Lauku atbalsts"]] : []),
     ...(data.environment_count ? [["environment", "Vide"]] : []),
+    ...(data.state_aid_count ? [["state-aid", "Valsts atbalsts"]] : []),
     ...(data.sanctions_lists ? [["sanctions", "Sankcijas"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
   ] as [string, string][];

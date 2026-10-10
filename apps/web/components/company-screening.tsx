@@ -17,7 +17,7 @@ import Select from "./select";
 import { saveBlob } from "./discovery-export";
 import { SaveDialog, type SaveRequest } from "./save-company";
 import { useCompanySuggestions } from "./use-company-suggestions";
-import { date, number, statusLabel } from "@/lib/format";
+import { date, money, number, statusLabel } from "@/lib/format";
 import { attachmentName } from "@/lib/discovery-export";
 import { comparisonUrl } from "@/lib/comparison";
 import {
@@ -34,6 +34,7 @@ import {
   recordDetails,
   resolutionLabels,
   officialDetails,
+  stateAidDetails,
   sanctionDetails,
   listMatchLine,
   screeningCounts,
@@ -183,6 +184,30 @@ function OfficialCell({
           <small>{officialDetails(record)}</small>
         </li>
       ))}
+    </ul>
+  );
+}
+
+function StateAidCell({
+  company,
+  sourceDate,
+}: {
+  company: ScreeningCompany;
+  sourceDate: string | null;
+}) {
+  const aid = company.state_aid;
+  if (!aid)
+    return (
+      <Missing
+        title={`${unknown}: Finanšu ministrijas de minimis reģistrā (${date(sourceDate)}) ierakstu nav`}
+      />
+    );
+  return (
+    <ul className={styles.records}>
+      <li data-open>
+        <span>{money(Math.round(aid.amount_eur))}</span>
+        <small>{stateAidDetails(aid)}</small>
+      </li>
     </ul>
   );
 }
@@ -411,7 +436,7 @@ function Chooser({
   );
 }
 
-const columns = 13;
+const columns = 14;
 
 export default function CompanyScreening() {
   const params = useSearchParams();
@@ -441,6 +466,10 @@ export default function CompanyScreening() {
   const counts = screeningCounts(items);
   const targets = compareTargets(selected);
   const sanctionsSource = result?.sources.sanctions?.observed_at ?? null;
+  const stateAidDate =
+    result?.state_aid_source?.source_modified_at ??
+    result?.state_aid_source?.acquired_at ??
+    null;
   const listsChecked = checkedLists(result?.sanctions_lists ?? []);
 
   useEffect(() => {
@@ -925,6 +954,14 @@ export default function CompanyScreening() {
                   <th scope="col">VID reitings</th>
                   <th scope="col">UR ieraksti</th>
                   <th scope="col">VID · PTAC</th>
+                  {result?.checks.state_aid && (
+                    <th scope="col">
+                      De minimis atbalsts
+                      {stateAidDate && (
+                        <small>kopija {date(stateAidDate)}</small>
+                      )}
+                    </th>
+                  )}
                   <th scope="col">
                     UR sankcijas
                     {sanctionsSource && (
@@ -1100,6 +1137,14 @@ export default function CompanyScreening() {
                           checked={!!result?.checks.official_records}
                         />
                       </td>
+                      {result?.checks.state_aid && (
+                        <td>
+                          <StateAidCell
+                            company={company}
+                            sourceDate={stateAidDate}
+                          />
+                        </td>
+                      )}
                       <td>
                         <SanctionsCell
                           company={company}

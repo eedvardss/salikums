@@ -49,7 +49,6 @@ COMPANY_KEYS = {
     "pdb_pvnmaksataji_odata": "Numurs",
     "pdb_saimndarbibaaptureta_odata": "Registracijas_kods",
     "reitings_uznemumi": "Registracijas_kods",
-    "deminimis": "person_reg_nr",
     "ppi_public_persons_institutions": "registrationNumber",
     "ppi_delegated_entities": "delegatedEntityRegistrationNumber",
 }

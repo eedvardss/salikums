@@ -12,6 +12,7 @@ from starlette.background import BackgroundTask
 
 from . import (
     company_web_publication,
+    deminimis,
     discovery,
     discovery_export,
     environment,
@@ -361,6 +362,14 @@ def company_environment(registration_number: str):
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return environment.company_environment(registration_number)
+
+
+@app.get("/api/v1/companies/{registration_number}/state-aid")
+def company_state_aid(registration_number: str):
+    """De minimis (state aid) granted to this exact registration number, with source and licence."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return deminimis.company_aid(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}/records")

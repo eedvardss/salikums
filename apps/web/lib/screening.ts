@@ -44,6 +44,13 @@ export type OfficialRecord = {
   fines_eur: number | null;
   source: string;
 };
+/** De minimis aid in the Finance Ministry register (last three fiscal years). */
+export type StateAidSummary = {
+  records: number;
+  amount_eur: number;
+  latest_on: string | null;
+  institutions: string[];
+};
 export type SanctionRecord = {
   list: string | null;
   program: string | null;
@@ -87,6 +94,7 @@ export type ScreeningCompany = {
   } | null;
   register_records: RegisterRecord[];
   official_records?: OfficialRecord[];
+  state_aid?: StateAidSummary | null;
   sanctions: SanctionRecord[];
   /** Official sanctions lists; null when they are not imported. */
   sanctions_lists?: {
@@ -138,6 +146,17 @@ export type ScreeningResult = {
   sources: Record<string, ScreeningSource>;
   /** The sanctions lists and versions every company was checked against. */
   sanctions_lists?: SanctionsSource[];
+  /** The de minimis register export the aid columns come from; null: not imported. */
+  state_aid_source?: {
+    title: string;
+    publisher: string;
+    dataset_url: string;
+    licence_id: string;
+    source_modified_at: string | null;
+    acquired_at: string;
+    window_start: string | null;
+    latest_assigned_on: string | null;
+  } | null;
   counts: Record<string, number>;
   items: ScreeningItem[];
 };
@@ -339,6 +358,15 @@ export function recordDetails(record: RegisterRecord) {
     .filter(Boolean)
     .join(" · ");
 }
+
+export const stateAidDetails = (aid: StateAidSummary) =>
+  [
+    aid.records > 1 ? `${aid.records}×` : "",
+    aid.latest_on ? `pēdējais ${date(aid.latest_on)}` : "",
+    aid.institutions.join(", "),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 export function officialDetails(record: OfficialRecord) {
   if (record.family === "min_wage")

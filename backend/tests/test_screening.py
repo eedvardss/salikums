@@ -234,7 +234,16 @@ def fake_database(monkeypatch):
     monkeypatch.setattr(screening, 'discovery_options', lambda: {'default_year': 2025})
     monkeypatch.setattr(screening, 'screen_companies', lambda _conn, numbers: {n: LISTED for n in numbers})
     monkeypatch.setattr(screening, 'checked_sources', lambda _conn: LISTS)
+    monkeypatch.setattr(screening, 'state_aid_summary', lambda _conn, numbers: (AID, AID_SOURCE))
     return conn
+
+
+AID = {'40000000001': {'records': 3, 'amount_eur': 6210.5, 'latest_on': '2026-03-01',
+                       'institutions': ['ALTUM', 'LIAA']}}  # fmt: skip
+AID_SOURCE = {'title': 'Piešķirtais de minimis atbalsts Latvijā', 'publisher': 'Finanšu ministrija',
+              'dataset_url': 'https://data.gov.lv/dati/dataset/x', 'licence_id': 'CC0-1.0',
+              'source_modified_at': '2026-10-10T13:20:41+00:00', 'acquired_at': '2026-10-10T13:25:00+00:00',
+              'window_start': '2023-01-01', 'latest_assigned_on': '2026-10-10'}  # fmt: skip
 
 
 LISTED = {
@@ -281,8 +290,10 @@ def test_screen_resolves_conservatively_with_a_fixed_number_of_statements(fake_d
     assert items['40000000004']['company']['sanctions'] == []
     assert result['checks'] == {
         'financial': True, 'register': True, 'ur_sanctions': True, 'sanctions_lists': True, 'licences': False,
-        'official_records': True,
+        'official_records': True, 'state_aid': True,
     }  # fmt: skip
+    assert unique['state_aid'] == AID['40000000001'] and items['40000000004']['company']['state_aid'] is None
+    assert result['state_aid_source']['licence_id'] == 'CC0-1.0' and 'sha256' not in result['state_aid_source']
     min_wage, decisions = unique['official_records']
     # Only the newest VID list counts as a current minimum-wage listing.
     assert min_wage['family'] == 'min_wage' and min_wage['count'] == 1 and min_wage['latest_on'] == '2026-07-01'
@@ -314,6 +325,9 @@ def test_csv_keeps_unresolved_entries_and_unknown_values_empty(fake_database):
     assert unique['ur_sanctions_source_file_date'] == '2026-09-20' and unique['profile_path'] == '/company/40000000001'
     assert unique['sanctions_list_matches'] == 'ofac_sdn: UNIQUE SIA · Uzņēmums SIA Unique · atbilst identifikators'
     assert unique['sanctions_lists_checked'] == 'OFAC SDN 2026-10-09'
+    assert unique['state_aid'] == 'De minimis atbalsts (3×, kopā 6210.5 EUR, pēdējais 2026-03-01; ALTUM, LIAA)'
+    assert unique['state_aid_source_date'] == '2026-10-10' and rows[5]['state_aid'] == ''
+    assert bare['state_aid_source_date'] == '2026-10-10' and absent['state_aid_source_date'] == ''
     assert twins['sanctions_list_matches'] == twins['sanctions_lists_checked'] == ''
     assert twins['resolution'] == 'ambiguous' and twins['registration_number'] == ''
     assert twins['candidates'] == '40000000002 SIA "Twins" (aktīvs); 40000000003 SIA "Twins" (neaktīvs)'

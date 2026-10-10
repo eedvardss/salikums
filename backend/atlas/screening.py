@@ -15,6 +15,7 @@ from sqlalchemy import bindparam, text
 
 from . import register_facts
 from .db import engine
+from .deminimis import batch_summary as state_aid_summary
 from .discovery import options as discovery_options
 from .discovery import ready
 from .discovery_export import csv_date, csv_number, csv_text, encode, financial_basis
@@ -115,6 +116,8 @@ COLUMNS = (
     'register_records',
     'official_records',
     'vid_min_wage_period',
+    'state_aid',
+    'state_aid_source_date',
     'ur_sanctions_records',
     'ur_sanctions_source_file_date',
     'sanctions_list_matches',
@@ -440,6 +443,16 @@ def official_summary(record):
     return f"{record['label']} ({', '.join(details)})"
 
 
+def state_aid_text(aid):
+    """'De minimis atbalsts (12×, kopā 5000 EUR, pēdējais 2026-03-01; ALTUM, LIAA)' for the CSV."""
+    if not aid:
+        return ''
+    return (
+        f"De minimis atbalsts ({aid['records']}×, kopā {csv_number(aid['amount_eur'])} EUR, "
+        f"pēdējais {aid['latest_on']}; {', '.join(aid['institutions'])})"
+    )
+
+
 def list_screening(result):
     """Compact sanctions-list screening of one company: shown matches only, plus counts."""
     if result is None:
@@ -463,7 +476,7 @@ def list_screening(result):
     }
 
 
-def company_row(row, records, year, facts=None, listed=None):
+def company_row(row, records, year, facts=None, listed=None, aid=None):
     vat, rating = _vat(records.get(VAT, [])), _rating(records.get(RATING, []))
     if vat:
         vat = {
@@ -495,6 +508,7 @@ def company_row(row, records, year, facts=None, listed=None):
         'tax_rating': rating,
         'register_records': register_records(records),
         'official_records': official_records(facts),
+        'state_aid': aid,
         'sanctions': sanctions(records.get(SANCTIONS, [])),
         'sanctions_lists': list_screening(listed),
     }
@@ -614,6 +628,7 @@ def screen(entries, year=None, choices=None):
         facts_available = register_facts.tables_available(conn)
         facts = register_facts.batch_facts(conn, numbers, OFFICIAL_FAMILIES) if facts_available else {}
         fact_sources = {s['key']: s for s in register_facts.sources(conn)} if facts_available else {}
+        aid, aid_source = state_aid_summary(conn, numbers)
         listed = screen_companies(conn, numbers) if numbers else None
         lists = checked_sources(conn) if listed is not None else []
     items, first_line = [], {}
@@ -622,7 +637,8 @@ def screen(entries, year=None, choices=None):
         number = entry.get('number')
         if number and entry['resolution'] in ('registration_number', 'name', 'choice'):
             if number in rows:
-                company = company_row(rows[number], records[number], year, facts.get(number), (listed or {}).get(number))
+                company = company_row(rows[number], records[number], year, facts.get(number), (listed or {}).get(number),
+                                    aid.get(number))
             else:
                 entry.update(resolution='not_found', candidates=[])
         repeated = first_line.get(number) if company else None
@@ -654,11 +670,18 @@ def screen(entries, year=None, choices=None):
             'licences': False,
             # VID minimum-wage list and PTAC records (blacklist, decisions, commitments).
             'official_records': facts_available,
+            # Finance Ministry de minimis register (aid granted in the last three fiscal years).
+            'state_aid': aid_source is not None,
         },
         'official_sources': {
             key: {k: source[k] for k in ('title', 'publisher', 'dataset_url', 'source_modified_at', 'acquired_at')}
             for key, source in fact_sources.items()
             if key.split(':')[1] in OFFICIAL_FAMILIES
+        },
+        'state_aid_source': aid_source and {
+            k: aid_source[k]
+            for k in ('title', 'publisher', 'dataset_url', 'licence_id', 'source_modified_at', 'acquired_at',
+                      'window_start', 'latest_assigned_on')
         },
         'sources': sources,
         'sanctions_lists': lists,
@@ -749,6 +772,8 @@ def export_row(item, context):
         csv_text('; '.join(record_summary(r) for r in company.get('register_records', []))),
         csv_text('; '.join(official_summary(r) for r in company.get('official_records', []))),
         min_wage_period(company),
+        csv_text(state_aid_text(company.get('state_aid'))),
+        context['state_aid_date'] if company else '',
         csv_text('; '.join(sanction_summary(r) for r in company.get('sanctions', []))),
         context['sanctions_date'] if company else '',
         csv_text('; '.join(list_match_summary(m) for m in company['sanctions_lists']['matches']))
@@ -779,6 +804,10 @@ def export(entries, year=None, choices=None):
         'register_date': source_date('register'),
         'financial_date': source_date('financial_statements', 'income_statements', 'balance_sheets'),
         'sanctions_date': source_date(SANCTIONS),
+        'state_aid_date': csv_date(
+            (result['state_aid_source'] or {}).get('source_modified_at')
+            or (result['state_aid_source'] or {}).get('acquired_at')
+        ),
         'lists_checked': csv_text(
             '; '.join(
                 f"{s['short_title']} {csv_date(s['published_at'] or s['acquired_at'])}"

@@ -84,6 +84,8 @@ export type Profile = {
   rural_support_count?: number | null;
   /** VVD permits plus linked EU ETS / E-PRTR installations; null: none imported. */
   environment_count?: number | null;
+  /** De minimis (state aid) records under this exact number; null: not imported. */
+  state_aid_count?: number | null;
   /** VID, PTAC, IUB and UR register facts under this exact number. */
   register_facts?: import("./register-facts").RegisterFactsOverview | null;
   /** Official sanctions lists are imported; the tab loads its own screening. */
