@@ -18,6 +18,8 @@ import { INTERNET_LAYERS } from "./map-internet";
 import { COMMUNITY_LAYERS } from "./map-community";
 import { MOBILITY_LAYERS } from "./map-mobility";
 import { PARCEL_LAYERS } from "./map-parcel-lockers";
+import { METEO_LAYERS } from "./map-meteo";
+import { RURAL_LAYERS, inspectRural, isRuralLayer } from "./map-rural";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
 import { GEORIGA_LAYERS, inspectGeoriga, isGeorigaLayer } from "./map-georiga";
 import { elevationFact, RELIEF_KIND, RELIEF_LAYERS } from "./map-georiga-3d";
@@ -49,6 +51,8 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
   ...MOBILITY_LAYERS,
   ...COMMUNITY_LAYERS,
   ...PARCEL_LAYERS,
+  ...METEO_LAYERS,
+  ...RURAL_LAYERS,
   ...GEORIGA_LAYERS,
   ...RELIEF_LAYERS,
   internetCoverage: INTERNET_LAYERS.internetCoverage,
@@ -84,6 +88,7 @@ export function inspectMapLayer(
   zoom = 15,
 ): Promise<OverlayInspection> {
   if (isGeorigaLayer(kind)) return inspectGeoriga(kind, lng, lat, zoom, signal);
+  if (isRuralLayer(kind)) return inspectRural(kind, lng, lat, signal);
   if (kind === "internetCoverage")
     return fetch(`/api/v1/map/internet/inspect/${kind}?lng=${lng}&lat=${lat}`, {
       signal,

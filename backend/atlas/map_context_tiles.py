@@ -29,6 +29,7 @@ from PIL import Image
 
 from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
+from .map_rural_layers import RURAL, STYLES as RURAL_STYLES
 from .map_tiles import (
     LATVIA_LNGLAT,
     WORLD as HALF,
@@ -68,6 +69,10 @@ LAYERS = {
         'EPSG:900913',
     ),
 }
+# Country atlases are prepared (and checked) for these only; rural layers start at
+# close zooms and fill the same persistent store tile by tile on first view.
+NATIONAL_LAYERS = tuple(LAYERS)
+LAYERS.update(RURAL)
 # Official per-layer EX_GeographicBoundingBox from the above WMS endpoints'
 # GetCapabilities, checked 2026-10-02. These are advertised model extents, not
 # inferred risk boundaries or guessed polygons from transparent imagery.
@@ -147,6 +152,8 @@ def _url(kind, bounds, width=256, height=256):
         'HEIGHT': height,
         'BBOX': ','.join(map(str, bounds)),
     }
+    if kind in RURAL_STYLES:
+        params['SLD_BODY'] = RURAL_STYLES[kind]
     return _GATEWAY + endpoint + '?' + urlencode(params)
 
 
@@ -387,7 +394,7 @@ def prepare_atlas(kind, z, attempts=3):
 def readiness(kinds=None, maxzoom=8):
     """No network: verify that every country tile is present and decodable."""
     report = {'complete': True, 'freshComplete': True, 'missing': 0, 'tiles': 0, 'coverage': {}}
-    for kind in kinds or sorted(LAYERS):
+    for kind in kinds or sorted(NATIONAL_LAYERS):
         for z, x, y in national_tiles(maxzoom=maxzoom):
             bucket = report['coverage'].setdefault(
                 f'{kind}:z{z}', {'tiles': 0, 'missing': 0, 'stale': 0, 'paintedPixels': 0}
@@ -423,7 +430,7 @@ if __name__ == '__main__':
     )
     parser.add_argument('--maxzoom', type=int, default=8, choices=range(4, 10))
     parser.add_argument('--minzoom', type=int, default=4, choices=range(4, 10))
-    parser.add_argument('--kinds', nargs='+', choices=sorted(LAYERS), default=sorted(LAYERS))
+    parser.add_argument('--kinds', nargs='+', choices=sorted(LAYERS), default=sorted(NATIONAL_LAYERS))
     parser.add_argument(
         '--status', action='store_true', help='Verify country readiness without making network requests.'
     )

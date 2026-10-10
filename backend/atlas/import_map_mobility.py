@@ -40,6 +40,18 @@ def fetch(url, data=None):
     return raw
 
 
+def latest_resource(catalog):
+    """The newest published GTFS ZIP of the Rīgas satiksme catalogue entry."""
+    candidates = [
+        r
+        for r in catalog["result"]["resources"]
+        if r.get("format", "").upper() == "ZIP" and r.get("url", "").endswith(".zip")
+    ]
+    if not candidates:
+        raise ValueError("No GTFS publication")
+    return max(candidates, key=lambda r: r.get("last_modified") or r.get("created") or "")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gtfs-zip", type=Path)
@@ -49,14 +61,7 @@ def main():
     catalog = json.loads(args.gtfs_metadata.read_bytes() if args.gtfs_metadata else fetch(CATALOG))
     if catalog.get("success") is not True or catalog["result"].get("license_id") != "CC0-1.0":
         raise ValueError("GTFS catalog/licence changed; review before import")
-    candidates = [
-        r
-        for r in catalog["result"]["resources"]
-        if r.get("format", "").upper() == "ZIP" and r.get("url", "").endswith(".zip")
-    ]
-    if not candidates:
-        raise ValueError("No GTFS publication")
-    latest = max(candidates, key=lambda r: r.get("last_modified") or r.get("created") or "")
+    latest = latest_resource(catalog)
     if args.gtfs_zip and not args.gtfs_metadata:
         raise ValueError("A reused GTFS archive requires its matching catalog metadata")
     gtfs_raw = args.gtfs_zip.read_bytes() if args.gtfs_zip else fetch(latest["url"])

@@ -263,3 +263,13 @@ def test_pending_context_requests_do_not_exhaust_sync_route_workers(monkeypatch)
             responses=await asyncio.gather(*pending)
             assert all(r.status_code==200 for r in responses)
     asyncio.run(scenario())
+
+
+def test_rural_layers_share_the_store_but_not_the_country_preparation():
+    for kind in ('melioration', 'fieldBlocks', 'declaredFields'):
+        assert kind in tiles.LAYERS and kind not in tiles.NATIONAL_LAYERS
+    url = tiles._url('melioration', (1, 2, 3, 4))
+    query = parse_qs(urlsplit(url).query)
+    # Our own transparent style replaces the provider's opaque grey catchments.
+    assert 'zmni_catchment' not in query['LAYERS'][0] and 'zmni_drain_system' in query['SLD_BODY'][0]
+    assert 'SLD_BODY' not in parse_qs(urlsplit(tiles._url('fieldBlocks', (1, 2, 3, 4))).query)

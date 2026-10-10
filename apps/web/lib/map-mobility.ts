@@ -1,5 +1,5 @@
 import type { Map, ExpressionSpecification } from "maplibre-gl";
-import type { OverlayInspection } from "./map-overlays";
+import type { ItemDetail, OverlayInspection } from "./map-overlays";
 import { firstLabelLayerId } from "./map-basemap.ts";
 
 const OSM_COPYRIGHT = "https://www.openstreetmap.org/copyright";
@@ -202,7 +202,26 @@ export function mobilityInspection(
     /* Missing source links remain absent. */
   }
   return {
-    items: [{ id: String(p.id), title: String(p.title), facts, url }],
+    items: [
+      {
+        id: String(p.id),
+        title: String(p.title),
+        facts,
+        url,
+        detail: stopDetail(p),
+      },
+    ],
     limited: false,
   };
+}
+
+const DEPARTURE_FEEDS = ["publicTransport", "regionalBuses", "trains"];
+/** Stops of the timetable feeds load their next departures in the popup. */
+export function stopDetail(p: Record<string, unknown>): ItemDetail | undefined {
+  const id = String(p.id ?? "");
+  return p.featureType === "stop" &&
+    DEPARTURE_FEEDS.includes(String(p.kind)) &&
+    id.startsWith("stop:")
+    ? { type: "departures", feed: String(p.kind), stopId: id.slice(5) }
+    : undefined;
 }

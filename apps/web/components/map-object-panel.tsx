@@ -5,6 +5,9 @@ import MapPropertyContext from "./map-property-context";
 import MapMobilityInfo from "./map-mobility-info";
 import { MapCommunitySource } from "./map-community-legend";
 import { MapGeorigaSource } from "./map-georiga-legend";
+import MapItemDetail from "./map-item-detail";
+import { MapMeteoSource } from "./map-meteo";
+import { MapRuralSource } from "./map-rural";
 import MapTransitResults from "./map-transit-results";
 import { MapInfoFooter, MapInfoItem } from "./map-info";
 import type { LayerData } from "./map-layer-panel";
@@ -12,7 +15,9 @@ import { MAP_LAYERS, MAP_LAYER_KINDS } from "@/lib/map-catalog";
 import type { LayerInspections } from "@/lib/map-click";
 import { isCommunityLayer } from "@/lib/map-community";
 import { isGeorigaLayer } from "@/lib/map-georiga";
+import { isMeteoLayer } from "@/lib/map-meteo";
 import { isMobilityLayer } from "@/lib/map-mobility";
+import { isRuralLayer } from "@/lib/map-rural";
 import { isParcelLayer } from "@/lib/map-parcel-lockers";
 import { MapParcelSource } from "./map-parcel-lockers";
 import type { OverlayInspection } from "@/lib/map-overlays";
@@ -117,6 +122,7 @@ function LayerResult({
                   </Fragment>
                 ))}
             </dl>
+            {item.detail && <MapItemDetail detail={item.detail} />}
             {item.url && (
               <a
                 className="map-source-link"
@@ -158,6 +164,18 @@ function LayerResult({
         <MapInfoItem title={`${layer.label} · avoti un aktualitāte`} order={70}>
           <p>{layer.description}</p>
           <MapParcelSource metadata={data.parcelMetadata} />
+        </MapInfoItem>
+      )}
+      {isMeteoLayer(kind) && (
+        <MapInfoItem title={`${layer.label} · avots un aktualitāte`} order={70}>
+          <p>{layer.description}</p>
+          <MapMeteoSource metadata={data.meteoMetadata} />
+        </MapInfoItem>
+      )}
+      {isRuralLayer(kind) && (
+        <MapInfoItem title={`${layer.label} · avots`} order={70}>
+          <p>{layer.description}</p>
+          <MapRuralSource kind={kind} />
         </MapInfoItem>
       )}
       {isGeorigaLayer(kind) && (
@@ -234,7 +252,10 @@ export function MapObjectPanel({
     found.length > 0 &&
     found.every(
       (kind) =>
-        isMobilityLayer(kind) || isCommunityLayer(kind) || isParcelLayer(kind),
+        isMobilityLayer(kind) ||
+        isCommunityLayer(kind) ||
+        isParcelLayer(kind) ||
+        isMeteoLayer(kind),
     );
   const Details = mobilityOnly ? "div" : "details";
   return (
