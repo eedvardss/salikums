@@ -150,7 +150,7 @@
     scrollbar-width: thin;
     scrollbar-color: #c9c4b9 transparent;
   }
-  .map-layer-panel :is(h2, h3, p, small, .map-caption, .map-eyebrow),
+  .map-layer-panel :is(h2, h3, h4, p, small, .map-caption, .map-eyebrow),
   .map-measure-panel > *,
   .map-sources-panel > *,
   .map-detail-panel > * {
@@ -174,13 +174,33 @@
     font-weight: 600;
     letter-spacing: -0.026em;
   }
-  .map-layer-panel h3 {
+  .map-layer-panel :is(h3, h4) {
     margin-top: 22px;
     margin-bottom: 4px;
     color: var(--quiet);
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.01em;
+  }
+  .map-layer-panel .map-layer-area {
+    margin: 26px 10px 0;
+    border-top: 1px solid #ebe8e1;
+  }
+  .map-layer-panel .map-layer-area > *,
+  .map-layer-panel .map-layer-area .map-layer-group {
+    margin-inline: -10px;
+  }
+  .map-layer-panel .map-layer-area-head h3 {
+    margin-top: 16px;
+    margin-bottom: 0;
+    color: var(--ink);
+    font-size: 15px;
+    letter-spacing: -0.012em;
+  }
+  .map-layer-panel .map-layer-area-head .map-caption {
+    margin-top: 2px;
+    color: var(--quiet);
+    font-size: 11.5px;
   }
   .map-layer-panel p,
   .map-layer-panel small {

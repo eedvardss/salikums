@@ -18,6 +18,7 @@ import {
   MAP_LAYERS,
   MAP_LAYER_GROUPS,
   MAP_LAYER_KINDS,
+  isRigaLayer,
 } from "@/lib/map-catalog";
 import { isCommunityLayer, type CommunityMetadata } from "@/lib/map-community";
 import {
@@ -334,6 +335,57 @@ export default function MapLayerPanel({
   onShowSources: () => void;
 }) {
   const search = lower(query);
+  const matches = (group: string, riga: boolean) =>
+    MAP_LAYER_KINDS.filter(
+      (kind) =>
+        listed(kind) &&
+        isRigaLayer(kind) === riga &&
+        MAP_LAYERS[kind].group === group &&
+        lower(
+          `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? NOISE_SEARCH_TEXT : ""} ${kind === GEORIGA_NOISE_ENTRY ? GEORIGA_NOISE_SEARCH_TEXT : ""} ${riga ? "Rīga Rīgā GEO RĪGA" : ""}`,
+        ).includes(search),
+    );
+  // The city's own registers (apkaimes, borders, municipal land) lead the Rīga section.
+  const rigaGroups = [
+    "Pašvaldība",
+    ...MAP_LAYER_GROUPS.filter((g) => g !== "Pašvaldība"),
+  ]
+    .map((group) => [group, matches(group, true)] as const)
+    .filter(([, kinds]) => kinds.length);
+  const option = (kind: string) =>
+    kind === "internetCoverage" ? (
+      <MapInternetControl
+        key={kind}
+        layers={overlays}
+        onChange={(next) => onOverlaysChange(next, false)}
+      />
+    ) : kind === GEORIGA_NOISE_ENTRY ? (
+      <MapGeorigaNoiseControl
+        key={kind}
+        layers={overlays}
+        metadata={data.vectorMetadata}
+        checked={!!data.vectorChecked}
+        zoom={zoom}
+        map={map}
+        onChange={(next) => onOverlaysChange(next)}
+      />
+    ) : kind === "noiseRiga" ? (
+      <MapNoiseControl
+        key={kind}
+        layers={overlays}
+        onChange={(next) => onOverlaysChange(next)}
+      />
+    ) : (
+      <LayerOption
+        key={kind}
+        kind={kind}
+        map={map}
+        zoom={zoom}
+        data={data}
+        overlays={overlays}
+        onToggle={(kind, on) => onOverlaysChange({ ...overlays, [kind]: on })}
+      />
+    );
   return (
     <MapInfoProvider>
       <div className="map-layer-panel map-layer-frame">
@@ -525,58 +577,31 @@ export default function MapLayerPanel({
           />
           {(!query || PRICE_SEARCH_TEXT.includes(search)) && priceControl}
           {MAP_LAYER_GROUPS.map((group) => {
-            const matching = MAP_LAYER_KINDS.filter(
-              (kind) =>
-                listed(kind) &&
-                MAP_LAYERS[kind].group === group &&
-                lower(
-                  `${MAP_LAYERS[kind].label} ${group} ${kind === "noiseRiga" ? NOISE_SEARCH_TEXT : ""} ${kind === GEORIGA_NOISE_ENTRY ? GEORIGA_NOISE_SEARCH_TEXT : ""} ${isGeorigaLayer(kind) ? "Rīga GEO RĪGA" : ""}`,
-                ).includes(search),
-            );
+            const matching = matches(group, false);
             if (!matching.length) return null;
             return (
               <section className="map-layer-group" key={group}>
                 <h3>{group}</h3>
-                {matching.map((kind) =>
-                  kind === "internetCoverage" ? (
-                    <MapInternetControl
-                      key={kind}
-                      layers={overlays}
-                      onChange={(next) => onOverlaysChange(next, false)}
-                    />
-                  ) : kind === GEORIGA_NOISE_ENTRY ? (
-                    <MapGeorigaNoiseControl
-                      key={kind}
-                      layers={overlays}
-                      metadata={data.vectorMetadata}
-                      checked={!!data.vectorChecked}
-                      zoom={zoom}
-                      map={map}
-                      onChange={(next) => onOverlaysChange(next)}
-                    />
-                  ) : kind === "noiseRiga" ? (
-                    <MapNoiseControl
-                      key={kind}
-                      layers={overlays}
-                      onChange={(next) => onOverlaysChange(next)}
-                    />
-                  ) : (
-                    <LayerOption
-                      key={kind}
-                      kind={kind}
-                      map={map}
-                      zoom={zoom}
-                      data={data}
-                      overlays={overlays}
-                      onToggle={(kind, on) =>
-                        onOverlaysChange({ ...overlays, [kind]: on })
-                      }
-                    />
-                  ),
-                )}
+                {matching.map(option)}
               </section>
             );
           })}
+          {rigaGroups.length > 0 && (
+            <section className="map-layer-area" aria-labelledby="map-riga">
+              <div className="map-layer-area-head">
+                <h3 id="map-riga">Rīga</h3>
+                <p className="map-caption">
+                  Dati tikai Rīgā un tās tuvākajā apkārtnē
+                </p>
+              </div>
+              {rigaGroups.map(([group, kinds]) => (
+                <section className="map-layer-group" key={group}>
+                  <h4>{group}</h4>
+                  {kinds.map(option)}
+                </section>
+              ))}
+            </section>
+          )}
           <MapInfoItem
             title="Kartes dati · pārklājums un precizitāte"
             order={80}

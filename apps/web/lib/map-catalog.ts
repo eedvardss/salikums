@@ -80,6 +80,22 @@ export const POINT_LAYER_KINDS = MAP_LAYER_KINDS.filter(
   (kind) => MAP_LAYERS[kind].type === "geojson",
 );
 
+/** Layers whose data stop at Rīga or its agglomeration (GEO RĪGA, Rīgas satiksme,
+ * the Rīga strategic noise maps); the layer panel lists them under one Rīga section. */
+const RIGA_ONLY = new Set([
+  "shelters",
+  "cycling",
+  "publicTransport",
+  "degradedBuildings",
+  RELIEF_KIND,
+  "noiseAirport",
+  "noiseAirportNight",
+  "noiseRail",
+  "noiseRailNight",
+]);
+export const isRigaLayer = (kind: string) =>
+  isGeorigaLayer(kind) || kind.startsWith("noiseRiga") || RIGA_ONLY.has(kind);
+
 export function inspectMapLayer(
   kind: string,
   lng: number,
