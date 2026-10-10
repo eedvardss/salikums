@@ -215,6 +215,8 @@
   top: calc(100% + 6px);
   right: 0;
   z-index: 20;
+  display: grid;
+  gap: 2px;
   min-width: 232px;
   margin: 0;
   padding: 6px;
@@ -225,6 +227,10 @@
     0 12px 32px #0000001f;
   list-style: none;
   animation: menu-in 140ms ease-out;
+}
+.menu li {
+  display: block;
+  margin: 0;
 }
 .menu a {
   display: grid;
