@@ -163,6 +163,25 @@ export default async function SourcesPage() {
           maksājumu avots neidentificē katra izpildītāja saņemto summu. Konkrētā
           datne, licence un kopijas datums norādīti attiecīgajā skatā.
         </p>
+        <h2>Lauku atbalsts</h2>
+        <p>
+          Lauku atbalsta dienesta (LAD){" "}
+          <a href="https://data.gov.lv/dati/dataset/lauku-atbalsta-dienesta-maksajumu-sanemeji">
+            maksājumu saņēmēju saraksti
+          </a>{" "}
+          (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+          ): ES fondu (ELGF, ELFLA) izmaksas par pēdējo finanšu gadu, atbalsts
+          nelabvēlīgu klimatisko apstākļu seku mazināšanai kārtējā gadā un
+          EJZF/EJZAF apstiprinātie projekti. LAD reģistrācijas numurus
+          nepublicē, tāpēc ieraksts sasaistīts ar uzņēmumu tikai pēc precīza
+          nosaukuma un pašvaldības (projektu sarakstos — pasta indeksa), ja tas
+          ir viennozīmīgi. Fizisko personu saņēmēji netiek glabāti. Šie dati
+          netiek summēti ar ES fondu projektiem (CFLA) vai iepirkumiem.{" "}
+          <a href="https://eps.lad.gov.lv/payment_recipients">
+            LAD saņēmēju meklētājs
+          </a>
+          .
+        </p>
         <h2>Iepirkumi</h2>
         <p>
           VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}

@@ -17,6 +17,7 @@ from .domain import (
 from .identity_store import company_resolutions
 from .industry_catalogue import CLASSIFICATION, catalogue
 from .ip_rights import rights_count
+from .lad_support import support_count as rural_support_count
 from .licences import licence_count
 from .people import is_legal_entity_role, present_people
 from .person_discovery import search_person_directory as _search_person_directory
@@ -328,6 +329,7 @@ def get_company(registration_number):
             ).scalar_one()
         licences_held = licence_count(conn, registration_number)
         ip_rights_held = rights_count(conn, registration_number)
+        rural_support = rural_support_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
         open_vacancies = vacancies.open_count(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
@@ -368,6 +370,7 @@ def get_company(registration_number):
         "funding_count": funding_count,
         "licence_count": licences_held,
         "ip_rights_count": ip_rights_held,
+        "rural_support_count": rural_support,
         "register_facts": official_records,
         "vacancy_count": open_vacancies,
         "sanctions_lists": sanctions_lists,

@@ -237,6 +237,8 @@ class CompanyOverview(BaseModel):
     licence_count: int | None = None
     # Trademarks and designs linked to this company; None: registers not imported.
     ip_rights_count: int | None = None
+    # LAD rural and fisheries support records under this exact number; None: not imported.
+    rural_support_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
     # Currently open NVA vacancies under this exact number; None: not imported.
