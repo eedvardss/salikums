@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   floorLabel,
   ownerLabel,
+  ownerSummary,
   parseCadastralDetails,
   personLabel,
   premisesLabel,
@@ -64,4 +65,30 @@ test("details response is identity-checked and sanitised", () => {
   assert.throws(() =>
     parseCadastralDetails(body, "building", "01000890267002"),
   );
+});
+
+test("the header summarises owner types without names or numbers", () => {
+  const base = {
+    kind: "parcel",
+    ownership: {
+      properties: [
+        { reference: "01", kind: "Zemes un būvju īpašums", division: "", owners: [["Īpašnieks", "fiziska persona"]] },
+      ],
+      flats: [],
+      building: [],
+    },
+  };
+  assert.equal(ownerSummary(base), "Īpašnieks: fiziska persona");
+  assert.equal(
+    ownerSummary({
+      ...base,
+      ownership: {
+        properties: [],
+        flats: [{ kind: "Dzīvokļa īpašums", count: 8, persons: { "fiziska persona": 8 }, mixed: 0, unknown: 0 }],
+        building: [],
+      },
+    }),
+    "Dzīvokļu īpašnieki: fiziskas personas 8",
+  );
+  assert.equal(ownerSummary(undefined), "");
 });

@@ -1,7 +1,14 @@
 "use client";
 import { MapInfoItem } from "./map-info";
 
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import {
+  Disclosure,
+  PropertySection,
+  Rows,
+  SourceLine,
+  ui,
+} from "./map-property-ui";
 
 const SOURCE = "https://data.gov.lv/dati/dataset/bis_ygdi8jmgg-bneuijz7wiwq";
 
@@ -91,16 +98,7 @@ function CertificateFacts({ item }: { item: Certificate }) {
     ["Apkure, kWh/m² gadā", item.heatingKwhM2Year],
     ["Numurs", item.documentNumber],
   ].filter(([, value]) => value);
-  return (
-    <dl className="map-object-facts">
-      {facts.map(([label, value]) => (
-        <Fragment key={label}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </Fragment>
-      ))}
-    </dl>
-  );
+  return <Rows rows={facts.map(([label, value]) => ({ label, value }))} />;
 }
 
 /** Independent detail request: a slow certificate feed never blocks cadastral facts. */
@@ -147,81 +145,73 @@ export default function MapBuildingEnergy({
   // Suppress the prior building synchronously, even before the effect cleanup runs.
   const current = state.designation === designation ? state : { designation };
   const data = current.data;
+  if (!data && !current.error) return null;
   if (data && !data.items.length) return null;
+  const latest = data?.items[0];
   return (
-    <details
-      className="map-object-section map-property-energy"
-      aria-label="Ēkas energoefektivitāte"
+    <PropertySection
+      title="Energoefektivitāte"
+      label="Ēkas energoefektivitāte"
+      aside={
+        latest?.energyClass
+          ? `${latest.energyClass}${latest.validity === "expired" ? " · termiņš beidzies" : ""}`
+          : undefined
+      }
+      anchor="energy"
     >
-      <summary>
-        Energoefektivitāte
-        {data?.items[0]?.energyClass && (
-          <strong> · {data.items[0].energyClass}</strong>
-        )}
-        {data?.items[0]?.validity === "expired" && (
-          <small> · termiņš beidzies</small>
-        )}
-      </summary>
-      {!data && !current.error && (
-        <p className="map-caption" role="status">
-          Ielādē energosertifikātus…
-        </p>
-      )}
       {current.error && (
-        <p className="map-caption" role="status">
+        <p className={ui.status} role="status">
           {current.error}{" "}
           <button
             type="button"
-            className="map-source-link"
+            className={ui.more}
             onClick={() => setAttempt((value) => value + 1)}
           >
             Mēģināt vēlreiz
           </button>
         </p>
       )}
-      {data &&
-        (data.items.length ? (
-          <>
-            <CertificateFacts item={data.items[0]} />
-            {data.items.length > 1 && (
-              <details key={designation}>
-                <summary className="map-source-link">
-                  Citi novērtējumi ({data.items.length - 1})
-                </summary>
-                {data.items.slice(1).map((item, index) => (
-                  <CertificateFacts
-                    key={`${item.documentNumber}-${item.assessmentType}-${index}`}
-                    item={item}
-                  />
-                ))}
-              </details>
-            )}
-            {data.limited && (
-              <p className="map-caption">
-                Parādīti {data.items.length} no {data.total} jaunākajiem
-                novērtējumiem.
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="map-caption">
-            Avotā nav atrasts novērtējums ar šīs būves precīzo apzīmējumu. Tas
-            neapliecina sertifikāta neesību.
-          </p>
-        ))}
-      <MapInfoItem title="Energoefektivitāte · sertifikātu avots" order={80}>
-        <p className="map-caption">
-          <a
-            className="map-source-link"
-            href={SOURCE}
-            target="_blank"
-            rel="noreferrer"
-          >
-            BIS / BVKB · CC0 ↗
-          </a>
-          {data?.modifiedAt && <> · {date(data.modifiedAt)}</>}
+      {data && latest && (
+        <>
+          <CertificateFacts item={latest} />
+          {data.items.length > 1 && (
+            <Disclosure
+              lead={false}
+              quiet
+              title={`Citi novērtējumi · ${data.items.length - 1}`}
+            >
+              {data.items.slice(1).map((item, index) => (
+                <CertificateFacts
+                  key={`${item.documentNumber}-${item.assessmentType}-${index}`}
+                  item={item}
+                />
+              ))}
+            </Disclosure>
+          )}
+          {data.limited && (
+            <p className={ui.note}>
+              Parādīti {data.items.length} no {data.total} jaunākajiem
+              novērtējumiem.
+            </p>
+          )}
+        </>
+      )}
+      <MapInfoItem
+        title="Energoefektivitāte · sertifikātu avots"
+        order={26}
+        anchor="energy"
+      >
+        <SourceLine
+          name="BIS / BVKB · energosertifikāti"
+          url={SOURCE}
+          licence="CC0"
+          publishedDate={data?.modifiedAt ? date(data.modifiedAt) : undefined}
+        />
+        <p>
+          Avotā meklēts novērtējums ar šīs būves precīzo apzīmējumu. Tas
+          neapliecina sertifikāta neesību, ja ieraksta nav.
         </p>
       </MapInfoItem>
-    </details>
+    </PropertySection>
   );
 }

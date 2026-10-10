@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { House, LandPlot } from "lucide-react";
 import {
   fetchPropertyContext,
@@ -9,24 +9,26 @@ import {
 } from "@/lib/map-property-context";
 import { buildingFacts } from "@/lib/map-property";
 import { useCadastralProfile } from "@/lib/map-cadastral-profile";
+import { useCadastralDetails } from "@/lib/map-cadastral-details";
+import { buildFindings, CADASTRE_SOURCE } from "@/lib/map-property-findings";
+import { usePlaceChecks, usePropertyRisks } from "@/lib/use-property-checks";
+import { formatDate } from "@/lib/map-format";
 import MapHoverSurface from "./map-hover-surface";
 import { MapInfoItem } from "./map-info";
 import MapBuildingEnergy from "./map-building-energy";
 import MapRigaPropertyFacts from "./map-riga-property-facts";
-import MapCadastralValues from "./map-cadastral-values";
-import MapCadastralEncumbrances from "./map-cadastral-encumbrances";
-import MapCadastralDetails, { MapCadastralTax } from "./map-cadastral-details";
-import { useCadastralDetails } from "@/lib/map-cadastral-details";
-import MapMarketContext from "./map-market-context";
-import MapPropertyDeals from "./map-property-deals";
+import MapCadastralDetails from "./map-cadastral-details";
+import MapPropertyTrade from "./map-property-trade";
 import MapPropertyConstruction from "./map-property-construction";
+import MapPropertyHeader from "./map-property-header";
+import MapPropertyFindings from "./map-property-findings";
+import MapPropertyValue from "./map-property-value";
 import Select from "./select";
 import MapPropertyCompanies from "./map-property-companies";
 import PlaceAnalysisPanel from "./place-analysis";
-import MapPropertyRisks from "./map-property-risks";
 import MapForestStands from "./map-forest-stands";
+import { Disclosure, Rows, SourceLine, ui } from "./map-property-ui";
 
-const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 export default function MapPropertyContext({
   point,
   preferParcel = false,
@@ -91,14 +93,26 @@ export default function MapPropertyContext({
           (item) => item.properties.reference === reference,
         ) ?? null);
   const isBuilding = feature?.properties.kind === "buildings";
+  const kind = isBuilding ? "building" : "parcel";
   const profile = useCadastralProfile(
-    isBuilding ? "building" : "parcel",
+    kind,
     feature?.properties.reference ?? "",
   );
   const details = useCadastralDetails(
-    isBuilding ? "building" : "parcel",
+    kind,
     feature?.properties.reference ?? "",
   );
+  const validReference = (isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(
+    feature?.properties.reference ?? "",
+  );
+  const checkPoint = feature?.properties.point ?? point;
+  const risks = usePropertyRisks(
+    checkPoint,
+    kind,
+    feature?.properties.reference ?? "",
+    validReference,
+  );
+  const place = usePlaceChecks(checkPoint);
   useEffect(() => {
     onSelectionChange(feature);
   }, [feature, onSelectionChange]);
@@ -117,6 +131,36 @@ export default function MapPropertyContext({
       .catch(() => {});
     return () => abort.abort();
   }, [feature]);
+  const preparedAt = profile.data?.sources.find(
+    (s) => s.preparedAt,
+  )?.preparedAt;
+  const encumbranceSource = useMemo(
+    () => ({ ...CADASTRE_SOURCE, date: preparedAt ?? null }),
+    [preparedAt],
+  );
+  const findings = useMemo(
+    () =>
+      buildFindings({
+        encumbrances: profile.data?.encumbrances ?? null,
+        encumbranceSource,
+        risks: risks.data ?? null,
+        checks: place.checks,
+        marks: details.data?.marks,
+        flags: {
+          unauthorised: details.data?.building?.unauthorised,
+          notForLandBook: details.data?.building?.notForLandBook,
+        },
+      }),
+    [
+      profile.data?.encumbrances,
+      encumbranceSource,
+      risks.data,
+      place.checks,
+      details.data?.marks,
+      details.data?.building?.unauthorised,
+      details.data?.building?.notForLandBook,
+    ],
+  );
   if (!data)
     return (
       <>
@@ -157,9 +201,6 @@ export default function MapPropertyContext({
         fact.label,
       ),
   );
-  const area = official?.areaM2 ?? p.areaM2;
-  const footprint =
-    isBuilding && official?.areaM2 ? (official.footprintM2 ?? p.areaM2) : null;
   const purposes = official?.purposes ?? [];
   const landUseCode =
     new Set(purposes.map((item) => item.code)).size === 1
@@ -214,155 +255,119 @@ export default function MapPropertyContext({
           onValueChange={setReference}
         />
       )}
-      <header className="map-property-heading">
-        <span className="map-eyebrow">
-          {isBuilding ? "Ēka" : "Zemes vienība"}
-        </span>
-        <strong>{p.reference}</strong>
-      </header>
-      {use && <p className="map-property-use">{use}</p>}
-      <dl className="map-property-facts">
-        {area != null && area > 0 && (
-          <div className="map-property-area">
-            <dt>
-              {official?.areaM2
-                ? isBuilding
-                  ? "Ēkas kopējā platība"
-                  : "Zemes platība"
-                : isBuilding
-                  ? "Apbūves laukums kartē"
-                  : "Zemes platība kartē"}
-            </dt>
-            <dd>
-              {number.format(area)} <small>m²</small>
-            </dd>
-          </div>
-        )}
-        {floors != null && (
-          <div>
-            <dt>Virszemes stāvi</dt>
-            <dd>{floors}</dd>
-          </div>
-        )}
-        {footprint != null && footprint > 0 && (
-          <div>
-            <dt>Apbūves laukums{official?.footprintM2 ? "" : " kartē"}</dt>
-            <dd>{number.format(footprint)} m²</dd>
-          </div>
-        )}
-        {year && (
-          <div>
-            <dt>
-              {official?.useStartYear
-                ? "Ekspluatācijā kopš"
-                : "Būvniecības gads"}
-            </dt>
-            <dd>{year}</dd>
-          </div>
-        )}
-      </dl>
-      {official?.notExisting && (
-        <p className="map-caption">Avotā būve atzīmēta kā neesoša.</p>
-      )}
-      {official?.preregistered && (
-        <p className="map-caption">Avotā būve ir pirmsreģistrēta.</p>
-      )}
+      <MapPropertyHeader
+        reference={p.reference}
+        isBuilding={isBuilding}
+        official={official}
+        mapAreaM2={p.areaM2}
+        use={use}
+        floors={floors}
+        year={year}
+        details={details.data}
+      />
       {profile.loading && (
-        <p className="map-caption" role="status">
+        <p className={ui.status} role="status">
           Ielādē kadastra raksturlielumus un vērtības…
         </p>
       )}
       {profile.error && (
-        <p className="map-caption">
+        <p className={ui.status}>
           {profile.error}{" "}
-          <button
-            type="button"
-            className="map-source-link"
-            onClick={profile.retry}
-          >
+          <button type="button" className={ui.more} onClick={profile.retry}>
             Mēģināt vēlreiz
           </button>
         </p>
       )}
-      <MapCadastralDetails state={details} />
-      {(isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(p.reference) && (
-        <MapPropertyRisks
-          key={`risks/${p.kind}/${p.reference}`}
-          point={p.point}
-          kind={isBuilding ? "building" : "parcel"}
+      <MapPropertyFindings
+        findings={findings}
+        checking={!place.finished || risks.loading || profile.loading}
+        riskError={risks.error}
+        onRetry={risks.retry}
+        risks={risks.data}
+        checks={place.checks}
+        encumbranceShown={profile.data?.encumbrances.length ?? 0}
+        encumbranceTotal={profile.data?.encumbranceCount ?? 0}
+      />
+      <MapPropertyValue
+        profile={profile.data}
+        details={details.data}
+        reference={p.reference}
+      />
+      {validReference && (
+        <MapPropertyTrade
+          key={`deals/${p.kind}/${p.reference}`}
+          kind={kind}
           reference={p.reference}
+          market={
+            marketKind && !profile.loading && !official?.notExisting
+              ? {
+                  lng: p.point.lng,
+                  lat: p.point.lat,
+                  kind: marketKind,
+                  useCode: isBuilding ? official?.useCode : landUseCode,
+                }
+              : null
+          }
         />
       )}
-      <PlaceAnalysisPanel point={p.point} compact hidePropertyFacts condensed />
-      {profile.data && <MapCadastralEncumbrances profile={profile.data} />}
-      <MapPropertyCompanies
-        key={`${p.kind}/${p.reference}`}
-        feature={feature}
+      <MapCadastralDetails
+        state={details}
+        isBuilding={isBuilding}
+        facts={official}
+        hasExtra={moreFacts.length > 0}
+        extra={
+          moreFacts.length > 0 ? (
+            <Disclosure lead={false} quiet title="Citi ēkas raksturlielumi">
+              <Rows
+                rows={moreFacts.map((fact) => ({
+                  label: fact.label,
+                  value: fact.value,
+                }))}
+              />
+            </Disclosure>
+          ) : undefined
+        }
       />
-      {profile.data && <MapCadastralValues profile={profile.data} />}
-      {!isBuilding && /^\d{11}$/.test(p.reference) && (
+      {isBuilding && <MapBuildingEnergy designation={p.reference} />}
+      <MapRigaPropertyFacts designation={p.reference} />
+      {!isBuilding && validReference && (
         <MapForestStands
           key={`forest/${p.reference}`}
           reference={p.reference}
         />
       )}
-      <MapCadastralTax details={details.data} />
-      {!isBuilding && purposes.length > 0 && (
-        <details className="map-property-provenance">
-          <summary>Lietošanas mērķi · {purposes.length}</summary>
-          <dl className="map-property-facts">
-            {!isBuilding &&
-              purposes.map((purpose) => (
-                <div key={purpose.code} className="map-property-wide">
-                  <dt>Lietošanas mērķis · {purpose.code}</dt>
-                  <dd>{purpose.name}</dd>
-                </div>
-              ))}
-          </dl>
-        </details>
-      )}
-      {(isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(p.reference) && (
-        <MapPropertyDeals
-          key={`deals/${p.kind}/${p.reference}`}
-          kind={isBuilding ? "building" : "parcel"}
-          reference={p.reference}
-        />
-      )}
-      {(isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(p.reference) && (
+      {validReference && (
         <MapPropertyConstruction
           key={`construction/${p.kind}/${p.reference}`}
-          kind={isBuilding ? "building" : "parcel"}
+          kind={kind}
           reference={p.reference}
         />
       )}
-      {marketKind && !profile.loading && !official?.notExisting && (
-        <MapMarketContext
-          lng={p.point.lng}
-          lat={p.point.lat}
-          kind={marketKind}
-          useCode={isBuilding ? official?.useCode : landUseCode}
-        />
-      )}
-      {moreFacts.length > 0 && (
-        <details className="map-property-provenance">
-          <summary>Papildu ēkas raksturlielumi</summary>
-          <dl className="map-property-facts">
-            {moreFacts.map((fact) => (
-              <div key={fact.label}>
-                <dt>{fact.label}</dt>
-                <dd>{fact.value}</dd>
-              </div>
-            ))}
-          </dl>
-        </details>
-      )}
-      {isBuilding && <MapBuildingEnergy designation={p.reference} />}
-      <MapRigaPropertyFacts designation={p.reference} />
-      <MapInfoItem title="Zeme un ēkas · kadastra dati" order={10}>
+      <MapPropertyCompanies
+        key={`${p.kind}/${p.reference}`}
+        feature={feature}
+      />
+      <MapInfoItem title="Zeme un ēkas · kadastra karte" order={30}>
         <p>
           Ēku saraksts rāda kadastra kartes objektus pie šīs zemes vienības. Tas
           neapliecina kopīgu īpašnieku vai viena īpašuma sastāvu.
         </p>
+        {p.geometryDate && (
+          <p>Ģeometrijas aktualizācija: {p.geometryDate.slice(0, 10)}.</p>
+        )}
+        {data.limited && (
+          <p>Parādīta daļa ēku. Pilnu sastāvu pārbaudi avotā.</p>
+        )}
+        <SourceLine
+          name={`${data.source.name} · kadastra karte`}
+          url={data.source.url}
+          licence="CC BY 4.0"
+          dataDate={
+            p.sourceModified
+              ? formatDate(p.sourceModified.slice(0, 10))
+              : undefined
+          }
+        />
         {[
           ...new Set(
             profile.data?.sources
@@ -370,20 +375,8 @@ export default function MapPropertyContext({
               .filter(Boolean),
           ),
         ].map((date) => (
-          <p key={date}>Kadastra teksta dati sagatavoti: {date}.</p>
+          <p key={date}>Kadastra teksta dati sagatavoti: {formatDate(date)}.</p>
         ))}
-        {p.geometryDate && (
-          <p>Ģeometrijas aktualizācija: {p.geometryDate.slice(0, 10)}.</p>
-        )}
-        {p.sourceModified && (
-          <p>Datu kopas versija: {p.sourceModified.slice(0, 10)}.</p>
-        )}
-        {data.limited && (
-          <p>Parādīta daļa ēku. Pilnu sastāvu pārbaudi avotā.</p>
-        )}
-        <a href={data.source.url} target="_blank" rel="noreferrer">
-          VZD · CC BY 4.0 ↗
-        </a>
       </MapInfoItem>
     </section>
   );

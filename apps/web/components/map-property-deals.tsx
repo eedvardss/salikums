@@ -11,7 +11,7 @@ import {
   type DealTarget,
   type PropertyDeals,
 } from "../lib/map-property-deals";
-import base from "./map-property-values.module.css";
+import { SourceLine, ui } from "./map-property-ui";
 import styles from "./map-property-deals.module.css";
 
 const price = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
@@ -20,7 +20,7 @@ const money = new Intl.NumberFormat("lv-LV", {
   currency: "EUR",
   maximumFractionDigits: 0,
 });
-const PAGE = 8;
+const PAGE = 3;
 
 /** Every recorded VZD sale of this building or parcel, newest first.
  * Keyed by the parent per property, so the unit filter starts empty. */
@@ -62,19 +62,22 @@ export default function MapPropertyDeals({
   }, [kind, reference, unit, key, attempt]);
   const current = state.key === key ? state : { key };
   const data = current.data;
-  const title = kind === "building" ? "Darījumi ēkā" : "Darījumi ar zemi";
   if (current.error)
     return (
-      <p className={base.error}>
+      <p className={ui.status}>
         Darījumu vēsture nav pieejama.{" "}
-        <button type="button" onClick={() => setAttempt((n) => n + 1)}>
+        <button
+          type="button"
+          className={ui.more}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
           Mēģināt vēlreiz
         </button>
       </p>
     );
   if (!data)
     return (
-      <p className={base.note} role="status">
+      <p className={ui.status} role="status">
         Ielādē darījumu vēsturi…
       </p>
     );
@@ -88,33 +91,25 @@ export default function MapPropertyDeals({
             label: period?.from ? `kopš ${period.from.slice(0, 4)}` : "visi",
           }
         : null;
+  const subject = kind === "building" ? "šajā ēkā" : "ar šo zemi";
   return (
-    <section className={base.section} aria-label={title}>
-      <h2>{title}</h2>
+    <>
       {!data.count && !unit ? (
-        <p className={base.meta}>
-          VZD nav reģistrētu pirkuma darījumu
+        <p className={ui.status}>
+          VZD nav reģistrētu pirkuma darījumu {subject}
           {period?.from ? ` kopš ${formatDate(period.from)}` : "."}
         </p>
       ) : (
         <>
           {median && !unit && (
-            <>
-              <p className={base.price}>
-                <strong>{price.format(median.medianPriceM2!)}</strong>
-                <span>
-                  €/m² ·{" "}
-                  {data.summary.basis === "flats"
-                    ? "dzīvokļu mediāna"
-                    : "mediāna"}
-                </span>
-              </p>
-              <p className={base.meta}>
-                {median.label} · {median.count}{" "}
-                {plural(median.count, "darījums", "darījumi")} ar vienu veselu
-                objektu
-              </p>
-            </>
+            <p className={ui.status}>
+              Šī objekta darījumu mediāna{" "}
+              <strong>{price.format(median.medianPriceM2!)} €/m²</strong> ·{" "}
+              {median.label} · {median.count}{" "}
+              {plural(median.count, "darījums", "darījumi")} ar vienu veselu
+              objektu
+              {data.summary.basis === "flats" ? " (dzīvokļi)" : ""}
+            </p>
           )}
           {data.units.length > 1 && (
             <div className={styles.filter}>
@@ -185,44 +180,25 @@ export default function MapPropertyDeals({
           {shown < data.deals.length && (
             <button
               type="button"
-              className={base.more}
+              className={ui.more}
               onClick={() => setShown((n) => n + 20)}
             >
               Rādīt vēl · {data.deals.length - shown}
             </button>
           )}
           {data.limited && (
-            <p className={base.note}>
+            <p className={ui.note}>
               Parādīti {data.deals.length} jaunākie no {data.count}. Izvēlies
               objektu, lai redzētu tā vēsturi.
             </p>
           )}
         </>
       )}
-      <p className={styles.source}>
-        Avots: VZD ·{" "}
-        {data.source.datasets.map((dataset, index) => (
-          <span key={dataset.url}>
-            {index > 0 && "; "}
-            <a href={dataset.url} target="_blank" rel="noreferrer">
-              {dataset.name}
-            </a>
-            {dataset.to && <> · dati līdz {formatDate(dataset.to)}</>}
-            {dataset.modifiedAt && (
-              <>, publicēti {formatDate(dataset.modifiedAt)}</>
-            )}
-          </span>
-        ))}{" "}
-        ·{" "}
-        <a
-          href="https://creativecommons.org/licenses/by/4.0/"
-          target="_blank"
-          rel="noreferrer"
-        >
-          CC BY 4.0
-        </a>
-      </p>
-      <MapInfoItem title="Darījumu vēsture · avots un atlase" order={39}>
+      <MapInfoItem
+        title="Darījumi · VZD pirkuma darījumu vēsture"
+        order={14}
+        anchor="deals"
+      >
         <p>
           VZD Nekustamā īpašuma tirgus datu bāzes pirkuma darījumi, kas
           reģistrēti zemesgrāmatā
@@ -241,7 +217,19 @@ export default function MapPropertyDeals({
           Pārdevējs → pircējs: avotā publicētais juridiskais statuss un
           organizācijas tips, bez vārdiem un kodiem.
         </p>
+        {data.source.datasets.map((dataset) => (
+          <SourceLine
+            key={dataset.url}
+            name={`VZD · ${dataset.name}`}
+            url={dataset.url}
+            licence="CC BY 4.0"
+            dataDate={dataset.to ? formatDate(dataset.to) : undefined}
+            publishedDate={
+              dataset.modifiedAt ? formatDate(dataset.modifiedAt) : undefined
+            }
+          />
+        ))}
       </MapInfoItem>
-    </section>
+    </>
   );
 }

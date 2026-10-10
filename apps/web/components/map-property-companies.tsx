@@ -4,6 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import type { PropertyFeature } from "@/lib/map-property-context";
 import styles from "./map-property-values.module.css";
+import {
+  Disclosure,
+  PropertySection,
+  Rows,
+  SourceLine,
+  ui,
+} from "./map-property-ui";
 
 type Company = {
   registration_number: string;
@@ -44,16 +51,14 @@ export default function MapPropertyCompanies({
   }>({ key });
   const [attempt, setAttempt] = useState(0);
   const [offset, setOffset] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     setOffset(0);
-    setExpanded(false);
   }, [key]);
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
     const timeout = window.setTimeout(() => controller.abort(), 15000);
-    setState({ key });
+    setState((prev) => (prev.key === key ? { key, data: prev.data } : { key }));
     fetch(`/api/v1/map/property-context/${key}/companies?offset=${offset}`, {
       signal: controller.signal,
     })
@@ -83,99 +88,110 @@ export default function MapPropertyCompanies({
   const data = current.data;
   if (current.error)
     return (
-      <p className={styles.error}>
+      <p className={ui.status}>
         Uzņēmumu dati nav pieejami.{" "}
-        <button onClick={() => setAttempt((n) => n + 1)}>
+        <button
+          type="button"
+          className={ui.more}
+          onClick={() => setAttempt((n) => n + 1)}
+        >
           Mēģināt vēlreiz
         </button>
       </p>
     );
   if (!data)
     return (
-      <p className={styles.note} role="status">
+      <p className={ui.status} role="status">
         Ielādē reģistrētos uzņēmumus…
       </p>
     );
-  if (!data.total)
-    return (
-      <p className={styles.note}>
-        {data.addressCount
-          ? "Saistītajās adresēs nav atrasti reģistrēti uzņēmumi."
-          : "Šim objektam nav piesaistīta reģistra adrese."}
-      </p>
-    );
+  // Nothing registered at the object's addresses is not worth a section.
+  if (!data.total) return null;
   const employees = data.employees;
-  const items = expanded ? data.items : data.items.slice(0, 3);
+  const preview = offset === 0 ? data.items.slice(0, 3) : [];
+  const rest = offset === 0 ? data.items.slice(3) : data.items;
+  const company = (item: Company, withAddress: boolean) => (
+    <li key={item.registration_number}>
+      <Link href={`/company/${item.registration_number}`}>
+        <strong>{item.name}</strong>
+        <small>
+          {item.status === "active" ? "Aktīvs" : "Neaktīvs"} ·{" "}
+          {item.registration_number}
+        </small>
+      </Link>
+      {withAddress && <small>{item.address}</small>}
+    </li>
+  );
   return (
-    <section
-      className={styles.section}
-      aria-label="Objektā reģistrētie uzņēmumi"
-    >
-      <h2>
-        {kind === "buildings"
+    <PropertySection
+      title={
+        kind === "buildings"
           ? "Uzņēmumi ēkas adresēs"
-          : "Uzņēmumi zemes adresēs"}
-      </h2>
-      <dl className={styles.businessStats}>
-        <div>
-          <dt>Reģistrēti uzņēmumi</dt>
-          <dd>{number.format(data.total)}</dd>
-          <small>{data.active} aktīvi</small>
-        </div>
-        {employees.total != null && (
-          <div>
-            <dt>Darbinieki uzņēmumos</dt>
-            <dd>{number.format(employees.total)}</dd>
-            <small>
-              {employees.year} · {employees.covered}/{employees.eligible} aktīvo
-              uzņēmumu pārskati
-            </small>
-          </div>
-        )}
-      </dl>
-      <ul className={styles.companyList}>
-        {items.map((company) => (
-          <li key={company.registration_number}>
-            <Link href={`/company/${company.registration_number}`}>
-              <strong>{company.name}</strong>
-              <small>
-                {company.status === "active" ? "Aktīvs" : "Neaktīvs"} ·{" "}
-                {company.registration_number}
-              </small>
-            </Link>
-            {expanded && <small>{company.address}</small>}
-          </li>
-        ))}
-      </ul>
-      {data.items.length > 3 && (
-        <button
-          className={styles.more}
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
+          : "Uzņēmumi zemes adresēs"
+      }
+      label="Objektā reģistrētie uzņēmumi"
+      aside={`${number.format(data.total)} · ${data.active} aktīvi`}
+      anchor="companies"
+    >
+      {employees.total != null && (
+        <Rows
+          rows={[
+            {
+              label: (
+                <>
+                  Darbinieki uzņēmumos
+                  <small>
+                    {employees.year} · {employees.covered}/{employees.eligible}{" "}
+                    aktīvo uzņēmumu pārskati
+                  </small>
+                </>
+              ),
+              value: number.format(employees.total),
+            },
+          ]}
+        />
+      )}
+      {preview.length > 0 && (
+        <ul className={styles.companyList}>
+          {preview.map((item) => company(item, false))}
+        </ul>
+      )}
+      {(rest.length > 0 || offset > 0) && (
+        <Disclosure
+          lead={false}
+          quiet
+          title={`Skatīt uzņēmumus · ${data.total}`}
+          open={offset > 0}
         >
-          {expanded ? "Rādīt mazāk" : `Skatīt uzņēmumus · ${data.total}`}
-        </button>
+          <ul className={styles.companyList}>
+            {rest.map((item) => company(item, true))}
+          </ul>
+          {(offset > 0 || data.nextOffset !== null) && (
+            <nav aria-label="Uzņēmumu lapas" className={styles.pagination}>
+              <button
+                disabled={!offset}
+                onClick={() => setOffset((n) => Math.max(0, n - 30))}
+              >
+                Iepriekšējie
+              </button>
+              <span>
+                {offset + 1}–{offset + data.items.length} / {data.total}
+              </span>
+              <button
+                disabled={data.nextOffset === null}
+                onClick={() => setOffset(data.nextOffset!)}
+              >
+                Nākamie
+              </button>
+            </nav>
+          )}
+        </Disclosure>
       )}
-      {expanded && (offset > 0 || data.nextOffset !== null) && (
-        <nav aria-label="Uzņēmumu lapas" className={styles.pagination}>
-          <button
-            disabled={!offset}
-            onClick={() => setOffset((n) => Math.max(0, n - 30))}
-          >
-            Iepriekšējie
-          </button>
-          <span>
-            {offset + 1}–{offset + data.items.length} / {data.total}
-          </span>
-          <button
-            disabled={data.nextOffset === null}
-            onClick={() => setOffset(data.nextOffset!)}
-          >
-            Nākamie
-          </button>
-        </nav>
-      )}
-      <MapInfoItem title="Uzņēmumi un darbinieki · atlase un avoti" order={50}>
+      <MapInfoItem
+        title="Uzņēmumi un darbinieki · atlase un avoti"
+        order={24}
+        anchor="companies"
+      >
         <p>
           VZD adreses punkts atrodas izvēlētā{" "}
           {kind === "buildings" ? "ēkas kontūrā" : "zemes gabala robežās"}.
@@ -189,26 +205,19 @@ export default function MapPropertyCompanies({
           Uzņēmumi skaitīti vienreiz; trūkstoši pārskati netiek aizstāti ar
           nulli. Persona var strādāt vairākos uzņēmumos.
         </p>
-        <p>
-          <a
-            href="https://data.gov.lv/dati/dataset/varis-atvertie-dati"
-            target="_blank"
-            rel="noreferrer"
-          >
-            VZD adrešu kopija
-          </a>{" "}
-          · {data.source.addressesImportedAt.slice(0, 10)}
-          <br />
-          <a
-            href="https://data.gov.lv/dati/dataset/uznemumu-registrs"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Uzņēmumu reģistrs
-          </a>{" "}
-          · {data.source.companiesObservedAt?.slice(0, 10)}
-        </p>
+        <SourceLine
+          name="VZD adrešu kopija"
+          url="https://data.gov.lv/dati/dataset/varis-atvertie-dati"
+          licence="CC BY 4.0"
+          dataDate={data.source.addressesImportedAt.slice(0, 10)}
+        />
+        <SourceLine
+          name="Uzņēmumu reģistrs"
+          url="https://data.gov.lv/dati/dataset/uznemumu-registrs"
+          licence="CC0"
+          dataDate={data.source.companiesObservedAt?.slice(0, 10)}
+        />
       </MapInfoItem>
-    </section>
+    </PropertySection>
   );
 }

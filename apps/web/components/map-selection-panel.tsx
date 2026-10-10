@@ -168,7 +168,10 @@ export default function MapSelectionPanel({
           </MapInfoItem>
         </>
       )}
-      <MapInfoFooter />
+      <MapInfoFooter
+        title="Avoti un aprēķini"
+        hint="Avoti, datumi, licences un oficiālie nosaukumi"
+      />
     </section>
   );
 }
