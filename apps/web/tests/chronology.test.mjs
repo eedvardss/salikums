@@ -6,7 +6,7 @@ import {
   eventSubject,
   groupByYear,
   partyHref,
-  yearCaption,
+  shortDay,
   timelineRows,
   bundleTitle,
   sharedDateLabel,
@@ -49,11 +49,9 @@ test("events group into consecutive years without reordering", () => {
   assert.deepEqual(groupByYear([]), []);
 });
 
-test("a partly loaded year says how many are shown", () => {
-  assert.equal(yearCaption(1, 1), "1 notikums");
-  assert.equal(yearCaption(21, 21), "21 notikums");
-  assert.equal(yearCaption(3, undefined), "3 notikumi");
-  assert.equal(yearCaption(2, 5), "rādīti 2 no 5");
+test("a day is shortened because the year is the group heading", () => {
+  assert.equal(shortDay("2026-05-30"), "30.05.");
+  assert.equal(shortDay("1999-01-13"), "13.01.");
 });
 
 test("holdings are worded as published, with other dates labelled", () => {
@@ -76,6 +74,11 @@ test("holdings are worded as published, with other dates labelled", () => {
   assert.deepEqual(eventFacts(stock), ["1 akcija", "1 balss"]);
   // An unknown holding stays unknown rather than becoming zero.
   assert.deepEqual(eventFacts(event({ type: "member" })), []);
+  // So does a published zero, as for shares kept with a depository.
+  assert.deepEqual(
+    eventFacts(event({ type: "stockholder", shares: 0, votes: 0 })),
+    [],
+  );
 });
 
 test("register subjects and details go to the right line", () => {

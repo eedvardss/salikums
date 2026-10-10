@@ -3,18 +3,6 @@
   min-width: 0;
   font-size: 14px;
 }
-.intro,
-.note {
-  margin: -8px 0 14px;
-  max-width: 88ch;
-  color: var(--secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
-.note {
-  margin: 0 0 8px;
-  font-size: 12px;
-}
 .block {
   margin-top: 20px;
 }
@@ -22,12 +10,6 @@
   margin: 0 0 8px;
   font-size: 14px;
   font-weight: 600;
-}
-.count {
-  margin-left: 10px;
-  color: var(--secondary);
-  font-size: 12px;
-  font-weight: 400;
 }
 .bars {
   display: flex;
@@ -160,12 +142,6 @@
 }
 .projects strong {
   font-weight: 550;
-}
-.sources {
-  margin: 6px 0;
-  padding-left: 18px;
-  font-size: 12px;
-  line-height: 1.6;
 }
 @media (max-width: 560px) {
   .measures li,

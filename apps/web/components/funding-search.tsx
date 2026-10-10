@@ -18,13 +18,7 @@ import ProjectsHeader from "./projects-header";
 import { queryOffset, usePagedResults } from "./use-paged-results";
 const MAX_OFFSET = 10000;
 
-function FundingList({
-  data,
-  company = false,
-}: {
-  data: FundingResults;
-  company?: boolean;
-}) {
+function FundingList({ data }: { data: FundingResults }) {
   return (
     <ul className="funding-list">
       {data.items.map((p) => (
@@ -35,23 +29,19 @@ function FundingList({
               <ArrowRight size={16} />
             </Link>
             <div className="funding-row-meta">
-              {company && p.roles?.length ? (
-                <span className="funding-role">
-                  {p.roles.map((r) => fundingRoles[r]).join(" · ")}
-                </span>
-              ) : p.recipient ? (
+              {p.recipient ? (
                 <Link href={`/company/${p.recipient.registration_number}`}>
                   {p.recipient.name}
                 </Link>
               ) : p.recipient_source ? (
                 <SourceEntity entity={p.recipient_source} />
               ) : null}
-              {!company && data.matched_company && p.roles?.length ? (
+              {data.matched_company && p.roles?.length ? (
                 <span className="funding-role">
                   {data.matched_company.name} ·{" "}
                   {p.roles.map((r) => fundingRoles[r]).join(" · ")}
                 </span>
-              ) : !company && data.matched_source_entity && p.roles?.length ? (
+              ) : data.matched_source_entity && p.roles?.length ? (
                 <span className="funding-role">
                   {sourceEntityName(data.matched_source_entity)} ·{" "}
                   {roleLabels(p.roles)}
@@ -63,84 +53,11 @@ function FundingList({
           </div>
           <div className="funding-row-amount">
             <strong>{money(p.eu_funding, "EUR")}</strong>
-            {!company && <span>ES finansējums projektam</span>}
+            <span>ES finansējums projektam</span>
           </div>
         </li>
       ))}
     </ul>
-  );
-}
-export function CompanyFunding({ company }: { company: string }) {
-  return <CompanyFundingResults key={company} company={company} />;
-}
-function CompanyFundingResults({ company }: { company: string }) {
-  const [role, setRole] = useState("all");
-  const { data, busy, error, stale, hasMore, capped, loadMore } =
-    usePagedResults<FundingResults>({
-      endpoint: "/api/v1/funding",
-      query: `company=${company}&role=${role === "all" ? "" : role}`,
-      limit: 10,
-      maxOffset: MAX_OFFSET,
-      errorMessage: "Neizdevās ielādēt projektus.",
-    });
-  return (
-    <div className="company-funding">
-      <div className="browse-results-toolbar">
-        <span role="status">
-          {error && stale
-            ? "Projektus neizdevās ielādēt"
-            : stale
-              ? "Ielādē projektus…"
-              : data
-                ? `${number(data.total)} projekti`
-                : ""}
-        </span>
-        <Select
-          label="Loma projektā"
-          value={role}
-          options={[
-            { value: "all", label: "Visas lomas" },
-            ...Object.entries(fundingRoles).map(([value, label]) => ({
-              value,
-              label,
-            })),
-          ]}
-          onValueChange={setRole}
-        />
-      </div>
-      <div className="funding-list-label">
-        Projekts <span>ES finansējums projektam</span>
-      </div>
-      <ScrollResults
-        label="Uzņēmuma finansējuma projekti"
-        hasMore={hasMore}
-        loading={busy}
-        error={error}
-        onLoadMore={loadMore}
-        resetKey={role}
-      >
-        <div
-          style={{ visibility: stale ? "hidden" : undefined }}
-          aria-hidden={stale || undefined}
-          inert={stale || undefined}
-        >
-          {data && <FundingList data={data} company />}
-          {data && !data.items.length && !busy && (
-            <p className="empty-inline">Šajā lomā projektu nav.</p>
-          )}
-          {capped && (
-            <p className="funding-context-note">
-              Sasniegts atlases ielādes limits. Izvēlies konkrētu lomu, lai
-              apskatītu pārējos projektus.
-            </p>
-          )}
-        </div>
-      </ScrollResults>
-      <p className="funding-context-note">
-        Summas attiecas uz visu projektu. Izpildītāja līgumi un projekta
-        maksājumi pieejami projekta skatā.
-      </p>
-    </div>
   );
 }
 export default function FundingSearch() {

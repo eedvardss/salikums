@@ -3758,48 +3758,7 @@ table {
 .scroll-results-end p {
   margin: 8px 0;
 }
-.company-funding .browse-results-toolbar {
-  margin: 0 0 10px;
-}
-.funding-list-label {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 0 6px 8px 0;
-  color: var(--secondary);
-  font-size: 12px;
-}
-.company-funding .funding-list > li {
-  padding: 10px 0;
-  gap: 20px;
-}
-.company-funding .funding-project-name {
-  font-size: 14px;
-  line-height: 1.4;
-}
-.company-funding .funding-project-name svg {
-  flex-shrink: 0;
-  width: 14px;
-  height: 14px;
-}
-.company-funding .funding-row-meta {
-  margin-top: 3px;
-  gap: 3px 12px;
-}
-.company-funding .funding-row-amount {
-  padding-top: 0;
-}
-.company-funding .funding-row-amount strong {
-  font-size: 14px;
-  line-height: 1.4;
-}
 @media (max-width: 640px) {
-  .company-funding .funding-list > li {
-    gap: 5px;
-  }
-  .funding-list-label > span {
-    text-align: right;
-  }
   .scroll-results {
     max-height: 60svh;
   }

@@ -11,7 +11,8 @@ import { isCalendarYearEurReport } from "@/lib/financial";
 import { comparisonUrl } from "@/lib/comparison";
 import Select from "@/components/select";
 import ScrollResults from "./scroll-results";
-import PeerBenchmarks from "./peer-benchmarks";
+import { PeerNotes, PeerSummary } from "./peer-benchmarks";
+import { AboutData } from "./company-tab-ui";
 import IndustryRatios from "./industry-ratios";
 import layout from "./competitor-comparison.module.css";
 
@@ -128,13 +129,7 @@ export default function CompetitorComparison({
       aria-labelledby="competitor-title"
     >
       <div className="section-title">
-        <div>
-          <h2 id="competitor-title">Nozares uzņēmumu salīdzinājums</h2>
-          <p className="competitor-caption">
-            {year ? `${year}. gada individuālie pārskati · ` : ""}Darbinieki no
-            gada pārskata (UR)
-          </p>
-        </div>
+        <h2 id="competitor-title">Salīdzinājums ar nozari</h2>
         <div className="centrs-controls">
           {industry.length > 2 && (
             <Select
@@ -160,29 +155,32 @@ export default function CompetitorComparison({
           )}
         </div>
       </div>
-      {year != null && (
-        <div
-          className={`comparison-view ${layout.views}`}
-          role="group"
-          aria-label="Nozares salīdzinājuma skats"
-        >
-          <button
-            type="button"
-            aria-pressed={view === "list"}
-            onClick={() => setView("list")}
-          >
-            Uzņēmumi
-          </button>
-          <button
-            type="button"
-            aria-pressed={view === "ratios"}
-            onClick={() => setView("ratios")}
-          >
-            Rādītāji
-          </button>
-        </div>
+      {result && !stale && !result.reason && result.benchmarks && (
+        <PeerSummary result={result} data={result.benchmarks} sort={sort} />
       )}
-      <div className="competitor-toolbar">
+      <div className={layout.toolbar}>
+        {year != null && (
+          <div
+            className="comparison-view"
+            role="group"
+            aria-label="Nozares salīdzinājuma skats"
+          >
+            <button
+              type="button"
+              aria-pressed={view === "list"}
+              onClick={() => setView("list")}
+            >
+              Uzņēmumi
+            </button>
+            <button
+              type="button"
+              aria-pressed={view === "ratios"}
+              onClick={() => setView("ratios")}
+            >
+              Rādītāji
+            </button>
+          </div>
+        )}
         <label
           title={
             canFilterSize
@@ -199,14 +197,8 @@ export default function CompetitorComparison({
           Līdzīgs apgrozījums
           {similar && <span>50–200%</span>}
         </label>
-        <span role="status">
-          {view === "ratios"
-            ? ""
-            : busy
-              ? "Ielādē…"
-              : result && !stale && !result.reason
-                ? `${result.items.length} no ${result.total} citiem uzņēmumiem`
-                : ""}
+        <span role="status" className="sr-only">
+          {busy && view === "list" ? "Ielādē…" : ""}
         </span>
       </div>
       {view === "ratios" && year != null && (
@@ -257,12 +249,9 @@ export default function CompetitorComparison({
               </p>
             ) : (
               <>
-                {result?.benchmarks && (
-                  <PeerBenchmarks
-                    data={result.benchmarks}
-                    onShowRatios={() => setView("ratios")}
-                  />
-                )}
+                <span className="competitor-scroll-hint" aria-hidden="true">
+                  Ritini horizontāli ↔
+                </span>
                 <div className="competitor-table-scroll">
                   <table
                     className="competitor-table"
@@ -384,9 +373,6 @@ export default function CompetitorComparison({
                 {!result && busy && (
                   <div className="competitor-loading" aria-hidden="true" />
                 )}
-                <span className="competitor-scroll-hint" aria-hidden="true">
-                  Ritini horizontāli ↔
-                </span>
                 {result && !result.items.length && (
                   <p className="empty-inline">
                     {similar
@@ -418,11 +404,31 @@ export default function CompetitorComparison({
         inert={stale || undefined}
       >
         <a className="text-action" href={comparisonUrl(id)}>
-          Izvēlēties citu uzņēmumu ↗
+          Salīdzināt ar citu uzņēmumu ↗
         </a>
         {result && (
-          <details className="registry-source">
-            <summary>Atlase un avoti</summary>
+          <a
+            className="text-action"
+            href={`/companies?industry=${result.industry}&year=${result.year}`}
+          >
+            Visi nozares uzņēmumi ↗
+          </a>
+        )}
+      </div>
+      {result && (
+        <div
+          style={{
+            visibility: stale ? "hidden" : undefined,
+            display: view === "ratios" ? "none" : undefined,
+          }}
+          aria-hidden={stale || undefined}
+          inert={stale || undefined}
+        >
+          <AboutData>
+            <p>
+              {year}. gada individuālie pārskati; darbinieki no gada pārskata
+              (UR).
+            </p>
             <p>
               Aktīvi uzņēmumi{" "}
               {resultScope === "class"
@@ -451,14 +457,13 @@ export default function CompetitorComparison({
               apgrozījuma. Vienāds NACE kods neapstiprina tiešu konkurenci;
               saistīti uzņēmumi netiek izslēgti.
             </p>
+            {result.benchmarks && <PeerNotes data={result.benchmarks} />}
             <p>
-              Etalons izmanto visus pārējos atlasītos uzņēmumus, ne tikai
-              ielādētās rindas. Šo uzņēmumu aprēķinā neiekļauj. Katram rādītājam
-              atsevišķi norādīts uzņēmumu skaits ar zināmu vērtību; trūkstošus
-              rādītājus neuzskata par nulli. Mediāna ir vidējā sakārtotā
-              vērtība, bet “vidējie 50%” ir 25.–75. procentiles diapazons,
-              aprēķināts ar lineāru interpolāciju pozīcijā (n−1) × p. Šī
-              uzņēmuma procentile P = 100 × (zemākas vērtības + puse vienādo
+              Katram rādītājam atsevišķi norādīts uzņēmumu skaits ar zināmu
+              vērtību; trūkstošus rādītājus neuzskata par nulli. Mediāna ir
+              vidējā sakārtotā vērtība, bet “vidējie 50%” ir 25.–75. procentiles
+              diapazons, aprēķināts ar lineāru interpolāciju pozīcijā (n−1) × p.
+              Šī uzņēmuma procentile P = 100 × (zemākas vērtības + puse vienādo
               vērtību) / uzņēmumu skaits ar zināmu vērtību. Tā raksturo rādītāja
               vietu atlasē, nevis uzņēmuma kvalitāti; mazās izlasēs etalons ir
               mazāk raksturojošs. Vidējo 50% diapazonu rāda tikai tad, ja
@@ -471,14 +476,9 @@ export default function CompetitorComparison({
               un var neatspoguļot vēsturisko gadu. Avoti: UR gada pārskati un
               VID. Datu kopija: {date(result.snapshot_at)}
             </p>
-            <a
-              href={`/companies?industry=${result.industry}&year=${result.year}`}
-            >
-              Visi nozares uzņēmumi ↗
-            </a>
-          </details>
-        )}
-      </div>
+          </AboutData>
+        </div>
+      )}
     </section>
   );
 }

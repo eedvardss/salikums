@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react";
 import { number } from "@/lib/format";
 import {
-  classSummary,
-  countsSummary,
+  classLabel,
   groupCounts,
   groupLabel,
   rightDates,
@@ -15,11 +14,22 @@ import {
   type IpGroup,
   type IpRight,
 } from "@/lib/ip-rights";
+import {
+  AboutData,
+  Chip,
+  Empty,
+  Fold,
+  More,
+  Status,
+  TabTitle,
+  tab,
+} from "./company-tab-ui";
 import styles from "./company-ip-rights.module.css";
 
 const failure = "Preču zīmju datus neizdevās ielādēt.";
-const pageSize = 30;
+const pageSize = 12;
 const groups: IpGroup[] = ["active", "pending", "ended"];
+const toneOf = { active: "ok", pending: "warn", ended: "quiet" } as const;
 
 /** Trademarks and designs of the Latvian Patent Office linked to this company. */
 export default function CompanyIpRights({ company }: { company: string }) {
@@ -69,41 +79,24 @@ export default function CompanyIpRights({ company }: { company: string }) {
   const totals = data ? groupCounts(data.counts) : null;
   return (
     <section
-      className={styles.rights}
+      className="company-ip-rights"
       aria-labelledby="ip-rights-title"
       aria-busy={busy}
     >
-      <div className="section-title">
-        <h2 id="ip-rights-title">Preču zīmes un dizainparaugi</h2>
-        {totals && totals.total > 0 && (
-          <span>{countsSummary(data!.counts)}</span>
-        )}
-      </div>
-      {busy && !data && (
-        <p role="status" className="empty-inline">
-          Ielādējam preču zīmju datus…
-        </p>
-      )}
+      <TabTitle id="ip-rights-title">Preču zīmes</TabTitle>
+      {busy && !data && <Status loading="Ielādējam preču zīmju datus…" />}
       {error && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button
-            className="text-action"
-            onClick={() => setAttempt((n) => n + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
+        <Status error={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
       {data && !data.available && (
-        <p className="empty-inline">Preču zīmju dati vēl nav importēti.</p>
+        <Empty>Preču zīmju dati vēl nav importēti.</Empty>
       )}
       {data?.available && totals && (
         <>
           {totals.total > 0 && (
-            <div className={styles.filters} role="group" aria-label="Statuss">
+            <div className={tab.filters} role="group" aria-label="Statuss">
               <button aria-pressed={group === ""} onClick={() => choose("")}>
-                Visas {number(totals.total)}
+                Visas <span>{number(totals.total)}</span>
               </button>
               {groups.map(
                 (g) =>
@@ -113,41 +106,31 @@ export default function CompanyIpRights({ company }: { company: string }) {
                       aria-pressed={group === g}
                       onClick={() => choose(g)}
                     >
-                      {groupLabel[g]} {number(totals[g])}
+                      {groupLabel[g]} <span>{number(totals[g])}</span>
                     </button>
                   ),
               )}
             </div>
           )}
-          {items.length ? (
-            <ul className={styles.list}>
+          {items.length > 0 ? (
+            <ul className={tab.list}>
               {items.map((item) => (
                 <Right key={item.id} item={item} />
               ))}
             </ul>
           ) : (
-            !busy && (
-              <p className="empty-inline">
-                Importētajos Patentu valdes reģistros šim uzņēmumam sasaistītu
-                preču zīmju vai dizainparaugu nav.
-              </p>
-            )
+            !busy && <Empty>Nav preču zīmju.</Empty>
           )}
-          {items.length < data.total && (
-            <button
-              className="text-action"
-              disabled={busy}
-              onClick={() => setOffset(items.length)}
-            >
-              Rādīt vēl ({number(data.total - items.length)})
-            </button>
-          )}
-          <details className="registry-source">
-            <summary>Par datiem</summary>
+          <More
+            left={data.total - items.length}
+            busy={busy}
+            onClick={() => setOffset(items.length)}
+          />
+          <AboutData>
             {data.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
-            <ul className={styles.sources}>
+            <ul>
               {data.sources.map((source) => (
                 <li key={source.key}>
                   <a href={source.dataset_url} target="_blank" rel="noreferrer">
@@ -159,7 +142,7 @@ export default function CompanyIpRights({ company }: { company: string }) {
                 </li>
               ))}
             </ul>
-          </details>
+          </AboutData>
         </>
       )}
     </section>
@@ -167,37 +150,53 @@ export default function CompanyIpRights({ company }: { company: string }) {
 }
 
 function Right({ item }: { item: IpRight }) {
-  const { shown, more } = classSummary(item.classes);
-  const dates = rightDates(item);
+  const [registered, until] = rightDates(item).split(" · ");
+  const kind = item.kind === "design" ? "Lokarno klases" : "Nīcas klases";
   return (
-    <li className={styles.item} data-group={item.status_group}>
-      <div className={styles.main}>
-        <p className={styles.title}>{rightTitle(item)}</p>
-        <p className={styles.meta}>{rightNumber(item)}</p>
+    <li className={tab.row} data-group={item.status_group}>
+      <div className={tab.main}>
+        <p
+          className={`${tab.title} ${
+            item.status_group === "ended" ? tab.muted : ""
+          }`}
+        >
+          {rightTitle(item)}
+        </p>
+        <div className={`${tab.sub} ${styles.line}`}>
+          <span>
+            {[rightNumber(item), registered].filter(Boolean).join(" · ")}
+          </span>
+          {item.classes.length > 0 && (
+            <span className={styles.classes}>
+              <span className="sr-only">{kind}: </span>
+              {item.classes.map((c) => (
+                <span key={c.number} title={classLabel(c)}>
+                  {c.number}
+                </span>
+              ))}
+            </span>
+          )}
+          {item.classes.some((c) => c.label) && (
+            <Fold
+              inline
+              label="Klases"
+              facts={item.classes.map((c) => [String(c.number), c.label])}
+            />
+          )}
+        </div>
         {item.owner.match_method === "former_name" && (
-          <p className={styles.meta}>
+          <p className={tab.sub}>
             Reģistrā norādīts agrākais nosaukums: {item.owner.name}
           </p>
         )}
       </div>
-      {item.classes.length > 0 && (
-        <p className={styles.classes}>
-          <span className="sr-only">
-            {item.kind === "design" ? "Lokarno klases: " : "Nīcas klases: "}
-          </span>
-          {shown.map((label) => (
-            <span key={label}>{label}</span>
-          ))}
-          {more.length > 0 && (
-            <span title={more.join("\n")}>+{more.length}</span>
-          )}
-        </p>
-      )}
-      <p className={styles.status} data-group={item.status_group}>
-        <span className="sr-only">Statuss: </span>
-        {item.status_label}
-        {dates && <span className={styles.when}>{dates}</span>}
-      </p>
+      <div className={tab.end}>
+        <Chip tone={toneOf[item.status_group]}>
+          <span className="sr-only">Statuss: </span>
+          {item.status_label}
+        </Chip>
+        {until && <small>{until}</small>}
+      </div>
     </li>
   );
 }

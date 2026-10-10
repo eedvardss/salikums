@@ -172,12 +172,12 @@ export function sharedDateLabel(events: readonly ChronologyEvent[]) {
   return labels.size === 1 ? events[0].date_label : null;
 }
 
-/** "3 notikumi", or "rādīti 2 no 5" while a year is only partly loaded. */
-export function yearCaption(shown: number, total: number | undefined) {
-  if (total == null || shown >= total)
-    return `${number(shown)} ${plural(shown, "notikums", "notikumi")}`;
-  return `rādīti ${number(shown)} no ${number(total)}`;
-}
+/** "30.05." for an ISO day: the year is already the group heading. */
+export const shortDay = (day: string) =>
+  `${day.slice(8, 10)}.${day.slice(5, 7)}.`;
+
+/** The register's placeholder for a holder it publishes without a name. */
+export const unnamedParty = "Nosaukums nav norādīts";
 
 const unit = (type: string, count: number) =>
   type === "stockholder"
@@ -202,11 +202,12 @@ export function eventSubject(event: ChronologyEvent) {
 export function eventFacts(event: ChronologyEvent) {
   const facts: string[] = [];
   if (event.type === "member" || event.type === "stockholder") {
-    if (event.shares != null)
+    // A published zero means the register gives no figure, not a holding of nothing.
+    if (event.shares)
       facts.push(
         `${number(event.shares, 4)} ${unit(event.type, event.shares)}`,
       );
-    if (event.votes != null)
+    if (event.votes)
       facts.push(
         `${number(event.votes)} ${plural(event.votes, "balss", "balsis")}`,
       );

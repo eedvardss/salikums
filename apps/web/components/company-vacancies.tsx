@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
 import {
   Bar,
@@ -11,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { date, number, plural } from "@/lib/format";
+import { date, number } from "@/lib/format";
 import {
   hasTrend,
   linkLabel,
@@ -24,20 +23,31 @@ import {
   type CompanyVacancies as Result,
   type Vacancy,
 } from "@/lib/vacancies";
+import {
+  AboutData,
+  Block,
+  Empty,
+  More,
+  Stats,
+  Status,
+  TabTitle,
+  tab,
+  useFetched,
+  useReveal,
+} from "./company-tab-ui";
 import styles from "./company-vacancies.module.css";
 
 const failure = "Vakances neizdevās ielādēt.";
-const firstRows = 8;
 
 function Row({ item, labelled = true }: { item: Vacancy; labelled?: boolean }) {
   const salary = vacancySalary(item);
   const terms = vacancyTerms(item);
   const title = vacancyTitle(item.title);
-  const link = labelled ? linkLabel(item) : "";
+  const method = labelled ? linkLabel(item) : "";
   return (
-    <li className={styles.row}>
-      <div className={styles.main}>
-        <h3>
+    <li className={tab.row}>
+      <div className={tab.main}>
+        <p className={tab.title}>
           {item.url ? (
             <a href={item.url} target="_blank" rel="noreferrer">
               {title}
@@ -46,56 +56,61 @@ function Row({ item, labelled = true }: { item: Vacancy; labelled?: boolean }) {
           ) : (
             title
           )}
-        </h3>
-        <p className={styles.meta}>
-          <span className={styles.portal}>{portalLabel(item.portal)}</span>
-          {[item.location, terms].filter(Boolean).join(" · ")}
-          {link && <span className={styles.link}>{link}</span>}
+        </p>
+        <p className={tab.sub}>
+          {[
+            portalLabel(item.portal),
+            item.location,
+            terms,
+            item.posted_on && `izsludināta ${date(item.posted_on)}`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          {method && <span className={styles.method}> · {method}</span>}
         </p>
       </div>
-      <div className={styles.side}>
-        <strong>{salary || "Alga nav norādīta"}</strong>
-        <span>
-          {item.valid_until && <>līdz {date(item.valid_until)}</>}
-          {item.posted_on && item.valid_until && " · "}
-          {item.posted_on && <>izsludināta {date(item.posted_on)}</>}
-        </span>
+      <div className={tab.end}>
+        {salary ? (
+          <span>{salary}</span>
+        ) : (
+          <span className={tab.muted}>Alga nav norādīta</span>
+        )}
+        {item.valid_until && <small>līdz {date(item.valid_until)}</small>}
       </div>
     </li>
   );
 }
 
+function List({
+  items,
+  labelled,
+  first = 6,
+}: {
+  items: Vacancy[];
+  labelled?: boolean;
+  first?: number;
+}) {
+  const { count, more } = useReveal(first, 20);
+  return (
+    <>
+      <ul className={tab.list}>
+        {items.slice(0, count).map((item) => (
+          <Row key={item.id} item={item} labelled={labelled} />
+        ))}
+      </ul>
+      <More left={items.length - count} onClick={more} />
+    </>
+  );
+}
+
 /** Open vacancies of this employer and the open count at each month's last import. */
 export default function CompanyVacancies({ company }: { company: string }) {
-  const [data, setData] = useState<Result | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
-  const [all, setAll] = useState(false);
-  useEffect(() => {
-    const abort = new AbortController();
-    setBusy(true);
-    setError("");
-    fetch(`/api/v1/companies/${company}/vacancies`, { signal: abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(failure);
-        return response.json() as Promise<Result>;
-      })
-      .then((result) => {
-        if (!abort.signal.aborted) setData(result);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setError(failure);
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setBusy(false);
-      });
-    return () => abort.abort();
-  }, [company, attempt]);
-
+  const { data, error, retry } = useFetched<Result>(
+    `/api/v1/companies/${company}/vacancies`,
+    failure,
+  );
   const items = data?.items || [];
   const brokered = data?.intermediated;
-  const shown = all ? items : items.slice(0, firstRows);
   const span = salarySpan(items);
   const csp = data?.sources.find((source) => source.key === "csp:vacancies");
   const chart = (data?.history || []).map((point) => ({
@@ -106,98 +121,43 @@ export default function CompanyVacancies({ company }: { company: string }) {
     <section
       className={styles.vacancies}
       aria-labelledby="vacancies-title"
-      aria-busy={busy}
+      aria-busy={!data && !error}
     >
-      <div className="section-title">
-        <h2 id="vacancies-title">Vakances</h2>
-        {data?.available && (
-          <span>
-            {number(data.open_count)}{" "}
-            {plural(data.open_count, "atvērta vakance", "atvērtas vakances")}
-            {span && <> · alga {span}</>}
-          </span>
-        )}
-      </div>
-      {busy && !data && (
-        <p role="status" className="empty-inline">
-          Ielādējam vakances…
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button
-            className="text-action"
-            onClick={() => setAttempt((n) => n + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
-      )}
+      <TabTitle id="vacancies-title">Vakances</TabTitle>
+      {!data && !error && <Status loading="Ielādējam vakances…" />}
+      {error && <Status error={error} onRetry={retry} />}
       {data && !data.available && (
-        <p className="empty-inline">Vakanču dati vēl nav importēti.</p>
+        <Empty>Vakanču dati vēl nav importēti.</Empty>
       )}
       {data?.available && (
         <>
-          {items.length ? (
-            <ul className={styles.list}>
-              {shown.map((item) => (
-                <Row key={item.id} item={item} />
-              ))}
-            </ul>
+          {items.length > 0 ? (
+            <>
+              <Stats
+                items={[
+                  {
+                    label: "Atvērtas vakances",
+                    value: number(data.open_count),
+                  },
+                  Boolean(span) && {
+                    label: "Alga",
+                    value: span.replace(" €/mēn.", ""),
+                    unit: "€/mēn.",
+                  },
+                ]}
+              />
+              <List items={items} />
+            </>
           ) : (
-            <p className="empty-inline">
-              Šim uzņēmumam šobrīd atvērtu vakanču nav.
-            </p>
-          )}
-          {items.length > firstRows && (
-            <button className="text-action" onClick={() => setAll(!all)}>
-              {all
-                ? "Rādīt mazāk"
-                : items.length < data.open_count
-                  ? `Rādīt ${number(items.length)} jaunākās no ${number(data.open_count)}`
-                  : `Rādīt visas ${number(data.open_count)} vakances`}
-            </button>
+            <Empty>Nav atvērtu vakanču.</Empty>
           )}
           {brokered && brokered.count > 0 && (
-            <details className={styles.brokered}>
-              <summary>
-                Starpniecības sludinājumi · {number(brokered.count)}
-              </summary>
-              <p className={styles.note}>
-                Personāla atlases starpnieka sludinājumi, kuros darba devējs nav
-                nosaukts. Tie nav ieskaitīti šī uzņēmuma vakanču skaitā.
-              </p>
-              <ul className={styles.list}>
-                {brokered.items.map((item) => (
-                  <Row key={item.id} item={item} labelled={false} />
-                ))}
-              </ul>
-            </details>
-          )}
-          {csp && (
-            <p className={styles.attribution}>
-              Avots:{" "}
-              <a href={csp.dataset_url} target="_blank" rel="noreferrer">
-                Centrālā statistikas pārvalde
-              </a>
-              ,{" "}
-              <a
-                href={
-                  csp.licence_url ||
-                  "https://creativecommons.org/licenses/by/4.0/"
-                }
-                target="_blank"
-                rel="noreferrer"
-              >
-                CC BY 4.0
-              </a>{" "}
-              · dati uz {date(csp.source_modified_at || csp.acquired_at)}
-            </p>
+            <Block title="Starpniecības sludinājumi">
+              <List items={brokered.items} labelled={false} first={5} />
+            </Block>
           )}
           {hasTrend(data.history) && (
-            <figure className={styles.trend}>
-              <figcaption>Atvērto vakanču skaits pa mēnešiem</figcaption>
+            <Block title="Atvērtās vakances pa mēnešiem">
               <div
                 className={styles.plot}
                 role="img"
@@ -210,24 +170,24 @@ export default function CompanyVacancies({ company }: { company: string }) {
                     data={chart}
                     margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
                   >
-                    <CartesianGrid vertical={false} stroke="#e9eeeb" />
+                    <CartesianGrid vertical={false} stroke="#ececf0" />
                     <XAxis
                       dataKey="label"
                       tickLine={false}
                       axisLine={false}
                       minTickGap={16}
-                      tick={{ fontSize: 11, fill: "#78817c" }}
+                      tick={{ fontSize: 12, fill: "#626269" }}
                     />
                     <YAxis
                       width={32}
                       allowDecimals={false}
                       tickLine={false}
                       axisLine={false}
-                      tick={{ fontSize: 11, fill: "#78817c" }}
+                      tick={{ fontSize: 12, fill: "#626269" }}
                     />
                     <Tooltip
                       isAnimationActive={false}
-                      cursor={{ fill: "#f1f4f2" }}
+                      cursor={{ fill: "#f5f5f7" }}
                       formatter={(value) => [value, "Atvērtas vakances"]}
                       labelFormatter={(label) => String(label)}
                     />
@@ -240,18 +200,46 @@ export default function CompanyVacancies({ company }: { company: string }) {
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-              <p className={styles.note}>
+            </Block>
+          )}
+          <AboutData>
+            {hasTrend(data.history) && (
+              <p>
                 {csp
                   ? "Sludinājumi, kas bija redzami mēneša pēdējā novērošanas dienā (kopš 2025. gada augusta)."
                   : "Vakanču skaits pēdējā datu kopijā katrā mēnesī."}
               </p>
-            </figure>
-          )}
-          <details className="registry-source">
-            <summary>Par datiem</summary>
+            )}
+            {brokered && brokered.count > 0 && (
+              <p>
+                Starpniecības sludinājumi ir personāla atlases starpnieka
+                sludinājumi, kuros darba devējs nav nosaukts. Tie nav ieskaitīti
+                šī uzņēmuma vakanču skaitā.
+              </p>
+            )}
             {data.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
+            {csp && (
+              <p>
+                Avots:{" "}
+                <a href={csp.dataset_url} target="_blank" rel="noreferrer">
+                  Centrālā statistikas pārvalde
+                </a>
+                ,{" "}
+                <a
+                  href={
+                    csp.licence_url ||
+                    "https://creativecommons.org/licenses/by/4.0/"
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  CC BY 4.0
+                </a>{" "}
+                · dati uz {date(csp.source_modified_at || csp.acquired_at)}
+              </p>
+            )}
             {data.sources.map((source) => (
               <p key={source.key}>
                 <a href={source.dataset_url} target="_blank" rel="noreferrer">
@@ -263,7 +251,7 @@ export default function CompanyVacancies({ company }: { company: string }) {
                   : `kopija iegūta ${date(source.acquired_at)}`}
               </p>
             ))}
-          </details>
+          </AboutData>
         </>
       )}
     </section>

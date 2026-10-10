@@ -7,6 +7,33 @@
     min-height: min(var(--reserved-result-height, 0px), 60svh);
   }
 }
-.views {
+/* View switch on the left, the one filter on the right */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
   margin: 0 0 12px;
+  font-size: 13px;
+}
+:global(:root[data-theme]) .toolbar :global(.comparison-view) {
+  margin: 0;
+}
+.toolbar label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--ink, #1d1d1f);
+  cursor: pointer;
+}
+.toolbar input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--green, #0066cc);
+}
+.toolbar label span {
+  color: var(--secondary, #626269);
+  font-size: 12px;
 }

@@ -1,0 +1,446 @@
+/*
+ * One pattern for the company profile's detail tabs, in three tiers:
+ *   1. key numbers (Stats): large, dark, tabular;
+ *   2. headings and row text: 14-15px, ink;
+ *   3. labels, hints, dates and notes: 12px, muted but >= 4.5:1 on white.
+ * Colour carries meaning only: green for current, amber for paused or pending,
+ * red for confirmed flags. Blocks are separated by space and hairlines, not cards.
+ * Spacing scale: 4, 8, 12, 16, 24, 32.
+ */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 220px));
+  gap: 12px 32px;
+  margin: 0 0 24px;
+}
+.stats > div {
+  min-width: 0;
+}
+.stats dt {
+  margin: 0 0 4px;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.stats dd {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  margin: 0;
+  white-space: nowrap;
+}
+.stats strong {
+  color: var(--ink, #1d1d1f);
+  font-size: 22px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stats dd > span {
+  color: var(--secondary, #626269);
+  font-size: 12px;
+}
+.stats .hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: normal;
+}
+
+/* A titled block of a tab: more space above its heading than below */
+.block {
+  min-width: 0;
+  margin: 32px 0 0;
+}
+.block:first-child {
+  margin-top: 0;
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin: 0 0 4px;
+}
+.head h3 {
+  margin: 0;
+  color: var(--ink, #1d1d1f);
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.head > span {
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Rows: title and a muted line on the left, a tabular figure on the right */
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 2px 16px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--line, #e8e8ed);
+  color: var(--ink, #1d1d1f);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.row:first-child {
+  border-top: 0;
+}
+.list[data-dense] > .row {
+  padding: 6px 0;
+}
+.main {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.title {
+  margin: 0;
+  color: var(--ink, #1d1d1f);
+  font-size: 14px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+.title a {
+  color: inherit;
+  text-decoration: none;
+}
+.title a:hover {
+  color: var(--green, #0066cc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.sub {
+  margin: 1px 0 0;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.sub a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: #c4c4cc;
+  text-underline-offset: 3px;
+}
+.sub a:hover {
+  color: var(--green, #0066cc);
+}
+/* A muted line that also carries the row's "Detaļas" toggle */
+.subline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
+}
+.end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  color: var(--ink, #1d1d1f);
+  font-size: 14px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.end > small {
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.muted {
+  color: var(--secondary, #626269);
+}
+
+/* Small status and category chips; the text states the fact, tone only supports it */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #f0f0f3;
+  color: #515154;
+  font-size: 12px;
+  line-height: 1.5;
+  font-weight: 500;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.chip[data-tone="ok"] {
+  background: #e8f4ec;
+  color: #17653a;
+}
+.chip[data-tone="warn"] {
+  background: #fbf3e4;
+  color: #84540f;
+}
+.chip[data-tone="alert"] {
+  background: #fbeceb;
+  color: #9d2431;
+}
+.chip[data-tone="quiet"] {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--line, #e8e8ed);
+  color: var(--secondary, #626269);
+  font-weight: 400;
+}
+
+/* Optional filters: chips that work as buttons */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 16px;
+}
+.filters button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #f0f0f3;
+  color: #515154;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: background 140ms ease;
+}
+.filters button span {
+  opacity: 0.7;
+}
+.filters button:hover {
+  background: #e8e8ed;
+}
+.filters button[aria-pressed="true"] {
+  background: var(--ink, #1d1d1f);
+  color: #fff;
+}
+.filters button:focus-visible {
+  outline: 3px solid #0071e366;
+  outline-offset: 2px;
+}
+
+/* "Rādīt vēl" */
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--green, #0066cc);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.more:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.more:disabled {
+  color: var(--secondary, #626269);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* One muted line for "nothing here", loading and errors */
+.empty {
+  margin: 0;
+  padding: 4px 0 8px;
+  color: var(--secondary, #626269);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.empty button {
+  padding: 0;
+  color: var(--green, #0066cc);
+  font-size: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+/* "Par datiem": every disclaimer, method note and source line of a tab, collapsed */
+.about {
+  margin: 32px 0 0;
+  border-top: 1px solid var(--line, #e8e8ed);
+}
+.about > summary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  min-height: 44px;
+  list-style: none;
+  cursor: pointer;
+}
+.about > summary::-webkit-details-marker {
+  display: none;
+}
+.about > summary::marker {
+  content: "";
+}
+.aboutLabel {
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.about > summary:hover .aboutLabel {
+  color: var(--ink, #1d1d1f);
+}
+.about > summary:focus-visible {
+  outline: 3px solid #0071e366;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+.chevron {
+  width: 14px;
+  height: 14px;
+  color: var(--secondary, #626269);
+  transition: transform 160ms ease;
+}
+.about[open] > summary .chevron {
+  transform: rotate(90deg);
+}
+.aboutBody {
+  display: grid;
+  gap: 8px;
+  max-width: 76ch;
+  padding: 0 0 8px;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.aboutBody p {
+  margin: 0;
+}
+.aboutBody ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.aboutBody a {
+  color: var(--green, #0066cc);
+  text-decoration: underline;
+  text-decoration-color: #b8cde6;
+  text-underline-offset: 3px;
+}
+.aboutBody a:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Muted label / value pairs in the body of a row */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  margin: 2px 0 0;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.facts > div {
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+.facts dt {
+  color: var(--secondary, #626269);
+}
+.facts dd {
+  margin: 0;
+  color: var(--ink, #1d1d1f);
+  overflow-wrap: anywhere;
+}
+
+.fold {
+  margin: 2px 0 0;
+  font-size: 12px;
+}
+.fold > summary {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  list-style: none;
+  cursor: pointer;
+}
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.fold > summary > span {
+  color: var(--secondary, #626269);
+  text-decoration: underline;
+  text-decoration-color: #c4c4cc;
+  text-underline-offset: 3px;
+}
+.fold > summary:hover > span {
+  color: var(--green, #0066cc);
+}
+.fold > summary:focus-visible {
+  outline: 3px solid #0071e366;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.fold dl {
+  margin: 4px 0;
+}
+.fold.inline {
+  margin: 0;
+}
+.fold.inline[open] {
+  flex-basis: 100%;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 4px 0;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--green, #0066cc);
+}
+.links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 560px) {
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+    margin-bottom: 20px;
+  }
+  .stats strong {
+    font-size: 20px;
+  }
+  .block {
+    margin-top: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chevron,
+  .filters button {
+    transition: none;
+  }
+}

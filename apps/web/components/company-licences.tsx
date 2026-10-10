@@ -15,48 +15,86 @@ import {
   type Licence,
   type LicenceSource,
 } from "@/lib/licences";
-import styles from "./company-licences.module.css";
+import {
+  AboutData,
+  Block,
+  Chip,
+  Empty,
+  Fold,
+  More,
+  Stats,
+  Status,
+  TabTitle,
+  tab,
+  useFetched,
+} from "./company-tab-ui";
 
 const failure = "Licenču datus neizdevās ielādēt.";
 const MORE = 25;
+const FIRST = 5;
+const STEP = 10;
+const toneOf = { current: "ok", paused: "warn", ended: "quiet" } as const;
+
+function Entry({ item, source }: { item: Licence; source?: LicenceSource }) {
+  const when = statusDate(item);
+  const facts = licenceFacts(item, source);
+  const lead = facts.find(([label]) => /veids|nozare|joma/i.test(label));
+  return (
+    <li className={tab.row}>
+      <div className={tab.main}>
+        <p className={tab.title}>
+          {kindLabel(item.kind)} {displayNumber(item)}
+        </p>
+        <div className={`${tab.sub} ${tab.subline}`}>
+          <span>
+            {[source?.publisher, lead?.[1]].filter(Boolean).join(" · ")}
+          </span>
+          <Fold
+            inline
+            facts={[["Turētājs reģistrā", item.holder_name], ...facts]}
+          />
+        </div>
+      </div>
+      <div className={tab.end}>
+        <Chip tone={toneOf[statusTone(item.status)]}>
+          <span className="sr-only">Statuss: </span>
+          {item.status_label}
+        </Chip>
+        {when && <small>{when}</small>}
+      </div>
+    </li>
+  );
+}
 
 /** Licences and registrations held under this exact registration number. */
 export default function CompanyLicences({ company }: { company: string }) {
-  const [data, setData] = useState<Result | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState("");
-  const [attempt, setAttempt] = useState(0);
+  const first = useFetched<Result>(
+    `/api/v1/companies/${company}/licences`,
+    failure,
+  );
+  const data = first.data;
   // Records loaded beyond the first page of a source, and the source being loaded.
   const [more, setMore] = useState<Record<string, Licence[]>>({});
+  const [shown, setShown] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState("");
+  const [error, setError] = useState("");
   useEffect(() => {
-    const abort = new AbortController();
-    setBusy(true);
-    setError("");
     setMore({});
-    fetch(`/api/v1/companies/${company}/licences`, { signal: abort.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(failure);
-        return response.json() as Promise<Result>;
-      })
-      .then((result) => {
-        if (!abort.signal.aborted) setData(result);
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setError(failure);
-      })
-      .finally(() => {
-        if (!abort.signal.aborted) setBusy(false);
-      });
-    return () => abort.abort();
-  }, [company, attempt]);
+    setShown({});
+  }, [company]);
 
-  async function loadMore(key: string, shown: number) {
+  async function reveal(key: string, loaded: number, total: number) {
+    const count = shown[key] ?? FIRST;
+    if (count < loaded) {
+      setShown((current) => ({ ...current, [key]: count + STEP }));
+      return;
+    }
+    if (loaded >= total) return;
     setLoading(key);
     setError("");
     try {
       const response = await fetch(
-        `/api/v1/companies/${company}/licences?source=${encodeURIComponent(key)}&offset=${shown}&limit=${MORE}`,
+        `/api/v1/companies/${company}/licences?source=${encodeURIComponent(key)}&offset=${loaded}&limit=${MORE}`,
       );
       if (!response.ok) throw new Error(failure);
       const result = (await response.json()) as Result;
@@ -64,6 +102,7 @@ export default function CompanyLicences({ company }: { company: string }) {
         ...current,
         [key]: [...(current[key] || []), ...result.items],
       }));
+      setShown((current) => ({ ...current, [key]: count + STEP }));
     } catch {
       setError(failure);
     } finally {
@@ -75,156 +114,96 @@ export default function CompanyLicences({ company }: { company: string }) {
     (data?.sources || []).map((source) => [source.key, source]),
   );
   const publishers = [...new Set(data?.sources.map((s) => s.publisher))];
+  const tally = { current: 0, paused: 0, ended: 0 };
+  for (const family of data?.families || [])
+    for (const s of family.statuses) tally[statusTone(s.status)] += s.count;
   return (
     <section
-      className={styles.licences}
+      className="company-licences"
       aria-labelledby="licences-title"
-      aria-busy={busy}
+      aria-busy={!data && !first.error}
     >
-      <div className="section-title">
-        <h2 id="licences-title">Licences un reģistrācijas</h2>
-        {data?.available && (
-          <span>
-            {number(data.total)} {plural(data.total, "ieraksts", "ieraksti")}
-          </span>
-        )}
-      </div>
-      {busy && !data && (
-        <p role="status" className="empty-inline">
-          Ielādējam licenču datus…
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button
-            className="text-action"
-            onClick={() => setAttempt((n) => n + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
-      )}
+      <TabTitle id="licences-title">Licences</TabTitle>
+      {!data && !first.error && <Status loading="Ielādējam licenču datus…" />}
+      {first.error && <Status error={first.error} onRetry={first.retry} />}
       {data && !data.available && (
-        <p className="empty-inline">
-          Licenču un reģistrāciju dati vēl nav importēti.
-        </p>
+        <Empty>Licenču un reģistrāciju dati vēl nav importēti.</Empty>
       )}
       {data?.available && (
         <>
-          <p className={styles.intro}>
-            Oficiālo reģistru ieraksti, kuros iestāde norādījusi šo
-            reģistrācijas numuru. Statuss un datumi rādīti tā, kā tos publicē
-            iestāde.
-          </p>
-          {data.families.length ? (
-            data.families.map((family) => {
-              const source = sources.get(family.source);
-              const items = [
-                ...data.items.filter((item) => item.source === family.source),
-                ...(more[family.source] || []),
-              ];
-              const left = family.total - items.length;
-              return (
-                <section
-                  key={family.source}
-                  className={styles.family}
-                  aria-label={source?.labels.family || family.source}
-                >
-                  <div className={styles.familyHead}>
-                    <h3>{source?.labels.family || source?.title}</h3>
-                    <p>
-                      {number(family.total)}{" "}
-                      {plural(family.total, "ieraksts", "ieraksti")}
-                      {family.total > 1 && <> · {familySummary(family)}</>}
-                    </p>
-                  </div>
-                  <div className={styles.list}>
-                    {items.map((item) => {
-                      const when = statusDate(item);
-                      return (
-                        <article key={item.id} className="registry-entry">
-                          <header className={styles.header}>
-                            <div className={styles.heading}>
-                              <h4>
-                                {kindLabel(item.kind)} {displayNumber(item)}
-                              </h4>
-                              <p className={styles.record}>
-                                {source?.publisher}
-                              </p>
-                            </div>
-                            <p
-                              className={styles.status}
-                              data-tone={statusTone(item.status)}
-                            >
-                              <span className="sr-only">Statuss: </span>
-                              {item.status_label}
-                              {when && (
-                                <span className={styles.when}> {when}</span>
-                              )}
-                            </p>
-                          </header>
-                          <dl className={`registry-facts ${styles.facts}`}>
-                            <div>
-                              <dt>Turētājs reģistrā</dt>
-                              <dd>{item.holder_name}</dd>
-                            </div>
-                            {licenceFacts(item, source).map(
-                              ([label, value]) => (
-                                <div key={label}>
-                                  <dt>{label}</dt>
-                                  <dd>{value}</dd>
-                                </div>
-                              ),
-                            )}
-                          </dl>
-                        </article>
-                      );
-                    })}
-                  </div>
-                  {left > 0 && (
-                    <button
-                      className="text-action"
-                      disabled={loading === family.source}
-                      onClick={() => loadMore(family.source, items.length)}
-                    >
-                      {loading === family.source
-                        ? "Ielādējam…"
-                        : `Rādīt vēl ${Math.min(left, MORE)} no ${number(left)}`}
-                    </button>
-                  )}
-                  {source && (
-                    <p className={styles.source}>
-                      <a
-                        href={source.dataset_url}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {source.title}
-                        <ArrowUpRight size={11} aria-hidden="true" />
-                      </a>{" "}
-                      · {sourceCaption(source)}
-                    </p>
-                  )}
-                </section>
-              );
-            })
+          {data.families.length > 0 ? (
+            <>
+              <Stats
+                items={[
+                  { label: "Spēkā", value: number(tally.current) },
+                  tally.paused > 0 && {
+                    label: "Apturētas",
+                    value: number(tally.paused),
+                  },
+                  tally.ended > 0 && {
+                    label: "Beigušās vai anulētas",
+                    value: number(tally.ended),
+                  },
+                ]}
+              />
+              {data.families.map((family) => {
+                const source = sources.get(family.source);
+                const items = [
+                  ...data.items.filter((item) => item.source === family.source),
+                  ...(more[family.source] || []),
+                ];
+                const count = Math.min(
+                  shown[family.source] ?? FIRST,
+                  items.length,
+                );
+                return (
+                  <Block
+                    key={family.source}
+                    title={source?.labels.family || source?.title}
+                    aside={family.total > 1 ? familySummary(family) : undefined}
+                    label={source?.labels.family || family.source}
+                  >
+                    <ul className={tab.list}>
+                      {items.slice(0, count).map((item) => (
+                        <Entry key={item.id} item={item} source={source} />
+                      ))}
+                    </ul>
+                    <More
+                      left={family.total - count}
+                      busy={loading === family.source}
+                      onClick={() =>
+                        reveal(family.source, items.length, family.total)
+                      }
+                    />
+                  </Block>
+                );
+              })}
+            </>
           ) : (
-            <p className="empty-inline">
-              Importētajos reģistros ({publishers.join(", ")}) ar šo
-              reģistrācijas numuru ierakstu nav.
-            </p>
+            <Empty>Nav licenču un reģistrāciju.</Empty>
           )}
-          <details className="registry-source">
-            <summary>Par datiem</summary>
+          {error && <Status error={error} />}
+          <AboutData>
+            <p>
+              Oficiālo reģistru ieraksti, kuros iestāde norādījusi šo
+              reģistrācijas numuru. Statuss un datumi rādīti tā, kā tos publicē
+              iestāde.
+            </p>
+            {!data.families.length && (
+              <p>
+                Importētajos reģistros ({publishers.join(", ")}) ar šo
+                reģistrācijas numuru ierakstu nav.
+              </p>
+            )}
             {data.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
-            <ul className={styles.sources}>
+            <ul>
               {data.sources.map((source) => (
                 <li key={source.key}>
                   <a href={source.dataset_url} target="_blank" rel="noreferrer">
                     {source.title}
+                    <ArrowUpRight size={11} aria-hidden="true" />
                   </a>{" "}
                   · {source.publisher} · {source.licence_id} ·{" "}
                   {number(source.row_count)}{" "}
@@ -233,7 +212,7 @@ export default function CompanyLicences({ company }: { company: string }) {
                 </li>
               ))}
             </ul>
-          </details>
+          </AboutData>
         </>
       )}
     </section>
