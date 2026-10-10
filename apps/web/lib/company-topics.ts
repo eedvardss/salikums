@@ -48,7 +48,9 @@ export function companyTopics(data: Profile): [string, string][] {
     ...(factCount(data.register_facts)
       ? [["records", "Lēmumi un statusi"]]
       : []),
-    ...(data.vacancy_count ? [["vacancies", "Vakances"]] : []),
+    ...(data.vacancy_count || data.vacancy_history
+      ? [["vacancies", "Vakances"]]
+      : []),
     ...(data.licence_count ? [["licences", "Licences"]] : []),
     ...(data.ip_rights_count ? [["trademarks", "Preču zīmes"]] : []),
     ...(data.rural_support_count ? [["rural", "Lauku atbalsts"]] : []),

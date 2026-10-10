@@ -1,4 +1,4 @@
-"""Vacancy storage, snapshot log and company reads (source: ``atlas.nva_vacancies``).
+"""Vacancy storage, snapshot log and company reads (sources: ``atlas.nva_vacancies``, ``atlas.csp_vacancies``).
 
 Each import replaces nothing: a vacancy is upserted under its stable source ID
 (``nva:vacancies:<vacancy number>``) with ``first_seen_on`` / ``last_seen_on``;
@@ -9,7 +9,8 @@ and stores the open count per employer in ``vacancy_company_counts``, so the
 monthly open-vacancy history and later change events can be derived without
 re-reading old files.
 
-Rows hold employer registration numbers only, never people.
+Rows hold employer registration numbers only, never people. The company read side merges these NVA open data
+rows with the CSP rows (``csp_vacancies``, CC BY 4.0), showing an NVA vacancy once when both list it.
 """
 
 from collections import Counter
@@ -20,6 +21,7 @@ from psycopg import sql
 from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
+from . import csp_vacancies
 from .db import engine
 from .licences import _SOURCE_DEFINITION, MAX_DROP, SOURCE_COLUMNS, LicenceSnapshotError
 from .nva_vacancies import SOURCE_KEY
@@ -82,6 +84,7 @@ def ensure_schema(conn, schema='public'):
                 sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
             )
         )
+    csp_vacancies.ensure_schema(conn, schema)  # empty until atlas.import_csp_vacancies runs; keeps joins valid
 
 
 def validate_snapshot(snapshot):
@@ -179,17 +182,47 @@ def publish(conn, snapshot, *, allow_drop=False, schema='public'):
 # --- Read side -----------------------------------------------------------------
 
 _OPEN = "v.in_latest AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date)"
-_ITEM_COLUMNS = ', '.join(
-    f'v.{c}' for c in VACANCY_COLUMNS if c not in ('company_number', 'source_key')
-) + ', v.first_seen_on'
+# One NVA vacancy listed by both sources is shown once, from the official open data file.
+_CSP_OPEN = f"""{_OPEN}
+    AND NOT (v.portal = 'nva.gov.lv' AND v.nva_number IS NOT NULL AND EXISTS (
+        SELECT 1 FROM vacancies n WHERE n.source_key = '{SOURCE_KEY}' AND n.record_number = v.nva_number))"""
+_ITEM_COLUMNS = (
+    'id, record_number, title, category, salary_from, salary_to, salary_unit, salary_basis, workload, schedule, '
+    'remote, hours_per_week, location, posted_on, updated_on, valid_until, url, first_seen_on, source, portal'
+)  # fmt: skip
+_NVA_SELECT = (
+    'SELECT v.id, v.record_number, v.title, v.category, v.salary_from, v.salary_to, v.salary_unit, '
+    'NULL::text AS salary_basis, v.workload, v.schedule, NULL::text AS remote, v.hours_per_week, v.location, '
+    'v.posted_on, v.updated_on, v.valid_until, v.url, v.first_seen_on, v.source_key AS source, '
+    "'nva.gov.lv' AS portal FROM vacancies v WHERE v.company_number = :reg AND " + _OPEN
+)  # fmt: skip
+_CSP_SELECT = (
+    'SELECT v.id, v.record_number, v.title, NULL::text AS category, v.salary_from, v.salary_to, v.salary_unit, '
+    'v.salary_basis, v.workload, v.schedule, v.remote, NULL::numeric AS hours_per_week, v.location, v.posted_on, '
+    'NULL::date AS updated_on, v.valid_until, v.url, v.first_seen_on, v.source_key AS source, v.portal '
+    'FROM csp_vacancies v WHERE v.company_number = :reg AND '
+)  # fmt: skip
+HISTORY_START = '2025-08-01'  # CSP began collecting on 6 August 2025
 
 
 def tables_available(conn):
-    return bool(
-        conn.execute(
-            text("SELECT to_regclass('vacancies') IS NOT NULL AND to_regclass('vacancy_company_counts') IS NOT NULL")
-        ).scalar()
-    )
+    """(NVA open data tables, CSP tables) that exist."""
+    nva, csp = conn.execute(
+        text(
+            "SELECT to_regclass('vacancies') IS NOT NULL AND to_regclass('vacancy_company_counts') IS NOT NULL, "
+            "to_regclass('csp_vacancies') IS NOT NULL"
+        )
+    ).one()
+    return bool(nva), bool(csp)
+
+
+def _open_union(nva, csp):
+    parts = []
+    if nva:
+        parts.append(_NVA_SELECT)
+    if csp:
+        parts.append(_CSP_SELECT + (_CSP_OPEN if nva else _OPEN))
+    return ' UNION ALL '.join(parts)
 
 
 def item_view(row):
@@ -198,21 +231,34 @@ def item_view(row):
         item[key] = item[key].isoformat() if item[key] else None
     for key in ('salary_from', 'salary_to', 'hours_per_week'):
         item[key] = float(item[key]) if item[key] is not None else None
-    item['source'] = SOURCE_KEY
     return item
 
 
 def open_count(conn, registration_number):
     """Currently open vacancies under this exact number; None when nothing is imported."""
-    if not tables_available(conn):
+    nva, csp = tables_available(conn)
+    if not (nva or csp):
         return None
     return conn.execute(
-        text(f'SELECT count(*) FROM vacancies v WHERE v.company_number=:reg AND {_OPEN}'), {'reg': registration_number}
+        text(f'SELECT count(*) FROM ({_open_union(nva, csp)}) u'), {'reg': registration_number}
     ).scalar_one()
 
 
-def monthly_history(conn, registration_number):
-    """Open vacancies at the last import of each month; empty unless the employer ever had one."""
+def ever_listed(conn, registration_number):
+    """True when this employer has ever had a vacancy in an imported source (open or closed)."""
+    nva, csp = tables_available(conn)
+    checks = []
+    if nva:
+        checks.append('EXISTS (SELECT 1 FROM vacancies WHERE company_number = :reg)')
+    if csp:
+        checks.append('EXISTS (SELECT 1 FROM csp_vacancies WHERE company_number = :reg)')
+    if not checks:
+        return False
+    return bool(conn.execute(text('SELECT ' + ' OR '.join(checks)), {'reg': registration_number}).scalar())
+
+
+def snapshot_history(conn, registration_number):
+    """Open NVA vacancies at the last import of each month (our own copies of the open data file)."""
     rows = conn.execute(
         text(
             """WITH last AS (SELECT DISTINCT ON (date_trunc('month', snapshot_on)) id, snapshot_on
@@ -224,61 +270,161 @@ def monthly_history(conn, registration_number):
         ),
         {'source': SOURCE_KEY, 'reg': registration_number},
     ).mappings()
-    history = [{**row, 'snapshot_on': row['snapshot_on'].isoformat()} for row in rows]
+    return [{**row, 'snapshot_on': row['snapshot_on'].isoformat()} for row in rows]
+
+
+def csp_history(conn, registration_number):
+    """Ads of this employer that were visible on each month's last observation day, since August 2025."""
+    rows = conn.execute(
+        text(
+            """WITH s AS (SELECT as_of FROM csp_vacancy_sources WHERE source_key=:source),
+            m AS (SELECT d::date AS start, least((d + interval '1 month' - interval '1 day')::date,
+                    (SELECT as_of FROM s)) AS at
+                FROM generate_series(CAST(:start AS date), (SELECT as_of FROM s), interval '1 month') d)
+            SELECT to_char(m.start, 'YYYY-MM') AS month, m.at AS snapshot_on, count(v.id) AS open_vacancies
+            FROM m LEFT JOIN csp_vacancies v ON v.company_number=:reg AND v.first_seen_on <= m.at
+                AND v.last_seen_on >= m.at
+            GROUP BY m.start, m.at ORDER BY m.start"""
+        ),
+        {'source': csp_vacancies.SOURCE_KEY, 'start': HISTORY_START, 'reg': registration_number},
+    ).mappings()
+    return [{**row, 'snapshot_on': row['snapshot_on'].isoformat()} for row in rows]
+
+
+def monthly_history(conn, registration_number):
+    """Open vacancies per month: CSP's observations when it has any for the employer, else our NVA copies.
+
+    Empty unless the employer ever had a vacancy.
+    """
+    nva, csp = tables_available(conn)
+    history = csp_history(conn, registration_number) if csp else []
+    if not any(point['open_vacancies'] for point in history) and nva:
+        history = snapshot_history(conn, registration_number)
     return history if any(point['open_vacancies'] for point in history) else []
 
 
 def catalogue(conn):
-    """The vacancy source in the snapshot source shape, for the sources page."""
-    if not conn.execute(text("SELECT to_regclass('vacancy_sources')")).scalar():
-        return []
-    return [
-        {
-            'name': row['source_key'],
-            'url': row['dataset_url'],
-            'observed_at': (row['source_modified_at'] or row['acquired_at']).isoformat(),
-            'description': f"{row['publisher']} · {row['licence_id']} · kopija iegūta "
-            f"{row['acquired_at'].date().isoformat()}",
-        }
-        for row in conn.execute(text('SELECT * FROM vacancy_sources ORDER BY source_key')).mappings()
-    ]
+    """The vacancy sources in the snapshot source shape, for the sources page."""
+    out = []
+    if conn.execute(text("SELECT to_regclass('vacancy_sources')")).scalar():
+        out += [
+            {
+                'name': row['source_key'],
+                'url': row['dataset_url'],
+                'observed_at': (row['source_modified_at'] or row['acquired_at']).isoformat(),
+                'description': f"{row['publisher']} · {row['licence_id']} · kopija iegūta "
+                f"{row['acquired_at'].date().isoformat()}",
+            }
+            for row in conn.execute(text('SELECT * FROM vacancy_sources ORDER BY source_key')).mappings()
+        ]
+    if conn.execute(text("SELECT to_regclass('csp_vacancy_sources')")).scalar():
+        out += [
+            {
+                'name': row['source_key'],
+                'url': row['dataset_url'],
+                'observed_at': row['acquired_at'].isoformat(),
+                'description': f"{row['publisher']} · {row['licence_id']} · dati uz {row['as_of'].isoformat()}",
+            }
+            for row in conn.execute(text('SELECT * FROM csp_vacancy_sources')).mappings()
+        ]
+    return out
 
 
-def company_vacancies(registration_number):
-    require_publication()
-    empty = {
+def csp_source_view(row):
+    return {
+        'key': row['source_key'],
+        'title': row['title'],
+        'publisher': row['publisher'],
+        'dataset_url': row['dataset_url'],
+        'licence_id': row['licence_id'],
+        'licence_url': row['licence_url'],
+        'attribution': row['attribution'],
+        'source_modified_at': row['as_of'].isoformat(),
+        'acquired_at': row['acquired_at'].isoformat(),
+        'row_count': row['row_count'],
+    }
+
+
+def notes(nva, csp):
+    out = []
+    if csp:
+        out.append(
+            'Dati: Centrālās statistikas pārvaldes (CSP) vakanču datubāze (CC BY 4.0), kurā CSP katru dienu apkopo '
+            'sludinājumus no nva.gov.lv, cv.lv, visidarbi.lv un ss.lv (kopš 2025. gada augusta), un NVA atvērto datu '
+            'kopa «Vakances» (CC0, valsts sektors). NVA vakanci, kas ir abos avotos, rādām vienu reizi.'
+        )
+        out.append(
+            'Uzņēmums piesaistīts pēc CSP piesaistes: reģistrācijas numura vai precīzas reģistrētā nosaukuma '
+            'sakritības. No CSP datiem izvēlēti un normalizēti tikai strukturētie lauki; sludinājumu tekstu un '
+            'kontaktpersonu datus neuzglabājam un nerādām.'
+        )
+        out.append(
+            'Skaitīti sludinājumi: viena vakance var būt izlikta vairākos portālos, un tad tā ir ieskaitīta katrā. '
+            'Alga ir tāda, kā to norādījis portāls (vai CSP iegūta no sludinājuma); summas līdz 100 € uzskatītas par '
+            'stundas likmi, ja nav norādīts citādi.'
+        )
+        out.append(
+            'Vakanču skaits pa mēnešiem: sludinājumi, kas bija redzami portālā mēneša pēdējā CSP novērošanas dienā '
+            '(CSP vāc datus kopš 2025. gada augusta).'
+        )
+    else:
+        out += NOTES
+    return out
+
+
+def build_company_vacancies(conn, registration_number):
+    nva, csp = tables_available(conn)
+    result = {
         'available': False,
         'registration_number': registration_number,
         'open_count': 0,
         'items': [],
         'history': [],
         'sources': [],
-        'notes': NOTES,
+        'notes': notes(nva, csp),
     }
-    with engine().connect() as conn:
-        if not tables_available(conn):
-            return empty
-        total = open_count(conn, registration_number)
-        rows = conn.execute(
-            text(
-                f"""SELECT {_ITEM_COLUMNS} FROM vacancies v WHERE v.company_number=:reg AND {_OPEN}
-                ORDER BY v.posted_on DESC NULLS LAST, v.record_number LIMIT :limit"""
-            ),
-            {'reg': registration_number, 'limit': MAX_ITEMS},
-        ).mappings()
-        sources = [
+    if not (nva or csp):
+        return result
+    union = _open_union(nva, csp)
+    params = {'reg': registration_number}
+    total = conn.execute(text(f'SELECT count(*) FROM ({union}) u'), params).scalar_one()
+    rows = conn.execute(
+        text(
+            f"""SELECT {_ITEM_COLUMNS} FROM ({union}) u
+            ORDER BY coalesce(u.posted_on, u.first_seen_on) DESC, u.record_number LIMIT :limit"""
+        ),
+        {**params, 'limit': MAX_ITEMS},
+    ).mappings()
+    items = [item_view(row) for row in rows]
+    sources, dates = [], []
+    if nva:
+        sources += [
             source_view(row)
             for row in conn.execute(text('SELECT * FROM vacancy_sources ORDER BY source_key')).mappings()
         ]
-        as_of = conn.execute(
-            text('SELECT max(snapshot_on) FROM vacancy_snapshots WHERE source_key=:s'), {'s': SOURCE_KEY}
-        ).scalar()
-        return {
-            **empty,
-            'available': True,
-            'open_count': total,
-            'items': [item_view(row) for row in rows],
-            'history': monthly_history(conn, registration_number),
-            'as_of': as_of.isoformat() if as_of else None,
-            'sources': sources,
-        }
+        dates.append(
+            conn.execute(
+                text('SELECT max(snapshot_on) FROM vacancy_snapshots WHERE source_key=:s'), {'s': SOURCE_KEY}
+            ).scalar()
+        )
+    if csp:
+        sources += [
+            csp_source_view(row) for row in conn.execute(text('SELECT * FROM csp_vacancy_sources')).mappings()
+        ]
+        dates.append(conn.execute(text('SELECT max(as_of) FROM csp_vacancy_sources')).scalar())
+    as_of = max((d for d in dates if d), default=None)
+    return {
+        **result,
+        'available': True,
+        'open_count': total,
+        'items': items,
+        'history': monthly_history(conn, registration_number),
+        'as_of': as_of.isoformat() if as_of else None,
+        'sources': sources,
+    }
+
+
+def company_vacancies(registration_number):
+    require_publication()
+    with engine().connect() as conn:
+        return build_company_vacancies(conn, registration_number)

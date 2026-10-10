@@ -338,6 +338,7 @@ def get_company(registration_number):
         state_aid = aid_count(conn, registration_number)
         official_records = register_facts.overview(conn, registration_number)
         open_vacancies = vacancies.open_count(conn, registration_number)
+        vacancy_history = vacancies.ever_listed(conn, registration_number)
         sanctions_lists = sanctions_available(conn)
         procurement_counts = procurement_overview(conn, registration_number)
         construction = construction_activity.overview(conn, registration_number)
@@ -381,6 +382,7 @@ def get_company(registration_number):
         "state_aid_count": state_aid,
         "register_facts": official_records,
         "vacancy_count": open_vacancies,
+        "vacancy_history": vacancy_history,
         "sanctions_lists": sanctions_lists,
         "procurement_activity": procurement_counts,
         "construction_register": construction,

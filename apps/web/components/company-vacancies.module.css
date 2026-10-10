@@ -41,6 +41,27 @@
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.portal {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.attribution {
+  margin: 0 0 6px;
+  color: var(--secondary);
+  font-size: 11px;
+}
+.attribution a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .side {
   flex: none;
   display: flex;
