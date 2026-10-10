@@ -65,6 +65,7 @@ from . import (
     screening,
     services,
     universal_search,
+    vacancies,
 )
 from .address_context import get_company_address
 from .competitors import load as load_competitors
@@ -225,7 +226,7 @@ def source_status():
     require_publication()
     with engine().connect() as conn:
         data = services.snapshot(conn)
-        official = register_facts.catalogue(conn)
+        official = register_facts.catalogue(conn) + vacancies.catalogue(conn)
     return {
         "snapshot_at": data["observed_at"].isoformat(),
         "sources": data["sources"] + official,
@@ -345,6 +346,14 @@ def company_records(registration_number: str):
     return register_facts.company_records(registration_number)
 
 
+@app.get("/api/v1/companies/{registration_number}/vacancies")
+def company_vacancies(registration_number: str):
+    """Open NVA vacancies of this employer and its open-vacancy count per month."""
+    if not re.fullmatch(r"\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return vacancies.company_vacancies(registration_number)
+
+
 @app.get("/api/v1/companies/{registration_number}/sanctions")
 def company_sanctions(registration_number: str):
     """The company and its UR role holders screened against the imported sanctions lists."""
@@ -412,6 +421,7 @@ def discovery_selection(
         "public_benefit",
         "interest_representative",
         "excise",
+        "open_vacancies",
     ] = "",
 ):
     """The discovery filters and sort shared by the list and its CSV export."""

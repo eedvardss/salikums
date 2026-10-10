@@ -148,6 +148,16 @@ export default function CompanyWages({
     year == null ? rows[0] || null : wageForYear(wages, year, kind);
   const change = changeText(newest);
   const source = newest || rows[0] || wages.latest;
+  // One rule line per tax year shown, newest first: periods of different years differ.
+  const ruleYears = [
+    ...new Map(
+      rows.flatMap((point) =>
+        point.net_rules ? [[point.year, point.net_rules] as const] : [],
+      ),
+    ),
+  ]
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 4);
   return (
     <section
       className="company-wages"
@@ -329,33 +339,31 @@ export default function CompanyWages({
             </div>
           </details>
         )}
-        {source?.net_rules && (
+        {ruleYears.length > 0 && (
           <details className="company-wage-details">
             <summary>Kā aprēķināts neto</summary>
             <div className="company-wage-method">
               <p>
-                Neto, aptuveni: vidējā bruto alga ({wagePeriod(source.period)})
-                mīnus darbinieka sociālās iemaksas un iedzīvotāju ienākuma
-                nodoklis pēc {source.year}. gada noteikumiem.
+                Neto, aptuveni: vidējā bruto alga mīnus darbinieka sociālās
+                iemaksas un iedzīvotāju ienākuma nodoklis pēc attiecīgā gada
+                noteikumiem.
               </p>
               <ul>
-                {wageNetRuleLines(source.net_rules).map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-                {source.net_rules.assumptions.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-                {source.net_rules.differentiated_minimum_applied && (
-                  <li>
-                    {source.year}. gadā darba devēji augstākai algai piemēroja
-                    mazāku (diferencēto) neapliekamo minimumu, tāpēc šim gadam
-                    neto var būt pārvērtēts.
+                {ruleYears.map(([year, rules]) => (
+                  <li key={year}>
+                    <strong>{year}. gads:</strong>{" "}
+                    {wageNetRuleLines(rules).join(" ")}
+                    {rules.differentiated_minimum_applied &&
+                      " Darba devēji augstākai algai piemēroja mazāku (diferencēto) minimumu, tāpēc neto šim gadam var būt pārvērtēts."}
                   </li>
-                )}
+                ))}
+                {ruleYears[0][1].assumptions.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
               </ul>
               <p className="company-wage-source">
                 <a
-                  href={source.net_rules.source_url}
+                  href={ruleYears[0][1].source_url}
                   target="_blank"
                   rel="noreferrer"
                 >

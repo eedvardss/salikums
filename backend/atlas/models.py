@@ -239,6 +239,8 @@ class CompanyOverview(BaseModel):
     ip_rights_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
+    # Currently open NVA vacancies under this exact number; None: not imported.
+    vacancy_count: int | None = None
     # True when official sanctions lists are imported (see /companies/{id}/sanctions).
     sanctions_lists: bool = False
     # Open tenders as buyer, bid procurements and lots with offer counts; None: not imported.
