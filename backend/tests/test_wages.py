@@ -173,6 +173,68 @@ def test_empty_input_and_empty_batch_need_no_database():
     assert wages.latest_for_companies(None,[],SNAPSHOT)=={}
 
 
+@pytest.mark.parametrize('year,gross,net', [
+    # 2023-2024: 10.5 % VSAOI, EUR 500 minimum, 20 % up to EUR 1 667 a month then 23 %.
+    (2023, 1000, 816.00),    # 1000 - 105 - 79 (20 % of 1000-105-500)
+    (2024, 2000, 1532.00),   # base 1290 stays in the 20 % band
+    (2024, 3000, 2232.46),   # base 2185: 1667*20 % + 518*23 %
+    # 2025: single 25.5 % rate, fixed EUR 510. 1441 is VID's own 2025 example (1154.62 net with one
+    # dependant, i.e. relief 250); without dependants the tax is 25.5 % of 779.69.
+    (2025, 1441, 1090.87),
+    (2025, 3000, 2130.38),
+    (2025, 10000, 6893.63),  # VSAOI capped at 105 300 a year, still under the 33 % limit
+    (2025, 15000, 10259.10),  # base above 105 300: the part above is taxed at 33 %
+    # 2026: fixed EUR 550 minimum.
+    (2026, 1441, 1101.07),
+    (2026, 2000, 1473.80),
+    (2026, 500, 447.50),     # the minimum exceeds the taxable base: no income tax
+    (2026, 0, 0.0),
+])
+def test_net_estimate_uses_each_years_own_rules(year, gross, net):
+    assert wages.net_from_gross(gross, year) == net
+
+
+def test_net_estimate_is_unavailable_for_unreviewed_years_and_missing_gross():
+    assert wages.net_from_gross(1000, 2022) is None
+    assert wages.net_from_gross(1000, 2027) is None
+    assert wages.net_from_gross(None, 2025) is None
+    assert set(wages.NET_RULES) == set(wages.STANDARD_RATES)
+    # Same pay, different year: a past period never uses today's rules.
+    assert wages.net_from_gross(2000, 2024) != wages.net_from_gross(2000, 2026)
+
+
+def test_points_carry_net_beside_gross_with_its_rules_and_respect_suppression():
+    data = history([annual(2024), annual(2025, contributions='40.908')], [quarter(), quarter(q=1, employees=2)])
+    points = {p['period']: p for p in data['history']}
+    assert points['2024']['estimated_monthly_gross_eur'] == 1000
+    assert points['2024']['estimated_monthly_net_eur'] == 816.00
+    assert points['2025']['estimated_monthly_net_eur'] == wages.net_from_gross(1000, 2025)
+    assert points['2026-Q2']['estimated_monthly_net_eur'] == wages.net_from_gross(1000, 2026)
+    rules = points['2024']['net_rules']
+    assert (rules['employee_insurance_rate'], rules['non_taxable_minimum_eur']) == (0.105, 500)
+    assert rules['differentiated_minimum_applied'] is True
+    assert points['2025']['net_rules']['differentiated_minimum_applied'] is False
+    assert [b['rate'] for b in points['2025']['net_rules']['income_tax_brackets']] == [0.255, 0.33]
+    # "<3 employees" hides the net exactly like the gross estimate.
+    suppressed = points['2026-Q1']
+    assert suppressed['status'] == 'small_group'
+    assert suppressed['estimated_monthly_net_eur'] is None
+    WageHistory.model_validate(data)
+
+
+def test_net_follows_the_minimum_headcount_switch(monkeypatch):
+    monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES', '5')
+    point = history(quarter_rows=[quarter(employees=4)])['latest']
+    assert (point['status'], point['estimated_monthly_net_eur']) == ('small_group', None)
+    point = history(quarter_rows=[quarter(employees=5, contributions='0')])['latest']
+    assert point['estimated_monthly_net_eur'] == 0
+
+
+def test_unsupported_year_has_no_net_or_rules():
+    point = history([annual(year=2027)])['latest']
+    assert (point['estimated_monthly_net_eur'], point['net_rules']) == (None, None)
+
+
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION')!='1',reason='requires local snapshot')
 def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
     from atlas import services, discovery

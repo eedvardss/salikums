@@ -3,6 +3,9 @@
 The public files contain paid VSAOI, not declared wages. Dividing those cash
 payments by the standard combined contribution rate is an estimate only; it
 does not resolve payroll timing, different insurance rates or minimum top-ups.
+
+``net_from_gross`` turns that estimated gross into an approximate monthly net
+with the employee-side rules of the same tax year (see ``NET_RULES``).
 """
 
 import calendar
@@ -10,6 +13,7 @@ import re
 from collections import defaultdict
 from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
+from typing import NamedTuple
 
 from sqlalchemy import bindparam, text
 
@@ -23,6 +27,81 @@ RATE_SOURCE = 'https://www.vid.gov.lv/lv/valsts-socialas-apdrosinasanas-obligato
 # Deliberately bounded to reviewed years represented in this feature. Do not
 # silently apply today's rate to newly imported historical or future periods.
 STANDARD_RATES = {year: Decimal('0.3409') for year in range(2023, 2027)}
+
+
+class NetRules(NamedTuple):
+    """Employee-side rules for one tax year, all in EUR or as fractions.
+
+    ``brackets`` are (upper limit of the annual taxable base, rate), the last
+    limit being None. ``differentiated_minimum`` marks years in which employers
+    actually applied a lower, income-dependent non-taxable minimum to higher
+    pay; the estimate still uses the standard amount (see ``NET_ASSUMPTIONS``).
+    """
+
+    employee_rate: Decimal
+    contribution_ceiling: Decimal
+    non_taxable_minimum: Decimal
+    brackets: tuple
+    differentiated_minimum: bool
+
+
+# Sources (checked 10 October 2026), all for wage income of Latvian residents:
+# * Employee social insurance 10.5 % of pay up to the annual ceiling: likums
+#   "Par valsts sociālo apdrošināšanu" (employer 23.59 % + employee 10.5 % =
+#   34.09 %, the rate in STANDARD_RATES). Ceiling EUR 78 100 for 2023-2024 and
+#   EUR 105 300 for 2025-2027 (VID, "Izmaiņas IIN no 2025. gada", 12.12.2024).
+# * Income tax rates: likums "Par iedzīvotāju ienākuma nodokli", 15. pants.
+#   2023-2024: 20 % up to EUR 20 004 a year (EUR 1 667 a month), 23 % up to
+#   EUR 78 100, 31 % above. From 1 Jan 2025 (grozījumi 04.12.2024, LV 240/2024):
+#   25.5 % up to EUR 105 300, 33 % above (the extra 3 % above EUR 200 000 is
+#   ignored).
+# * Non-taxable minimum, same law 12. pants and MK noteikumi Nr. 676: EUR 500 a
+#   month in 2023-2024 (but "diferencētais": falling to 0 between EUR 500 and
+#   EUR 1 800 of monthly income), fixed EUR 510 for 2025 and EUR 550 for 2026
+#   (EUR 570 for 2027) without any income test from 2025.
+# Compiled in the VID/ifinanses table "Nodokļu likmes 2022-2026".
+_PRE_2025 = ((Decimal('20004'), Decimal('0.20')), (Decimal('78100'), Decimal('0.23')), (None, Decimal('0.31')))
+_FROM_2025 = ((Decimal('105300'), Decimal('0.255')), (None, Decimal('0.33')))
+NET_RULES = {
+    2023: NetRules(Decimal('0.105'), Decimal('78100'), Decimal('500'), _PRE_2025, True),
+    2024: NetRules(Decimal('0.105'), Decimal('78100'), Decimal('500'), _PRE_2025, True),
+    2025: NetRules(Decimal('0.105'), Decimal('105300'), Decimal('510'), _FROM_2025, False),
+    2026: NetRules(Decimal('0.105'), Decimal('105300'), Decimal('550'), _FROM_2025, False),
+}
+NET_METHOD = 'monthly_net_from_gross_standard_minimum'
+NET_SOURCE_URL = 'https://www.vid.gov.lv/lv/media/27931/download'
+NET_ASSUMPTIONS = (
+    'Aprēķins no vidējās (nevis mediānas) bruto algas, kas ir aplēse.',
+    'Nav apgādājamo un citu atvieglojumu; piemērots standarta neapliekamais minimums.',
+    'Visu gadu tāda pati alga, viens darba devējs; nav pensionāra, ārzemnieka vai īpašu režīmu.',
+)
+
+
+def net_from_gross(gross_monthly, year):
+    """Approximate monthly net pay for an average monthly gross, or None for an unreviewed year.
+
+    Works on one year of equal months: employee VSAOI up to the ceiling, then
+    income tax on (pay - VSAOI - non-taxable minimum) through the year's
+    progressive brackets. The brackets apply to that taxable base, which is how
+    employers split the 20 % / 23 % bands of 2023-2024; this is the one point
+    the sources do not state outright and only matters near a bracket limit.
+    """
+    rules = NET_RULES.get(year)
+    if rules is None or gross_monthly is None:
+        return None
+    annual = Decimal(str(gross_monthly)) * 12
+    insurance = rules.employee_rate * min(annual, rules.contribution_ceiling)
+    base = max(annual - insurance - rules.non_taxable_minimum * 12, Decimal(0))
+    tax, lower = Decimal(0), Decimal(0)
+    for upper, rate in rules.brackets:
+        top = base if upper is None else min(base, upper)
+        if top > lower:
+            tax += rate * (top - lower)
+        if upper is not None:
+            lower = upper
+    return rounded((annual - insurance - tax) / 12)
+
+
 # The minimum headcount is a product privacy convention, not an asserted legal
 # threshold; publication.wage_min_employees() holds it (default 3).
 SOURCE_URLS = {
@@ -54,6 +133,25 @@ def numeric(value, multiplier=1):
     if isinstance(value, str):
         value = re.sub(r'\s+', '', value)
     return number(value, multiplier)
+
+
+def net_rules_view(year):
+    """The year's rules behind the net estimate, for display; None when not reviewed."""
+    rules = NET_RULES.get(year)
+    if rules is None:
+        return None
+    return {
+        'employee_insurance_rate': float(rules.employee_rate),
+        'contribution_ceiling_eur': float(rules.contribution_ceiling),
+        'non_taxable_minimum_eur': float(rules.non_taxable_minimum),
+        'income_tax_brackets': [
+            {'up_to_eur': None if upper is None else float(upper), 'rate': float(rate)}
+            for upper, rate in rules.brackets
+        ],
+        'differentiated_minimum_applied': rules.differentiated_minimum,
+        'assumptions': list(NET_ASSUMPTIONS),
+        'source_url': NET_SOURCE_URL,
+    }
 
 
 def _point(row, kind, period, snapshot_at, sources):
@@ -93,6 +191,8 @@ def _point(row, kind, period, snapshot_at, sources):
         'period_end': date(year, last_month, calendar.monthrange(year, last_month)[1]).isoformat(),
         'months': 3 if quarter else 12,
         'estimated_monthly_gross_eur': estimate,
+        'estimated_monthly_net_eur': net_from_gross(estimate, year),
+        'net_rules': net_rules_view(year),
         'status': status,
         'employees': employees,
         'minimum_employees': minimum,
