@@ -176,3 +176,19 @@ def test_mentions_find_the_longest_names_with_their_evidence():
     lower = [m for m in hits if m.start > text.index('testel2 nodaļā') - 1 and m.key == 'testel2']
     assert lower and not lower[0].capitalised  # written in lower case: not a name here
     assert json.dumps([m.key for m in hits])  # plain data
+
+
+def test_a_reviewed_brand_alias_wins_and_needs_an_active_company():
+    found = index()
+    found.add_company('40103900016', 'Akciju sabiedrība "Paraugu banka"', 'Paraugu banka', True, '6419', 'AS')
+    found.add_company('40103000001', 'SIA "Gone"', 'Gone', False, '6419', 'SIA')
+    found.reviewed = {names.normalise_name('Paraugu Grupa'): '40103900016', names.normalise_name('Gone brand'): '40103000001'}
+    assert found.resolve('Paraugu Grupa') == names.Resolution('40103900016', 'reviewed', 1.0)
+    assert found.resolve('Gone brand').number is None  # an inactive company is never the answer
+
+
+def test_the_reviewed_alias_file_names_only_eleven_digit_numbers():
+
+
+    data = json.loads(names.REVIEWED_ALIASES.read_text())
+    assert data['aliases'] and all(len(a['number']) == 11 and a['number'].isdigit() and a['name'] for a in data['aliases'])

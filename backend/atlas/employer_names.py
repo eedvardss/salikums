@@ -21,6 +21,7 @@ CONFIDENCE = {'name': 0.97, 'quoted': 0.93, 'former': 0.9, 'web': 0.9, 'trademar
 INDIVIDUAL_FORMS = ('IK', 'ZEM', 'IND', 'MIL')
 AGENCY_INDUSTRIES = ('7810', '7820', '7830')
 WEB_COMPANIES = open_data.RUNTIME / 'company-web/published/companies.json'
+REVIEWED_ALIASES = Path(__file__).parent / 'data' / 'employer-aliases.json'
 
 _LEGAL_PHRASES = (
     'valsts pasvaldibas sabiedriba ar ierobezotu atbildibu',
@@ -135,6 +136,7 @@ class NameIndex:
         self.form = {}
         self.agency = {}
         self.direct = set()  # register says agency, but its ads show no intermediation: a direct hirer
+        self.reviewed = {}  # folded brand string -> company number, from data/employer-aliases.json
 
     def add(self, key, number, kind):
         if not key:
@@ -180,6 +182,9 @@ class NameIndex:
         key = normalise_name(value)
         if not key:
             return Resolution(None, reason='empty')
+        reviewed = self.reviewed.get(key)
+        if reviewed and self.active.get(reviewed):
+            return Resolution(reviewed, 'reviewed', 1.0)
         found = self.names.get(key)
         if not found:
             return Resolution(None, reason='unknown')
@@ -231,6 +236,9 @@ class NameIndex:
 def load_index(conn, *, web_path=WEB_COMPANIES):
     """Index every registered company, former names, website brand names and active word marks."""
     index = NameIndex()
+    if REVIEWED_ALIASES.exists():
+        for alias in json.loads(REVIEWED_ALIASES.read_text())['aliases']:
+            index.reviewed[normalise_name(alias['name'])] = alias['number']
     industries = dict(conn.execute('SELECT registration_number, industry FROM discovery_companies'))
     for number, name, status, quoted, form in conn.execute(
         "SELECT registration_number, name, status, data->>'name_in_quotes', data->>'type' FROM companies"

@@ -1,0 +1,95 @@
+{
+  "_about": "Reviewed brand names that CSP job ads use for a company whose registered name differs. Checked by hand against the register on 2026-10-10; only clear, active, unique companies.",
+  "aliases": [
+    {
+      "name": "Citadele Grupa",
+      "number": "40103303559",
+      "note": "AS Citadele banka"
+    },
+    {
+      "name": "Rīgas lidosta",
+      "number": "40003028055",
+      "note": "VAS Starptautiskā lidosta \"Rīga\""
+    },
+    {
+      "name": "Transporta un sakaru insitūts AS",
+      "number": "40003458903",
+      "note": "AS Transporta un sakaru institūts (misspelt in the ads)"
+    },
+    {
+      "name": "ALLNEX",
+      "number": "40103815035",
+      "note": "Allnex Latvia SIA"
+    },
+    {
+      "name": "GR8 Tech",
+      "number": "40203527004",
+      "note": "SIA GR8 Tech Solutions"
+    },
+    {
+      "name": "GR8_TECH",
+      "number": "40203527004",
+      "note": "SIA GR8 Tech Solutions"
+    },
+    {
+      "name": "Polipaks Ltd.",
+      "number": "40003283415",
+      "note": "SIA POLIPAKS"
+    },
+    {
+      "name": "PAYBIS Ltd. Latvijas filiāle",
+      "number": "40203252348",
+      "note": "PAYBIS LTD Latvia filiāle"
+    },
+    {
+      "name": "Concentrix",
+      "number": "40003670522",
+      "note": "Concentrix Latvia SIA"
+    },
+    {
+      "name": "SoftGamings | SIA SOCRATES",
+      "number": "40203383156",
+      "note": "SIA SOCRATES"
+    },
+    {
+      "name": "Kuzu Toplu Konut A.S",
+      "number": "40203702888",
+      "note": "Latvian branch of KUZU TOPLU KONUT"
+    },
+    {
+      "name": "AS Energofirma JAUDA",
+      "number": "40003012798",
+      "note": "SIA ENERGOFIRMA JAUDA"
+    },
+    {
+      "name": "BINDERS, Ceļu būves firma SIA",
+      "number": "40003164644",
+      "note": "Ceļu būves firma SIA BINDERS"
+    },
+    {
+      "name": "BENU Aptieka",
+      "number": "40003252167",
+      "note": "BENU Aptieka Latvija SIA"
+    },
+    {
+      "name": "Norse Atlantic Airways",
+      "number": "40203597158",
+      "note": "Norse Atlantic Airways Latvia SIA"
+    },
+    {
+      "name": "Equilia",
+      "number": "40203366974",
+      "note": "SIA Equilia Group"
+    },
+    {
+      "name": "SEB",
+      "number": "40003151743",
+      "note": "AS SEB banka (a sole trader is also named SEB; the bank's ads are meant)"
+    },
+    {
+      "name": "If P&C Insurance AS Latvijas filiāle",
+      "number": "40103201449",
+      "note": "If P & C Insurance AS Latvijas filiāle"
+    }
+  ]
+}
