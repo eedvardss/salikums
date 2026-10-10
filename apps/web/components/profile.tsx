@@ -38,7 +38,7 @@ import IncomeSankey from "@/components/income-sankey";
 import CompanyWages, { CompanyWageMetric } from "@/components/company-wages";
 import { wageForYear } from "@/lib/wages";
 import { currentMinWage, registerHighlights } from "@/lib/register-facts";
-import { CompanyContacts } from "./company-web";
+import { CompanyContacts, CompanyLogo } from "./company-web";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
@@ -359,6 +359,9 @@ export default function CompanyProfile({
     window.addEventListener("scroll", dismissOnScroll, { passive: true });
     return () => window.removeEventListener("scroll", dismissOnScroll);
   }, []);
+  // The tab bar, and its viewport top while a newly chosen panel replaces the old one.
+  const topicsRef = useRef<HTMLElement>(null);
+  const switchAnchor = useRef<number | null>(null);
   const [topic, setTopic] = useState(initialSection),
     [visited, setVisited] = useState<string[]>([initialSection]);
   // Panels stay mounted once opened, so returning to a tab keeps its state.
@@ -398,6 +401,73 @@ export default function CompanyProfile({
       return stop;
     }
   }, [initialSection]);
+  // After a tab switch keep the tab bar where it was; release the held height once the
+  // new panel is as tall, after 1.5 s, or when the reader scrolls.
+  useLayoutEffect(() => {
+    const anchor = switchAnchor.current;
+    switchAnchor.current = null;
+    const nav = topicsRef.current;
+    const details = document.getElementById("details");
+    if (anchor === null || !nav || !details) return;
+    const delta = nav.getBoundingClientRect().top - anchor;
+    if (Math.abs(delta) > 1) window.scrollBy(0, delta);
+    const held = parseFloat(details.style.minHeight) || 0;
+    const panel = document.getElementById(`panel-${topic}`);
+    let done = false;
+    const release = () => {
+      if (done) return;
+      done = true;
+      observer.disconnect();
+      window.clearTimeout(timer);
+      window.removeEventListener("wheel", release);
+      window.removeEventListener("touchstart", release);
+      details.style.minHeight = "";
+    };
+    const observer = new ResizeObserver(() => {
+      if (panel && panel.offsetHeight + nav.offsetHeight >= held) release();
+    });
+    if (panel) observer.observe(panel);
+    const timer = window.setTimeout(release, 1500);
+    window.addEventListener("wheel", release, { passive: true });
+    window.addEventListener("touchstart", release, { passive: true });
+    return release;
+  }, [topic]);
+  // The tab strip fades at an edge only where more tabs hide, and keeps the chosen tab in view.
+  useEffect(() => {
+    const nav = topicsRef.current;
+    if (!nav) return;
+    const update = () => {
+      const start = nav.scrollLeft > 2;
+      const end = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+      nav.dataset.fade = [start && "start", end && "end"]
+        .filter(Boolean)
+        .join(" ");
+    };
+    update();
+    nav.addEventListener("scroll", update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(nav);
+    return () => {
+      nav.removeEventListener("scroll", update);
+      observer.disconnect();
+    };
+  }, [data]);
+  useEffect(() => {
+    const nav = topicsRef.current;
+    const tab = document.getElementById(`tab-${topic}`);
+    if (!nav || !tab) return;
+    const left = tab.offsetLeft - 28;
+    const right = tab.offsetLeft + tab.offsetWidth + 28 - nav.clientWidth;
+    const target =
+      left < nav.scrollLeft ? left : right > nav.scrollLeft ? right : null;
+    if (target !== null)
+      nav.scrollTo({
+        left: target,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "auto"
+          : "smooth",
+      });
+  }, [topic]);
   // Report preselected in the full statement when a highlight's source is opened.
   const [reportFocus, setReportFocus] = useState<string>();
   const [factsOpen, setFactsOpen] = useState(false),
@@ -431,6 +501,14 @@ export default function CompanyProfile({
     ...(data.funding_count ? [["funding", "Sekot publiskajai naudai"]] : []),
   ];
   const chooseTopic = (key: string, reveal = false) => {
+    const nav = topicsRef.current;
+    const details = document.getElementById("details");
+    if (!reveal && nav && details && key !== topic) {
+      // A new panel often renders short first; hold the page height so the browser
+      // does not clamp the scroll position and throw the reader upwards.
+      switchAnchor.current = nav.getBoundingClientRect().top;
+      details.style.minHeight = `${details.offsetHeight}px`;
+    }
     setTopic(key);
     visit(key);
     const url = new URL(window.location.href);
@@ -502,6 +580,7 @@ export default function CompanyProfile({
                 />
               </span>
             </div>
+            <CompanyLogo url={data.web_presence?.icon_url} />
             <h1>{displayName}</h1>
             <div className="centrs-hero-bottom">
               <p>
@@ -741,6 +820,7 @@ export default function CompanyProfile({
         </section>
         <section className="centrs-details" id="details" tabIndex={-1}>
           <nav
+            ref={topicsRef}
             className="centrs-topics"
             aria-label="Uzņēmuma dati"
             role="tablist"

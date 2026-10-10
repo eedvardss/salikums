@@ -1757,7 +1757,6 @@
       padding-inline: 16px;
     }
     .centrs-topics {
-      mask-image: none;
       padding-right: 3px;
     }
   }
@@ -1814,4 +1813,26 @@
     font-size: 18px;
     letter-spacing: -0.02em;
   }
+}
+
+/* Company tab strip: a soft fade on the side where more tabs hide (data-fade is set from
+   the strip's scroll position), so a tab is never hard-clipped mid-word. */
+:root:root .centrs-topics {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+}
+:root:root .centrs-topics[data-fade~="end"] {
+  mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+}
+:root:root .centrs-topics[data-fade~="start"] {
+  mask-image: linear-gradient(to right, transparent, #000 48px);
+}
+:root:root .centrs-topics[data-fade~="start"][data-fade~="end"] {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 48px,
+    #000 calc(100% - 48px),
+    transparent
+  );
 }

@@ -25,6 +25,22 @@ export function CompanyIcon({ presence }: { presence?: WebPresence | null }) {
   );
 }
 
+/** The company's own site icon beside its name; nothing when there is none or it fails to load. */
+export function CompanyLogo({ url }: { url?: string | null }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!url || failed === url) return null;
+  return (
+    <img
+      className={styles.logo}
+      src={url}
+      width={44}
+      height={44}
+      alt=""
+      onError={() => setFailed(url)}
+    />
+  );
+}
+
 export function CompanyContacts({
   presence,
 }: {

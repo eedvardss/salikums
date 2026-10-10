@@ -13,6 +13,20 @@
   object-fit: contain;
   border-radius: 4px;
 }
+/* Header logo: a rounded tile with a hairline, centred above the company name. */
+.logo {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin: 2px auto 10px;
+  padding: 5px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px #0000000f,
+    0 1px 2px #0000000a;
+  object-fit: contain;
+}
 .contacts {
   display: flex;
   justify-content: center;
