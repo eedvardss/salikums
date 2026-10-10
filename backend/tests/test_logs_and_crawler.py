@@ -33,22 +33,22 @@ def test_filter_is_installed_once_and_ignores_other_records():
     assert log_privacy.StripQueryString().filter(record) and record.getMessage() == "plain a?b"
 
 
-def test_user_agent_names_the_bot_and_a_contact(monkeypatch):
+def test_user_agent_is_plain_until_a_contact_page_exists(monkeypatch):
     try:
         monkeypatch.delenv("ATLAS_CONTACT_URL", raising=False)
-        assert importlib.reload(crawler).USER_AGENT == "SalikumsBot/1.0 (+/about)"
+        assert importlib.reload(crawler).USER_AGENT == "Salikums/1.0"
         monkeypatch.setenv("ATLAS_CONTACT_URL", "https://example.test/about ")
-        assert importlib.reload(crawler).USER_AGENT == "SalikumsBot/1.0 (+https://example.test/about)"
+        assert importlib.reload(crawler).USER_AGENT == "Salikums/1.0 (+https://example.test/about)"
     finally:
         monkeypatch.undo()
         importlib.reload(crawler)
 
 
-def test_robots_rules_are_matched_on_the_bot_token():
+def test_robots_rules_are_matched_on_the_product_token():
     from urllib.robotparser import RobotFileParser
 
     robots = RobotFileParser()
-    robots.parse(["User-agent: SalikumsBot", "Disallow: /private", "User-agent: *", "Allow: /"])
+    robots.parse(["User-agent: Salikums", "Disallow: /private", "User-agent: *", "Allow: /"])
     assert not robots.can_fetch(crawler.USER_AGENT, "https://example.test/private/a")
     assert robots.can_fetch(crawler.USER_AGENT, "https://example.test/public")
 
