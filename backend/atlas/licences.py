@@ -28,17 +28,16 @@ from .publication import require_publication
 
 # Registers and the only source keys each may publish. Adapters add theirs here.
 REGISTERS = {
-    'ptac': (
-        'ptac:consumer_credit',
-        'ptac:debt_recovery',
-        'ptac:mortgage_credit_intermediaries',
-        'ptac:tourism',
-    ),
+    'ptac': ('ptac:consumer_credit', 'ptac:debt_recovery', 'ptac:mortgage_credit_intermediaries', 'ptac:tourism'),
     'vid': ('vid:excise',),
+    # One ZVA file, three families; one PVD establishments file; SPRK sectors.
+    'zva': ('zva:pharmacy', 'zva:wholesale', 'zva:manufacturing'),
+    'pvd': ('pvd:establishments',),
+    'sprk': ('sprk:utilities', 'sprk:electronic_communications', 'sprk:post'),
 }
 KINDS = ('licence', 'registration')
 # Normalized status codes; the published label is always stored alongside.
-STATUSES = ('active', 'registered', 'suspended', 'inactive', 'cancelled', 'removed')
+STATUSES = ('active', 'registered', 'approved', 'suspended', 'inactive', 'cancelled', 'removed')
 # Latvian registration numbers of companies and other legal entities.
 LV_IDENTIFIER = re.compile(r'[459][0-9]{10}')
 MAX_DROP = 0.5  # Refuse a refresh that loses over half of a source's rows.
@@ -93,11 +92,12 @@ def lv_identifier(value):
 
 
 def ensure_schema(conn, schema='public'):
+    sources = sql.Identifier(schema, 'licence_sources').as_string(conn)
     for table, definition in TABLE_DEFINITIONS.items():
+        # The foreign key follows the schema, so a test schema never depends on public tables.
+        definition = definition.replace('REFERENCES licence_sources', f'REFERENCES {sources}')
         conn.execute(
-            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(
-                sql.Identifier(schema, table), sql.SQL(definition)
-            )
+            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, table), sql.SQL(definition))
         )
     for name, table, expression in INDEXES:
         conn.execute(
@@ -161,16 +161,13 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
         sources_table = sql.Identifier(schema, 'licence_sources')
         previous = dict(
             conn.execute(
-                sql.SQL('SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)').format(sources_table),
-                (keys,),
+                sql.SQL('SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)').format(sources_table), (keys,)
             ).fetchall()
         )
         if not allow_drop:
             for key, count in counts.items():
                 if key in previous and count < previous[key] * MAX_DROP:
-                    raise LicenceSnapshotError(
-                        f'{key}: {count} rows against {previous[key]} previously published'
-                    )
+                    raise LicenceSnapshotError(f'{key}: {count} rows against {previous[key]} previously published')
         conn.execute(
             sql.SQL('CREATE TEMP TABLE licences_staging (LIKE {} INCLUDING ALL) ON COMMIT DROP').format(
                 sql.Identifier(schema, 'licences')
@@ -190,9 +187,7 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
             raise LicenceSnapshotError('Staged licence rows differ from the validated snapshot')
         source_columns = sql.SQL(',').join(map(sql.Identifier, SOURCE_COLUMNS))
         placeholders = sql.SQL(',').join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(',').join(
-            sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
-        )
+        updates = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:])
         for source in snapshot['sources']:
             values = tuple(
                 published_at
@@ -217,9 +212,7 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
         licences_table = sql.Identifier(schema, 'licences')
         conn.execute(sql.SQL('DELETE FROM {} WHERE source_key=ANY(%s)').format(licences_table), (keys,))
         conn.execute(
-            sql.SQL('INSERT INTO {} ({}) SELECT {} FROM licences_staging').format(
-                licences_table, columns, columns
-            )
+            sql.SQL('INSERT INTO {} ({}) SELECT {} FROM licences_staging').format(licences_table, columns, columns)
         )
         # Explicit drop: inside a caller's open transaction this block is a savepoint.
         conn.execute('DROP TABLE licences_staging')
@@ -252,9 +245,13 @@ NOTES = [
     'uzņēmuma maksātspēju, darbības kvalitāti vai pārkāpumus.',
     'Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura, ko publicējusi iestāde.',
 ]
-_STATUS_ORDER = "CASE status WHEN 'active' THEN 0 WHEN 'registered' THEN 0 WHEN 'suspended' THEN 1 ELSE 2 END"
+CURRENT = ('active', 'registered', 'approved')
+_STATUS_ORDER = f"CASE WHEN status IN {CURRENT} THEN 0 WHEN status = 'suspended' THEN 1 ELSE 2 END"
+_ORDER = f'{_STATUS_ORDER}, granted_on DESC NULLS LAST, record_number'
 _ITEM_COLUMNS = ', '.join(c for c in LICENCE_COLUMNS if c not in ('source_row', 'register'))
-MAX_ITEMS = 200
+PAGE = 10  # records shown per source before "more" is requested
+MAX_PAGE = 100
+_DATES = ('granted_on', 'valid_until', 'suspended_on', 'cancelled_on', 'restored_on', 'removed_on')
 
 
 def tables_available(conn):
@@ -298,38 +295,91 @@ def _date(value):
     return value.isoformat() if value else None
 
 
-def company_licences(registration_number):
+def _item(row):
+    item = dict(row)
+    for key in _DATES:
+        item[key] = _date(item[key])
+    item['source'] = item.pop('source_key')
+    return item
+
+
+def company_licences(registration_number, source=None, offset=0, limit=PAGE):
+    """Licence records under this exact number: per-source counts plus a page of items.
+
+    Without ``source`` the first ``limit`` records of every source are returned (current
+    ones first); with ``source`` the requested page of that source only. ``total`` and
+    ``families`` always cover every stored record, so a holder with hundreds of premises
+    is summarised rather than truncated silently.
+    """
     require_publication()
     empty = {
         'available': False,
         'registration_number': registration_number,
         'total': 0,
+        'families': [],
         'items': [],
         'sources': [],
         'notes': NOTES,
     }
+    limit = max(1, min(limit, MAX_PAGE))
+    where = "holder_country='LV' AND holder_identifier=:reg"
     with engine().connect() as conn:
         if not tables_available(conn):
             return empty
         sources = {
             row['source_key']: _source_view(row)
-            for row in conn.execute(
-                text('SELECT * FROM licence_sources ORDER BY register, title')
-            ).mappings()
+            for row in conn.execute(text('SELECT * FROM licence_sources ORDER BY register, title')).mappings()
         }
-        rows = conn.execute(
+        counts = {}
+        for row in conn.execute(
             text(
-                f"""SELECT {_ITEM_COLUMNS} FROM licences
-                WHERE holder_country='LV' AND holder_identifier=:reg
-                ORDER BY {_STATUS_ORDER}, granted_on DESC NULLS LAST, id LIMIT :limit"""
+                f"""SELECT source_key, status, count(*) AS n, min(status_label) AS label FROM licences
+                WHERE {where} GROUP BY 1, 2"""
             ),
-            {'reg': registration_number, 'limit': MAX_ITEMS},
-        ).mappings()
-        items = []
-        for row in rows:
-            item = dict(row)
-            for key in ('granted_on', 'valid_until', 'suspended_on', 'cancelled_on', 'restored_on', 'removed_on'):
-                item[key] = _date(item[key])
-            item['source'] = item.pop('source_key')
-            items.append(item)
-    return {**empty, 'available': True, 'total': len(items), 'items': items, 'sources': list(sources.values())}
+            {'reg': registration_number},
+        ).mappings():
+            counts.setdefault(row['source_key'], []).append(
+                {'status': row['status'], 'status_label': row['label'], 'count': row['n']}
+            )
+        families = [
+            {'source': key, 'total': sum(s['count'] for s in by_status), 'statuses': by_status}
+            for key, by_status in counts.items()
+        ]
+        # Families with current records first, licences before registrations, then the larger ones.
+        families.sort(
+            key=lambda f: (
+                not any(s['status'] in CURRENT for s in f['statuses']),
+                sources.get(f['source'], {}).get('kind') != 'licence',
+                -f['total'],
+                f['source'],
+            )
+        )
+        params = {'reg': registration_number, 'limit': limit, 'offset': max(offset, 0)}
+        if source:
+            params['source'] = source
+            rows = conn.execute(
+                text(
+                    f"""SELECT {_ITEM_COLUMNS} FROM licences WHERE {where} AND source_key=:source
+                    ORDER BY {_ORDER}, id LIMIT :limit OFFSET :offset"""
+                ),
+                params,
+            ).mappings()
+        else:
+            rows = conn.execute(
+                text(
+                    f"""SELECT {_ITEM_COLUMNS} FROM (
+                        SELECT *, row_number() OVER (PARTITION BY source_key ORDER BY {_ORDER}, id) AS rank
+                        FROM licences WHERE {where}) ranked
+                    WHERE rank <= :page ORDER BY source_key, rank"""
+                ),
+                {**params, 'page': limit},
+            ).mappings()
+        items = [_item(row) for row in rows]
+    return {
+        **empty,
+        'available': True,
+        'total': sum(f['total'] for f in families),
+        'families': families,
+        'items': items,
+        'sources': list(sources.values()),
+    }

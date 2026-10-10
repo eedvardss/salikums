@@ -3,6 +3,12 @@
 python -m atlas.import_licences ptac             # download, validate, publish atomically
 python -m atlas.import_licences ptac --dry-run   # download and validate only
 python -m atlas.import_licences vid              # VID excise-goods special permits (~220 MB CSV)
+python -m atlas.import_licences zva              # ZVA pharmacies, wholesalers, manufacturers (with premises)
+python -m atlas.import_licences pvd              # PVD food, feed and veterinary establishments
+python -m atlas.import_licences sprk             # SPRK regulated energy, water, waste, post, e-communications
+
+Latvijas Banka, IAUI/VID gambling and ATD licence lists have no open reuse licence
+(see docs/review/licence-registers-2026-10-10.md) and are not importable.
 
 Every source of the register is downloaded and validated before a database
 transaction opens. A failure, or a source losing more than half of its
@@ -30,6 +36,18 @@ def fetch(register):
         from .vid_registers import fetch_excise_snapshot
 
         return fetch_excise_snapshot()
+    if register == 'zva':
+        from .zva_licences import fetch_snapshot
+
+        return fetch_snapshot()
+    if register == 'pvd':
+        from .pvd_licences import fetch_snapshot
+
+        return fetch_snapshot()
+    if register == 'sprk':
+        from .sprk_licences import fetch_snapshot
+
+        return fetch_snapshot()
     raise ValueError(f'Unknown licence register: {register}')
 
 
@@ -53,7 +71,7 @@ def summary(snapshot):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('register', choices=('ptac', 'vid'))
+    parser.add_argument('register', choices=('ptac', 'vid', 'zva', 'pvd', 'sprk'))
     parser.add_argument('--dry-run', action='store_true', help='validate without writing to the database')
     parser.add_argument(
         '--allow-drop', action='store_true', help='accept a source losing over half of its published rows'
@@ -65,9 +83,7 @@ def main(argv=None):
         result = {'status': 'validated', **summary(snapshot)}
         if not args.dry_run:
             with psycopg.connect(psycopg_url()) as conn:
-                result['publication'] = publish_register(
-                    conn, args.register, snapshot, allow_drop=args.allow_drop
-                )
+                result['publication'] = publish_register(conn, args.register, snapshot, allow_drop=args.allow_drop)
             result['status'] = 'imported'
     except (LicenceSnapshotError, ValueError, OSError) as error:
         # The previous published snapshot is untouched.

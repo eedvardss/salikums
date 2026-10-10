@@ -60,10 +60,25 @@ export default async function SourcesPage() {
           <a href="https://data.gov.lv/dati/dataset/interest-representatives">
             interešu pārstāvju saraksts
           </a>
-          . Ieraksti sasaistīti pēc precīza reģistrācijas numura; IUB sūdzībās
-          numura nav, tāpēc tikai pēc viennozīmīga precīza nosaukuma. Fizisku
-          personu ieraksti netiek glabāti. Ieraksts nozīmē tikai to, ka iestāde
-          to publicējusi; tas nav mūsu vērtējums.
+          , ZVA{" "}
+          <a href="https://data.gov.lv/dati/dataset/farmaceitiskas-darbibas-uznemumu-registrs">
+            farmaceitiskās darbības uzņēmumu reģistrs
+          </a>
+          , PVD{" "}
+          <a href="https://data.gov.lv/dati/dataset/pvd-ur">
+            uzraudzībai pakļauto uzņēmumu reģistrs
+          </a>{" "}
+          un SPRK{" "}
+          <a href="https://data.gov.lv/dati/dataset/pakalpojumu-sniedzeji">
+            regulēto pakalpojumu sniedzēju saraksts
+          </a>
+          . Latvijas Bankas finanšu tirgus dalībnieku reģistru, VID azartspēļu
+          licenču sarakstus un ATD licenču meklētāju neizmantojam: tiem nav
+          norādīta atkalizmantošanas licence. Ieraksti sasaistīti pēc precīza
+          reģistrācijas numura; IUB sūdzībās numura nav, tāpēc tikai pēc
+          viennozīmīga precīza nosaukuma. Fizisku personu ieraksti netiek
+          glabāti. Ieraksts nozīmē tikai to, ka iestāde to publicējusi; tas nav
+          mūsu vērtējums.
         </p>
         <h2>Preču zīmes un dizainparaugi</h2>
         <p>

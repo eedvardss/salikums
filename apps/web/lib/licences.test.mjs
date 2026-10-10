@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  displayNumber,
   familyLabel,
+  familySummary,
   kindLabel,
   licenceFacts,
   sourceCaption,
@@ -65,12 +67,12 @@ const source = {
 
 test("dates and attributes use the source's own column names", () => {
   assert.deepEqual(licenceFacts(licence(), source), [
+    ["Pakalpojumu sniegšanas adrese", "Skolas iela 2, Cēsis, LV-4101"],
     ["Licence spēkā no", "20.07.2016."],
     ["Licences beigu datums", "19.07.2019."],
     ["Pārlicencēšanas reģistrācijas numurs", "PA-2022-7"],
     ["Pārlicencēšanas beigu datums", "20.07.2025."],
     ["Komersanta juridiskā adrese", "Brīvības iela 1, Rīga, LV-1010"],
-    ["Pakalpojumu sniegšanas adrese", "Skolas iela 2, Cēsis, LV-4101"],
   ]);
 });
 
@@ -92,7 +94,7 @@ test("published zero amounts are shown, not treated as missing", () => {
     }),
     source,
   );
-  assert.deepEqual(facts.map(([label, value]) => [label, space(value)]).at(2), [
+  assert.deepEqual(facts.map(([label, value]) => [label, space(value)]).at(3), [
     "Nodrošinājuma apjoms",
     "0 EUR",
   ]);
@@ -103,6 +105,13 @@ test("status wording pairs the published label with its own date", () => {
   assert.equal(
     statusDate(licence({ status: "active", status_label: "Aktīva" })),
     "kopš 20.07.2016.",
+  );
+  assert.equal(
+    statusDate(
+      licence({ status: "active", granted_on: "2026-10-11" }),
+      "2026-10-10",
+    ),
+    "no 11.10.2026.",
   );
   assert.equal(
     statusDate(licence({ status: "cancelled", cancelled_on: "2021-01-01" })),
@@ -129,5 +138,41 @@ test("kind, family and provenance captions", () => {
   assert.equal(
     sourceCaption({ ...source, source_modified_at: null }),
     "kopija iegūta 09.10.2026.",
+  );
+});
+
+test("a composite stored key shows its licence number and hides machine details", () => {
+  const item = licence({
+    record_number: "A00117/754",
+    details: [
+      { label: "Licences numurs", value: "A00117", type: "number" },
+      { label: "Darbības vietas ID", value: "754", type: "key" },
+      { label: "Darbības vieta", value: "Mēness aptieka 81", type: "text" },
+    ],
+  });
+  assert.equal(displayNumber(item), "A00117");
+  assert.equal(displayNumber(licence()), "PA-2016-017");
+  const labels = licenceFacts(item, source).map(([label]) => label);
+  assert.equal(labels.includes("Darbības vieta"), true);
+  assert.equal(labels.includes("Darbības vietas ID"), false);
+  assert.equal(labels.includes("Licences numurs"), false);
+});
+
+test("approved establishments are current; family summaries list current first", () => {
+  assert.equal(statusTone("approved"), "current");
+  assert.equal(
+    statusDate(licence({ status: "approved", status_label: "Atzīts" })),
+    "",
+  );
+  assert.equal(
+    familySummary({
+      source: "zva:pharmacy",
+      total: 859,
+      statuses: [
+        { status: "suspended", status_label: "Apturēta", count: 12 },
+        { status: "active", status_label: "Spēkā", count: 847 },
+      ],
+    }),
+    "Spēkā 847 · Apturēta 12",
   );
 });
