@@ -26,7 +26,7 @@ export default function MapHoverSurface({
   children,
   className = "",
   selectionKey,
-  itemSelector = "button, label, a",
+  itemSelector = "button:not(:disabled), label, a",
   ...props
 }: HTMLAttributes<HTMLDivElement> & {
   selectionKey?: string;

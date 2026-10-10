@@ -543,11 +543,14 @@ body:has(.map-page) .site-content {
 .map-layer-panel .map-layer-heading h2 {
   margin: 0;
 }
+/* Side padding gives the hover fill room; the negative margin keeps the text on the edge. */
 .map-clear-layers {
   border: 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--ap-blue, #0071e3);
-  padding: 6px 0;
+  margin-right: -10px;
+  padding: 6px 10px;
   font: inherit;
   font-size: 12px;
   white-space: nowrap;
