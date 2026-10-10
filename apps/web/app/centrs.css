@@ -286,6 +286,12 @@ a {
   color: var(--green);
   border-bottom-color: var(--green);
 }
+.centrs-panel-loading {
+  margin: 0;
+  padding: 24px 0;
+  color: #6c685f;
+  font-size: 13px;
+}
 .centrs-panel {
   padding-top: 16px;
   min-width: 0;

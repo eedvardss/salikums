@@ -1,5 +1,12 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { X, ArrowUpRight, ArrowDown, Download } from "lucide-react";
@@ -867,73 +874,86 @@ export default function CompanyProfile({
               hidden={topic !== key}
               className="centrs-panel"
             >
-              {key === "people" && (
-                <>
-                  <div className="section-title">
-                    <h2>Cilvēki un īpašnieki</h2>
-                  </div>
-                  <People
-                    groups={people.groups}
-                    withheld={people.withheld}
-                    company={id}
-                  />
-                </>
-              )}
-              {key === "graph" && (
-                <>
-                  <h2 className="sr-only">Uzņēmuma saistības</h2>
-                  <RelationshipGraph id={id} />
-                </>
-              )}
-              {key === "chronology" && (
-                <Chronology
-                  endpoint={`/api/v1/companies/${id}/chronology`}
-                  subject="company"
-                />
-              )}
-              {key === "reports" && (
-                <>
-                  <ReportTable key={type} reports={reports} company={id} />
-                  <div className="centrs-full-report">
-                    <h2>Finanšu pārskats</h2>
-                    <CompleteReports
-                      key={reportFocus}
-                      reports={financials}
-                      initialId={reportFocus}
+              {/* A panel that is still loading suspends here, not to the page's loading
+                  screen, which would collapse the page and scroll the reader to the top. */}
+              <Suspense
+                fallback={
+                  <p className="centrs-panel-loading" role="status">
+                    Ielādē…
+                  </p>
+                }
+              >
+                {key === "people" && (
+                  <>
+                    <div className="section-title">
+                      <h2>Cilvēki un īpašnieki</h2>
+                    </div>
+                    <People
+                      groups={people.groups}
+                      withheld={people.withheld}
+                      company={id}
                     />
-                  </div>
-                </>
-              )}
-              {key === "tax" && (
-                <>
-                  <h2 className="sr-only">Nodokļi un nodarbinātība</h2>
-                  <Taxes
-                    taxes={taxes}
-                    rating={rating}
-                    quarterly={data.sections.find(
-                      (s) => s.id === quarterSection,
-                    )}
+                  </>
+                )}
+                {key === "graph" && (
+                  <>
+                    <h2 className="sr-only">Uzņēmuma saistības</h2>
+                    <RelationshipGraph id={id} />
+                  </>
+                )}
+                {key === "chronology" && (
+                  <Chronology
+                    endpoint={`/api/v1/companies/${id}/chronology`}
+                    subject="company"
                   />
-                </>
-              )}
-              {key === "contracts" && (
-                <CompanyProcurement company={id} contracts={contracts} />
-              )}
-              {key === "construction" && <CompanyConstruction company={id} />}
-              {key === "funding" && <CompanyFunding company={id} />}
-              {key === "competitors" && (
-                <CompetitorComparison company={company} reports={financials} />
-              )}
-              {key === "address" && <CompanyAddress company={id} />}
-              {key === "licences" && <CompanyLicences company={id} />}
-              {key === "trademarks" && <CompanyIpRights company={id} />}
-              {key === "rural" && <CompanyRuralSupport company={id} />}
-              {key === "environment" && <CompanyEnvironment company={id} />}
-              {key === "state-aid" && <CompanyStateAid company={id} />}
-              {key === "records" && <CompanyRecords company={id} />}
-              {key === "vacancies" && <CompanyVacancies company={id} />}
-              {key === "sanctions" && <CompanySanctions company={id} />}
-              {key === "registry" && <RegistryView sections={other} />}
+                )}
+                {key === "reports" && (
+                  <>
+                    <ReportTable key={type} reports={reports} company={id} />
+                    <div className="centrs-full-report">
+                      <h2>Finanšu pārskats</h2>
+                      <CompleteReports
+                        key={reportFocus}
+                        reports={financials}
+                        initialId={reportFocus}
+                      />
+                    </div>
+                  </>
+                )}
+                {key === "tax" && (
+                  <>
+                    <h2 className="sr-only">Nodokļi un nodarbinātība</h2>
+                    <Taxes
+                      taxes={taxes}
+                      rating={rating}
+                      quarterly={data.sections.find(
+                        (s) => s.id === quarterSection,
+                      )}
+                    />
+                  </>
+                )}
+                {key === "contracts" && (
+                  <CompanyProcurement company={id} contracts={contracts} />
+                )}
+                {key === "construction" && <CompanyConstruction company={id} />}
+                {key === "funding" && <CompanyFunding company={id} />}
+                {key === "competitors" && (
+                  <CompetitorComparison
+                    company={company}
+                    reports={financials}
+                  />
+                )}
+                {key === "address" && <CompanyAddress company={id} />}
+                {key === "licences" && <CompanyLicences company={id} />}
+                {key === "trademarks" && <CompanyIpRights company={id} />}
+                {key === "rural" && <CompanyRuralSupport company={id} />}
+                {key === "environment" && <CompanyEnvironment company={id} />}
+                {key === "state-aid" && <CompanyStateAid company={id} />}
+                {key === "records" && <CompanyRecords company={id} />}
+                {key === "vacancies" && <CompanyVacancies company={id} />}
+                {key === "sanctions" && <CompanySanctions company={id} />}
+                {key === "registry" && <RegistryView sections={other} />}
+              </Suspense>
             </div>
           ))}
         </section>
