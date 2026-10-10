@@ -40,7 +40,7 @@ def test_main_phone_prefers_tel_link_and_skips_people():
 
 
 def test_main_phone_abstains_on_a_tie():
-    html = '<a href="tel:67123456">x</a> <a href="tel:67999999">y</a>'
+    html = '<a href="tel:67123456">x</a> <a href="tel:67998123">y</a>'
     assert sites.main_phone([page(html)]) is None
 
 
@@ -57,3 +57,9 @@ def test_icon_candidates_prefer_large_declared_icons():
 
 def test_site_key_drops_www():
     assert sites.site_key('https://www.Testi.lv/x') == 'testi.lv'
+
+
+def test_template_numbers_are_not_phones():
+    assert sites._phone('+371 20000000') is None
+    assert sites._phone('21234567') is None
+    assert sites._phone('+371 67 123 456') == '+37167123456'

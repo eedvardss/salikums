@@ -172,13 +172,21 @@ def owner_matches(page, registry):
     return found
 
 
+def placeholder(digits):
+    """Template numbers such as 20000000, 21234567 or 29999999."""
+    tail = digits[1:]
+    return len(set(tail)) <= 2 or tail in '01234567890' or tail in '98765432109'
+
+
 def _phone(raw):
     digits = re.sub(r'\D', '', raw)
     if digits.startswith('00371'):
         digits = digits[5:]
     elif digits.startswith('371') and len(digits) == 11:
         digits = digits[3:]
-    return '+371' + digits if re.fullmatch(r'[2689]\d{7}', digits) else None
+    if not re.fullmatch(r'[2689]\d{7}', digits) or placeholder(digits):
+        return None
+    return '+371' + digits
 
 
 def phone_votes(pages):
@@ -477,6 +485,10 @@ def consolidate(args):
         if previous and previous[0] >= rank:
             continue
         chosen[number] = (rank, r)
+    # A number on more than two companies' sites is a web studio's, a group switchboard or a template.
+    phone_owners = collections.Counter(
+        r['phone']['number'] for _, r in chosen.values() if r.get('phone')
+    )
     companies = OUT / 'companies'
     companies.mkdir(parents=True, exist_ok=True)
     for number, (_, r) in chosen.items():
@@ -487,6 +499,11 @@ def consolidate(args):
             if evidence is None:
                 continue
         phone = r.get('phone')
+        if phone and (
+            phone_owners[phone['number']] > 2 or placeholder(phone['number'][4:])
+        ):
+            stats['shared_or_template_phone_dropped'] += 1
+            phone = None
         phones = (
             [{'number': phone['number'], 'source_url': phone['source_url'], 'rule': phone['rule']}]
             if phone and not company['natural_person']
