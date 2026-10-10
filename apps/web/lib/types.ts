@@ -82,6 +82,8 @@ export type Profile = {
   vacancy_count?: number | null;
   /** LAD rural and fisheries support records under this exact number; null: not imported. */
   rural_support_count?: number | null;
+  /** VVD permits plus linked EU ETS / E-PRTR installations; null: none imported. */
+  environment_count?: number | null;
   /** VID, PTAC, IUB and UR register facts under this exact number. */
   register_facts?: import("./register-facts").RegisterFactsOverview | null;
   /** Official sanctions lists are imported; the tab loads its own screening. */

@@ -167,6 +167,43 @@ export default async function SourcesPage() {
           · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
           .
         </p>
+        <h2>Vide un emisijas</h2>
+        <p>
+          Uzņēmuma lapas sadaļā “Vide” rādām VVD datu kopu{" "}
+          <a href="https://data.gov.lv/dati/dataset/izsniegtas-atlaujas-un-licences">
+            Izsniegtās atļaujas un licences
+          </a>{" "}
+          (<a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>
+          ): A, B un C kategorijas piesārņojošas darbības, atkritumu
+          apsaimniekošana un tirdzniecība, zemes dzīļu un derīgo izrakteņu,
+          ūdens un dabas resursu atļaujas, aukstuma aģentu licences un
+          siltumnīcefekta gāzu emisijas atļaujas. Atļaujas sasaistītas pēc
+          operatora reģistrācijas numura; ieraksti bez Latvijas juridiskās
+          personas numura netiek glabāti. Eksporti rāda pašreizējo stāvokli,
+          nevis izmaiņu vēsturi.
+        </p>
+        <p>
+          Emisijas: Eiropas Komisijas Savienības reģistra publiskie faili —{" "}
+          <a href="https://climate.ec.europa.eu/areas-action/carbon-markets/eu-emissions-trading-system-eu-ets/union-registry_en">
+            ES ETS pārbaudītās emisijas, bezmaksas kvotas un operatoru saraksts
+          </a>{" "}
+          (
+          <a href="https://commission.europa.eu/legal-notice_en">
+            Komisijas atkalizmantošanas paziņojums
+          </a>
+          , <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          ) — un EVA{" "}
+          <a href="https://doi.org/10.2909/ff47e25d-5d4c-491d-b9ce-de17ca61fe6d">
+            Industrial Reporting
+          </a>{" "}
+          (E-PRTR objektu izmeši gaisā un ūdenī, atkritumu nodošana;{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).
+          Objektus saistām ar uzņēmumu pēc avota norādītā reģistrācijas numura,
+          atļaujas numura vai precīza viennozīmīga nosaukuma; metode redzama pie
+          katra objekta. ES ETS aptver tikai tirdzniecības sistēmas darbības
+          jomu, E-PRTR — vielas virs ziņošanas sliekšņa; tie nav uzņēmuma
+          kopējie izmeši.
+        </p>
         <h2>Projekti un publiskā nauda</h2>
         <p>
           <a href="https://data.gov.lv/dati/dataset/eiropas-savienibas-fondu-21-27-perioda-lidzfinansetie-projekti">
@@ -474,9 +511,10 @@ export default async function SourcesPage() {
         <h2>Licences</h2>
         <p>
           Uzņēmumu reģistra, VID, EIS, IUB, CFLA, PTAC, BIS, LAD, LVĢMC, DAP,
-          VMD, ATD, NVA un Rīgas satiksmes atvērtie dati:{" "}
+          VMD, VVD, ATD, NVA un Rīgas satiksmes atvērtie dati:{" "}
           <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
-          VZD, LĢIA, CSP un Rīgas pašvaldības (GEO RĪGA) dati:{" "}
+          VZD, LĢIA, CSP, Eiropas Komisijas (ES ETS), EVA (E-PRTR) un Rīgas
+          pašvaldības (GEO RĪGA) dati:{" "}
           <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>;
           mēs tos pārveidojam (pārprojicējam, apvienojam pēc identifikatora,
           vienkāršojam), un izmaiņas aprakstītas attiecīgajā slānī vai sadaļā.
