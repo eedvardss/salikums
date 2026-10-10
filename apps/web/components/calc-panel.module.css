@@ -1,0 +1,147 @@
+/*
+ * "Kā aprēķināts": result on top (the one emphasised line), inputs as hairline rows,
+ * a quiet foot. Same type tiers as the rest of the profile; no table chrome.
+ */
+.panel {
+  display: grid;
+  gap: 12px;
+  margin: 2px 0 12px 27px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f6f5f1;
+  color: #302f29;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.panel p {
+  margin: 0;
+}
+.result {
+  display: grid;
+  gap: 2px;
+}
+.formula {
+  color: #6c685f;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.value {
+  color: #1f231f;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.inputs {
+  display: grid;
+  margin: 0;
+}
+.inputs > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 2px 18px;
+  padding: 7px 0;
+  border-top: 1px solid #e7e4dc;
+}
+.inputs > div:last-child {
+  border-bottom: 1px solid #e7e4dc;
+}
+.inputs dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inputs dt small {
+  margin-left: 6px;
+  color: #6c685f;
+  font-size: 12px;
+}
+.inputs dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.period {
+  color: #6c685f;
+  font-size: 12px;
+}
+.amount {
+  min-width: 7ch;
+  text-align: right;
+  font-weight: 500;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+}
+.chipsLabel {
+  color: #6c685f;
+  font-size: 12px;
+}
+.chips ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 1px #e7e4dc;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chips li span {
+  color: #6c685f;
+}
+.chipsNote {
+  color: #6c685f;
+  font-size: 12px;
+}
+.foot {
+  display: grid;
+  gap: 3px;
+  color: #6c685f;
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.foot p {
+  max-width: 80ch;
+}
+.foot a {
+  color: #246b57;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 560px) {
+  .panel {
+    margin-left: 0;
+    padding: 12px 14px;
+  }
+  .inputs > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inputs .period {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .inputs .amount {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}
+.sources {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

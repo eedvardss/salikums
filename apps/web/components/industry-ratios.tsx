@@ -17,6 +17,14 @@ import {
   type RatioMetric,
 } from "@/lib/industry-ratios";
 import styles from "./industry-ratios.module.css";
+import {
+  CalcChips,
+  CalcFoot,
+  CalcInputs,
+  CalcPanel,
+  CalcResult,
+  calc,
+} from "./calc-panel";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";
 
@@ -52,11 +60,11 @@ function RatioRow({ metric, data }: { metric: RatioMetric; data: Ratios }) {
   const enough = metric.count >= data.min_distribution_count;
   const missing = missingSummary(metric, data.year);
   const quantiles: [string, number | null][] = [
-    ["10. procentile", metric.p10],
-    ["25. procentile", metric.q1],
-    ["Mediāna", metric.median],
-    ["75. procentile", metric.q3],
-    ["90. procentile", metric.p90],
+    ["P10", metric.p10],
+    ["P25", metric.q1],
+    ["mediāna", metric.median],
+    ["P75", metric.q3],
+    ["P90", metric.p90],
   ];
   const yearly =
     metric.group === "earnings_quality" && metric.key !== "cash_conversion";
@@ -88,91 +96,84 @@ function RatioRow({ metric, data }: { metric: RatioMetric; data: Ratios }) {
           <ChevronDown size={13} aria-hidden="true" />
         </span>
       </summary>
-      <div className={styles.panel}>
-        <p className={styles.formula}>{how.formula}</p>
-        {how.result ? (
-          <p className={styles.formula}>{how.result}</p>
-        ) : (
-          metric.selected_reason && (
-            <p className={styles.formula}>
-              Šim uzņēmumam nav aprēķināms:{" "}
-              {reasonText(metric.selected_reason, data.year)}.
-            </p>
-          )
-        )}
+      <CalcPanel>
+        <CalcResult
+          formula={how.formula}
+          result={
+            how.result && how.inputs.length > 1
+              ? how.result
+              : !how.result && metric.selected_reason
+                ? `Šim uzņēmumam nav aprēķināms: ${reasonText(metric.selected_reason, data.year)}.`
+                : undefined
+          }
+        />
         {data.company.report_id && (
-          <table className={styles.inputs}>
-            <caption className="sr-only">Šī uzņēmuma aprēķina dati</caption>
-            <thead>
-              <tr>
-                <th scope="col">Posteņis</th>
-                <th scope="col">Datums vai periods</th>
-                <th scope="col">Vērtība</th>
-              </tr>
-            </thead>
-            <tbody>
-              {how.inputs.map((input) => (
-                <tr key={input.key}>
-                  <th scope="row">
-                    {input.label}
-                    <small>{statementName(input.field)}</small>
-                  </th>
-                  <td>{input.period}</td>
-                  <td>{input.value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <CalcInputs
+            caption="Šī uzņēmuma aprēķina dati"
+            inputs={how.inputs.map((input) => ({
+              key: input.key,
+              label: input.label,
+              origin: statementName(input.field),
+              period: input.period,
+              value: input.value,
+            }))}
+          />
         )}
-        <p>
-          <strong>Salīdzināmie uzņēmumi:</strong>{" "}
-          {metric.count === 0
-            ? "nevienam nav aprēķināma vērtība."
-            : enough
-              ? quantiles
-                  .map(
-                    ([label, value]) =>
-                      `${label} ${formatValue(value, metric.unit)}`,
-                  )
-                  .join(" · ")
-              : `mediāna ${formatValue(metric.median, metric.unit)}. Sadalījumu un procentili rāda, ja vērtība zināma vismaz ${data.min_distribution_count} uzņēmumiem.`}
-        </p>
-        <p>
-          Vērtība zināma {number(metric.count)} no{" "}
-          {number(metric.count + metric.missing_count)} citiem uzņēmumiem
-          {missing.length ? "; bez vērtības:" : "."}
-        </p>
-        {missing.length > 0 && (
-          <ul className={styles.missing}>
-            {missing.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-          </ul>
-        )}
-        {how.notes.map((note) => (
-          <p className={styles.note} key={note}>
-            {note}
+        {metric.count === 0 ? (
+          <p>Salīdzināmajiem uzņēmumiem vērtība nav aprēķināma.</p>
+        ) : enough ? (
+          <CalcChips
+            label={`Nozarē · ${number(metric.count)} uzņēmumi`}
+            chips={quantiles.map(([label, value]) => [
+              label,
+              formatValue(value, metric.unit),
+            ])}
+          />
+        ) : (
+          <p>
+            Nozares mediāna {formatValue(metric.median, metric.unit)} (
+            {number(metric.count)} uzņēmumi). Sadalījumu rāda no{" "}
+            {data.min_distribution_count} uzņēmumiem.
           </p>
-        ))}
-        <p className={styles.note}>
-          Avots:{" "}
-          <a href={sourceUrl} target="_blank" rel="noreferrer">
-            UR gada pārskati
-          </a>
-          {data.company.report_id && (
+        )}
+        <CalcFoot>
+          {missing.length > 0 && (
             <>
-              , pārskats {data.company.report_id} ({data.year})
-              {yearly && data.company.previous_report_id && (
-                <>
-                  {" "}
-                  un {data.company.previous_report_id} ({data.previous_year})
-                </>
-              )}
+              <p>
+                Vērtība zināma {number(metric.count)} no{" "}
+                {number(metric.count + metric.missing_count)} uzņēmumiem; bez
+                vērtības:
+              </p>
+              <ul className={calc.sources}>
+                {missing.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </>
           )}
-          . Datu kopija: {date(data.snapshot_at)}
-        </p>
-      </div>
+          {how.notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+          <p>
+            <a href={sourceUrl} target="_blank" rel="noreferrer">
+              UR gada pārskati
+            </a>
+            {data.company.report_id && (
+              <>
+                {" "}
+                · pārskats {data.company.report_id} ({data.year})
+                {yearly && data.company.previous_report_id && (
+                  <>
+                    {" "}
+                    un {data.company.previous_report_id} ({data.previous_year})
+                  </>
+                )}
+              </>
+            )}{" "}
+            · dati {date(data.snapshot_at)}
+          </p>
+        </CalcFoot>
+      </CalcPanel>
     </details>
   );
 }

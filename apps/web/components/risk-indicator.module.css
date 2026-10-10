@@ -46,12 +46,12 @@
   text-overflow: ellipsis;
 }
 .term {
-  margin-top: 8px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
 }
-.term p {
-  margin: 0 0 2px;
+.term strong {
+  color: #302f29;
+  font-weight: 600;
 }
 .signal {
   display: grid;

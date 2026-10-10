@@ -21,6 +21,13 @@ import { periodLabel, signedNumber } from "@/lib/financial-highlights";
 import { statementName } from "@/lib/financial";
 import { date, number, reportLabel } from "@/lib/format";
 import highlights from "./financial-highlights.module.css";
+import {
+  CalcFoot,
+  CalcInputs,
+  CalcPanel,
+  CalcResult,
+  calc,
+} from "./calc-panel";
 import styles from "./risk-indicator.module.css";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";
@@ -145,90 +152,65 @@ export default function RiskIndicator({
                     <ChevronDown size={13} aria-hidden="true" />
                   </span>
                 </summary>
-                <div className={highlights.panel}>
+                <CalcPanel>
                   <ZoneScale score={altman.score} />
-                  <p className={highlights.formula}>
-                    Z″ = {number(WEIGHTS.x1, 2)}·X1 + {number(WEIGHTS.x2, 2)}·X2
-                    + {number(WEIGHTS.x3, 2)}·X3 + {number(WEIGHTS.x4, 2)}·X4
-                  </p>
+                  <CalcResult
+                    formula={
+                      <>
+                        Z″ = {number(WEIGHTS.x1, 2)}·X1 +{" "}
+                        {number(WEIGHTS.x2, 2)}·X2 + {number(WEIGHTS.x3, 2)}·X3
+                        + {number(WEIGHTS.x4, 2)}·X4
+                      </>
+                    }
+                    result={
+                      <>
+                        Z″ ={" "}
+                        {altman.terms
+                          .map((t) => signedNumber(t.contribution, 3))
+                          .join(" + ")
+                          .replace(/\+ −/g, "− ")}{" "}
+                        = {scoreText(altman.score)}
+                      </>
+                    }
+                  />
                   {altman.terms.map((term) => (
                     <div key={term.key} className={styles.term}>
-                      <p className={highlights.formula}>
+                      <p className={calc.formula}>
                         <strong>{term.key.toUpperCase()}</strong> · {term.name}:{" "}
-                        {term.expression}
-                      </p>
-                      <table className={highlights.inputs}>
-                        <caption className="sr-only">
-                          {term.key.toUpperCase()} dati
-                        </caption>
-                        <thead>
-                          <tr>
-                            <th scope="col">Posteņis</th>
-                            <th scope="col">Datums vai periods</th>
-                            <th scope="col">Vērtība</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {term.inputs.map((input) => (
-                            <tr key={input.field}>
-                              <th scope="row">
-                                {input.label}
-                                <small>
-                                  {input.origin || statementName(input.field)}
-                                </small>
-                              </th>
-                              <td>{input.period}</td>
-                              <td>
-                                {signedNumber(
-                                  input.value,
-                                  Number.isInteger(input.value) ? 0 : 2,
-                                )}{" "}
-                                {r.currency}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                      <p className={highlights.formula}>
-                        {term.key.toUpperCase()} = {ratioText(term.ratio)}; ×{" "}
+                        {term.expression} = {ratioText(term.ratio)} ×{" "}
                         {number(term.weight, 2)} ={" "}
                         {signedNumber(term.contribution, 3)}
                       </p>
+                      <CalcInputs
+                        caption={`${term.key.toUpperCase()} dati`}
+                        inputs={term.inputs.map((input) => ({
+                          key: input.field,
+                          label: input.label,
+                          origin: input.origin || statementName(input.field),
+                          period: input.period,
+                          value: `${signedNumber(
+                            input.value,
+                            Number.isInteger(input.value) ? 0 : 2,
+                          )} ${r.currency}`,
+                        }))}
+                      />
                     </div>
                   ))}
-                  <p className={highlights.formula}>
-                    <strong>
-                      Z″ ={" "}
-                      {altman.terms
-                        .map((t) => signedNumber(t.contribution, 3))
-                        .join(" + ")
-                        .replace(/\+ −/g, "− ")}{" "}
-                      = {scoreText(altman.score)}
-                    </strong>
-                  </p>
-                  <p className={highlights.note}>
-                    Zonu robežas: virs {number(SAFE, 1)} drošā zona,{" "}
-                    {number(GREY, 1)}–{number(SAFE, 1)} pelēkā zona, zem{" "}
-                    {number(GREY, 1)} grūtību zona. Nosaukumus devis modeļa
-                    autors; tie nav vērtējums par šo uzņēmumu.
-                  </p>
-                  {altman.notes.map((note) => (
-                    <p className={highlights.note} key={note}>
-                      {note}
+                  <CalcFoot>
+                    <p>
+                      Zonas: virs {number(SAFE, 1)} drošā, {number(GREY, 1)}–
+                      {number(SAFE, 1)} pelēkā, zem {number(GREY, 1)} grūtību
+                      (modeļa autora nosaukumi, nevis vērtējums).
                     </p>
-                  ))}
-                  <p className={highlights.note}>
-                    Altman Z″ (1995) izstrādāts ASV uzņēmumu datiem. Latvijas
-                    uzņēmumiem Salikums to vēl nav validējis, tāpēc rādītājs var
-                    neatbilst faktiskajam maksātspējas riskam. Tas ir
-                    statistisks rādītājs, nevis kredītreitings vai ieteikums, un
-                    tas ir aprēķināts no viena gada pārskata.
-                  </p>
-                  <ul
-                    className={highlights.sources}
-                    aria-label="Avota pārskats"
-                  >
-                    <li>
+                    {altman.notes.map((note) => (
+                      <p key={note}>{note}</p>
+                    ))}
+                    <p>
+                      Altman Z″ (1995) veidots ASV uzņēmumiem un Latvijā nav
+                      validēts; statistisks rādītājs no viena gada pārskata,
+                      nevis kredītreitings.
+                    </p>
+                    <p>
                       {date(r.period_start)}–{date(r.period_end)} ·{" "}
                       {reportLabel(r.type)} · {r.currency}
                       {/^\d{4}-\d{2}-\d{2}/.test(filed) &&
@@ -236,8 +218,8 @@ export default function RiskIndicator({
                       ·{" "}
                       <a href={sourceUrl} target="_blank" rel="noreferrer">
                         {r.source}
-                      </a>
-                      , pārskats {r.id} ·{" "}
+                      </a>{" "}
+                      · pārskats {r.id} ·{" "}
                       <a
                         href="?section=reports#details"
                         onClick={(event) =>
@@ -246,9 +228,9 @@ export default function RiskIndicator({
                       >
                         Atvērt pārskatu
                       </a>
-                    </li>
-                  </ul>
-                </div>
+                    </p>
+                  </CalcFoot>
+                </CalcPanel>
               </details>
             </li>
           </ul>
@@ -294,8 +276,8 @@ export default function RiskIndicator({
               <ChevronDown size={12} aria-hidden="true" />
             </summary>
             <p>
-              Skaits parāda avotus, kuros ir ieraksti; tas nav vērtējums.
-              Ierakstu neesamība nav apliecinājums risku neesamībai.
+              Skaits ir avoti, kuros ir ieraksti — ne vērtējums. Ierakstu
+              neesamība nenozīmē, ka riska nav.
             </p>
           </details>
         </section>

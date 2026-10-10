@@ -24,6 +24,13 @@ import {
 } from "@/lib/register-facts";
 import { date, reportLabel } from "@/lib/format";
 import styles from "./financial-highlights.module.css";
+import {
+  CalcFoot,
+  CalcInputs,
+  CalcPanel,
+  CalcResult,
+  calc,
+} from "./calc-panel";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";
 
@@ -173,72 +180,60 @@ export default function FinancialHighlights({
                       <ChevronDown size={13} aria-hidden="true" />
                     </span>
                   </summary>
-                  <div className={styles.panel}>
-                    <p className={styles.formula}>{h.formula}</p>
-                    <p className={styles.formula}>{h.result}</p>
-                    <table className={styles.inputs}>
-                      <caption className="sr-only">Aprēķina dati</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">Posteņis</th>
-                          <th scope="col">Datums vai periods</th>
-                          <th scope="col">Vērtība</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {h.inputs.map((input) => (
-                          <tr key={`${input.field}-${input.reportId}`}>
-                            <th scope="row">
-                              {input.label}
-                              <small>{statementName(input.field)}</small>
-                            </th>
-                            <td>{input.period}</td>
-                            <td>
-                              {signedNumber(
-                                input.value,
-                                Number.isInteger(input.value) ? 0 : 2,
-                              )}{" "}
-                              {input.currency}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                    {h.notes.map((note) => (
-                      <p className={styles.note} key={note}>
-                        {note}
-                      </p>
-                    ))}
-                    <ul className={styles.sources} aria-label="Avota pārskati">
-                      {h.reports.map((r) => (
-                        <li key={r.id}>
-                          {date(r.period_start)}–{date(r.period_end)} ·{" "}
-                          {reportLabel(r.type)} · {r.currency}
-                          {filed(r) && <> · iesniegts {filed(r)}</>} ·{" "}
-                          <a href={sourceUrl} target="_blank" rel="noreferrer">
-                            {r.source}
-                          </a>
-                          , pārskats {r.id} ·{" "}
-                          <a
-                            href="?section=reports#details"
-                            onClick={(event) => {
-                              if (
-                                event.metaKey ||
-                                event.ctrlKey ||
-                                event.shiftKey ||
-                                event.altKey
-                              )
-                                return;
-                              event.preventDefault();
-                              onOpenReport(r.id);
-                            }}
-                          >
-                            Atvērt pārskatu
-                          </a>
-                        </li>
+                  <CalcPanel>
+                    <CalcResult formula={h.formula} result={h.result} />
+                    <CalcInputs
+                      caption="Aprēķina dati"
+                      inputs={h.inputs.map((input) => ({
+                        key: `${input.field}-${input.reportId}`,
+                        label: input.label,
+                        origin: statementName(input.field),
+                        period: input.period,
+                        value: `${signedNumber(
+                          input.value,
+                          Number.isInteger(input.value) ? 0 : 2,
+                        )} ${input.currency}`,
+                      }))}
+                    />
+                    <CalcFoot>
+                      {h.notes.map((note) => (
+                        <p key={note}>{note}</p>
                       ))}
-                    </ul>
-                  </div>
+                      <ul className={calc.sources} aria-label="Avota pārskati">
+                        {h.reports.map((r) => (
+                          <li key={r.id}>
+                            {date(r.period_start)}–{date(r.period_end)} ·{" "}
+                            {reportLabel(r.type)} · {r.currency}
+                            {filed(r) && <> · iesniegts {filed(r)}</>} ·{" "}
+                            <a
+                              href={sourceUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {r.source}
+                            </a>
+                            , pārskats {r.id} ·{" "}
+                            <a
+                              href="?section=reports#details"
+                              onClick={(event) => {
+                                if (
+                                  event.metaKey ||
+                                  event.ctrlKey ||
+                                  event.shiftKey ||
+                                  event.altKey
+                                )
+                                  return;
+                                event.preventDefault();
+                                onOpenReport(r.id);
+                              }}
+                            >
+                              Atvērt pārskatu
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                    </CalcFoot>
+                  </CalcPanel>
                 </details>
               </li>
             ))}
