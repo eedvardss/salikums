@@ -15,9 +15,11 @@ import { date, number, plural } from "@/lib/format";
 import {
   hasTrend,
   monthLabel,
+  portalLabel,
   salarySpan,
   vacancySalary,
   vacancyTerms,
+  vacancyTitle,
   type CompanyVacancies as Result,
   type Vacancy,
 } from "@/lib/vacancies";
@@ -29,20 +31,22 @@ const firstRows = 8;
 function Row({ item }: { item: Vacancy }) {
   const salary = vacancySalary(item);
   const terms = vacancyTerms(item);
+  const title = vacancyTitle(item.title);
   return (
     <li className={styles.row}>
       <div className={styles.main}>
         <h3>
           {item.url ? (
             <a href={item.url} target="_blank" rel="noreferrer">
-              {item.title}
+              {title}
               <ArrowUpRight size={12} aria-hidden="true" />
             </a>
           ) : (
-            item.title
+            title
           )}
         </h3>
         <p className={styles.meta}>
+          <span className={styles.portal}>{portalLabel(item.portal)}</span>
           {[item.location, terms].filter(Boolean).join(" · ")}
         </p>
       </div>
@@ -89,7 +93,7 @@ export default function CompanyVacancies({ company }: { company: string }) {
   const items = data?.items || [];
   const shown = all ? items : items.slice(0, firstRows);
   const span = salarySpan(items);
-  const source = data?.sources[0];
+  const csp = data?.sources.find((source) => source.key === "csp:vacancies");
   const chart = (data?.history || []).map((point) => ({
     ...point,
     label: monthLabel(point.month),
@@ -139,15 +143,37 @@ export default function CompanyVacancies({ company }: { company: string }) {
             </ul>
           ) : (
             <p className="empty-inline">
-              NVA datos šim uzņēmumam šobrīd atvērtu vakanču nav.
+              Šim uzņēmumam šobrīd atvērtu vakanču nav.
             </p>
           )}
           {items.length > firstRows && (
             <button className="text-action" onClick={() => setAll(!all)}>
               {all
                 ? "Rādīt mazāk"
-                : `Rādīt visas ${number(data.open_count)} vakances`}
+                : items.length < data.open_count
+                  ? `Rādīt ${number(items.length)} jaunākās no ${number(data.open_count)}`
+                  : `Rādīt visas ${number(data.open_count)} vakances`}
             </button>
+          )}
+          {csp && (
+            <p className={styles.attribution}>
+              Avots:{" "}
+              <a href={csp.dataset_url} target="_blank" rel="noreferrer">
+                Centrālā statistikas pārvalde
+              </a>
+              ,{" "}
+              <a
+                href={
+                  csp.licence_url ||
+                  "https://creativecommons.org/licenses/by/4.0/"
+                }
+                target="_blank"
+                rel="noreferrer"
+              >
+                CC BY 4.0
+              </a>{" "}
+              · dati uz {date(csp.source_modified_at || csp.acquired_at)}
+            </p>
           )}
           {hasTrend(data.history) && (
             <figure className={styles.trend}>
@@ -195,7 +221,9 @@ export default function CompanyVacancies({ company }: { company: string }) {
                 </ResponsiveContainer>
               </div>
               <p className={styles.note}>
-                Vakanču skaits pēdējā datu kopijā katrā mēnesī.
+                {csp
+                  ? "Sludinājumi, kas bija redzami mēneša pēdējā novērošanas dienā (kopš 2025. gada augusta)."
+                  : "Vakanču skaits pēdējā datu kopijā katrā mēnesī."}
               </p>
             </figure>
           )}
@@ -204,15 +232,17 @@ export default function CompanyVacancies({ company }: { company: string }) {
             {data.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
-            {source && (
-              <p>
+            {data.sources.map((source) => (
+              <p key={source.key}>
                 <a href={source.dataset_url} target="_blank" rel="noreferrer">
                   {source.title}
                 </a>{" "}
-                · {source.publisher} · {source.licence_id} · kopija iegūta{" "}
-                {date(source.acquired_at)}
+                · {source.publisher} · {source.licence_id} ·{" "}
+                {source.key === "csp:vacancies"
+                  ? `dati uz ${date(source.source_modified_at || source.acquired_at)}`
+                  : `kopija iegūta ${date(source.acquired_at)}`}
               </p>
-            )}
+            ))}
           </details>
         </>
       )}

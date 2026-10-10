@@ -80,6 +80,8 @@ export type Profile = {
   ip_rights_count?: number | null;
   /** Currently open NVA vacancies under this exact number; null: not imported. */
   vacancy_count?: number | null;
+  /** The employer has had a vacancy at some point; the tab then shows its history. */
+  vacancy_history?: boolean;
   /** LAD rural and fisheries support records under this exact number; null: not imported. */
   rural_support_count?: number | null;
   /** VVD permits plus linked EU ETS / E-PRTR installations; null: none imported. */

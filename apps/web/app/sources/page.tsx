@@ -99,16 +99,30 @@ export default async function SourcesPage() {
         </p>
         <h2>Vakances</h2>
         <p>
-          Uzņēmuma lapas sadaļā «Vakances» rādām Nodarbinātības valsts aģentūras
-          atvērto datu kopu{" "}
+          Uzņēmuma lapas sadaļā «Vakances» rādām divus avotus. Nodarbinātības
+          valsts aģentūras atvērto datu kopu{" "}
           <a href="https://data.gov.lv/dati/dataset/vakances">«Vakances»</a> (
           <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>,
-          atjaunojas katru dienu). Tajā ir NVA portālā publicētās vakances ar
-          darba devēja reģistrācijas numuru; tā nav visu Latvijas darba
-          piedāvājumu apkopojums. Alga ir tāda, kā to norādījis darba devējs;
-          summas līdz 100 € uzskatām par stundas likmi. Mēs katru dienu
-          saglabājam datu kopijas, tāpēc vakanču skaita vēsture veidojas no
-          pirmās kopijas dienas.
+          atjaunojas katru dienu) ar valsts sektora vakancēm un darba devēja
+          reģistrācijas numuru. Un{" "}
+          <a href="https://mcp-hc.stat.gov.lv/?lang=lv">
+            Centrālās statistikas pārvaldes vakanču datubāzi
+          </a>{" "}
+          (Centrālā statistikas pārvalde,{" "}
+          <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>
+          ), kurā CSP katru dienu apkopo sludinājumus no nva.gov.lv, cv.lv,
+          visidarbi.lv un ss.lv kopš 2025. gada augusta. No CSP datiem glabājam
+          tikai strukturētos laukus: amata nosaukumu, algas intervālu, vietu,
+          slodzi, datumus, portāla nosaukumu un saiti uz sludinājumu, ja portāls
+          to dod. Sludinājumu tekstu, kontaktpersonas, e-pastus un tālruņus
+          neglabājam un nerādām; fizisku personu darba devējus izlaižam.
+          Uzņēmums sasaistīts, kā to dara CSP: pēc reģistrācijas numura vai
+          precīzas reģistrētā nosaukuma sakritības. NVA vakanci, kas ir abos
+          avotos, rādām vienu reizi; vienu vakanci, kas izlikta vairākos
+          portālos, skaitām katrā. Alga ir tāda, kā to norādījis portāls (vai
+          CSP iegūta no sludinājuma); NVA atvērto datu summas līdz 100 €
+          uzskatām par stundas likmi. Vakanču skaita vēsture pa mēnešiem nāk no
+          CSP novērojumu datumiem.
         </p>
         <h2>Sankciju saraksti</h2>
         <p>

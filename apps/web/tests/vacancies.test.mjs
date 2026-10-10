@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import {
   hasTrend,
   monthLabel,
+  portalLabel,
   salarySpan,
   vacancySalary,
   vacancyTerms,
+  vacancyTitle,
 } from "../lib/vacancies.ts";
 
 const vacancy = (extra = {}) => ({
@@ -16,9 +18,11 @@ const vacancy = (extra = {}) => ({
   salary_from: 820,
   salary_to: 990,
   salary_unit: "month",
+  salary_basis: null,
   workload: "Viena vesela slodze",
   schedule: "Summētais darba laiks",
   hours_per_week: null,
+  remote: null,
   location: "Rīga",
   posted_on: "2026-10-03",
   updated_on: "2026-10-06",
@@ -26,6 +30,7 @@ const vacancy = (extra = {}) => ({
   url: "https://cvvp.nva.gov.lv/#/pub/vakances/1",
   first_seen_on: "2026-10-10",
   source: "nva:vacancies",
+  portal: "nva.gov.lv",
   ...extra,
 });
 
@@ -47,7 +52,23 @@ test("salary reads as a range, a single figure, an hourly rate or nothing", () =
   );
   assert.equal(
     clean(vacancySalary(vacancy({ salary_from: null, salary_to: 2100 }))),
-    "2100 €/mēn.",
+    "līdz 2100 €/mēn.",
+  );
+  assert.equal(
+    clean(vacancySalary(vacancy({ salary_from: 1700, salary_to: null }))),
+    "no 1700 €/mēn.",
+  );
+  assert.equal(
+    clean(
+      vacancySalary(
+        vacancy({
+          salary_from: 2600,
+          salary_to: 3500,
+          salary_basis: "gross",
+        }),
+      ),
+    ),
+    "2600–3500 €/mēn. bruto",
   );
   assert.equal(
     vacancySalary(
@@ -85,4 +106,25 @@ test("terms, month labels and the two-month trend rule", () => {
     ]),
     true,
   );
+});
+
+test("portal labels, remote work and capitalised professions", () => {
+  assert.equal(portalLabel("cv.lv"), "CV.lv");
+  assert.equal(portalLabel("nva.gov.lv"), "NVA");
+  assert.equal(portalLabel("example.lv"), "example.lv");
+  assert.equal(
+    vacancyTerms(vacancy({ workload: "Pilna slodze", remote: "hybrid" })),
+    "Pilna slodze · Summētais darba laiks · Hibrīddarbs",
+  );
+  assert.equal(vacancyTitle("PASTNIEKS"), "Pastnieks");
+  assert.equal(
+    vacancyTitle("TIRDZNIECĪBAS ZĀLES DARBINIEKS"),
+    "Tirdzniecības zāles darbinieks",
+  );
+  assert.equal(vacancyTitle("IT SPECIĀLISTS"), "IT speciālists");
+  assert.equal(
+    vacancyTitle("Business Support Specialist"),
+    "Business Support Specialist",
+  );
+  assert.equal(vacancyTitle("2024"), "2024");
 });

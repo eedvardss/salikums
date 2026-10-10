@@ -144,13 +144,14 @@ def test_publication_keeps_history_closes_missing_vacancies_and_refuses_drops():
 
 def test_discovery_flag_is_an_exact_number_predicate_on_open_vacancies():
     predicate, table = discovery_signals.register_flag_predicate('open_vacancies')
-    assert table == 'vacancies' and 'v.company_number=c.registration_number' in predicate
+    assert table == 'csp_vacancies' and 'v.company_number=c.registration_number' in predicate
     assert 'in_latest' in predicate and 'valid_until' in predicate
+    assert 'FROM vacancies v' in predicate and 'FROM csp_vacancies v' in predicate
 
 
 def test_item_view_is_plain_json_with_stable_ids_and_source():
     record = snapshot(['261003-2'])['vacancies'][0]
-    item = vacancies.item_view({**record, 'first_seen_on': date(2026, 10, 10)})
+    item = vacancies.item_view({**record, 'first_seen_on': date(2026, 10, 10), 'source': record['source_key']})
     assert item['id'] == 'nva:vacancies:261003-2' and item['record_number'] == '261003-2'
     assert item['salary_from'] == 820.0 and item['posted_on'] == '2026-10-03' and item['source'] == 'nva:vacancies'
     assert 'company_number' not in vacancies._ITEM_COLUMNS
@@ -167,7 +168,7 @@ def test_vacancies_endpoint_validates_and_reports_unimported(monkeypatch):
             return None
 
         def execute(self, *_args, **_kwargs):
-            return type('R', (), {'scalar': lambda self: False})()
+            return type('R', (), {'scalar': lambda self: False, 'one': lambda self: (False, False)})()
 
     monkeypatch.setattr(vacancies, 'engine', lambda: type('E', (), {'connect': lambda self: Conn()})())
     body = client.get('/api/v1/companies/40003900011/vacancies').json()

@@ -95,11 +95,14 @@ REGISTER_FLAGS = {
         '''EXISTS (SELECT 1 FROM licences l WHERE l.holder_country='LV'
         AND l.holder_identifier=c.registration_number AND l.source_key='vid:excise' AND l.status='active')''',
     ),
+    # NVA open data and the CSP vacancy database; either importer creates both tables.
     'open_vacancies': (
         'Ir atvērtas vakances',
-        'vacancies',
-        '''EXISTS (SELECT 1 FROM vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
-        AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date))''',
+        'csp_vacancies',
+        '''(EXISTS (SELECT 1 FROM vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
+        AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date))
+        OR EXISTS (SELECT 1 FROM csp_vacancies v WHERE v.company_number=c.registration_number AND v.in_latest
+        AND (v.valid_until IS NULL OR v.valid_until >= (now() AT TIME ZONE 'Europe/Riga')::date)))''',
     ),
 }
 
