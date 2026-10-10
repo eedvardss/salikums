@@ -12,6 +12,31 @@
 .list {
   max-width: 940px;
 }
+.family + .family {
+  margin-top: 28px;
+}
+.familyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  max-width: 940px;
+  margin-bottom: 8px;
+}
+.familyHead h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.familyHead p {
+  margin: 0;
+  color: var(--secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.family > .source {
+  max-width: 940px;
+}
 .header {
   align-items: flex-start;
 }
