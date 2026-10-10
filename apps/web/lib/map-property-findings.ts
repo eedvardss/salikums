@@ -95,8 +95,11 @@ export const CADASTRE_SOURCE: FindingSource = {
 
 const money = (value: number) =>
   new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 }).format(value);
-const lowerFirst = (text: string) =>
-  text.charAt(0).toLocaleLowerCase("lv") + text.slice(1);
+/** Lower-cases a label's first letter for mid-sentence use; acronyms (UNESCO, TIN) stay. */
+export const lowerFirst = (text: string) =>
+  /^\p{Lu}{2,}\b/u.test(text)
+    ? text
+    : text.charAt(0).toLocaleLowerCase("lv") + text.slice(1);
 
 /** Area in m², as given in the encumbrance register (ha or m²). */
 export function encumbranceAreaM2(item: {
@@ -626,7 +629,7 @@ function riskQuiet(rows: RiskRow[]) {
   const unavailable: QuietEntry[] = [];
   for (const row of rows) {
     if (row.id === "zone") continue;
-    const label = RISK_LABELS[row.id] ?? row.label.toLocaleLowerCase("lv");
+    const label = RISK_LABELS[row.id] ?? lowerFirst(row.label);
     const detail = (parts: RiskPart[]) =>
       parts.map((part) => ({
         label: part.label,
@@ -651,9 +654,7 @@ function riskQuiet(rows: RiskRow[]) {
     });
     // A row with a signal still lists its other, quiet parts under their own names.
     const named = (parts: RiskPart[]) =>
-      signalled
-        ? parts.map((p) => p.label.toLocaleLowerCase("lv")).join(", ")
-        : "";
+      signalled ? parts.map((p) => lowerFirst(p.label)).join(", ") : "";
     if (quiet.length) clear.push(make("clear", quiet, named(quiet)));
     if (none.length) nodata.push(make("nodata", none, named(none)));
     if (down.length) unavailable.push(make("unavailable", down, named(down)));

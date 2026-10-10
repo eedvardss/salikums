@@ -3,6 +3,7 @@ import { MapInfoItem } from "./map-info";
 import { formatDate } from "@/lib/map-format";
 import {
   areaText,
+  lowerFirst,
   quietLine,
   type Finding,
   type FindingSource,
@@ -214,7 +215,7 @@ export default function MapPropertyFindings({
       },
       labels: [],
     };
-    entry.labels.push(check.label.toLocaleLowerCase("lv"));
+    entry.labels.push(lowerFirst(check.label));
     planningLayers.set(check.source.name, entry);
   }
   const sources: FindingSource[] = [
