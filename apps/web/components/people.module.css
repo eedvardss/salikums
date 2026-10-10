@@ -1,0 +1,93 @@
+/* "Cilvēki": one row per name; each role reads as role, detail and date on one line. */
+.people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.person {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 2fr);
+  gap: 2px 24px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line, #e8e8ed);
+}
+.person:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+.name {
+  margin: 0;
+  color: var(--ink, #1d1d1f);
+  font-size: 14px;
+  line-height: 1.5;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.name a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  color: inherit;
+}
+.name a:hover {
+  color: var(--green, #0066cc);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.roles {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roles > li {
+  display: grid;
+  grid-template-columns: minmax(130px, 0.9fr) minmax(0, 1.4fr) auto;
+  gap: 2px 16px;
+  align-items: baseline;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.role {
+  grid-column: 1;
+  color: var(--ink, #1d1d1f);
+}
+.detail {
+  grid-column: 2;
+  color: var(--secondary, #626269);
+  overflow-wrap: anywhere;
+}
+/* An unnamed holder has no role column: its detail starts at the left. */
+.detail:first-child {
+  grid-column: 1 / 3;
+}
+.date {
+  grid-column: 3;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+@media (max-width: 760px) {
+  .person {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .roles > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .role {
+    grid-column: 1;
+  }
+  .date {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .detail,
+  .detail:first-child {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

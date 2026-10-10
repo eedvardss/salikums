@@ -1,4 +1,4 @@
-/* Hronoloģija: one quiet vertical rule, small category dots, newest first. */
+/* Hronoloģija: year groups, one compact row per event, category shown by a quiet dot. */
 .chronology {
   min-width: 0;
 }
@@ -26,118 +26,100 @@
 .chronology [data-category="support"] {
   --dot: #3f8a6a;
 }
-.heading {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin-bottom: 8px;
-}
-.heading h2 {
-  margin: 0;
-  font-size: 20px;
-  letter-spacing: -0.4px;
-  font-weight: 600;
-}
-.heading span {
-  font-size: 12px;
-  color: var(--secondary);
-  font-variant-numeric: tabular-nums;
-}
-.note {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 0 0 12px;
-  max-width: 760px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--secondary);
-}
-.note svg {
-  flex: none;
-  margin-top: 3px;
-}
+
+/* Legend chips double as optional filters */
 .legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 16px;
-  list-style: none;
-  margin: 0 0 6px;
-  padding: 0;
-  font-size: 11px;
-  color: var(--secondary);
+  gap: 8px;
+  margin: 0 0 8px;
 }
-.legend li {
+.legend button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #f0f0f3;
+  color: #515154;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 140ms ease;
 }
-.legend li::before {
+.legend button::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
   background: var(--dot);
 }
+.legend button:hover {
+  background: #e8e8ed;
+}
+.legend button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink, #1d1d1f);
+  box-shadow: inset 0 0 0 1.5px var(--ink, #1d1d1f);
+}
+.legend button:focus-visible {
+  outline: 3px solid #0071e366;
+  outline-offset: 2px;
+}
+
 .years {
   list-style: none;
+  max-width: 920px;
   margin: 0;
   padding: 0;
 }
-.year h3 {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 18px 0 2px;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+.year {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 14px 0 10px;
+  border-top: 1px solid var(--line, #e8e8ed);
 }
-.year h3 small {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--secondary);
+.year:first-child {
+  border-top: 0;
+}
+.year h3 {
+  margin: 1px 0 0;
+  color: var(--ink, #1d1d1f);
+  font-size: 15px;
+  line-height: 1.5;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
 }
 .events {
   list-style: none;
-  margin: 0 0 0 4px;
+  margin: 0;
   padding: 0;
-  border-left: 1px solid var(--line);
+  min-width: 0;
 }
 .event {
-  position: relative;
   display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 2px 16px;
-  padding: 7px 0 7px 18px;
-}
-.event::before {
-  content: "";
-  position: absolute;
-  left: -4px;
-  top: 13px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--dot);
-  box-shadow: 0 0 0 2px var(--paper, #fff);
+  grid-template-columns: 44px 6px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  align-items: start;
+  padding: 4px 0;
 }
 .when {
-  display: flex;
-  flex-direction: column;
-  font-size: 12px;
+  padding-top: 1px;
+  color: var(--secondary, #626269);
+  font-size: 13px;
   line-height: 1.5;
   font-variant-numeric: tabular-nums;
-  padding-top: 1px;
 }
-.when time {
-  color: var(--ink);
-}
-.when small {
-  font-size: 10.5px;
-  color: var(--secondary);
+.dot {
+  width: 6px;
+  height: 6px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--dot);
 }
 .what {
   min-width: 0;
@@ -146,7 +128,8 @@
   margin: 0;
 }
 .headline {
-  font-size: 13px;
+  color: var(--ink, #1d1d1f);
+  font-size: 14px;
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
@@ -154,7 +137,7 @@
   font-weight: 500;
 }
 .party {
-  color: var(--green);
+  color: var(--green, #0066cc);
 }
 a.party {
   display: inline;
@@ -173,25 +156,37 @@ a.party svg {
 }
 .role,
 .inactive {
-  color: var(--secondary);
+  color: var(--secondary, #626269);
 }
 .flow,
 .facts {
+  color: var(--secondary, #626269);
   font-size: 12px;
-  line-height: 1.55;
-  color: var(--secondary);
+  line-height: 1.5;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .flow a {
-  color: var(--green);
+  color: var(--green, #0066cc);
+}
+.kind {
+  padding-top: 3px;
+  color: var(--secondary, #626269);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: right;
+  white-space: nowrap;
+}
+.kind:empty {
+  display: none;
 }
 .bundle summary {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+  min-height: 28px;
+  color: var(--green, #0066cc);
   font-size: 12px;
-  color: var(--green);
   cursor: pointer;
 }
 .bundle[open] summary svg {
@@ -199,80 +194,46 @@ a.party svg {
 }
 .bundle ul {
   list-style: none;
-  margin: 6px 0 2px;
+  margin: 4px 0 2px;
   padding: 0;
   max-height: 420px;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .bundle li {
+  padding: 3px 0;
   font-size: 12px;
-  line-height: 1.6;
-  padding: 2px 0;
+  line-height: 1.55;
   overflow-wrap: anywhere;
 }
 .bundle li + li {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line, #e8e8ed);
 }
 .more {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 14px 0 0 22px;
-}
-.more small {
-  color: var(--secondary);
-}
-.about {
-  margin-top: 18px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--secondary);
-  max-width: 760px;
-}
-.about summary {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  cursor: pointer;
-}
-.about ul {
-  margin: 8px 0 0;
-  padding-left: 18px;
-}
-.about li + li {
-  margin-top: 4px;
-}
-.about .sources {
-  list-style: none;
-  padding: 0;
-  display: grid;
-  gap: 2px;
-}
-.sources li {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0;
-}
-.sources a {
-  color: var(--green);
-}
-.sources span {
-  font-variant-numeric: tabular-nums;
+  padding: 8px 0 0 72px;
 }
 @media (max-width: 600px) {
-  .event {
+  .year {
     grid-template-columns: minmax(0, 1fr);
-    padding-left: 14px;
+    gap: 2px;
+    padding-top: 12px;
   }
-  .when {
-    flex-direction: row;
-    align-items: baseline;
-    gap: 8px;
+  .event {
+    grid-template-columns: 40px 6px minmax(0, 1fr);
+    gap: 0 8px;
+    padding: 5px 0;
+  }
+  .kind {
+    grid-column: 3;
+    padding-top: 0;
+    text-align: left;
   }
   .more {
-    padding-left: 14px;
+    padding-left: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .legend button {
+    transition: none;
   }
 }

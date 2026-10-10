@@ -4,7 +4,18 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, MapPin } from "lucide-react";
 import { date, number, statusLabel } from "@/lib/format";
-import ScrollResults from "./scroll-results";
+import {
+  AboutData,
+  Block,
+  Chip,
+  Empty,
+  More,
+  Stats,
+  Status,
+  TabTitle,
+  tab,
+} from "./company-tab-ui";
+import styles from "./company-address.module.css";
 
 type Neighbor = {
   registration_number: string;
@@ -41,7 +52,6 @@ export default function CompanyAddress({ company }: { company: string }) {
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
-  const [sources, setSources] = useState(false);
   const nextOffset = useRef(0);
   useEffect(() => {
     const abort = new AbortController();
@@ -90,177 +100,165 @@ export default function CompanyAddress({ company }: { company: string }) {
 
   const point = data?.map_point;
   const map = point ? `/map?company=${company}` : null;
+  const neighbours = data?.registered_companies;
+  const left = neighbours
+    ? Math.min(neighbours.total, 100000) - neighbours.items.length
+    : 0;
   return (
     <section
       className="address-context"
       aria-labelledby="address-title"
       aria-busy={busy}
     >
-      <div className="section-title">
-        <div>
-          <h2 id="address-title">Juridiskā adrese</h2>
-          {data && (
-            <p className="address-caption">
-              {data.address?.label || data.company.address}
-            </p>
-          )}
-        </div>
-        {map && (
-          <Link className="button small" href={map}>
-            <MapPin size={14} /> Vietas analīze kartē <ArrowUpRight size={13} />
-          </Link>
-        )}
-      </div>
-      {busy && !data && (
-        <p role="status" className="empty-inline">
-          Ielādējam adreses datus…
-        </p>
-      )}
+      <TabTitle
+        id="address-title"
+        actions={
+          map && (
+            <Link className="button small" href={map}>
+              <MapPin size={14} /> Vietas analīze kartē{" "}
+              <ArrowUpRight size={13} />
+            </Link>
+          )
+        }
+      >
+        Adrese
+      </TabTitle>
+      {busy && !data && <Status loading="Ielādējam adreses datus…" />}
       {error && (!data || !data.company.address_code) && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button
-            className="text-action"
-            onClick={() => setAttempt((n) => n + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
+        <Status error={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
       {data && (
         <>
-          <p className="address-caption">
-            {data.status === "resolved"
-              ? "Adrese sasaistīta ar VZD datu kopiju pēc oficiālā UR adreses koda."
-              : data.company.address_code
-                ? "VZD adreses punktu pašlaik nevaram apstiprināt. Uzņēmumu saraksts izmanto UR adreses kodu."
-                : "Šajā UR datu kopijā nav derīga adreses koda. Adreses punktu un citus uzņēmumus nevaram droši pārbaudīt."}
-            {point?.precision === "parent_building_address" &&
-              " Kartē norādīta ēka; uzņēmums reģistrēts telpu grupā."}
+          <p className={styles.address}>
+            {data.address?.label || data.company.address}
           </p>
-          {data.company.address_code && (
-            <>
-              <div className="address-companies-heading">
-                <h3>Šajā pašā adresē reģistrēti uzņēmumi</h3>
-                <span>
-                  {number(data.registered_companies.total)} citi uzņēmumi
-                </span>
-              </div>
-              <p className="address-caption">
-                UR vietējā datu kopija. Vienāda reģistrācijas adrese neapliecina
-                īpašumtiesības vai savstarpēju saistību.
-              </p>
-              <ScrollResults
-                label="Šajā adresē reģistrētie uzņēmumi"
-                hasMore={
-                  nextOffset.current < data.registered_companies.total &&
-                  nextOffset.current < 100000
-                }
-                loading={busy}
-                error={error}
-                onLoadMore={() => {
-                  if (
-                    busy ||
-                    nextOffset.current >= 100000 ||
-                    nextOffset.current >= data.registered_companies.total
-                  )
-                    return;
-                  setBusy(true);
-                  if (error) setAttempt((n) => n + 1);
-                  else setOffset(nextOffset.current);
-                }}
-                resetKey={company}
-              >
-                {data.registered_companies.items.length ? (
-                  <ul className="address-companies">
-                    {data.registered_companies.items.map((item) => (
-                      <li key={item.registration_number}>
-                        <Link
-                          className="address-company-name"
-                          href={`/company/${item.registration_number}`}
-                        >
-                          {item.name}
-                        </Link>
-                        <span className="address-company-meta">
-                          {item.registration_number} ·{" "}
-                          {statusLabel(item.status)}
-                        </span>
-                        <Link
-                          className="text-action address-compare"
-                          href={`/compare?left=${company}&right=${item.registration_number}`}
-                        >
-                          Salīdzināt
-                        </Link>
+          {data.company.address_code ? (
+            neighbours && neighbours.total > 0 ? (
+              <>
+                <Stats
+                  items={[
+                    {
+                      label: "Citi uzņēmumi šajā adresē",
+                      value: number(neighbours.total),
+                    },
+                  ]}
+                />
+                <Block title="Reģistrēti šajā adresē">
+                  <ul className={tab.list} aria-label="Uzņēmumi šajā adresē">
+                    {neighbours.items.map((item) => (
+                      <li className={tab.row} key={item.registration_number}>
+                        <div className={tab.main}>
+                          <p className={tab.title}>
+                            <Link href={`/company/${item.registration_number}`}>
+                              {item.name}
+                            </Link>
+                          </p>
+                          <p className={tab.sub}>{item.registration_number}</p>
+                        </div>
+                        <div className={styles.end}>
+                          <Chip
+                            tone={item.status === "active" ? "ok" : "quiet"}
+                          >
+                            {statusLabel(item.status)}
+                          </Chip>
+                          <Link
+                            className={styles.compare}
+                            href={`/compare?left=${company}&right=${item.registration_number}`}
+                            aria-label={`Salīdzināt ar ${item.name}`}
+                          >
+                            Salīdzināt
+                          </Link>
+                        </div>
                       </li>
                     ))}
                   </ul>
-                ) : (
-                  <p className="empty-inline">
-                    Šajā datu kopijā citu uzņēmumu ar tādu pašu adreses kodu
-                    nav.
-                  </p>
-                )}
-              </ScrollResults>
-              {nextOffset.current >= 100000 &&
-                nextOffset.current < data.registered_companies.total && (
-                  <p className="source-note">
-                    Pārējos uzņēmumus atrodi{" "}
-                    <Link href="/companies">uzņēmumu meklēšanā</Link>.
-                  </p>
-                )}
-            </>
-          )}
-          <div className="address-provenance">
-            <button
-              className="text-action source-toggle"
-              aria-expanded={sources}
-              aria-controls="address-sources"
-              onClick={() => setSources(!sources)}
-            >
-              Adreses dati un avoti
-            </button>
-            {sources && (
-              <div id="address-sources">
-                <p>
-                  <a href={data.source.url} target="_blank" rel="noreferrer">
-                    {data.source.publisher}
-                  </a>{" "}
-                  ·{" "}
-                  <a
-                    href={data.source.licence_url}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {data.source.licence}
-                  </a>{" "}
-                  {data.source.observed_at && (
-                    <>
-                      ·{" "}
-                      {data.source.storage === "local_snapshot"
-                        ? "Vietējā kopija iegūta"
-                        : "Iegūts"}{" "}
-                      {date(data.source.observed_at)}
-                    </>
+                  <More
+                    left={left}
+                    busy={busy}
+                    onClick={() => {
+                      if (busy) return;
+                      setBusy(true);
+                      if (error) setAttempt((n) => n + 1);
+                      else setOffset(nextOffset.current);
+                    }}
+                  />
+                  {error && (
+                    <Status
+                      error={error}
+                      onRetry={() => setAttempt((n) => n + 1)}
+                    />
                   )}
-                </p>
-                {data.source.source_modified_at && (
-                  <p>
-                    VZD avota faili atjaunināti{" "}
-                    {date(data.source.source_modified_at)}
-                  </p>
-                )}
-                {data.address?.updated_at && (
-                  <p>
-                    Adreses ieraksts atjaunināts {date(data.address.updated_at)}
-                  </p>
-                )}
-                <p>
-                  Uzņēmumu reģistrācijas adreses: UR vietējā datu kopija.{" "}
-                  <Link href="/sources">Datu aktualitāte</Link>
-                </p>
-              </div>
+                  {left <= 0 && nextOffset.current < neighbours.total && (
+                    <p className={tab.empty}>
+                      Pārējos atrodi{" "}
+                      <Link href="/companies">uzņēmumu meklēšanā</Link>.
+                    </p>
+                  )}
+                </Block>
+              </>
+            ) : (
+              <Empty>Citu uzņēmumu šajā adresē nav.</Empty>
+            )
+          ) : (
+            <Empty>
+              Nav derīga adreses koda; citus uzņēmumus nevaram atrast.
+            </Empty>
+          )}
+          <AboutData>
+            <p>
+              {data.status === "resolved"
+                ? "Adrese sasaistīta ar VZD datu kopiju pēc oficiālā UR adreses koda."
+                : data.company.address_code
+                  ? "VZD adreses punktu pašlaik nevaram apstiprināt. Uzņēmumu saraksts izmanto UR adreses kodu."
+                  : "Šajā UR datu kopijā nav derīga adreses koda. Adreses punktu un citus uzņēmumus nevaram droši pārbaudīt."}
+              {point?.precision === "parent_building_address" &&
+                " Kartē norādīta ēka; uzņēmums reģistrēts telpu grupā."}
+            </p>
+            {data.company.address_code && (
+              <p>
+                UR vietējā datu kopija. Vienāda reģistrācijas adrese neapliecina
+                īpašumtiesības vai savstarpēju saistību.
+              </p>
             )}
-          </div>
+            <p>
+              <a href={data.source.url} target="_blank" rel="noreferrer">
+                {data.source.publisher}
+              </a>{" "}
+              ·{" "}
+              <a
+                href={data.source.licence_url}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {data.source.licence}
+              </a>
+              {data.source.observed_at && (
+                <>
+                  {" "}
+                  ·{" "}
+                  {data.source.storage === "local_snapshot"
+                    ? "vietējā kopija iegūta"
+                    : "iegūts"}{" "}
+                  {date(data.source.observed_at)}
+                </>
+              )}
+            </p>
+            {data.source.source_modified_at && (
+              <p>
+                VZD avota faili atjaunināti{" "}
+                {date(data.source.source_modified_at)}
+              </p>
+            )}
+            {data.address?.updated_at && (
+              <p>
+                Adreses ieraksts atjaunināts {date(data.address.updated_at)}
+              </p>
+            )}
+            <p>
+              Uzņēmumu reģistrācijas adreses: UR vietējā datu kopija.{" "}
+              <Link href="/sources">Datu aktualitāte</Link>
+            </p>
+          </AboutData>
         </>
       )}
     </section>

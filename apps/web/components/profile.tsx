@@ -19,7 +19,6 @@ import {
   date,
   money,
   number,
-  plural,
   reportLabel,
   statusLabel,
 } from "@/lib/format";
@@ -43,11 +42,7 @@ import { CompanyContacts } from "./company-web";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
-import {
-  Taxes,
-  SupplementalSection,
-  DataSources,
-} from "@/components/supplemental-sections";
+import { Taxes, DataSources } from "@/components/supplemental-sections";
 import { quarterSection } from "@/lib/supplemental";
 import { companyTopics, registrySections } from "@/lib/company-topics";
 import entryStyles from "./feature-entry-points.module.css";
@@ -80,21 +75,17 @@ const CompanyVacancies = dynamic(
 const CompanySanctions = dynamic(
   () => import("@/components/company-sanctions"),
 );
-const CompanyProcurementActivity = dynamic(
-  () => import("@/components/company-procurement-activity"),
-);
-const CompanyProcurementAwards = dynamic(
-  () => import("@/components/company-procurement-awards"),
-);
-const CompanyCatalogueOrders = dynamic(
-  () => import("@/components/company-catalogue-orders"),
+const CompanyProcurement = dynamic(
+  () => import("@/components/company-procurement"),
 );
 const CompanyConstruction = dynamic(
   () => import("@/components/company-construction"),
 );
 const Chronology = dynamic(() => import("@/components/chronology"));
 const CompanyFunding = dynamic(() =>
-  import("@/components/funding-search").then((module) => module.CompanyFunding),
+  import("@/components/company-funding").then(
+    (module) => module.CompanyFunding,
+  ),
 );
 
 const metrics = [
@@ -800,10 +791,6 @@ export default function CompanyProfile({
                 <>
                   <div className="section-title">
                     <h2>Cilvēki un īpašnieki</h2>
-                    <span>
-                      {number(people.groups.length)}{" "}
-                      {plural(people.groups.length, "ieraksts", "ieraksti")}
-                    </span>
                   </div>
                   <People
                     groups={people.groups}
@@ -850,46 +837,10 @@ export default function CompanyProfile({
                 </>
               )}
               {key === "contracts" && (
-                <>
-                  <CompanyProcurementActivity company={id} />
-                  <CompanyProcurementAwards company={id} />
-                  <CompanyCatalogueOrders company={id} />
-                  {contracts && (
-                    <>
-                      <div className="section-title">
-                        <h2>Publiskie iepirkumi</h2>
-                        <span>
-                          {number(contracts.rows.length)}{" "}
-                          {plural(
-                            contracts.rows.length,
-                            "ieraksts",
-                            "ieraksti",
-                          )}
-                        </span>
-                      </div>
-                      <p className="procurement-profile-link">
-                        <Link href={`/procurement?company=${id}`}>
-                          Meklēt šī uzņēmuma iepirkumu ierakstos
-                        </Link>
-                      </p>
-                      <SupplementalSection section={contracts} company={id} />
-                    </>
-                  )}
-                </>
+                <CompanyProcurement company={id} contracts={contracts} />
               )}
               {key === "construction" && <CompanyConstruction company={id} />}
-              {key === "funding" && (
-                <>
-                  <div className={entryStyles.sectionIntro}>
-                    <h2>Publiskā nauda · ES projekti</h2>
-                    <p>
-                      Atver projektu, lai redzētu tā finansējumu, maksājumus un
-                      iesaistītos uzņēmumus.
-                    </p>
-                  </div>
-                  <CompanyFunding company={id} />
-                </>
-              )}
+              {key === "funding" && <CompanyFunding company={id} />}
               {key === "competitors" && (
                 <CompetitorComparison company={company} reports={financials} />
               )}

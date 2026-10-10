@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import ScrollResults from "./scroll-results";
-import { useShownRows } from "./use-shown-rows";
 import { ArrowUpRight } from "lucide-react";
 import type { PersonGroup } from "@/lib/types";
 import { date, money, number } from "@/lib/format";
+import { More, tab, useReveal } from "./company-tab-ui";
+import styles from "./people.module.css";
 
 type Role = PersonGroup["roles"][number];
 const positions: Record<string, string> = {
@@ -61,10 +61,11 @@ export function roleDetails(role: Role) {
     }
   }
   if (["members", "stockholders"].includes(role.source_kind)) {
-    if (role.ownership_percent != null)
+    // A published zero means the register gives no figure, not a holding of nothing.
+    if (role.ownership_percent)
       details.push(`${number(role.ownership_percent, 4)} % pamatkapitāla`);
-    if (role.votes != null) details.push(`${number(role.votes)} balsis`);
-    if (role.shares != null) {
+    if (role.votes) details.push(`${number(role.votes)} balsis`);
+    if (role.shares) {
       const singular = role.shares % 10 === 1 && role.shares % 100 !== 11;
       const noun =
         role.source_kind === "stockholders"
@@ -77,7 +78,7 @@ export function roleDetails(role: Role) {
       details.push(`${number(role.shares, 4)} ${noun}`);
     }
     if (
-      role.nominal_value != null &&
+      role.nominal_value &&
       /^(EUR|LVL|USD|GBP|CHF|SEK|NOK|DKK)$/.test(role.currency || "")
     ) {
       details.push(
@@ -95,10 +96,23 @@ export function roleDetails(role: Role) {
   return details.join(" · ");
 }
 
+/** The register's placeholder for a holder it publishes without a name. */
+const unnamedHolder = "Nosaukums nav norādīts";
+
+/** A holder the register gives no name for, e.g. shares kept with a depository. */
+export const isUnnamed = (person: Pick<PersonGroup, "name">) =>
+  person.name === unnamedHolder;
+
+/** The depository that keeps the shares of an unnamed holder, as published. */
+export function roleDepository(role: Role) {
+  const name = role.raw?.depository_name;
+  return typeof name === "string" && name ? `Depozitārijs ${name}` : "";
+}
+
 /** Company-only mode: one neutral line where the natural persons would be. */
 function Withheld({ company }: { company: string }) {
   return (
-    <p className="empty-inline">
+    <p className={tab.empty}>
       Personu dati šajā versijā netiek publicēti.{" "}
       <a
         className="text-action"
@@ -112,6 +126,25 @@ function Withheld({ company }: { company: string }) {
   );
 }
 
+function Name({ person }: { person: PersonGroup }) {
+  if (isUnnamed(person))
+    return <>{roleLabel(person.roles[0])} (nosaukums nav publicēts)</>;
+  const href =
+    person.registration_number && /^\d{11}$/.test(person.registration_number)
+      ? `/company/${person.registration_number}`
+      : person.person_ref
+        ? `/person/${encodeURIComponent(person.person_ref)}`
+        : null;
+  return href ? (
+    <Link href={href}>
+      {person.name}
+      <ArrowUpRight size={13} aria-hidden="true" />
+    </Link>
+  ) : (
+    <>{person.name}</>
+  );
+}
+
 export default function People({
   groups,
   withheld = false,
@@ -122,61 +155,51 @@ export default function People({
   withheld?: boolean;
   company: string;
 }) {
-  const { shown, hasMore, loadMore } = useShownRows(groups || [], [groups]);
+  const { count, more } = useReveal(12, 50);
   if (!groups?.length)
     return withheld ? (
       <Withheld company={company} />
     ) : (
-      <p className="empty-inline">Šajā datu kopijā nav ierakstu.</p>
+      <p className={tab.empty}>Ierakstu nav.</p>
     );
   return (
     <>
-      <ScrollResults
-        label="Cilvēki un īpašnieki"
-        hasMore={hasMore}
-        onLoadMore={loadMore}
-      >
-        <ul className="people-overview">
-          {shown.map((person) => (
-            <li className="people-entry" key={person.id}>
-              <h3>
-                {person.registration_number &&
-                /^\d{11}$/.test(person.registration_number) ? (
-                  <Link href={`/company/${person.registration_number}`}>
-                    {person.name}
-                    <ArrowUpRight size={13} />
-                  </Link>
-                ) : person.person_ref ? (
-                  <Link
-                    href={`/person/${encodeURIComponent(person.person_ref)}`}
-                  >
-                    {person.name}
-                    <ArrowUpRight size={13} />
-                  </Link>
-                ) : (
-                  person.name
-                )}
+      <ul className={styles.people} aria-label="Cilvēki un īpašnieki">
+        {groups.slice(0, count).map((person) => {
+          const unnamed = isUnnamed(person);
+          return (
+            <li className={styles.person} key={person.id}>
+              <h3 className={styles.name}>
+                <Name person={person} />
               </h3>
-              <ul className="people-roles">
-                {person.roles.map((role, index) => (
-                  <li key={`${role.source_kind}:${role.id}:${index}`}>
-                    <span className="people-role-name">{roleLabel(role)}</span>
-                    <span className="people-role-detail">
-                      {roleDetails(role)}
-                    </span>
-                    <span
-                      className="people-role-date"
-                      title={roleDateTitle(role)}
-                    >
-                      {roleDate(role)}
-                    </span>
-                  </li>
-                ))}
+              <ul className={styles.roles}>
+                {person.roles.map((role, index) => {
+                  const detail = [
+                    roleDetails(role),
+                    unnamed && roleDepository(role),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ");
+                  return (
+                    <li key={`${role.source_kind}:${role.id}:${index}`}>
+                      {!unnamed && (
+                        <span className={styles.role}>{roleLabel(role)}</span>
+                      )}
+                      {detail && (
+                        <span className={styles.detail}>{detail}</span>
+                      )}
+                      <span className={styles.date} title={roleDateTitle(role)}>
+                        {roleDate(role)}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </li>
-          ))}
-        </ul>
-      </ScrollResults>
+          );
+        })}
+      </ul>
+      <More left={groups.length - count} onClick={more} />
       {withheld && <Withheld company={company} />}
     </>
   );

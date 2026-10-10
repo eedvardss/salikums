@@ -19,7 +19,7 @@ import { loadCompanySanctions } from "@/lib/company-sanctions-load";
 import { checkedLists, type CompanySanctions } from "@/lib/sanctions";
 import { periodLabel, signedNumber } from "@/lib/financial-highlights";
 import { statementName } from "@/lib/financial";
-import { date, number, plural, reportLabel } from "@/lib/format";
+import { date, number, reportLabel } from "@/lib/format";
 import highlights from "./financial-highlights.module.css";
 import styles from "./risk-indicator.module.css";
 
@@ -221,7 +221,8 @@ export default function RiskIndicator({
                     Altman Z″ (1995) izstrādāts ASV uzņēmumu datiem. Latvijas
                     uzņēmumiem Salikums to vēl nav validējis, tāpēc rādītājs var
                     neatbilst faktiskajam maksātspējas riskam. Tas ir
-                    statistisks rādītājs, nevis kredītreitings vai ieteikums.
+                    statistisks rādītājs, nevis kredītreitings vai ieteikums, un
+                    tas ir aprēķināts no viena gada pārskata.
                   </p>
                   <ul
                     className={highlights.sources}
@@ -251,10 +252,6 @@ export default function RiskIndicator({
               </details>
             </li>
           </ul>
-          <p className={highlights.gaps}>
-            Statistisks rādītājs no viena gada pārskata, nevis kredītreitings.
-            Latvijas uzņēmumiem nav validēts.
-          </p>
         </section>
       )}
       {signals.length > 0 && (
@@ -264,9 +261,6 @@ export default function RiskIndicator({
         >
           <div className={highlights.heading}>
             <h2 id="signals-title">Signāli · {number(signals.length)}</h2>
-            <span>
-              oficiālo avotu {plural(signals.length, "ieraksts", "ieraksti")}
-            </span>
           </div>
           <ul className={highlights.list}>
             {signals.map((signal) => (
@@ -294,10 +288,16 @@ export default function RiskIndicator({
               </li>
             ))}
           </ul>
-          <p className={highlights.gaps}>
-            Skaits parāda avotus, kuros ir ieraksti; tas nav vērtējums. Ierakstu
-            neesamība nav apliecinājums risku neesamībai.
-          </p>
+          <details className={highlights.rest}>
+            <summary>
+              Kā aprēķināts
+              <ChevronDown size={12} aria-hidden="true" />
+            </summary>
+            <p>
+              Skaits parāda avotus, kuros ir ieraksti; tas nav vērtējums.
+              Ierakstu neesamība nav apliecinājums risku neesamībai.
+            </p>
+          </details>
         </section>
       )}
     </>

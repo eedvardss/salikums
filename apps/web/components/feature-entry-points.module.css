@@ -17,23 +17,6 @@
   text-decoration: underline;
   text-underline-offset: 4px;
 }
-.sectionIntro {
-  margin-bottom: 16px;
-}
-.sectionIntro h1 {
-  font-size: 30px;
-  letter-spacing: -0.7px;
-}
-.sectionIntro h2 {
-  font-size: 20px;
-  letter-spacing: -0.4px;
-}
-.sectionIntro p {
-  margin: 6px 0 0;
-  color: var(--secondary);
-  font-size: 13px;
-  line-height: 1.5;
-}
 @media (max-width: 600px) {
   .companyLinks {
     gap: 0 16px;
@@ -41,8 +24,5 @@
   .companyLinks a {
     font-size: 12px;
     min-height: 36px;
-  }
-  .sectionIntro h1 {
-    font-size: 26px;
   }
 }

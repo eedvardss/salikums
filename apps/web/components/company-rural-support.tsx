@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number, plural } from "@/lib/format";
+import { date, money, number } from "@/lib/format";
+import { AboutData, Empty, Stats, Status, TabTitle } from "./company-tab-ui";
 import {
   fundGroups,
   periodBars,
@@ -70,46 +71,35 @@ export default function CompanyRuralSupport({ company }: { company: string }) {
   const sources = data?.sources.filter((s) => s.row_count) ?? [];
   return (
     <section className={styles.support} aria-labelledby="rural-support-title">
-      <div className="section-title">
-        <h2 id="rural-support-title">Lauku atbalsts</h2>
-        {data?.available && data.total > 0 && (
-          <span>
-            {number(data.total)} {plural(data.total, "ieraksts", "ieraksti")}
-          </span>
-        )}
-      </div>
+      <TabTitle id="rural-support-title">Lauku atbalsts</TabTitle>
       {error && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button
-            className="text-action"
-            onClick={() => setAttempt((n) => n + 1)}
-          >
-            Mēģināt vēlreiz
-          </button>
-        </p>
+        <Status error={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
-      {!data && !error && (
-        <p role="status" className="empty-inline">
-          Ielādējam lauku atbalsta datus…
-        </p>
-      )}
+      {!data && !error && <Status loading="Ielādējam lauku atbalsta datus…" />}
       {data && !data.available && (
-        <p className="empty-inline">Lauku atbalsta dati vēl nav importēti.</p>
+        <Empty>Lauku atbalsta dati vēl nav importēti.</Empty>
       )}
       {data?.available && data.total === 0 && (
-        <p className="empty-inline">
-          LAD publicētajos atbalsta saņēmēju sarakstos šim uzņēmumam ierakstu
-          nav.
-        </p>
+        <Empty>Nav lauku atbalsta ierakstu.</Empty>
       )}
       {data?.available && data.total > 0 && (
         <>
-          <p className={styles.intro}>
-            Lauksaimniecības un zivsaimniecības atbalsts, ko LAD publicējis
-            saņēmējam ar šī uzņēmuma nosaukumu un pašvaldību. Tas ir atsevišķs
-            no ES fondu projektiem un iepirkumiem.
-          </p>
+          <Stats
+            items={[
+              { label: "Ieraksti", value: number(data.total) },
+              funds.length > 0 && {
+                label: "Izmaksātais atbalsts",
+                value: money(
+                  Math.round(funds.reduce((s, g) => s + g.total, 0)),
+                ),
+              },
+              projects.length > 0 && {
+                label: "Zivsaimniecības projekti",
+                value: number(data.fisheries.count),
+                hint: money(Math.round(data.fisheries.public_funding ?? 0)),
+              },
+            ]}
+          />
           {bars.length > 0 && (
             <div className={styles.block}>
               <h3>Izmaksātais atbalsts pa periodiem</h3>
@@ -178,18 +168,7 @@ export default function CompanyRuralSupport({ company }: { company: string }) {
           )}
           {projects.length > 0 && (
             <div className={styles.block}>
-              <h3>
-                Zivsaimniecība · apstiprinātie projekti
-                <span className={styles.count}>
-                  {number(data.fisheries.count)}{" "}
-                  {plural(data.fisheries.count, "projekts", "projekti")} ·{" "}
-                  {money(Math.round(data.fisheries.public_funding ?? 0))}
-                </span>
-              </h3>
-              <p className={styles.note}>
-                Apstiprināto projektu publiskais finansējums, nevis izmaksātā
-                summa.
-              </p>
+              <h3>Zivsaimniecība · apstiprinātie projekti</h3>
               <ul className={styles.projects}>
                 {(allProjects
                   ? projects
@@ -210,12 +189,22 @@ export default function CompanyRuralSupport({ company }: { company: string }) {
               )}
             </div>
           )}
-          <details className="registry-source">
-            <summary>Par datiem</summary>
+          <AboutData>
+            <p>
+              Lauksaimniecības un zivsaimniecības atbalsts, ko LAD publicējis
+              saņēmējam ar šī uzņēmuma nosaukumu un pašvaldību. Tas ir atsevišķs
+              no ES fondu projektiem un iepirkumiem.
+            </p>
+            {projects.length > 0 && (
+              <p>
+                Zivsaimniecības projektiem rādīts apstiprināto projektu
+                publiskais finansējums, nevis izmaksātā summa.
+              </p>
+            )}
             {data.notes.map((note) => (
               <p key={note}>{note}</p>
             ))}
-            <ul className={styles.sources}>
+            <ul>
               {sources.map((source) => (
                 <li key={source.key}>
                   <a href={source.dataset_url} target="_blank" rel="noreferrer">
@@ -235,7 +224,7 @@ export default function CompanyRuralSupport({ company }: { company: string }) {
                 <ArrowUpRight size={11} aria-hidden="true" />
               </a>
             </p>
-          </details>
+          </AboutData>
         </>
       )}
     </section>

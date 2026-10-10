@@ -249,9 +249,13 @@ export default function FinancialHighlights({
         </p>
       )}
       {unavailable.length > 0 && (
-        <p className={styles.gaps}>
-          Nav pietiekamu datu: {unavailable.join("; ")}.
-        </p>
+        <details className={styles.rest}>
+          <summary>
+            Nav aprēķināts
+            <ChevronDown size={12} aria-hidden="true" />
+          </summary>
+          <p>Nav pietiekamu datu: {unavailable.join("; ")}.</p>
+        </details>
       )}
     </section>
   );

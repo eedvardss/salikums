@@ -1,8 +1,8 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, ChevronDown, Info } from "lucide-react";
+import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { date, number, plural } from "@/lib/format";
 import {
   categoryLabels,
@@ -13,14 +13,16 @@ import {
   partyHref,
   bundleTitle,
   sharedDateLabel,
+  shortDay,
   sourceLabels,
   timelineRows,
-  yearCaption,
+  unnamedParty,
   type ChronologyCategory,
   type ChronologyEvent,
   type ChronologyPage,
 } from "@/lib/chronology";
 import { usePagedResults } from "./use-paged-results";
+import { AboutData, More, Status, TabTitle, tab } from "./company-tab-ui";
 import styles from "./chronology.module.css";
 
 const coverageNote =
@@ -71,12 +73,12 @@ function Party({ event }: { event: ChronologyEvent }) {
   );
 }
 
-function When({ day, label }: { day: string; label: string | null }) {
+function When({ day }: { day: string }) {
   return (
-    <span className={styles.when}>
-      <time dateTime={day}>{date(day)}</time>
-      {label && <small>{label}</small>}
-    </span>
+    <time className={styles.when} dateTime={day} title={date(day)}>
+      {shortDay(day)}
+      <span className="sr-only">{day.slice(0, 4)}</span>
+    </time>
   );
 }
 
@@ -84,13 +86,17 @@ function Event({ event }: { event: ChronologyEvent }) {
   const subject = eventSubject(event);
   const role = eventRole(event);
   const facts = eventFacts(event);
+  const unnamed = event.party?.name === unnamedParty;
   return (
     <li className={styles.event} data-category={event.category}>
-      <When day={event.date} label={event.date_label} />
+      <When day={event.date} />
+      <i className={styles.dot} aria-hidden="true" />
       <div className={styles.what}>
         <p className={styles.headline}>
           <span className={styles.label}>{event.label}</span>
-          {event.party ? (
+          {unnamed ? (
+            <span className={styles.role}> (nosaukums nav publicēts)</span>
+          ) : event.party ? (
             <>
               {": "}
               <Party event={event} />
@@ -112,6 +118,7 @@ function Event({ event }: { event: ChronologyEvent }) {
           <p className={styles.facts}>{facts.join(" · ")}</p>
         )}
       </div>
+      <span className={styles.kind}>{event.date_label}</span>
     </li>
   );
 }
@@ -120,7 +127,8 @@ function Event({ event }: { event: ChronologyEvent }) {
 function Bundle({ events }: { events: ChronologyEvent[] }) {
   return (
     <li className={styles.event} data-category={events[0].category}>
-      <When day={events[0].date} label={sharedDateLabel(events)} />
+      <When day={events[0].date} />
+      <i className={styles.dot} aria-hidden="true" />
       <div className={styles.what}>
         <p className={styles.headline}>
           <span className={styles.label}>{bundleTitle(events)}</span>
@@ -150,6 +158,7 @@ function Bundle({ events }: { events: ChronologyEvent[] }) {
           </ul>
         </details>
       </div>
+      <span className={styles.kind}>{sharedDateLabel(events)}</span>
     </li>
   );
 }
@@ -178,17 +187,21 @@ export default function Chronology({
     nextPageErrorMessage: "Neizdevās ielādēt vecākus notikumus.",
   });
   const { data, busy, error, hasMore, loadMore } = paged;
-  const groups = useMemo(() => groupByYear(data?.items || []), [data]);
-  const yearTotals = useMemo(
-    () => new Map((data?.years || []).map((y) => [y.year, y.count])),
-    [data],
-  );
+  const [only, setOnly] = useState<ChronologyCategory | null>(null);
+  const items = data?.items;
   const categories = useMemo(
     () =>
       (Object.keys(categoryLabels) as ChronologyCategory[]).filter((key) =>
-        data?.items.some((item) => item.category === key),
+        items?.some((item) => item.category === key),
       ),
-    [data],
+    [items],
+  );
+  const groups = useMemo(
+    () =>
+      groupByYear(
+        (items || []).filter((item) => !only || item.category === only),
+      ),
+    [items, only],
   );
   const remaining = data ? data.total - data.items.length : 0;
   return (
@@ -198,58 +211,38 @@ export default function Chronology({
       aria-label={showTitle ? undefined : "Hronoloģija"}
       aria-busy={busy}
     >
-      <div className={styles.heading}>
-        {showTitle && <h2 id={`${subject}-chronology-title`}>Hronoloģija</h2>}
-        {data && (
-          <span>
-            {number(data.total)} {plural(data.total, "notikums", "notikumi")}
-            {" · "}UR datu kopija {date(data.snapshot_at)}
-          </span>
-        )}
-      </div>
-      <p className={styles.note}>
-        <Info size={13} aria-hidden="true" />
-        {coverageNote}
-      </p>
-      {busy && !data && (
-        <p role="status" className="empty-inline">
-          Ielādējam hronoloģiju…
-        </p>
+      {showTitle && (
+        <TabTitle id={`${subject}-chronology-title`}>Hronoloģija</TabTitle>
       )}
-      {error && !data && (
-        <p role="alert" className="empty-inline">
-          {error}{" "}
-          <button type="button" className="text-button" onClick={loadMore}>
-            Mēģināt vēlreiz
-          </button>
-        </p>
-      )}
+      {busy && !data && <Status loading="Ielādējam hronoloģiju…" />}
+      {error && !data && <Status error={error} onRetry={loadMore} />}
       {data && data.total === 0 && (
-        <p className="empty-inline">
+        <p className={tab.empty}>
           {subject === "person"
-            ? "Šīs personas lomām UR datu kopijā nav publicētu datumu."
-            : "Šim uzņēmumam UR datu kopijā nav notikumu ar datumu."}
+            ? "Nav lomu ar datumu."
+            : "Nav notikumu ar datumu."}
         </p>
       )}
       {categories.length > 1 && (
-        <ul className={styles.legend} aria-label="Notikumu veidi">
+        <div className={styles.legend} role="group" aria-label="Notikumu veidi">
           {categories.map((key) => (
-            <li key={key} data-category={key}>
+            <button
+              key={key}
+              type="button"
+              data-category={key}
+              aria-pressed={only === key}
+              onClick={() => setOnly(only === key ? null : key)}
+            >
               {categoryLabels[key]}
-            </li>
+            </button>
           ))}
-        </ul>
+        </div>
       )}
       {groups.length > 0 && (
         <ol className={styles.years}>
           {groups.map((group) => (
             <li key={group.year} className={styles.year}>
-              <h3>
-                {group.year}
-                <small>
-                  {yearCaption(group.items.length, yearTotals.get(group.year))}
-                </small>
-              </h3>
+              <h3>{group.year}</h3>
               <ol className={styles.events}>
                 {timelineRows(group.items).map((row) =>
                   row.kind === "bundle" ? (
@@ -263,85 +256,70 @@ export default function Chronology({
           ))}
         </ol>
       )}
+      {only && groups.length === 0 && data && data.total > 0 && (
+        <p className={tab.empty}>Ielādētajos notikumos šāda veida nav.</p>
+      )}
       {data && (hasMore || (error && data)) && (
         <div className={styles.more}>
           {error && (
-            <p role="alert" className="empty-inline">
+            <p role="alert" className={tab.empty}>
               {error}
             </p>
           )}
-          <button
-            type="button"
-            className="button small"
+          <More
+            left={remaining}
             onClick={loadMore}
-            aria-busy={busy}
-          >
-            {busy ? (
-              "Ielādē…"
-            ) : (
-              <>
-                {error ? "Mēģināt vēlreiz" : "Rādīt vairāk"}
-                {!error && remaining > 0 && (
-                  <small>
-                    {" "}
-                    · vēl {number(remaining)}{" "}
-                    {plural(remaining, "notikums", "notikumi")}
-                  </small>
-                )}
-                <ChevronDown size={13} aria-hidden="true" />
-              </>
-            )}
-          </button>
+            busy={busy}
+            label={error ? "Mēģināt vēlreiz" : undefined}
+          />
         </div>
       )}
-      {paged.capped && (
-        <p className="source-note">
-          Vecākie notikumi pārsniedz lappušu ierobežojumu; tie redzami avota
-          datnēs.
-        </p>
-      )}
       {data && (
-        <details className={styles.about}>
-          <summary>
-            <Info size={13} aria-hidden="true" />
-            Par hronoloģijas datiem
-          </summary>
-          <ul>
-            {data.notes
-              .filter((note) => note !== coverageNote)
-              .map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            {data.undated_count > 0 && (
-              <li>
-                {number(data.undated_count)}{" "}
-                {plural(
-                  data.undated_count,
-                  "avota ierakstam",
-                  "avota ierakstiem",
-                )}{" "}
-                nav izmantojama datuma, tāpēc{" "}
-                {data.undated_count === 1
-                  ? "tas nav parādīts"
-                  : "tie nav parādīti"}
-                .
-              </li>
-            )}
-          </ul>
+        <AboutData>
+          <p>{coverageNote}</p>
+          <p>
+            {number(data.total)} {plural(data.total, "notikums", "notikumi")} ·
+            UR datu kopija {date(data.snapshot_at)}
+          </p>
+          {data.notes
+            .filter((note) => note !== coverageNote)
+            .map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+          {data.undated_count > 0 && (
+            <p>
+              {number(data.undated_count)}{" "}
+              {plural(
+                data.undated_count,
+                "avota ierakstam",
+                "avota ierakstiem",
+              )}{" "}
+              nav izmantojama datuma, tāpēc{" "}
+              {data.undated_count === 1
+                ? "tas nav parādīts"
+                : "tie nav parādīti"}
+              .
+            </p>
+          )}
+          {paged.capped && (
+            <p>
+              Vecākie notikumi pārsniedz lappušu ierobežojumu; tie redzami avota
+              datnēs.
+            </p>
+          )}
           {data.sources.length > 0 && (
-            <ul className={styles.sources}>
+            <ul>
               {data.sources.map((source) => (
                 <li key={source.name}>
                   <a href={source.url} target="_blank" rel="noreferrer">
                     {sourceLabels[source.name] || source.name}
-                    <ArrowUpRight size={11} aria-hidden="true" />
-                  </a>
-                  <span>{date(source.observed_at)}</span>
+                  </a>{" "}
+                  · {date(source.observed_at)}
                 </li>
               ))}
             </ul>
           )}
-        </details>
+        </AboutData>
       )}
     </section>
   );
