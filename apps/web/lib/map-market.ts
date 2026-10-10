@@ -21,6 +21,8 @@ export type MarketContext = {
     areaM2: number;
     priceM2: number;
     distanceM: number;
+    /** The sale's property point, when the source gives one. */
+    point: { lng: number; lat: number } | null;
   }[];
   source: { url: string; modifiedAt: string | null };
   excluded: {
@@ -99,6 +101,10 @@ export function parseMarketContext(
         areaM2: num(row.areaM2),
         priceM2: num(row.priceM2),
         distanceM: num(row.distanceM),
+        point:
+          Number.isFinite(row.lng) && Number.isFinite(row.lat)
+            ? { lng: row.lng as number, lat: row.lat as number }
+            : null,
       };
     }),
     source: {

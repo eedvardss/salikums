@@ -170,7 +170,7 @@ export function PropertyDealList({
       <p className={ui.status}>
         Nav reģistrētu pirkuma darījumu{" "}
         {kind === "building" ? "šajā ēkā" : "ar šo zemi"}
-        {period?.from ? ` kopš ${formatDate(period.from)}` : ""}.
+        {period?.from ? ` kopš ${formatDate(period.from)}` : "."}
       </p>
     );
   return (

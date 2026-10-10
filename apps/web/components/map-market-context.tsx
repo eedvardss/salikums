@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { shortAddress, showHoverPoint } from "@/lib/map-hover-point";
 import { MapInfoItem } from "./map-info";
 import {
   parseMarketContext,
@@ -82,6 +83,8 @@ export function useMarketContext(query: MarketQuery | null) {
 
 /** The nearby sales behind a disclosure, newest first. */
 export function MarketSales({ data }: { data: MarketContext }) {
+  // A row unmounting while hovered must not leave its marker behind.
+  useEffect(() => () => showHoverPoint(null), []);
   if (!data.items.length) return null;
   return (
     <Disclosure
@@ -91,9 +94,17 @@ export function MarketSales({ data }: { data: MarketContext }) {
     >
       <ul className={styles.deals}>
         {data.items.map((sale) => (
-          <li className={styles.deal} key={sale.id}>
-            <span className={styles.what}>
-              {sale.address || sale.reference}
+          <li
+            className={styles.deal}
+            key={sale.id}
+            tabIndex={sale.point ? 0 : undefined}
+            onPointerEnter={() => sale.point && showHoverPoint(sale.point)}
+            onPointerLeave={() => showHoverPoint(null)}
+            onFocus={() => sale.point && showHoverPoint(sale.point)}
+            onBlur={() => showHoverPoint(null)}
+          >
+            <span className={styles.what} title={sale.address || undefined}>
+              {sale.address ? shortAddress(sale.address) : sale.reference}
             </span>
             <strong className={styles.amount}>
               {money.format(sale.amount)}

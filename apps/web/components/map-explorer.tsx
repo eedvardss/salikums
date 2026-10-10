@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { onHoverPoint } from "@/lib/map-hover-point";
 import dynamic from "next/dynamic";
 import * as maplibregl from "maplibre-gl";
 import type {
@@ -548,6 +549,22 @@ export default function MapExplorer() {
       marker.remove();
     };
   }, [map, place]);
+
+  // The sidebar marks a hovered row's place (a nearby sale) with a light ring.
+  useEffect(() => {
+    if (!map) return;
+    const element = document.createElement("div");
+    element.className = "map-hover-point";
+    const marker = new maplibregl.Marker({ element });
+    const stop = onHoverPoint((point) => {
+      if (point) marker.setLngLat([point.lng, point.lat]).addTo(map);
+      else marker.remove();
+    });
+    return () => {
+      stop();
+      marker.remove();
+    };
+  }, [map]);
 
   useEffect(() => {
     map?.getSource<GeoJSONSource>("selected-object")?.setData({

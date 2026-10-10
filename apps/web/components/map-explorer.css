@@ -538,3 +538,14 @@ body:has(.map-page) .site-content {
 :root[data-theme="balts"] .map-page .map-layer-heading {
   margin-inline: 10px;
 }
+
+/* A hovered sidebar row's place: a light ring, quieter than the selection pins. */
+.map-hover-point {
+  width: 18px;
+  height: 18px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: #186952;
+  box-shadow: 0 1px 4px #00000040;
+  pointer-events: none;
+}
