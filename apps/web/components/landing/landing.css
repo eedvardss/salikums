@@ -393,9 +393,6 @@ body:has(.landing-design-prototype) .site-content {
   gap: 4px 16px;
   font-size: 13px;
 }
-.fl-saved-link {
-  margin-left: auto;
-}
 /* Overlay scrollbar (see OverlayScrollFrame): the list keeps its full width. */
 .fl-scroll-frame {
   position: relative;

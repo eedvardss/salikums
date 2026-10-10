@@ -68,7 +68,6 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         paragraphs: [
           "Lai atbildētu uz pieprasījumu, serveris apstrādā savienojuma un pieprasījuma datus. Tehniskos žurnālos var būt IP adrese, pieprasītā adrese, pieprasījuma laiks un atbildes kods. Meklēšanas teksts var būt daļa no pieprasījuma adreses. Neievadiet meklētājā privātus identifikatorus vai sensitīvu informāciju.",
           "Nesen skatīto uzņēmumu sarakstu veido un glabā tikai jūsu pārlūks šajā ierīcē. Tas netiek nosūtīts mūsu serverim, nav sasaistīts ar kontu un netiek sinhronizēts starp ierīcēm. Personu profilu apmeklējumi sarakstā netiek ierakstīti. Sarakstu var notīrīt vai izslēgt; sīkāk tas aprakstīts sīkdatņu lapā.",
-          "Arī jūsu saglabātos uzņēmumu sarakstus un piezīmes glabā tikai jūsu pārlūks šajā ierīcē; tie netiek nosūtīti mūsu serverim un nav sasaistīti ar kontu. Lai parādītu sarakstu ar pašreizējiem datiem, serveris saņem tikai tajā iekļauto uzņēmumu reģistrācijas numurus, tāpat kā citu pieprasījumu gadījumā. Sarakstus var dzēst sīkdatņu lapā.",
           "Sazinoties ar mums, jūs sniedzat atbildes adresi, pieprasījuma saturu un paša pievienotos materiālus. Sūtiet tikai konkrētā jautājuma izskatīšanai vajadzīgo informāciju; personas apliecinoša dokumenta kopija nav parasta prasība kļūdas paziņošanai.",
         ],
         links: [{ label: "Sīkdatnes un pārlūka glabātuve", href: "/cookies" }],
@@ -201,7 +200,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         id: "current",
         title: "Pašreizējā versija",
         paragraphs: [
-          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt, kā arī jūsu pašu saglabātajiem uzņēmumu sarakstiem un piezīmēm (sīkāk zemāk). Ja agrākā versijā šajā pārlūkā izvēlēts klasiskais noformējums, lapa nolasa šo atzīmi (atlas-theme), lai to parādītu; jaunas noformējuma izvēles netiek saglabātas. sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.",
+          "Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt (sīkāk zemāk). Ja agrākā versijā šajā pārlūkā izvēlēts klasiskais noformējums, lapa nolasa šo atzīmi (atlas-theme), lai to parādītu; jaunas noformējuma izvēles netiek saglabātas. sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.",
           "Meklēšanas filtri var būt norādīti lapas adresē. Sadaļu, grafiku un izvēļņu stāvoklis tiek uzturēts atvērtās lapas darbībai. Pārlūka parastā satura kešatmiņa un pārlūkošanas vēsture nav reklāmas sīkdatnes.",
           "Servera tehniskie pieprasījumu dati ir atsevišķa datu apstrāde. Informācija par to ir privātuma politikā.",
         ],
@@ -214,16 +213,6 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
           "Atverot uzņēmuma profilu, pārlūks savā localStorage saglabā uzņēmuma reģistrācijas numuru, nosaukumu un apskates laiku, ne vairāk kā 10 pēdējiem uzņēmumiem. Sarakstu redzat sākumlapā un ātrās meklēšanas logā. Personu profilu apmeklējumi netiek ierakstīti.",
           "Saraksts netiek nosūtīts mūsu serverim, netiek izmantots analītikai vai reklāmai un nav pieejams citās ierīcēs. Tas glabājas, līdz to notīrāt, izslēdzat vai pārlūkā dzēšat šīs vietnes datus; privātās pārlūkošanas logā pārlūks to parasti dzēš, aizverot logu. Izslēdzot vēsturi, saraksts tiek dzēsts, jauni ieraksti netiek veidoti un localStorage paliek tikai atzīme par šo izvēli.",
         ],
-      },
-      {
-        id: "saved-lists",
-        title: "Saglabātie uzņēmumi",
-        paragraphs: [
-          "Ja saglabājat uzņēmumu sarakstā (uzņēmuma profilā, uzņēmumu atlasē, uzņēmumu pārbaudē vai importējot saraksta failu), pārlūks savā localStorage glabā saraksta nosaukumu un izveides laiku, kā arī katram uzņēmumam reģistrācijas numuru, nosaukumu saglabāšanas brīdī, pievienošanas laiku un jūsu piezīmi, ja tādu pievienojat: līdz 20 sarakstiem, katrā līdz 50 uzņēmumiem. Saraksti tiek veidoti tikai pēc jūsu darbības.",
-          "Saraksti un piezīmes netiek nosūtīti mūsu serverim, netiek izmantoti analītikai vai reklāmai, nav sasaistīti ar kontu un nav pieejami citās ierīcēs. Atverot sarakstu, serverim tiek nosūtīti tikai uzņēmumu reģistrācijas numuri, lai ielādētu to pašreizējos datus; saraksta nosaukums un piezīmes netiek sūtīti. Kopīgošanas saites netiek veidotas: lapas adresē ir tikai nejaušs saraksta identifikators, kas darbojas tikai šajā pārlūkā, nevis nosaukums, uzņēmumi vai piezīmes. Kopīgot var lejupielādētu failu, un piezīmes tajā tiek iekļautas tikai tad, ja to izvēlaties.",
-          "Saraksti glabājas, līdz tos dzēšat lapā Saglabātie uzņēmumi, šeit vai pārlūkā dzēšat šīs vietnes datus; privātās pārlūkošanas logā pārlūks tos parasti dzēš, aizverot logu. Notīrot nesen skatīto uzņēmumu vēsturi, saglabātie saraksti netiek dzēsti.",
-        ],
-        links: [{ label: "Saglabātie uzņēmumi", href: "/saved" }],
       },
       {
         id: "third-parties",

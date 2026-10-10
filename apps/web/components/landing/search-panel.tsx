@@ -335,12 +335,9 @@ const RECENT_COLLAPSED = 5;
 export function RecentBody({
   items,
   onClear,
-  savedLists = 0,
 }: {
   items: RecentCompany[];
   onClear: () => void;
-  /** Saved lists in this browser; links to /saved when there are any. */
-  savedLists?: number;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [hovered, setHovered] = useState(-1);
@@ -386,23 +383,16 @@ export function RecentBody({
           })}
         </ul>
       </SlidingHighlight>
-      {(items.length > RECENT_COLLAPSED || savedLists > 0) && (
+      {items.length > RECENT_COLLAPSED && (
         <div className="fl-recent-foot">
-          {items.length > RECENT_COLLAPSED && (
-            <button
-              type="button"
-              className="fl-link"
-              aria-expanded={expanded}
-              onClick={() => setExpanded(!expanded)}
-            >
-              {expanded ? "Rādīt mazāk" : `Rādīt visus (${items.length})`}
-            </button>
-          )}
-          {savedLists > 0 && (
-            <Link href="/saved" className="fl-link fl-saved-link">
-              Saglabātie saraksti ({savedLists})
-            </Link>
-          )}
+          <button
+            type="button"
+            className="fl-link"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Rādīt mazāk" : `Rādīt visus (${items.length})`}
+          </button>
         </div>
       )}
     </section>
