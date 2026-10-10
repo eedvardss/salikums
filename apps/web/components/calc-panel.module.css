@@ -36,11 +36,14 @@
 }
 .inputs {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   margin: 0;
 }
+/* Rows share the list's columns, so periods and amounts line up down the panel. */
 .inputs > div {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: baseline;
   gap: 2px 18px;
   padding: 7px 0;
@@ -66,6 +69,7 @@
 .period {
   color: #6c685f;
   font-size: 12px;
+  text-align: right;
 }
 .amount {
   min-width: 7ch;
@@ -127,7 +131,7 @@
     margin-left: 0;
     padding: 12px 14px;
   }
-  .inputs > div {
+  .inputs {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .inputs .period {
