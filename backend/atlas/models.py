@@ -232,6 +232,8 @@ class CompanyOverview(BaseModel):
     funding_count: int | None = None
     # PTAC and future register records under this exact number; None: not imported.
     licence_count: int | None = None
+    # Trademarks and designs linked to this company; None: registers not imported.
+    ip_rights_count: int | None = None
     # Official register facts (VID, PTAC, IUB, UR lists) under this exact number.
     register_facts: dict | None = None
     # True when official sanctions lists are imported (see /companies/{id}/sanctions).

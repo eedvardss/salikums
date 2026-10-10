@@ -65,6 +65,23 @@ export default async function SourcesPage() {
           personu ieraksti netiek glabāti. Ieraksts nozīmē tikai to, ka iestāde
           to publicējusi; tas nav mūsu vērtējums.
         </p>
+        <h2>Preču zīmes un dizainparaugi</h2>
+        <p>
+          Uzņēmuma lapā rādām Latvijas Republikas Patentu valdes{" "}
+          <a href="https://data.gov.lv/dati/dataset/lrpv_dati">
+            preču zīmju un dizainparaugu reģistra
+          </a>{" "}
+          atvērtos datus (
+          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>;
+          atjaunojas reizi nedēļā). Glabājam tikai ierakstus, kuru īpašnieks ir juridiska persona
+          Latvijā; fizisku personu īpašnieki, pārstāvji un autori netiek
+          glabāti. Īpašnieka reģistrācijas numurs datos nav norādīts, tāpēc
+          ieraksts sasaistīts ar uzņēmumu tikai pēc precīza nosaukuma (arī
+          agrākā) un juridiskās formas, ja tā atbilst vienam uzņēmumam; pārējie
+          netiek sasaistīti. Patentu reģistrā īpašnieku nav, tāpēc patentus
+          nerādām. Preču zīmju attēlus Patentu valde atvērtajos datos nepublicē.
+          CC0 neietekmē preču zīmju tiesības.
+        </p>
         <h2>Sankciju saraksti</h2>
         <p>
           Uzņēmumu un to personas salīdzinām ar oficiālajiem sarakstiem:{" "}

@@ -16,6 +16,7 @@ from . import (
     discovery_export,
     funding,
     insights_api,
+    ip_rights,
     licences,
     log_privacy,
     map_api,
@@ -320,6 +321,20 @@ def company_licences(registration_number: str):
     if not re.fullmatch(r"\d{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return licences.company_licences(registration_number)
+
+
+@app.get("/api/v1/companies/{registration_number}/trademarks")
+def company_trademarks(
+    registration_number: str,
+    kind: Annotated[Literal["trademark", "design"] | None, Query()] = None,
+    status: Annotated[Literal["active", "pending", "ended"] | None, Query()] = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0, le=10000)] = 0,
+):
+    """Trademarks and designs of the Latvian Patent Office linked to this exact company."""
+    if not re.fullmatch(r"\d{9}|\d{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return ip_rights.company_rights(registration_number, kind, status, limit, offset)
 
 
 @app.get("/api/v1/companies/{registration_number}/records")

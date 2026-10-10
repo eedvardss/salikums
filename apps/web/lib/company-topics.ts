@@ -49,6 +49,7 @@ export function companyTopics(data: Profile): [string, string][] {
       ? [["records", "Lēmumi un statusi"]]
       : []),
     ...(data.licence_count ? [["licences", "Licences"]] : []),
+    ...(data.ip_rights_count ? [["trademarks", "Preču zīmes"]] : []),
     ...(data.sanctions_lists ? [["sanctions", "Sankcijas"]] : []),
     ...(registrySections(data).length ? [["registry", "Reģistrs"]] : []),
   ] as [string, string][];
