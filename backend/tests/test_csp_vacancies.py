@@ -224,6 +224,21 @@ def test_client_retries_rate_limits_and_server_errors_then_reads_rows():
     assert sent[-1]['method'] == 'tools/call' and sent[-1]['params']['name'] == 'execute_sql'
 
 
+def test_requests_are_spaced_at_least_the_minimum_interval_apart():
+    clock = {'now': 1000.0}
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        clock['now'] += seconds
+
+    limiter = csp.RateLimiter(limit=90, min_interval=10, clock=lambda: clock['now'], sleep=sleep)
+    for _ in range(3):
+        limiter.wait()
+    assert slept == [10, 10]
+    assert csp.HumanCapitalClient().limiter.min_interval == csp.MIN_INTERVAL >= 10
+
+
 def test_a_rate_limit_without_retry_after_waits_out_the_whole_window():
     clock = {'now': 0.0}
 

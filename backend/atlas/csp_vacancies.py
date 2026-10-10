@@ -52,8 +52,9 @@ LINK_METHODS = (1, 2)
 
 WINDOW = 15 * 60
 REQUEST_BUDGET = 90  # of the 100 requests per window the server allows, as headroom for other callers
+MIN_INTERVAL = 10  # seconds between two requests: a gentle pace, well under the limit even for a first pull
 PAGE_SIZE = 1000
-OVERLAP_DAYS = 3
+OVERLAP_DAYS = 1
 MAX_ATTEMPTS = 6
 EARLIEST = date(2000, 1, 1)
 
@@ -124,7 +125,7 @@ class CspError(RuntimeError):
 
 
 class RateLimiter:
-    """At most ``limit`` requests per sliding ``window``; the log survives restarts of the importer."""
+    """At most ``limit`` requests per sliding ``window`` and ``min_interval`` seconds apart; the log survives restarts."""
 
     def __init__(
         self,
@@ -133,8 +134,9 @@ class RateLimiter:
         path=None,
         clock=time.time,
         sleep=time.sleep,
+        min_interval=0,
     ):
-        self.limit, self.window, self.path = limit, window, path
+        self.limit, self.window, self.path, self.min_interval = limit, window, path, min_interval
         self.clock, self.sleep = clock, sleep
         self.sent = []
 
@@ -159,6 +161,9 @@ class RateLimiter:
             if len(self.sent) < self.limit:
                 break
             self.sleep(max(self.sent[0] + self.window - now, 0) + 1)
+        pause = (self.sent[-1] + self.min_interval - self.clock()) if self.sent else 0
+        if pause > 0:
+            self.sleep(pause)
         self.sent.append(self.clock())
         self._save()
 
@@ -174,7 +179,7 @@ class HumanCapitalClient:
     """Minimal MCP JSON-RPC client over Streamable HTTP: initialize, tools/call execute_sql."""
 
     def __init__(self, limiter=None, opener=urlopen, sleep=time.sleep, endpoint=ENDPOINT):
-        self.limiter = limiter or RateLimiter(path=RUNTIME_DIR / 'requests.json')
+        self.limiter = limiter or RateLimiter(path=RUNTIME_DIR / 'requests.json', min_interval=MIN_INTERVAL)
         self.opener, self.sleep, self.endpoint = opener, sleep, endpoint
         self.session = None
         self.counter = 0
@@ -666,7 +671,7 @@ def finish(conn, *, mode, as_of, requests, pulled, stored, diagnostics, acquired
 def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None, progress=None, schema='public'):
     """Pull the next stretch of vacancies. Resumable: a first pull walks CSP ids upwards and stores its cursor.
 
-    After the first complete pull a run only fetches vacancies seen in the last ``OVERLAP_DAYS`` days.
+    After the first complete pull a run only fetches vacancies first or last seen since the previous run (one day back).
     ``max_requests`` stops cleanly after that many requests (the next run continues).
     """
     from . import vacancies  # creates the NVA tables beside the CSP ones, so that either import suffices
