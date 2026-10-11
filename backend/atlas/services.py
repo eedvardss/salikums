@@ -17,7 +17,7 @@ from .domain import (
 )
 from .environment import environment_count
 from .identity_store import company_resolutions
-from .industry_catalogue import CLASSIFICATION, catalogue
+from .industry_catalogue import industry_name
 from .ip_rights import rights_count
 from .lad_support import support_count as rural_support_count
 from .licences import licence_count
@@ -99,8 +99,9 @@ _COVERAGE_NOTES = [
     "Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
     "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
     "aplēse netiek rādīta.",
-    "NACE kods saglabāts no VID avota. Klasifikatora versija nav norādīta, tādēļ nozares nosaukums "
-    "netiek minēts pēc citas versijas vārdnīcas.",
+    "NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
+    "CSP NACE 2 vai NACE 2.1 vārdnīcas tikai tad, ja redakcija ir skaidra (kods ir tikai vienā redakcijā, "
+    "nosaukums abās sakrīt vai to nosaka VID taksācijas gads).",
     "Pašreizējā kopijā VID gada nodokļi aptver 2023.–2024. gadu; ceturkšņi — 2025. IV līdz 2026. II.",
     f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
     "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi.",
@@ -112,12 +113,6 @@ class CompanyNotFound(Exception):
     pass
 
 
-def industry_label(code, classification=None):
-    # The annual VID snapshot does not identify the NACE revision. A tax
-    # year alone cannot establish it: older rows may have been recoded.
-    if not code or classification != CLASSIFICATION:
-        return None
-    return catalogue().get(code.replace(".", ""), {}).get("name")
 
 
 def date_key(value):
@@ -345,10 +340,11 @@ def get_company(registration_number):
     d = row["data"]
     tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
     industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
+    industry_label, industry_classification = industry_name(industry, tax[0].get("Taksacijas_gads") if tax else None)
     company = {
         **company_summary(row),
-        "industry_label": industry_label(industry),
-        "industry_classification": None,
+        "industry_label": industry_label,
+        "industry_classification": industry_classification,
         "terminated_on": clean(d.get("terminated")),
         "closed_on": clean(d.get("closed")),
         "legal_form": d.get("type_text"),

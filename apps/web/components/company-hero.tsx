@@ -139,7 +139,17 @@ export default function CompanyHero({
             {id}
             <CopyButton value={id} label="Kopēt reģistrācijas numuru" compact />
           </span>
-          {industry && <span>{industry}</span>}
+          {industry && (
+            <span
+              title={
+                company.industry_classification
+                  ? `Nosaukums no CSP ${company.industry_classification} vārdnīcas; VID kodam redakciju nenorāda`
+                  : undefined
+              }
+            >
+              {industry}
+            </span>
+          )}
         </p>
         <div className={styles.reach}>
           {company.address && (

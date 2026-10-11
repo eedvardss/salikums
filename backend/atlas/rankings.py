@@ -27,7 +27,7 @@ from .discovery import INDUSTRY_CODE_SQL, LATEST_TAX, ready
 from .discovery import options as discovery_options
 from .discovery_signals import sql_amount, sql_profit
 from .domain import search_text
-from .industry_catalogue import catalogue
+from .industry_catalogue import catalogue, industry_name
 
 MAX_LIMIT = 100
 STATEMENT_TIMEOUT = '15s'
@@ -325,7 +325,7 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
             ).scalar_one()
     names = catalogue()
     for item in items:
-        item['industry_name'] = (names.get((item['industry'] or '').replace('.', '')) or {}).get('name')
+        item['industry_name'] = industry_name(item['industry'], item.get('industry_year'))[0]
     items = with_shares(items, stats['total'], definition.additive)
     selected = known.get(municipality)
     return {

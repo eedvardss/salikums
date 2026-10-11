@@ -1,6 +1,13 @@
-"""Official CSP code-name lookup; does not infer a company's NACE revision."""
+"""Official CSP code-name lookups for NACE 2 and NACE 2.1.
+
+VID publishes a company's NACE code without its revision. ``industry_name`` names a code only where the
+revision is clear: the code exists in one revision only, both revisions give it the same name, or the tax
+year settles it (tax year 2023: no company has a NACE-2.1-only code, so NACE 2; from 2024 VID uses NACE 2.1,
+47,360 companies have 2.1-only codes against 5,206 with NACE-2-only ones).
+"""
 
 import csv
+import re
 from functools import lru_cache
 from importlib.resources import files
 
@@ -8,16 +15,67 @@ from .domain import search_text
 
 SOURCE_URL = 'https://data.gov.lv/dati/dataset/nace21'
 CLASSIFICATION = 'NACE 2.1'
+PREVIOUS = 'NACE 2'
+FIRST_NACE21_YEAR = 2024
 
 
-@lru_cache
-def catalogue():
-    with files('atlas').joinpath('data/nace21.csv').open(encoding='utf-8-sig', newline='') as f:
+def _load(name):
+    with files('atlas').joinpath(f'data/{name}').open(encoding='utf-8-sig', newline='') as f:
         return {
             r['Code'].replace('.', ''): {'code': r['Code'], 'name': ' '.join(r['Name'].split())}
             for r in csv.DictReader(f)
             if r['Code'].replace('.', '').isdigit()
         }
+
+
+@lru_cache
+def catalogue():
+    return _load('nace21.csv')
+
+
+@lru_cache
+def previous_catalogue():
+    return _load('nace2.csv')
+
+
+def _same(a, b):
+    fold = lambda value: ''.join(ch for ch in search_text(value) if ch.isalnum())
+    return fold(a) == fold(b)
+
+
+_FILLER = {'un', 'vai', 'ar', 'citur', 'pakalpojumi', 'darbibas', 'darbiba'}
+
+
+def _reworded(a, b, threshold=0.4):
+    """Both names describe the same activity in other words (shared word stems), not a changed class.
+
+    Some codes changed meaning between the revisions (25.40 weapons became metal forging, 47.91 mail-order
+    retail became retail intermediation); those score near zero and are not named.
+    """
+    stems = lambda value: {w[:5] for w in re.findall(r'[a-z0-9]+', search_text(value)) if len(w) > 2} - _FILLER
+    x, y = stems(a), stems(b)
+    return bool(x | y) and len(x & y) / len(x | y) >= threshold
+
+
+def industry_name(code, year=None):
+    """(name, revision) for a VID NACE code, or (None, None) where the revision cannot be told."""
+    code = (code or '').replace('.', '').strip()
+    new, old = catalogue().get(code), previous_catalogue().get(code)
+    if new and old:
+        if _same(new['name'], old['name']):
+            return new['name'], CLASSIFICATION
+        if not _reworded(new['name'], old['name']):
+            return None, None
+        try:
+            year = int(str(year)[:4])
+        except (TypeError, ValueError):
+            return None, None
+        return (new['name'], CLASSIFICATION) if year >= FIRST_NACE21_YEAR else (old['name'], PREVIOUS)
+    if new:
+        return new['name'], CLASSIFICATION
+    if old:
+        return old['name'], PREVIOUS
+    return None, None
 
 
 @lru_cache

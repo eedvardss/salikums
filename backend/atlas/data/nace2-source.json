@@ -1,0 +1,10 @@
+{
+  "publisher": "Centrālā statistikas pārvalde",
+  "classification": "NACE 2",
+  "licence": "CC0 1.0",
+  "source_url": "https://data.gov.lv/dati/lv/dataset/10a1c1ad-a195-4361-bac6-43c5d849755f/resource/1f5cb6ed-2703-4a34-b755-4fbd844feeb2/download/nace_2.csv",
+  "retrieved_at": "2026-10-11T15:30:18.511564+00:00",
+  "sha256": "7afe59acae02efc3bb274143522382be3723304b02970b6f44a1ae140ca96955",
+  "rows": 996,
+  "note": "Code, name and parent columns of the published file (kods, nosaukums, vecaka_kods); descriptions omitted. sha256 is of the published file."
+}

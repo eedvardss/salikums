@@ -82,7 +82,8 @@ Services bind to loopback only. Logs and runtime files live in the git-ignored `
 <details>
 <summary><b>Troubleshooting</b></summary>
 
-- **PostgreSQL stops with "postmaster became multithreaded during startup"** (seen after macOS updates): start it with a locale set, e.g. `LC_ALL=en_US.UTF-8 ./scripts/start-db.sh`.
+- **PostgreSQL stops with "postmaster became multithreaded during startup"** (seen after macOS updates): it needs a locale; `start-db.sh` now sets `LC_ALL=en_US.UTF-8` itself.
+- **Your database lives in another folder:** run `PG_DATA=/path/to/cluster ./scripts/start-db.sh`, or symlink `.runtime/postgres` to it. Without one, the script warns and creates a new, empty cluster.
 - **Port already in use:** `dev.sh` never stops other processes. Stop the one on port 3000 or 8100 first.
 - **Using Docker for the database:** run `python3 scripts/dev.py` after the import instead of `dev.sh`.
 - **Map layers say "nav importēti":** run that source's importer (below). Layers stay hidden until their data has been imported.
