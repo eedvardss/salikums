@@ -667,6 +667,10 @@
   details > summary {
     color: var(--ap-blue-text);
   }
+  /* A disclosure toggle is its own target: at least 24px tall (WCAG 2.5.8). */
+  details > summary {
+    min-height: 24px;
+  }
   .person-profile .scroll-results,
   .funding-detail .scroll-results,
   .funding-detail .project-records .scroll-results {
