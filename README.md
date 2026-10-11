@@ -156,4 +156,4 @@ Salikums runs locally and is not yet public. Before launch it still needs a regi
 
 ## Licence
 
-The code has no licence yet. The data belongs to its publishers: each source's licence (mostly CC0 and CC BY 4.0) is shown next to its data in the app and on its `/sources` page.
+**Proprietary — all rights reserved.** See [LICENSE](LICENSE). The data belongs to its publishers: each source's licence (mostly CC0 and CC BY 4.0) is shown next to its data in the app and on its `/sources` page.
