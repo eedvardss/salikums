@@ -14,3 +14,9 @@ artifacts/
 *.tsbuildinfo
 *.egg-info/
 .next-stale-*/
+
+# Local tool settings and agent worktrees
+.claude/
+.impeccable/
+.ruff_cache/
+prototypes/
