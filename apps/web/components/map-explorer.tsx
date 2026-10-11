@@ -708,6 +708,7 @@ export default function MapExplorer() {
         ref={root}
         aria-label="Latvijas adreses un uzņēmumi kartē"
       >
+        <h1 className="sr-only">Karte</h1>
         <div
           ref={canvas}
           className="map-canvas"

@@ -1124,7 +1124,8 @@
     .explore {
       justify-self: start;
       width: auto;
-      height: 32px;
+      min-width: 44px;
+      height: 44px;
     }
   }
 }

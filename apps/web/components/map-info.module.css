@@ -94,7 +94,7 @@
   letter-spacing: -0.01em;
 }
 :global(:root .map-page) .footer .topicHeader > span {
-  color: #858277;
+  color: #6f6c63;
   font-size: 11px;
   line-height: 1.4;
 }
