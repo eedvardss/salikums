@@ -114,7 +114,10 @@
   text-underline-offset: 3px;
 }
 :global(:root .map-page) .footer .content > a {
-  display: inline-block;
+  /* A standalone source link is its own target: at least 24px tall (WCAG 2.5.8). */
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   margin-top: 5px;
 }
 :global(:root .map-page) .footer .content button {
