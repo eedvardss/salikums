@@ -6,6 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from . import (
     award_activity,
+    buyer_profile,
     catalogue_activity,
     construction_activity,
     contract_history,
@@ -66,6 +67,13 @@ def company_tender_matches(registration_number: str, limit: int = Query(20, ge=1
     if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return tender_matches.matches(registration_number, limit)
+
+
+@router.get("/api/v1/companies/{registration_number}/buyer-profile")
+def company_buyer_profile(registration_number: str):
+    if not re.fullmatch(r"[0-9]{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return buyer_profile.profile(registration_number)
 
 
 def _registration(value):

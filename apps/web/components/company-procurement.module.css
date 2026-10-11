@@ -87,3 +87,84 @@
   color: var(--accent-green);
   font-size: 12px;
 }
+.years {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.years li {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) minmax(9em, auto);
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.yearLabel {
+  color: var(--secondary);
+}
+.bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-green);
+}
+.yearValue {
+  text-align: right;
+  white-space: nowrap;
+}
+.subhead {
+  margin: 18px 0 4px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  font-size: 12.5px;
+}
+.chips li span {
+  margin-left: 4px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .years li {
+    grid-template-columns: 3.2em minmax(0, 1fr);
+  }
+  .yearValue {
+    grid-column: 2;
+    text-align: left;
+  }
+}
+.how {
+  margin-top: 14px;
+  font-size: 12.5px;
+}
+.how summary {
+  color: var(--ap-blue-text);
+  cursor: pointer;
+}
+.how p {
+  margin: 6px 0 0;
+  color: var(--secondary);
+  max-width: 80ch;
+}

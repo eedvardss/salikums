@@ -1,0 +1,145 @@
+"""What a public buyer buys: contracts per year, main suppliers and main CPV classes.
+
+Sources stay separate and are never added together:
+
+* EIS contract documents where the company is the buyer. A contract and its amendments share the
+  original contract ID; each contract counts once, at the current value of its latest document, in the
+  year it was concluded. Only EUR amounts are summed. Suppliers are named only when the UR company
+  copy has their registration number; the rest are counted together.
+* IUB result notices where the company is the buyer, for CPV classes (EIS documents have no CPV code).
+
+A contract value is the published document amount, not a payment.
+"""
+
+import time
+from datetime import date
+
+from sqlalchemy import text
+
+from .db import engine
+from .domain import public_name_sql
+from .procurement import source_field
+from .publication import require_publication
+
+YEARS = 3
+CACHE_SECONDS = 600
+_CACHE = {}  # registration number -> (expires, result); the largest buyers take seconds to aggregate
+NOTE = (
+    "Līgumi: EIS līgumu dokumenti, kuros uzņēmums ir pasūtītājs. Līgums un tā grozījumi ir viens līgums; "
+    "summa ir jaunākā dokumenta aktuālā līgumcena, gads — līguma noslēgšanas gads. Saskaitītas tikai EUR "
+    "summas. Tā ir publicētā līgumcena, nevis samaksātā summa. Piegādātāji nosaukti tikai, ja tie ir UR "
+    "kopijā. Jomas: IUB rezultātu paziņojumu CPV klases (EIS dokumentos CPV koda nav)."
+)
+
+_CONTRACTS = f"""
+    WITH docs AS (
+        SELECT coalesce(nullif({source_field("Saistita_liguma_ID")}, ''), {source_field("Noslegta_liguma_dok_ID")})
+                   AS contract,
+               {source_field("Liguma_dok_veids")} AS kind,
+               to_date(nullif({source_field("Liguma_dok_noslegsanas_datums")}, ''), 'DD.MM.YYYY') AS signed,
+               nullif(replace({source_field("Aktuala_liguma_summa")}, ',', '.'), '')::numeric AS amount,
+               {source_field("Aktuala_liguma_summas_valuta")} AS currency,
+               {source_field("Uzvaretaja_registracijas_numurs")} AS supplier
+        FROM source_records r
+        WHERE r.company_number = :reg AND r.table_name = 'eis_contracts' AND r.data->>'role' = 'Pasūtītājs'
+          AND {source_field("Liguma_dok_veids")} IN ('Līgums', 'Līguma grozījumi')
+          AND {source_field("Aktuala_liguma_summa")} ~ '^[0-9]+([.,][0-9]+)?$'
+    ), latest AS (
+        SELECT DISTINCT ON (contract) contract, amount, currency, supplier
+        FROM docs WHERE contract IS NOT NULL ORDER BY contract, signed DESC NULLS LAST
+    ), concluded AS (
+        SELECT contract, min(signed) FILTER (WHERE kind = 'Līgums') AS signed FROM docs GROUP BY contract
+    )
+    SELECT l.contract, l.amount, l.currency, l.supplier, c.signed
+    FROM latest l JOIN concluded c USING (contract) WHERE c.signed IS NOT NULL
+"""
+
+
+def _years(rows, first):
+    years = {}
+    for row in rows:
+        year = row["signed"].year
+        if year < first:
+            continue
+        entry = years.setdefault(year, {"year": year, "contracts": 0, "amount": 0.0, "other_currency": 0})
+        entry["contracts"] += 1
+        if row["currency"] in (None, "", "EUR"):
+            entry["amount"] += float(row["amount"])
+        else:
+            entry["other_currency"] += 1
+    return [{**v, "amount": round(v["amount"], 2)} for _, v in sorted(years.items())]
+
+
+def profile(registration_number, *, today=None):
+    require_publication()
+    cached = _CACHE.get(registration_number)
+    if cached and cached[0] > time.monotonic() and today is None:
+        return cached[1]
+    result = _profile(registration_number, today or date.today())
+    if len(_CACHE) > 256:
+        _CACHE.clear()
+    _CACHE[registration_number] = (time.monotonic() + CACHE_SECONDS, result)
+    return result
+
+
+def _profile(registration_number, today):
+    since = today.year - YEARS + 1
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET LOCAL statement_timeout='8s'"))
+        rows = list(conn.execute(text(_CONTRACTS), {"reg": registration_number}).mappings())
+        if not rows:
+            return {"available": False}
+        recent = [r for r in rows if r["signed"].year >= since and r["currency"] in (None, "", "EUR")]
+        totals, counts = {}, {}
+        for row in recent:
+            totals[row["supplier"]] = totals.get(row["supplier"], 0.0) + float(row["amount"])
+            counts[row["supplier"]] = counts.get(row["supplier"], 0) + 1
+        numbers = [n for n in totals if n]
+        names = dict(
+            conn.execute(
+                text(f"SELECT registration_number, {public_name_sql()} FROM companies "
+                     "WHERE registration_number = ANY(:numbers)"),
+                {"numbers": numbers},
+            ).all()
+        ) if numbers else {}  # fmt: skip
+        named = sorted((n for n in totals if n in names), key=lambda n: -totals[n])
+        others = [n for n in totals if n not in names]
+        all_amount = sum(totals.values())
+        suppliers = [
+            {
+                "registration_number": number,
+                "name": names[number],
+                "contracts": counts[number],
+                "amount": round(totals[number], 2),
+                "share": round(totals[number] / all_amount, 3) if all_amount else None,
+            }
+            for number in named[:8]
+        ]
+        categories = [
+            dict(row)
+            for row in conn.execute(
+                text("""SELECT left(a.cpv_code, 4) AS code, min(l.label) AS label, count(*) AS awards
+                    FROM procurement_awards a
+                    LEFT JOIN procurement_cpv_labels l ON left(l.code, 8) = rpad(left(a.cpv_code, 4), 8, '0')
+                    WHERE a.buyer_number = :reg AND a.year >= :since AND a.cpv_code IS NOT NULL
+                    GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 6"""),
+                {"reg": registration_number, "since": since},
+            ).mappings()
+        ]
+    return {
+        "available": True,
+        "years": _years(rows, today.year - 5),
+        "since": since,
+        "suppliers": suppliers,
+        "supplier_count": len(totals),
+        "unnamed_suppliers": {
+            "suppliers": len(others),
+            "contracts": sum(counts[n] for n in others),
+            "amount": round(sum(totals[n] for n in others), 2),
+        },
+        "recent_amount": round(all_amount, 2),
+        "recent_contracts": len(recent),
+        "categories": categories,
+        "note": NOTE,
+    }
