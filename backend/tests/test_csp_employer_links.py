@@ -8,8 +8,8 @@ from sqlalchemy.pool import NullPool
 
 from atlas import csp_employer_links as links
 from atlas import csp_vacancies as csp
-from atlas import employer_judge, vacancies
 from atlas import employer_names as names
+from atlas import vacancies
 from atlas.db import database_url, psycopg_url
 from atlas.employer_names import NameIndex
 from tests.test_csp_vacancies import AS_OF, FIELDS, NOW
@@ -127,20 +127,11 @@ def test_a_client_is_attributed_only_when_the_text_names_exactly_one_company():
         3: 'Bez uzņēmuma nosaukuma.',
         5: 'Mūsu klients Paraugciems meklē strādniekus.',  # one name, but no legal form, quotes or number beside it
     }
-    judged = []
-
-    def scorer(items):
-        judged.extend(i['company'] for i in items)
-        return [1.0 for _ in items]
-
     ads = [(1, AGENCY), (2, AGENCY), (3, AGENCY), (4, AGENCY), (5, AGENCY)]
-    outcome, count = links.attribute(ads, texts, found, set(), set(), scorer)
+    outcome, count = links.attribute(ads, texts, found, set(), set())
     # Ad 2 lists two partners: unknown. Ad 4 has no text: absent. Ad 5 has no legal form or quotes: unknown.
     assert outcome == {1: ('40003900046', 1.0), 2: None, 3: None, 5: None}
-    assert count == 1 and judged == ['Glastest']
-    declined, _ = links.attribute([(1, AGENCY)], texts, found, set(), set(), lambda items: [0.1 for _ in items])
-    assert declined == {1: None}  # the model can still refuse the rule's candidate
-    assert links.attribute([(1, AGENCY)], texts, found, set(), set())[0] == {1: ('40003900046', 1.0)}  # rule alone
+    assert count == 1
 
 
 def test_the_ad_text_query_asks_only_for_the_given_ads_and_the_other_queries_never_for_a_body():
@@ -191,15 +182,6 @@ def test_a_text_link_does_not_inherit_the_agencys_stated_number_on_ss_lv():
     own = [{'id': 1, 'number': CLIENT, 'method': 1, 'confidence': 0.95}]
     _, lost = links.build_records([row], own, AS_OF)
     assert lost == {'registration_conflict': 1}
-
-
-def test_the_model_gets_the_excerpt_around_the_mention_and_runs_outside_the_backend_venv():
-    body = 'a' * 3000 + ' SIA Glastest ' + 'b' * 3000
-    excerpt = employer_judge.excerpt(body, 3001, 3012)
-    assert 'Glastest' in excerpt and len(excerpt) <= employer_judge.EXCERPT_CHARS
-    assert employer_judge.excerpt('kopsavilkums\n\n  ar atstarpēm') == 'kopsavilkums ar atstarpēm'
-    judge = employer_judge.LayaJudge(model='x')
-    assert 'laya-venv' in str(judge.python) and judge.worker.name == 'laya_worker.py'
 
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local PostgreSQL')

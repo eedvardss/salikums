@@ -30,7 +30,6 @@ from psycopg import sql
 
 from . import address_search_index as search_index
 from . import csp_vacancies as csp
-from . import employer_judge as judge
 from . import employer_names as names
 from . import open_data
 
@@ -422,7 +421,6 @@ def alias_rows(rows, decisions):
 
 # --- Agency ads: find the client in the text ---------------------------------------------
 
-JUDGE_THRESHOLD = 0.5  # minimum probability the Laya model must give; without a model the rule alone decides
 
 
 def sole_client(found):
@@ -433,14 +431,6 @@ def sole_client(found):
     return found[0] if len(found) == 1 and found[0].strong else None
 
 
-def judge_items(index, found, body):
-    return [
-        {
-            'company': short_name(index.display.get(c.number, '')),
-            'text': judge.excerpt(body, c.start, c.end),
-        }
-        for c in found
-    ]
 
 
 def load_texts():
@@ -477,13 +467,13 @@ def ensure_texts(client, ids, texts, progress=None):
     return texts
 
 
-def attribute(ads, texts, index, generic, common, scorer=None, caps_block=frozenset()):
+def attribute(ads, texts, index, generic, common, caps_block=frozenset()):
     """Find the client of each agency ad. ``ads``: [(csp id, agency number or None)].
 
-    Returns ({csp id: (client number, score) or None}, number of candidates judged); ads without a text are absent.
-    ``scorer`` (the Laya model) confirms the one candidate; without it the sole-candidate rule decides alone.
+    Returns ({csp id: (client number, 1.0) or None}, number of ads with one candidate); ads without a text are
+    absent. The sole-candidate rule decides alone.
     """
-    pending, items = [], []
+    outcome, attributed = {}, 0
     for ad_id, agency in ads:
         body = texts.get(ad_id)
         if not body:
@@ -492,15 +482,9 @@ def attribute(ads, texts, index, generic, common, scorer=None, caps_block=frozen
             body, index, generic, exclude={agency} if agency else (), common=common, caps_block=caps_block
         )
         sole = sole_client(found)
-        pending.append((ad_id, sole))
-        if sole:
-            items += judge_items(index, [sole], body)
-    scores = iter(scorer(items) if scorer and items else [1.0] * len(items))
-    outcome = {}
-    for ad_id, sole in pending:
-        score = next(scores) if sole else 0.0
-        outcome[ad_id] = (sole.number, score) if sole and score >= JUDGE_THRESHOLD else None
-    return outcome, len(items)
+        outcome[ad_id] = (sole.number, 1.0) if sole else None
+        attributed += bool(sole)
+    return outcome, attributed
 
 
 # --- Plan: decide everything first, write afterwards ---------------------------------------------
@@ -541,7 +525,7 @@ def known_direct_hirers(conn):
     return {row[0] for row in conn.execute("SELECT company_number FROM csp_agencies WHERE reason = 'direct'")}
 
 
-def make_plan(client, conn, index, scorer, *, progress=None):
+def make_plan(client, conn, index, *, progress=None):
     """Resolve the unlinked ads and the agency ads; nothing is written to the database."""
     unlinked = load_json('unlinked.json')
     if unlinked is None:
@@ -564,7 +548,6 @@ def make_plan(client, conn, index, scorer, *, progress=None):
         index,
         generic,
         common,
-        scorer,
         caps_block=caps_blocklist(texts.values()),
     )
 
