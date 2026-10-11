@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   ArrowLeftRight,
-  ArrowRight,
   ChevronDown,
   Download,
   FileUp,
@@ -14,27 +13,18 @@ import {
 import BrowseHeader from "./browse-header";
 import Select from "./select";
 import { saveBlob } from "./discovery-export";
-import { useCompanySuggestions } from "./use-company-suggestions";
-import { date, money, number, statusLabel } from "@/lib/format";
+import { date, number, statusLabel } from "@/lib/format";
 import { attachmentName } from "@/lib/discovery-export";
 import { comparisonUrl } from "@/lib/comparison";
 import {
-  type ScreeningCandidate,
-  type ScreeningCompany,
   type ScreeningItem,
   type ScreeningResult,
   compareTargets,
   companiesLabel,
   countsSummary,
   entryBlock,
-  invalidReason,
   parseEntries,
-  recordDetails,
   resolutionLabels,
-  officialDetails,
-  stateAidDetails,
-  sanctionDetails,
-  listMatchLine,
   screeningCounts,
   screeningFileLimit,
   screeningLimit,
@@ -42,8 +32,19 @@ import {
   urlEntries,
   withRepeats,
 } from "@/lib/screening";
-import { checkedLists, listCounts } from "@/lib/sanctions";
+import { checkedLists } from "@/lib/sanctions";
 import styles from "./company-screening.module.css";
+import {
+  Missing,
+  Financials,
+  RegisterCell,
+  OfficialCell,
+  StateAidCell,
+  SanctionsCell,
+  ListsCell,
+  unknown,
+} from "./company-screening-cells";
+import { Chooser } from "./company-screening-chooser";
 
 type Options = { years: number[]; default_year: number | null };
 type Status =
@@ -51,7 +52,6 @@ type Status =
   | { kind: "loading"; message: string }
   | { kind: "error"; message: string };
 
-const unknown = "nav datu";
 const placeholder = "40003900008\nRimi Latvia\nLV40103900008\nTet, SIA";
 
 async function failure(response: Response, fallback: string) {
@@ -67,371 +67,6 @@ async function post(path: string, body: unknown, signal?: AbortSignal) {
     body: JSON.stringify(body),
     signal,
   });
-}
-
-/** A missing value: a dash for the eye, the reason for tooltips and screen readers. */
-function Missing({ title = unknown }: { title?: string }) {
-  return (
-    <span className={styles.missing} title={title}>
-      <span aria-hidden="true">—</span>
-      <span className="sr-only">{title}</span>
-    </span>
-  );
-}
-
-function Amount({ value }: { value: number | null | undefined }) {
-  if (value == null) return <Missing />;
-  return (
-    <span data-negative={value < 0 || undefined}>
-      {number(value, Number.isInteger(value) ? 0 : 2)}
-    </span>
-  );
-}
-
-function Financials({
-  company,
-  year,
-}: {
-  company: ScreeningCompany;
-  year: number | null;
-}) {
-  const report = company.financial;
-  if (!report) {
-    const title = `${unknown}: nav ${year ?? "izvēlētā"}. gada individuālā gada pārskata EUR`;
-    return (
-      <>
-        <td className={styles.number}>
-          <Missing title={title} />
-          {company.latest_report_year != null && (
-            <small className={styles.hint}>
-              jaunākais: {company.latest_report_year}
-            </small>
-          )}
-        </td>
-        <td className={styles.number}>
-          <Missing title={title} />
-        </td>
-        <td className={styles.number}>
-          <Missing title={title} />
-        </td>
-        <td className={styles.number}>
-          <Missing title={title} />
-        </td>
-      </>
-    );
-  }
-  return (
-    <>
-      <td className={styles.number}>
-        <Amount value={report.turnover} />
-      </td>
-      <td className={styles.number}>
-        <Amount value={report.profit_after_tax} />
-      </td>
-      <td className={styles.number}>
-        <Amount value={report.employees} />
-      </td>
-      <td className={styles.number}>
-        <Amount value={report.equity} />
-      </td>
-    </>
-  );
-}
-
-function RegisterCell({ company }: { company: ScreeningCompany }) {
-  if (!company.register_records.length)
-    return <Missing title={`${unknown}: šajā UR datu kopijā ierakstu nav`} />;
-  return (
-    <ul className={styles.records}>
-      {company.register_records.map((record) => (
-        <li
-          key={`${record.kind}:${record.label}`}
-          data-open={record.open || undefined}
-        >
-          <span>{record.label}</span>
-          <small>{recordDetails(record)}</small>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function OfficialCell({
-  company,
-  checked,
-}: {
-  company: ScreeningCompany;
-  checked: boolean;
-}) {
-  const records = company.official_records || [];
-  if (!records.length)
-    return (
-      <Missing
-        title={
-          checked
-            ? `${unknown}: pēdējā VID minimālās algas sarakstā un PTAC sarakstos ierakstu nav`
-            : `${unknown}: VID un PTAC saraksti nav importēti`
-        }
-      />
-    );
-  return (
-    <ul className={styles.records}>
-      {records.map((record) => (
-        <li key={record.family} data-open>
-          <span>{record.label}</span>
-          <small>{officialDetails(record)}</small>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function StateAidCell({
-  company,
-  sourceDate,
-}: {
-  company: ScreeningCompany;
-  sourceDate: string | null;
-}) {
-  const aid = company.state_aid;
-  if (!aid)
-    return (
-      <Missing
-        title={`${unknown}: Finanšu ministrijas de minimis reģistrā (${date(sourceDate)}) ierakstu nav`}
-      />
-    );
-  return (
-    <ul className={styles.records}>
-      <li data-open>
-        <span>{money(Math.round(aid.amount_eur))}</span>
-        <small>{stateAidDetails(aid)}</small>
-      </li>
-    </ul>
-  );
-}
-
-function SanctionsCell({
-  company,
-  sourceDate,
-}: {
-  company: ScreeningCompany;
-  sourceDate: string | null;
-}) {
-  const copy = sourceDate
-    ? `UR sankciju datu kopijā (faila datums ${date(sourceDate)})`
-    : "UR sankciju datu kopijā";
-  if (!company.sanctions.length)
-    return (
-      <span
-        className={styles.noData}
-        title={`${copy} ierakstu nav. Tas nav apliecinājums, ka uzņēmums nav sankciju sarakstos.`}
-      >
-        {unknown}
-      </span>
-    );
-  const details = company.sanctions.map(sanctionDetails);
-  return (
-    <span className={styles.sanctions}>
-      <strong>
-        {company.sanctions.length}{" "}
-        {company.sanctions.length === 1 ? "ieraksts" : "ieraksti"}
-      </strong>
-      {details.map((detail, index) => (
-        <small key={index}>{detail}</small>
-      ))}
-    </span>
-  );
-}
-
-function ListsCell({
-  company,
-  checked,
-}: {
-  company: ScreeningCompany;
-  checked: string;
-}) {
-  const lists = company.sanctions_lists;
-  if (!lists) return <Missing />;
-  if (!lists.matches.length)
-    return (
-      <span
-        className={styles.noData}
-        title={`Pārbaudīts pret: ${checked}. Tas neapliecina, ka sankciju risku nav.`}
-      >
-        {listCounts(lists.counts)}
-      </span>
-    );
-  return (
-    <span className={styles.sanctions}>
-      <Link href={`/company/${company.registration_number}?section=sanctions`}>
-        <strong>{listCounts(lists.counts)}</strong>
-      </Link>
-      {[...new Set(lists.matches.map(listMatchLine))].map((line) => (
-        <small key={line}>{line}</small>
-      ))}
-    </span>
-  );
-}
-
-function CandidateButton({
-  candidate,
-  onChoose,
-  busy,
-}: {
-  candidate: ScreeningCandidate;
-  onChoose: (id: string) => void;
-  busy: boolean;
-}) {
-  return (
-    <li>
-      <button
-        type="button"
-        className={styles.candidate}
-        disabled={busy}
-        onClick={() => onChoose(candidate.registration_number)}
-        aria-label={`Izvēlēties ${candidate.legal_name || candidate.name}, ${candidate.registration_number}`}
-      >
-        <span>
-          <strong>{candidate.legal_name || candidate.name}</strong>
-          <small>
-            {candidate.registration_number} · {statusLabel(candidate.status)}
-            {candidate.address ? ` · ${candidate.address}` : ""}
-          </small>
-        </span>
-        <ArrowRight size={15} aria-hidden="true" />
-      </button>
-    </li>
-  );
-}
-
-function OtherCompany({
-  onChoose,
-  busy,
-  autoOpen,
-}: {
-  onChoose: (id: string) => void;
-  busy: boolean;
-  autoOpen: boolean;
-}) {
-  const id = useId();
-  const [open, setOpen] = useState(autoOpen);
-  const [query, setQuery] = useState("");
-  const suggestions = useCompanySuggestions(query, 5, open);
-  if (!open)
-    return (
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => setOpen(true)}
-      >
-        Meklēt citu uzņēmumu
-      </button>
-    );
-  return (
-    <div className={styles.search}>
-      <label htmlFor={id}>Meklēt uzņēmumu</label>
-      <div className={styles.searchField}>
-        <Search size={15} aria-hidden="true" />
-        <input
-          id={id}
-          value={query}
-          autoComplete="off"
-          spellCheck={false}
-          placeholder="Nosaukums vai reģistrācijas numurs"
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        {suggestions.loading && (
-          <LoaderCircle size={15} className="spin" aria-hidden="true" />
-        )}
-      </div>
-      <p className={styles.searchStatus} role="status">
-        {suggestions.loading
-          ? "Meklē…"
-          : suggestions.failed
-            ? "Meklēšana neizdevās."
-            : suggestions.finished && !suggestions.items.length
-              ? "Nekas nav atrasts."
-              : ""}
-      </p>
-      {!!suggestions.items.length && (
-        <ul className={styles.candidates}>
-          {suggestions.items.map((company) => (
-            <CandidateButton
-              key={company.registration_number}
-              candidate={{ ...company, legal_name: null, legal_form: null }}
-              onChoose={onChoose}
-              busy={busy}
-            />
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-function Chooser({
-  item,
-  onChoose,
-  busy,
-  error,
-}: {
-  item: ScreeningItem;
-  onChoose: (id: string) => void;
-  busy: boolean;
-  error: string;
-}) {
-  const ambiguous = item.resolution === "ambiguous";
-  const message =
-    item.resolution === "invalid"
-      ? invalidReason(item.reason)
-      : ambiguous
-        ? item.inactive_exact
-          ? "Precīzi sakrīt tikai neaktīvs uzņēmums; ir arī aktīvi uzņēmumi ar līdzīgu nosaukumu. Izvēlies pareizo:"
-          : item.form_mismatch
-            ? "Precīzs nosaukums atrasts tikai ar citu uzņēmējdarbības formu. Izvēlies uzņēmumu:"
-            : `Šādu nosaukumu ${item.candidate_total > item.candidates.length ? `ir vismaz ${number(item.candidate_total)} uzņēmumiem` : "ir vairākiem uzņēmumiem"}. Izvēlies pareizo:`
-        : /^(?:LV)?[\d\s.-]+$/i.test(item.input)
-          ? "Šāds reģistrācijas numurs datu kopijā nav atrasts."
-          : item.candidates.length
-            ? "Precīza nosaukuma nav. Līdzīgi nosaukumi (izvēlies, ja kāds ir pareizs):"
-            : "Precīza vai līdzīga nosaukuma nav.";
-  return (
-    <div className={styles.chooser}>
-      <p>{message}</p>
-      {item.resolution !== "invalid" && (
-        <>
-          {!!item.candidates.length && (
-            <ul className={styles.candidates}>
-              {item.candidates.map((candidate) => (
-                <CandidateButton
-                  key={candidate.registration_number}
-                  candidate={candidate}
-                  onChoose={onChoose}
-                  busy={busy}
-                />
-              ))}
-            </ul>
-          )}
-          <OtherCompany
-            onChoose={onChoose}
-            busy={busy}
-            autoOpen={!item.candidates.length}
-          />
-        </>
-      )}
-      {busy && (
-        <p className={styles.rowStatus}>
-          <LoaderCircle size={14} className="spin" aria-hidden="true" /> Ielādē
-          izvēlēto uzņēmumu…
-        </p>
-      )}
-      {error && (
-        <p className={styles.rowError} role="alert">
-          {error}
-        </p>
-      )}
-    </div>
-  );
 }
 
 const columns = 14;
