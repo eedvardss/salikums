@@ -1,153 +1,159 @@
-# Company Atlas
+<div align="center">
 
-A new Latvian company research application, built alongside the legacy Saraksts.lv checkout. Next.js/TypeScript frontend, FastAPI/Python API and import workers, PostgreSQL storage with a PostGIS-ready runtime. The existing project and source snapshots are left intact.
+<img src="apps/web/public/brand/salikums.svg" width="64" height="64" alt="Salikums">
 
-## First run
+# Salikums
 
-Requirements: Node22+, Python3.11+, PostgreSQL17. Docker Compose can provide PostgreSQL/PostGIS, or macOS can use native PostgreSQL. Use only one database option on port55432.
+**Latvia's public company, public-money and property data in one free, readable place.**
+
+Every number shows where it comes from, when it was published and under which licence.
+
+![Next.js 16](https://img.shields.io/badge/Next.js-16-000?logo=nextdotjs)
+![React 19](https://img.shields.io/badge/React-19-149eca?logo=react&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-Python_3.11+-009688?logo=fastapi&logoColor=white)
+![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)
+![MapLibre](https://img.shields.io/badge/MapLibre-GL-396cb2)
+
+[Features](#features) · [Quick start](#quick-start) · [Data sources](#data-sources) · [Project layout](#project-layout) · [Docs](#documentation)
+
+<img src="docs/images/company.webp" alt="Company profile: header with status, registration number and address, and the finance card with turnover, profit, assets, employees, estimated wage and a turnover chart" width="900">
+
+</div>
+
+## Why
+
+A business check in Latvia usually means several paid sites and a few official lookups. Most of what those sites sell is public data. Salikums puts it together for free, and stays free: no paywall, no AI verdicts, no proprietary scores.
+
+- **Sourced.** Every value keeps its source, date and licence.
+- **Explained.** Calculations show their formula and inputs ("Kā aprēķināts").
+- **Factual.** Signals and estimates are labelled as such; judgement stays with the reader.
+- **Legal first.** Only official open data whose licence allows reuse. Sources that need an account, a key or permission are listed in [blocked sources](docs/research/blocked-data-sources.md) and not used.
+
+## Features
+
+| | |
+|---|---|
+| **Company profile** | Status, VAT, address, website and phone, full annual reports with a Sankey view, highlights, an Altman Z″ estimate, industry comparison, people and roles, taxes, wages, procurement, EU funding, licences, trademarks, environmental permits, state aid, sanctions checks and a register timeline. Print or save as PDF. |
+| **Discovery and rankings** | Filter all companies by industry, municipality, turnover, staff and year, then export to CSV. TOP lists by turnover, profit, staff, assets or equity. Check a list of up to 50 companies at once. |
+| **Public money** | Procurement search, open tenders with deadlines, bidding history per company, and CFLA EU-funded projects. |
+| **Map** | Cadastre parcels and buildings, zoning and restrictions, deals and price map, floods and noise, nature, farm fields, transport, Rīga city layers, 3D buildings and a time machine of historical maps. Click any property for its value, deals, risks and restrictions. |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/map.webp" alt="Map of central Rīga with cadastre parcels, buildings and zoning, and the layers panel"></td>
+<td width="50%"><img src="docs/images/top.webp" alt="TOP companies by 2025 turnover, with filters for indicator, year, status, industry and municipality"></td>
+</tr>
+<tr>
+<td align="center"><sub>Map: parcels, buildings and zoning in Rīga</sub></td>
+<td align="center"><sub>TOP companies by turnover</sub></td>
+</tr>
+</table>
+
+## Quick start
+
+Requirements: **Node 22+**, **Python 3.11+**, **PostgreSQL 17** (native, or Docker Compose with PostGIS).
 
 ```bash
-# From company-atlas
-brew install postgresql@17
-./scripts/start-db.sh
-# Alternative database: docker compose up -d db
+# 1. Database on 127.0.0.1:55432 (choose one)
+./scripts/start-db.sh            # native PostgreSQL 17 (brew install postgresql@17)
+docker compose up -d db          # or PostGIS in Docker
 
+# 2. Backend
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.lock.txt
 backend/.venv/bin/pip install --no-deps -e './backend[test,mcp]'
+
+# 3. Frontend
 (cd apps/web && npm ci)
-backend/.venv/bin/atlas-import ../saraksts-lv/csv/SQLite/ur_data.db
+
+# 4. Import the base company snapshot, then run everything
+backend/.venv/bin/atlas-import <path-to>/ur_data.db
 ./scripts/dev.sh
 ```
 
-Website: http://127.0.0.1:3000
-API docs: http://127.0.0.1:8100/docs
-Health: http://127.0.0.1:8100/api/v1/health
+| | |
+|---|---|
+| Website | http://127.0.0.1:3000 |
+| API docs | http://127.0.0.1:8100/docs |
+| Health | http://127.0.0.1:8100/api/v1/health |
 
-`dev.sh` uses native PostgreSQL; when using Docker, run `python3 scripts/dev.py` after the import instead. Services bind to loopback, and runtime files/logs are ignored in `.runtime/`. Default database credentials are local-development-only. Configure `DATABASE_URL` and `API_URL` for other environments; see `.env.example` (shell exports are required; it is not automatically loaded by every process).
+Services bind to loopback only. Logs and runtime files live in the git-ignored `.runtime/`. Database credentials are for local development; set `DATABASE_URL` and `API_URL` for anything else (see `.env.example`).
 
-## Data
+<details>
+<summary><b>Troubleshooting</b></summary>
 
-The initial importer reads the existing local public-data snapshot into PostgreSQL. The running website does not depend on the legacy PHP application or SQLite database. The bootstrap snapshot is not a live government sync. Source file dates are labelled as local acquisition dates; each profile includes source links and availability notes. Public person identity codes, birth dates and contact fields are excluded from the new published dataset.
+- **PostgreSQL stops with "postmaster became multithreaded during startup"** (seen after macOS updates): start it with a locale set, e.g. `LC_ALL=en_US.UTF-8 ./scripts/start-db.sh`.
+- **Port already in use:** `dev.sh` never stops other processes. Stop the one on port 3000 or 8100 first.
+- **Using Docker for the database:** run `python3 scripts/dev.py` after the import instead of `dev.sh`.
+- **Map layers say "nav importēti":** run that source's importer (below). Layers stay hidden until their data has been imported.
 
-Raw income, balance and cash-flow fields are retained, as are report types, periods, currencies and versions. The API chooses the newest filing for each identical period/type/currency. Unknown values remain null. All table creation/publication happens transactionally in the importer; failed publication retains the previous dataset.
+</details>
 
-## Development and verification
+## Data sources
 
-See the [day-by-day development notes](docs/DEVELOPMENT_NOTES.md) for project history, decisions, validation and open follow-ups. Pending work stays in [TODO](docs/TODO.md).
+Each source has its own importer. An import validates the publisher, licence and schema, and replaces the previous snapshot only when everything checks out. Nothing runs on a schedule; refreshes are run by hand.
+
+| Area | Sources |
+|---|---|
+| Companies and people | Uzņēmumu reģistrs (UR), VID taxes and wages, BIS and LMB professional registers |
+| Public money | EIS / IUB procurement, CFLA EU funding, FM de minimis, LAD support |
+| Licences and records | PTAC, PVD, ZVA, SPRK, VVD environmental permits, Patentu valde trademarks and patents, sanctions lists |
+| Property and map | VZD cadastre and deals, TAPIS planning, LĢIA relief and imagery, LVĢMC floods and noise, DAP nature, VMD forests, LAD fields, GEO RĪGA, Rīgas satiksme |
+| Labour market | CSP vacancies |
+
+Typical refresh commands (run from `backend/`):
 
 ```bash
-(cd backend && .venv/bin/pytest)
-(cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)
+.venv/bin/python -m atlas.import_licences ptac
+.venv/bin/python -m atlas.import_georiga
+.venv/bin/python -m atlas.import_procurement_notices
+.venv/bin/python -m atlas.funding ../saraksts-lv/csv
+```
+
+Every importer, its checks and its limits are described in [Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md).
+
+## Project layout
+
+```text
+apps/web/          Next.js 16 app (React 19, MapLibre): pages in app/, UI in components/, logic in lib/
+backend/atlas/     FastAPI API, importers and MCP server (Python 3.11+, psycopg, Shapely, Pillow)
+backend/tests/     pytest suite (ATLAS_INTEGRATION=1 for database tests)
+scripts/           start-db.sh, dev.sh / dev.py and data-maintenance scripts
+docs/              architecture, API contract, decisions, research and reviews
+.runtime/          local database, caches, tiles and logs (git-ignored)
+```
+
+How it fits together: importers write validated snapshots to PostgreSQL. The API reads them, and the web app renders server-side pages from the API. Map layers are served as local raster or vector tiles, so normal browsing makes no requests to the original sources.
+
+## Development
+
+```bash
+(cd backend && .venv/bin/pytest)                          # backend unit tests
+(cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)      # with the database
+(cd apps/web && node --experimental-strip-types --test lib/*.test.mjs tests/*.test.mjs)
 (cd apps/web && npm run build)
 ```
 
-See [backend/README.md](backend/README.md), [architecture](docs/architecture.md) and [API contract](docs/api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `apps/web/package-lock.json`.
+**MCP:** `backend/.venv/bin/atlas-mcp` exposes read-only tools over stdio, using the same service functions as the REST API. It offers no SQL and no writes.
 
-## MCP
+## Documentation
 
-Run `backend/.venv/bin/atlas-mcp` with the same `DATABASE_URL`. Read-only tools use the same service functions as the REST API. This process uses stdio for a local MCP client. It does not expose arbitrary SQL or writes.
+| | |
+|---|---|
+| [Architecture](docs/architecture.md) | How the parts fit together |
+| [API contract](docs/api-contract.md) | REST endpoints and response shapes |
+| [Data sources and imports](docs/data-and-imports.md) | Every importer in detail |
+| [UI decisions](docs/ui-decisions.md) | Agreed designs, colour tokens, the company header |
+| [Public release](docs/public-release.md) | What has to be in place before going public |
+| [TODO](docs/TODO.md) | Open work, deferred features and the refresh-schedule review |
+| [Development notes](docs/DEVELOPMENT_NOTES.md) | Day-by-day history and decisions |
 
-The **Personas** navigation opens `/people`: indexed person-name search with company context, pagination and links to cross-company person overviews. REST `GET /api/v1/people` and MCP `search_people` share the same search service. Discovery ignores Latvian accents and name-token order; identity grouping still uses the existing evidence resolver and keeps namesakes separate. Blank queries return no roster. Person search and profile pages are marked `noindex` pending the public-launch privacy review.
+## Status
 
-## Scope
+Salikums runs locally and is not yet public. Before launch it still needs a registered operating entity, hosting, and a legal review of person pages. A company-only mode (`ATLAS_PUBLIC_MODE`) hides all person data.
 
-### Professional registers
+**Planned:** a public read-only API with bulk downloads, watchlists and change alerts, and Estonian and Lithuanian registers.
 
-**Personas** searches company-role and professional records together in one ranked, paginated result list. The professional sources include seven official BIS feeds: construction specialists and inspectors, energy experts, their published qualifications, employment and status history. Import or refresh them atomically:
+## Licence
 
-```bash
-(cd backend && .venv/bin/python -m atlas.professional_importer)
-```
-
-The 23 September 2026 import contains 29,730 source profiles, 33,637 qualifications, 94,956 employment records and 63,526 status events. These are source-record counts, not unique-person counts. Separate certificates remain separate; reused certificate numbers with different structured names are split. Source timestamps and links remain attached to each record.
-
-UR person overviews show professional **candidates** only where the accent-preserving full name and an explicit Latvian company registration number agree. These are unconfirmed and excluded from confirmed company counts and graphs. Name-only matches do not qualify. Public profiles exclude personal identity codes, birth dates and private contact details, and remain `noindex` pending launch review.
-
-Further register research: [sources](docs/research/person-sources-expansion.md) and [linkage evidence](docs/research/person-linkage-evidence.md). Discovery or a public directory does not establish bulk-reuse permission or production legal clearance.
-
-### Remaining scope
-
-First slice is company search and detailed company research. Property maps, full cross-register person identity resolution, scheduled direct government refreshes, user accounts/alerts and public production deployment are future work. Docker Compose includes PostGIS; the working native PostgreSQL installation does not yet have that extension. Company search does not require it. No property records or map UI are implied by the company release.
-
-## Additional professional sources
-
-The shared person directory also contains 375 LMB surveyor profiles, 585 certificates with expiry dates and 426 published corporate affiliations. A bounded VID company lookup adapter imports the responsible accountant role; PARAUGFIRMA is the first verified lookup (one profile). This is **not** a nationwide accountant directory. Normal searches use the local snapshot and make no external register requests.
-
-```bash
-(cd backend && .venv/bin/python -m atlas.import_professional_sources lmb)
-(cd backend && .venv/bin/python -m atlas.import_professional_sources lad)
-(cd backend && .venv/bin/python -m atlas.import_professional_sources vid --company 40103900008)
-```
-
-Refreshes replace only their own namespace/company; BIS refreshes preserve these sources. Failed, challenged or empty VID lookups preserve the previous snapshot and return an explicit status. A verified removal/correction needs deliberate review; an unavailable source is never treated as proof a role ended. Provider licences are parsed separately and are not published as personal qualifications.
-
-Auditor ingestion remains unavailable because LZRA explicitly excludes register crawling. VI presents Turnstile and no permitted public bulk interface was verified. These sources were not imported or fabricated. See [access details](docs/research/regulated-professional-access.md). The LMB register and VID lookup do not provide an open-data licence; local evaluation is not public-launch legal clearance. Source dates and links remain visible.
-
-The LAD CC0 livestock-specialist feed is also imported: 884 source profiles and 1,344 certificate activities in the evaluated snapshot. Its latest published workbook is dated 11 March 2025; that date is visible in search/profile views and must not be mistaken for today's verification of licence status. The adapter discovers resources through CKAN and validates schema/licence before replacing its own namespace. No company affiliations are inferred from names.
-
-UR person/company roles now distinguish effective dates from registration dates. Nominal-capital percentages are calculated only where all published member holdings reconcile to capital; uncertain cases remain empty. Former company names and reorganizations appear as company history within person associations and do not increase personal relationship counts.
-
-## GEO RĪGA map layers
-
-38 Rīga map layers from the municipality's open data (apkaimes, municipal land, buildings and contracts, plans and red lines, buildings, heating efficiency, noise and more; © GEO RĪGA, CC BY 4.0) are imported into local vector snapshots and served without upstream requests:
-
-```bash
-(cd backend && .venv/bin/python -m atlas.import_georiga)          # all layers; --list, --refresh, --allow-drop
-```
-
-Each layer is validated (publisher, licence, tables, columns, CRS) and activated only when complete; the previous snapshot is kept. Until it has run the layers report "nav importēti" and the property panel omits the Rīga sections. Inventory and decisions: [research](docs/research/georiga-open-data-2026-10-09.md), [review](docs/review/georiga-layers-2026-10-09.md).
-
-## Licences and registrations
-
-Company profiles show a **Licences** tab when an imported official register lists the company's exact registration number. The first register is PTAC (Patērētāju tiesību aizsardzības centrs): consumer credit providers, debt recovery providers, mortgage credit intermediaries and tourism service providers, all CC0 feeds on data.gov.lv. Import or refresh them atomically:
-
-```bash
-(cd backend && .venv/bin/python -m atlas.import_licences ptac)            # download, validate, publish
-(cd backend && .venv/bin/python -m atlas.import_licences ptac --dry-run)  # validate only
-```
-
-The adapter resolves the current CSV through CKAN `package_show` (the file names carry the export date), checks the PTAC publisher and CC0 licence, requires every expected column and status label, and keeps the raw files, content-addressed by SHA-256, under the ignored `.runtime/licence-sources/ptac/`. All four sources publish together into the shared `licences` / `licence_sources` tables through a transaction-local staging table; a validation error, or a source losing more than half of its published rows (override: `--allow-drop`), keeps the previous snapshot. Every publication is appended to `licence_source_snapshots` (source dates, hashes, row counts). Telephone numbers, e-mail addresses, websites, free-text licence notes and suspension/cancellation reasons are not imported; holders published without a registration number keep their name only. Holders link to companies by exact Latvian registration number only; foreign and unnumbered holders stay stored, unlinked. Status labels and dates are shown as published. A licence is not evidence of misconduct or creditworthiness. Until the import has run, the API reports `available: false` and the tab stays hidden. The command does not schedule refreshes.
-
-## Source expansion
-
-Use the [source inventory](docs/research/source-inventory.md) for implemented sources, pending registers and the broader funding/property/service backlog. Refresh its official catalogue metadata with `python3 scripts/catalogue_sources.py`; the output is research metadata, not imported application facts.
-
-No person/company facts or special-case identity overrides may be hardcoded. Facts must be imported or reproducibly derived with provenance. Source/schema configuration and test fixtures are separate from live records. Authenticated UR API integration is deferred.
-
-## Centrs main-app design and review
-
-The accepted Centrs design is now the main `/company/[id]` view: centered hero, compact year/type/currency selectors, full financial reports and Sankey, compact registry records, taxes, people, procurement and funding. Topic URLs are shareable through `?section=...#details`. Industry comparison defaults to the exact NACE class, ten companies, turnover sorting and same-year individual EUR reports; broader industry and similar-size filtering are explicit options. Relationship expansion is bounded at four levels, 120 total nodes and 400 edges, with a persons toggle. The unlimited prototype API has been removed.
-
-Earlier design prototypes were removed from the tree; they remain available in git history before the `cleanup/codebase-refactor` branch.
-
-Company address context resolves the exact UR address code through licensed VZD records, and displays other organisations registered at that exact code. A premises record follows its explicit building parent for a map point; the map action opens an external site only when selected. This is registration/location context, not ownership. Address unavailability is distinct from a valid empty co-location result.
-
-Research and release decisions: [competitor comparison](docs/research/competitor-landscape-2026-09-30.md), [data/feature roadmap](docs/research/data-feature-roadmap-2026-09-30.md), [legal review](docs/research/legal-launch-requirements-2026-09-30.md), [public-release configuration](docs/public-release.md). Draft legal pages are available at `/privacy`, `/terms`, `/cookies` and `/data-corrections`; `/sources` shows source-copy coverage and dates. Actual operator/contact details and legal operational review remain required before public release.
-
-`/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details.
-
-`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.import_procurement_notices`; see the [review](docs/review/procurement-tenders-and-bidding-2026-10-09.md).
-
-The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes shipped changes from the researched next slices. Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
-
-## Company discovery and funding
-
-`/companies` provides shareable filters for name/registration number, legal address or VID territory, NACE code, turnover, employees, status and reporting year. Sorting and pagination operate on a derived index. Finance filters use the latest individual EUR filing for an exact calendar year; missing values stay unknown. VID industry codes are retained verbatim because the extract does not state their classification revision. No company facts are embedded in the UI.
-
-`/top` ranks companies by turnover, profit after tax, employees, assets or equity for one reporting year, optionally within a NACE prefix and a municipality. Municipality cohorts use the ATVK code VID publishes for the legal address rather than address text; ties share a rank (standard competition ranking) and the page states how many companies lack a comparable report, a NACE code or an ATVK code. See [API contract](docs/api-contract.md#top-rankings).
-
-`/funding` lists imported CFLA projects for the 2014–2020, 2021–2027 and Recovery Fund programmes. Project pages separate awarded EU funding, total costs, published payments and procurement contract records. Company profiles include a lazy-loaded **Finansējums** section and role filters. Existing EIS public-contract sections remain separate. Joins use explicit registration and project numbers. Exact registration-number searches show the matched company's role; involvement as a contractor does not attribute the full project grant to that contractor.
-
-Backfill/refresh from the existing downloaded snapshot, from the project root:
-
-```bash
-backend/.venv/bin/python -m atlas.discovery
-backend/.venv/bin/python -m atlas.funding ../saraksts-lv/csv
-```
-
-The base snapshot importer rebuilds the discovery index before committing. Funding publication is atomic and requires all four files (projects, partners, payments, contracts) for all three programmes. Schema errors, invalid amounts, orphan payment/contract references and unexpected coverage drops retain the previous published tables. Funding is a separate import and must be rerun after a company snapshot refresh to refresh its company joins/names. These commands do not download new source files or configure scheduled updates.
-
-The initial funding publication contains 3,887 projects linked to at least one entity in our register snapshot. The importer now also retains public institutions and other organisations that the source identifies by a legal-entity registration number absent from the UR company copy, exactly as published (identifier, name, role) and without profile links; re-running the funding import above publishes them and adds the 269 projects whose identified participants are all such organisations (4,156 projects from the 2026-09-20 files). Parties without an identifier and natural persons are not retained. This is not complete national grant coverage or a directory of open applications. Local file timestamps are acquisition metadata, not proof of government freshness. An update date later than the acquired snapshot is preserved as source metadata, flagged on the project, and excluded from freshness sorting. Payment totals use each source row once, independently of company roles; equal-looking payments are not assumed to be duplicates. Identical contract source rows are deduplicated, but contract amounts are never added to project payments. Contract amounts can describe either a whole contract or the project's share, as labelled.
-
-Validation: `ATLAS_INTEGRATION=1 backend/.venv/bin/pytest backend/tests/test_funding_discovery.py`. These integration checks are read-only and include cross-checking all published project payment totals against payment rows.
+The code has no licence yet. The data belongs to its publishers: each source's licence (mostly CC0 and CC BY 4.0) is shown next to its data in the app and on its `/sources` page.
