@@ -12,7 +12,6 @@ const nextConfig: NextConfig = {
       "./node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs",
       "./node_modules/maplibre-gl/dist/maplibre-gl-shared.mjs",
     ],
-    "/fonts/ABCArealVariable.woff2": ["./assets/fonts/ABCArealVariable.woff2"],
   },
   async redirects() {
     return [

@@ -22,7 +22,7 @@
   .pr-report {
     color: #1b211e;
     font:
-      9.5pt/1.4 var(--atlas-font),
+      9.5pt/1.4 var(--ap-font),
       Arial,
       sans-serif;
     font-variant-numeric: tabular-nums;

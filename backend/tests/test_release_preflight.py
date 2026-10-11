@@ -45,12 +45,8 @@ def test_database_configuration_cannot_bypass_preflight(tmp_path, url):
     assert "synthetic-test-password" not in " ".join(problems)
 
 
-def test_operator_person_approval_and_font_evidence_are_independent(tmp_path):
+def test_operator_and_person_approval_are_independent(tmp_path):
     config = configured(tmp_path)
-    assert module.blockers(config) == []
-    config["ATLAS_FONT_LICENSED"] = "true"
-    assert any("ATLAS_FONT_LICENSE_EVIDENCE" in problem for problem in module.blockers(config))
-    config["ATLAS_FONT_LICENSE_EVIDENCE"] = config["ATLAS_RELEASE_REVIEW_FILE"]
     assert module.blockers(config) == []
     config["ATLAS_PERSON_PUBLICATION_APPROVED"] = "yes"
     config["ATLAS_OPERATOR_EMAIL"] = "not an email"

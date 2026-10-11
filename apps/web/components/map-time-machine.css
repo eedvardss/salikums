@@ -6,7 +6,7 @@
   background: var(--soft);
   color: #24352d;
   z-index: 20;
-  font-family: var(--atlas-font), Arial, sans-serif;
+  font-family: var(--ap-font, Arial, sans-serif);
 }
 .tm-preview button,
 .tm-preview select {

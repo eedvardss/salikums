@@ -49,12 +49,6 @@ def blockers(environment):
         problems.append("DATABASE_URL must identify a PostgreSQL server and database.")
     if not password or password == "atlas-local-dev":
         problems.append("DATABASE_URL needs production credentials distinct from the local defaults.")
-    if environment.get("ATLAS_FONT_LICENSED", "").strip().lower() == "true":
-        evidence = environment.get("ATLAS_FONT_LICENSE_EVIDENCE", "")
-        if not evidence or not Path(evidence).is_file():
-            problems.append(
-                "Licensed Areal publication needs ATLAS_FONT_LICENSE_EVIDENCE; otherwise use the production Arial fallback."
-            )
     return problems
 
 

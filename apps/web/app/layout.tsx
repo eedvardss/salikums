@@ -32,17 +32,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
           }}
         />
       </head>
-      <body
-        style={
-          {
-            "--atlas-font":
-              process.env.NODE_ENV === "production" &&
-              process.env.ATLAS_FONT_LICENSED !== "true"
-                ? "Arial, sans-serif"
-                : '"ABC Areal", Arial, sans-serif',
-          } as React.CSSProperties
-        }
-      >
+      <body>
         <PublicationProvider personsPublished={personsPublished()}>
           <a className="skip-link" href="#main">
             Pāriet uz saturu
