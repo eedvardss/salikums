@@ -13,6 +13,7 @@ import {
   type ProcurementActivity,
   type ProcurementSource,
   type TenderBuyer,
+  contractFigures,
   matchReason,
   type TenderMatches,
 } from "@/lib/procurement";
@@ -297,26 +298,8 @@ function MatchedTenders({ company }: { company: string }) {
 
 /* ───── EIS contract documents ───── */
 
-type ContractFigures = {
-  count: number;
-  sum: number;
-  /** Rows without an amount are counted but cannot add to the sum. */
-  priced: number;
-};
-
-function contractAmount(row: Row) {
-  const current = numeric(row.Aktuala_liguma_summa);
-  return current ?? numeric(row.Sakotneja_liguma_summa);
-}
-
-function figures(rows: Row[]): ContractFigures {
-  const amounts = rows.map(contractAmount);
-  return {
-    count: rows.length,
-    sum: amounts.reduce<number>((total, amount) => total + (amount ?? 0), 0),
-    priced: amounts.filter((amount) => amount != null).length,
-  };
-}
+/** One figure per contract: amendments replace, never add to, the original. */
+const figures = (rows: Row[]) => contractFigures(rows);
 
 function Contract({ row, company }: { row: Row; company: string }) {
   const isBuyer = row.role === "Pasūtītājs";
@@ -848,13 +831,13 @@ export default function CompanyProcurement({
   const split = asSupplier.count > 0 && asBuyer.count > 0;
   const contractStat = (
     label: string,
-    f: ContractFigures,
+    f: ReturnType<typeof contractFigures>,
   ): { label: string; value: string; hint?: string } => ({
     label,
     value: number(f.count),
     hint:
       f.priced > 0
-        ? `kopsumma ${eurShort(f.sum)}${f.priced < f.count ? ", daļai bez summas" : ""}`
+        ? `kopsumma ${eurShort(f.sum)}${f.priced < f.count ? ", daļai bez EUR summas" : ""}`
         : undefined,
   });
 

@@ -239,3 +239,47 @@ export function matchReason(match: TenderMatch) {
   const won = match.won ? `, uzvarēti ${match.won}` : "";
   return `Iepriekš: ${what} · ${match.procurements} ${match.procurements === 1 ? "iepirkums" : "iepirkumi"}${won}`;
 }
+
+type ContractRow = Record<string, unknown>;
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+const amountOf = (value: unknown) => {
+  const raw = text(value).replace(/\s/g, "").replace(",", ".");
+  return /^-?\d+(?:\.\d+)?$/.test(raw) ? Number(raw) : null;
+};
+/** "31.01.2025" or "2025-01-31" as a sortable key; unknown dates sort first. */
+const dateKey = (value: unknown) => {
+  const raw = text(value);
+  const lv = raw.match(/^(\d{2})\.(\d{2})\.(\d{4})/);
+  if (lv) return `${lv[3]}${lv[2]}${lv[1]}`;
+  const iso = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return iso ? `${iso[1]}${iso[2]}${iso[3]}` : "";
+};
+
+/**
+ * Contracts in EIS contract documents: a contract and its amendments share the original contract ID,
+ * so each contract counts once, at the current value of its latest document. Only EUR amounts are summed.
+ */
+export function contractFigures(rows: ContractRow[]) {
+  const latest = new Map<string, ContractRow>();
+  for (const row of rows) {
+    const key =
+      text(row.Saistita_liguma_ID) || text(row.Noslegta_liguma_dok_ID) || `row-${latest.size}`;
+    const current = latest.get(key);
+    const when = dateKey(row.Liguma_dok_noslegsanas_datums) || dateKey(row.Liguma_dok_publicesanas_datums);
+    const before = current
+      ? dateKey(current.Liguma_dok_noslegsanas_datums) || dateKey(current.Liguma_dok_publicesanas_datums)
+      : "";
+    if (!current || when >= before) latest.set(key, row);
+  }
+  let sum = 0;
+  let priced = 0;
+  for (const row of latest.values()) {
+    const currency = text(row.Aktuala_liguma_summas_valuta) || text(row.Sakotneja_liguma_summas_valuta);
+    const amount = amountOf(row.Aktuala_liguma_summa) ?? amountOf(row.Sakotneja_liguma_summa);
+    if (amount === null || (currency && currency !== "EUR")) continue;
+    sum += amount;
+    priced += 1;
+  }
+  return { count: latest.size, documents: rows.length, sum, priced };
+}
