@@ -1,0 +1,126 @@
+/* Source-backed community layer legends keep the main layer rows compact. */
+.map-community-legend {
+  margin: 4px 6px 10px 38px;
+  display: grid;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted, #797b73);
+}
+.map-energy-scale {
+  display: flex;
+  gap: 2px;
+  max-width: 250px;
+}
+.map-energy-scale span {
+  flex: 1;
+  color: white;
+  padding: 3px 0;
+  text-align: center;
+  border-radius: 3px;
+  font-size: 10px;
+}
+.map-population-scale {
+  display: flex;
+  gap: 3px;
+}
+.map-population-scale span {
+  flex: 1;
+  font-size: 9px;
+  text-align: center;
+}
+.map-population-scale i {
+  display: block;
+  height: 8px;
+  margin-bottom: 4px;
+}
+.map-community-lines {
+  display: flex;
+  gap: 16px;
+}
+.map-community-lines span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.map-community-lines i {
+  width: 18px;
+  border-top: 3px solid var(--accent-green);
+}
+.map-community-lines i.planned {
+  border-top: 3px dashed #978652;
+}
+.map-community-legend .map-source-link {
+  padding: 0;
+  text-align: left;
+  font-size: 11px;
+}
+
+.map-community-lines i.unknown {
+  border-top: 3px dotted #8e9089;
+}
+
+/* Parcel lockers: carrier colour + letter, ring for staffed pickup points. */
+.map-parcel-legend {
+  margin: 4px 6px 10px 38px;
+  display: grid;
+  gap: 7px;
+  font-size: 11px;
+  color: var(--muted, #797b73);
+}
+.map-parcel-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-parcel-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.map-parcel-legend li small {
+  color: var(--warm-quiet);
+}
+.map-parcel-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 15px;
+  height: 15px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+  font-size: 9px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+.map-parcel-dot.ring {
+  background: var(--paper);
+  border-width: 3px;
+  box-shadow: none;
+}
+.map-parcel-dot.shape {
+  background: #6f7670;
+}
+.map-parcel-dot.shape.ring {
+  background: var(--paper);
+  border-color: #6f7670;
+}
+.map-parcel-dot.group {
+  width: 19px;
+  height: 19px;
+  background: #38504a;
+  color: #fff;
+  font-weight: 500;
+}
+.map-parcel-excluded summary {
+  cursor: pointer;
+}
+.map-parcel-excluded ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}

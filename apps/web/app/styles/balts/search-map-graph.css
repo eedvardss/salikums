@@ -1,0 +1,161 @@
+/* Rules for every viewport (appended after the phone block). */
+:root[data-theme="balts"] {
+  /* ───── Quick search dialog ───── */
+  .site-search-dialog {
+    width: min(640px, calc(100% - 32px));
+    padding: 22px 22px 18px;
+  }
+  .preview-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+    transition:
+      background 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .preview-search:focus-within {
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .preview-search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .preview-search svg {
+    color: var(--quiet);
+  }
+  .preview-results button {
+    display: grid;
+    width: 100%;
+    gap: 2px;
+    padding: 10px 16px;
+    border-radius: 14px;
+    text-align: left;
+    transition: background 120ms ease;
+  }
+  .preview-results button strong {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .preview-results button span {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .preview-results button[aria-selected="true"] {
+    background: var(--ap-blue);
+    color: #fff;
+  }
+  .preview-results button[aria-selected="true"] span {
+    color: #ffffffcc;
+  }
+
+  /* ───── Map detail panel ───── */
+  .map-detail-panel h1 {
+    margin-top: 2px;
+    font-size: 22px;
+    line-height: 1.15;
+  }
+  .map-detail-panel .map-eyebrow {
+    margin-bottom: 4px;
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .map-company-list a {
+    display: block;
+    padding: 10px 12px;
+    margin-inline: -12px;
+    border-radius: 12px;
+    transition: background 120ms ease;
+  }
+  .map-company-list a:hover {
+    background: var(--soft);
+  }
+
+  /* ───── Relationship graph ───── */
+  .network-depth button,
+  .network-camera button {
+    height: 34px;
+    min-width: 34px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+    box-shadow: none;
+    color: var(--ink);
+    transition:
+      background 160ms ease,
+      transform 200ms var(--ap-spring);
+  }
+  .network-depth button:hover:not(:disabled),
+  .network-camera button:hover:not(:disabled) {
+    border: 0;
+    background: #76768033;
+    color: var(--ink);
+  }
+  .network-depth button:active:not(:disabled),
+  .network-camera button:active:not(:disabled) {
+    transform: scale(0.94);
+    box-shadow: none;
+  }
+  .network-camera {
+    gap: 6px;
+  }
+  .ownership-canvas {
+    border: 0;
+    border-radius: 22px;
+    background: var(--soft);
+  }
+  .ownership-node {
+    border: 0;
+    border-radius: 16px;
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 6px 16px #0000000a;
+    transition:
+      box-shadow 240ms var(--ap-spring),
+      transform 240ms var(--ap-spring);
+  }
+  .ownership-node:hover {
+    box-shadow:
+      0 0 0 0.5px #0000001f,
+      0 8px 24px #00000018;
+  }
+  .ownership-node > svg {
+    color: var(--ap-blue);
+  }
+  .preview-network-options input {
+    accent-color: var(--ap-blue);
+  }
+
+  /* Anchors clear the sticky header; native controls follow the system blue */
+  .centrs-details,
+  .centrs-finance,
+  [id] {
+    scroll-margin-top: 72px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    accent-color: var(--ap-blue);
+  }
+
+  /* People search: sit higher, the page is only a search */
+  .people-home {
+    min-height: 0;
+    padding-top: clamp(40px, 12svh, 120px);
+  }
+  .funding-row-amount span {
+    color: var(--quiet);
+  }
+}

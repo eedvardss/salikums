@@ -1,0 +1,193 @@
+/* Match the landing-page selection motion, independently of pointer hover. */
+:root[data-theme="balts"]
+  .map-page
+  .map-command-panel
+  [data-sliding-selection] {
+  > button[aria-pressed="true"],
+  > button[aria-expanded="true"] {
+    background: transparent;
+  }
+  .map-selection-highlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    transition:
+      transform 420ms var(--ap-spring),
+      width 420ms var(--ap-spring),
+      opacity 160ms ease;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .map-command-panel .map-selection-highlight {
+    transition: none;
+  }
+}
+
+:root[data-theme="balts"] .map-page .map-layer-panel .map-source-link {
+  padding: 8px 10px;
+  margin-top: 8px;
+  border-radius: 12px;
+  max-width: 100%;
+  line-height: 1.4;
+  text-align: left;
+  white-space: normal;
+}
+
+:root[data-theme="balts"] .map-page .map-measure-panel {
+  .map-measure-result {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+  }
+  .map-measure-result strong {
+    margin: 0;
+    font-size: 28px;
+    line-height: 1.15;
+    letter-spacing: -0.04em;
+  }
+  .map-measure-finish {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 42px;
+    padding: 10px 18px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--accent-green);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 600;
+    transition:
+      background 160ms ease,
+      transform 160ms ease;
+  }
+  .map-measure-finish:hover:not(:disabled) {
+    background: #195440;
+  }
+  .map-measure-finish:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .map-measure-finish:disabled {
+    background: var(--warm-wash);
+    color: var(--warm-quiet);
+    cursor: default;
+  }
+  .map-measure-footer {
+    margin-top: 12px;
+  }
+  .map-measure-undo {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 8px 10px;
+    margin-left: -10px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--warm-secondary);
+    font-size: 13px;
+    transition: background 160ms ease;
+  }
+  .map-measure-undo:hover:not(:disabled) {
+    background: var(--warm-wash);
+  }
+  .map-measure-undo:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .map-measure-hint {
+    margin: 4px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--warm-quiet);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .map-page .map-measure-finish {
+    transition: none;
+  }
+}
+
+/* Keep the scrollbar inside the card's straight edges, away from its corners. */
+.map-layer-frame {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.map-layer-scroll {
+  min-height: 0;
+  overflow: auto;
+}
+:root[data-theme="balts"] .map-page .map-layer-frame {
+  overflow: hidden;
+  padding: 14px 8px;
+}
+:root[data-theme="balts"] .map-page .map-layer-scroll {
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 4px 8px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--warm-line-strong) transparent;
+}
+
+/* Search, modes and layer list share one continuous surface. */
+:root[data-theme="balts"] .map-page .map-command-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 24px);
+}
+:root[data-theme="balts"] .map-page .map-command-panel > .map-search-panel,
+:root[data-theme="balts"] .map-page .map-command-panel > .map-tools {
+  flex-shrink: 0;
+}
+:root[data-theme="balts"] .map-page .map-command-panel > .map-search-panel {
+  position: relative;
+  top: auto;
+  left: auto;
+}
+:root[data-theme="balts"] .map-page .map-command-panel > .map-layer-frame {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+  width: 100%;
+  min-height: 0;
+  max-height: none;
+  margin: 0;
+  padding: 14px 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.map-layer-icon {
+  flex: 0 0 18px;
+  color: var(--warm-quiet);
+}
+.map-layer-name {
+  min-width: 0;
+}
+:root[data-theme="balts"] .map-page .map-layer-panel {
+  label:has(input:checked) .map-layer-icon {
+    color: var(--accent-green);
+  }
+  .map-base-options button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+  }
+  .map-base-options button[aria-pressed="true"] .map-layer-icon {
+    color: currentColor;
+  }
+}

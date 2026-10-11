@@ -1,0 +1,77 @@
+/* ───── Phones: the header becomes a brand row and a segmented section switch ───── */
+@media (max-width: 800px) {
+  :root[data-theme="balts"] {
+    .site-header {
+      position: relative;
+      height: auto;
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      background: var(--canvas);
+      border-bottom: 0;
+    }
+    .site-header .header-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      min-height: 0;
+      padding: 8px 16px 6px;
+      row-gap: 8px;
+    }
+    .site-header .wordmark {
+      margin-right: auto;
+    }
+    .header-search {
+      order: 2;
+      justify-self: auto;
+      width: 40px;
+      min-height: 40px;
+      padding: 0;
+      justify-content: center;
+    }
+    .header-search span {
+      display: none;
+    }
+    .site-nav {
+      order: 3;
+      width: 100%;
+      height: auto;
+      gap: 2px;
+      padding: 3px;
+      border-radius: 999px;
+      background: #7676801f;
+    }
+    .site-nav .header-section {
+      flex: 1;
+      justify-content: center;
+      padding: 0 6px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      transition:
+        background 240ms var(--ap-spring),
+        box-shadow 240ms var(--ap-spring);
+    }
+    .site-nav .header-section[aria-current="page"] {
+      background: var(--paper);
+      box-shadow:
+        0 3px 8px #0000001f,
+        0 3px 1px #0000000a;
+    }
+    .centrs-finance {
+      padding: 20px 16px 22px;
+      border-radius: 24px;
+    }
+    .centrs-details {
+      padding: 10px 16px 20px;
+      border-radius: 24px;
+    }
+    .funding-detail > section,
+    .person-profile > section:not(.person-heading),
+    .person-profile > dl,
+    .person-profile > details {
+      padding: 20px 18px;
+      border-radius: 24px;
+    }
+  }
+}

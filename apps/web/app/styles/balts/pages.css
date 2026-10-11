@@ -1,0 +1,218 @@
+:root[data-theme="balts"] {
+  /* ───── People home, compare, legal ───── */
+  .home h1 {
+    font-size: clamp(40px, 4.8vw, 64px);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+  }
+  .home h1 span {
+    color: var(--ap-blue);
+  }
+  .home-description {
+    color: var(--secondary);
+  }
+  .search-box {
+    min-height: 60px;
+    padding: 0 8px 0 22px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+    transition: box-shadow 260ms var(--ap-spring);
+  }
+  .search-box:focus-within {
+    border: 0;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 5px #0071e340,
+      0 12px 32px #0000001a;
+  }
+  .search-submit {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: var(--ap-blue);
+    color: #fff;
+  }
+  .search-submit:hover {
+    background: var(--ap-blue-hover);
+  }
+  .compare-slot {
+    border: 0;
+    border-radius: 28px;
+    background: var(--paper);
+    box-shadow: var(--ap-shadow-card);
+  }
+  .compare-search {
+    border-radius: 999px;
+  }
+  .legal-page {
+    max-width: 880px;
+  }
+  .legal-body,
+  .sources-list {
+    padding: 8px 28px 20px;
+    border-radius: 28px;
+    background: var(--paper);
+    box-shadow: var(--ap-shadow-card);
+  }
+
+  /* ───── Result lists (funding, procurement, opportunities) ───── */
+  .browse-page .scroll-results {
+    padding: 8px 10px;
+    border-radius: 28px;
+    background: var(--paper);
+    box-shadow: var(--ap-shadow-card);
+  }
+  .funding-list > li,
+  .procurement-row {
+    margin: 0;
+    padding: 18px 20px;
+    border-top: 0;
+    border-radius: 18px;
+    transition: background 140ms ease;
+  }
+  .funding-list > li:hover,
+  .procurement-row:hover {
+    background: var(--soft);
+  }
+  .funding-row-main a,
+  .procurement-row a {
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .funding-row-meta {
+    color: var(--secondary);
+  }
+  .funding-row-meta a:hover {
+    color: var(--ap-blue-text);
+  }
+  .funding-row-amount strong {
+    font-weight: 600;
+  }
+  .procurement-caption,
+  .quiet-toggle {
+    color: var(--secondary);
+  }
+  .quiet-toggle {
+    min-height: 24px;
+  }
+  .site-nav .header-section {
+    font-weight: 400;
+  }
+
+  /* ───── Detail pages: sections become white cards ───── */
+  .funding-detail,
+  .person-profile,
+  .professional-profile,
+  .procurement-page,
+  .compare-page {
+    --card-gap: 16px;
+  }
+  .funding-detail > section,
+  .funding-detail > .project-records,
+  .funding-detail > .comparison-view + .project-records,
+  .funding-detail > details,
+  .person-profile > section:not(.person-heading),
+  .person-profile > dl,
+  .person-profile > details,
+  .professional-profile > section,
+  .professional-profile > details {
+    margin-top: var(--card-gap);
+    padding: 24px 28px;
+    border: 0;
+    border-radius: 28px;
+    background: var(--paper);
+    box-shadow: var(--ap-shadow-card);
+  }
+  .funding-detail h1,
+  .person-heading h1 {
+    font-size: clamp(32px, 3.6vw, 48px);
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.032em;
+  }
+  .funding-detail-kicker,
+  .funding-dates,
+  .person-match-note {
+    color: var(--secondary);
+  }
+  .disclosure > summary,
+  .statement-info > summary,
+  details > summary {
+    color: var(--ap-blue-text);
+  }
+  /* A disclosure toggle is its own target: at least 24px tall (WCAG 2.5.8). */
+  details > summary {
+    min-height: 24px;
+  }
+  .person-profile .scroll-results,
+  .funding-detail .scroll-results,
+  .funding-detail .project-records .scroll-results {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .funding-detail table,
+  .person-profile table {
+    border-collapse: collapse;
+  }
+  .funding-detail th,
+  .person-profile th {
+    color: var(--secondary);
+    font-weight: 500;
+  }
+  .funding-detail td,
+  .person-profile td {
+    border-color: var(--line);
+  }
+  .comparison-view {
+    display: flex;
+    width: fit-content;
+    gap: 2px;
+    margin-top: var(--card-gap);
+    padding: 3px;
+    border-radius: 999px;
+    background: #7676801f;
+  }
+  .comparison-view button {
+    min-height: 34px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    color: var(--secondary);
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background 240ms var(--ap-spring),
+      box-shadow 240ms var(--ap-spring);
+  }
+  .comparison-view button[aria-pressed="true"] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+  }
+
+  .browse-results .scroll-results,
+  .browse-page .browse-results .scroll-results {
+    /* Overlay scrollbars do not reserve space, even with a stable gutter. */
+    padding: 0 16px 0 0;
+    scrollbar-gutter: stable;
+    scrollbar-color: var(--warm-line-strong) transparent;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 801px) {
+  :root[data-theme="balts"] .centrs-metric strong {
+    font-size: 30px;
+  }
+}

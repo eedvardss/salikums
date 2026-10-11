@@ -1,0 +1,408 @@
+/* Balts map: left rail of grouped cards, one rounded canvas, glass map controls. */
+:root[data-theme="balts"] .map-page {
+  --map-header: 56px;
+  --map-rail: 388px;
+  --map-inset: 12px;
+  background: var(--canvas);
+  color: var(--ink);
+  font-family: var(--ap-font);
+
+  &.map-page--framed {
+    --map-rail: 388px;
+    background: var(--canvas);
+  }
+  .map-canvas {
+    border-radius: 28px;
+    box-shadow: 0 0 0 0.5px #0000001a;
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 3px solid #0071e366;
+    outline-offset: 2px;
+  }
+
+  /* Search: capsule field, then a segmented control */
+  .map-search-panel {
+    top: 12px;
+    left: 16px;
+    width: 356px;
+  }
+  .map-search-box {
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 10px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .map-search-input {
+    gap: 10px;
+    height: 48px;
+    padding: 0 8px 0 16px;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+    transition: box-shadow 260ms var(--ap-spring);
+  }
+  .map-search-input:focus-within {
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340,
+      0 12px 32px #0000001a;
+  }
+  .map-search-input input {
+    height: 36px;
+    font-size: 16px;
+    letter-spacing: -0.02em;
+  }
+  .map-search-input input::placeholder {
+    color: var(--quiet);
+  }
+  .map-search-types,
+  .map-tools {
+    display: flex;
+    width: 100%;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--warm-wash);
+  }
+  .map-search-types button,
+  .map-tools > button {
+    flex: 1;
+    min-height: 34px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--warm-secondary);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+    justify-content: center;
+    gap: 6px;
+    transition:
+      background 240ms var(--ap-spring),
+      color 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .map-search-types button:hover,
+  .map-tools > button:hover {
+    color: var(--ink);
+  }
+  .map-search-types button[aria-pressed="true"],
+  .map-tools > button[aria-pressed="true"],
+  .map-tools > button[aria-expanded="true"] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+  }
+  .map-search-results {
+    border: 0;
+    border-radius: 24px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #0000000f,
+      0 12px 40px #00000026;
+  }
+  .map-search-results button {
+    border-radius: 14px;
+    padding: 10px 14px;
+  }
+  .map-search-results button:hover,
+  .map-company-list a:hover {
+    background: var(--warm-wash);
+  }
+
+  .map-tools {
+    top: 124px;
+    left: 16px;
+    right: auto;
+    width: 356px;
+    border: 0;
+    box-shadow: none;
+  }
+
+  /* Panels in the rail: white grouped cards */
+  .map-layer-panel,
+  .map-measure-panel,
+  .map-sources-panel,
+  .map-detail-panel {
+    top: 172px;
+    left: 16px;
+    width: 356px;
+    max-height: calc(100% - 192px);
+    padding: 18px 8px 10px;
+    border: 0;
+    border-radius: 26px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #0000000f,
+      0 1px 2px #0000000a,
+      0 12px 36px #0000000f;
+    scrollbar-width: thin;
+    scrollbar-color: var(--warm-line-strong) transparent;
+  }
+  .map-layer-panel :is(h2, h3, h4, p, small, .map-caption, .map-eyebrow),
+  .map-measure-panel > *,
+  .map-sources-panel > *,
+  .map-detail-panel > * {
+    margin-inline: 10px;
+  }
+  .map-layer-panel .map-layer-group h3 {
+    margin-inline: 10px;
+  }
+  .map-layer-panel .map-base-options {
+    margin-inline: 10px;
+  }
+  .map-layer-panel .map-layer-search {
+    width: calc(100% - 20px);
+    margin-inline: 10px;
+  }
+  .map-layer-panel h2,
+  .map-sources-panel h2,
+  .map-detail-panel h1 {
+    margin-bottom: 8px;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.026em;
+  }
+  .map-layer-panel :is(h3, h4) {
+    margin-top: 22px;
+    margin-bottom: 4px;
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  /* Rīga-only layers sit in one outlined block, so its topic headings never read as the
+     national list continuing. Outline only: a fill would cover the moving hover highlight. */
+  .map-layer-panel .map-layer-area {
+    margin: 26px 0 0;
+    padding: 2px 6px 8px;
+    border: 1px solid #e6e2d9;
+    border-radius: 18px;
+  }
+  .map-layer-panel .map-layer-area-head {
+    padding: 12px 0 2px;
+  }
+  .map-layer-panel .map-layer-area-head h3 {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 0;
+    margin-bottom: 0;
+    color: var(--ink);
+    font-size: 15px;
+    letter-spacing: -0.012em;
+  }
+  .map-layer-panel .map-layer-area-head h3 svg {
+    color: var(--ap-blue-text, #0066cc);
+  }
+  .map-layer-panel .map-layer-area-head .map-caption {
+    margin-top: 2px;
+    color: var(--quiet);
+    font-size: 11.5px;
+  }
+  .map-layer-panel .map-layer-area h4 {
+    margin-top: 16px;
+    color: var(--quiet);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .map-layer-panel p,
+  .map-layer-panel small {
+    color: var(--secondary);
+  }
+  .map-layer-panel label {
+    min-height: 44px;
+    padding: 0 10px;
+    margin-inline: 0;
+    border-radius: 12px;
+    font-size: 15px;
+    letter-spacing: -0.01em;
+    transition: background 140ms ease;
+  }
+  .map-layer-panel label:hover {
+    background: var(--warm-wash);
+  }
+  .map-layer-panel label input[type="checkbox"] {
+    order: 3;
+    margin-left: auto;
+  }
+  /* iOS switches */
+  .map-layer-panel input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: none;
+    width: 42px;
+    height: 26px;
+    margin: 0;
+    border-radius: 999px;
+    background: #ded9cf;
+    cursor: pointer;
+    transition: background 280ms var(--ap-spring);
+  }
+  .map-layer-panel input[type="checkbox"]::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: var(--paper);
+    box-shadow:
+      0 2px 4px #00000026,
+      0 0 0 0.5px #0000000a;
+    transition: transform 280ms var(--ap-spring);
+  }
+  .map-layer-panel input[type="checkbox"]:checked {
+    background: var(--accent-green);
+  }
+  .map-layer-panel input[type="checkbox"]:checked::after {
+    transform: translateX(16px);
+  }
+  .map-layer-panel input[type="checkbox"]:focus-visible {
+    outline: 3px solid #0071e366;
+    outline-offset: 2px;
+  }
+  .map-layer-search {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    font-size: 14px;
+  }
+  .map-layer-search:focus {
+    outline: 0;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .map-base-options {
+    padding: 3px;
+    border-radius: 999px;
+    background: var(--warm-wash);
+    gap: 2px;
+  }
+  .map-base-options button {
+    min-height: 32px;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--warm-secondary);
+    font-weight: 500;
+  }
+  .map-base-options button[aria-pressed="true"] {
+    background: var(--paper);
+    color: var(--ink);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+  }
+  .map-source-link,
+  .map-sources-panel a,
+  .map-profile-link {
+    color: var(--ap-blue-text);
+  }
+  .map-eyebrow,
+  .map-caption {
+    color: var(--quiet);
+  }
+  .map-panel-close {
+    border-radius: 50%;
+    background: var(--warm-wash);
+    color: var(--warm-secondary);
+  }
+
+  /* Glass map controls */
+  .maplibregl-ctrl-group {
+    overflow: hidden;
+    border: 0;
+    border-radius: 16px;
+    background: #ffffffb8;
+    -webkit-backdrop-filter: saturate(1.8) blur(24px);
+    backdrop-filter: saturate(1.8) blur(24px);
+    box-shadow:
+      inset 0 0.5px 0 #ffffffcc,
+      0 0 0 0.5px #0000001a,
+      0 8px 24px #0000001a;
+  }
+  .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+  .maplibregl-ctrl-group button + button {
+    border-top: 0.5px solid #00000014;
+  }
+  .maplibregl-ctrl-scale {
+    border-radius: 6px;
+  }
+  .map-about {
+    border-radius: 999px;
+    background: #ffffffb8;
+    -webkit-backdrop-filter: saturate(1.8) blur(24px);
+    backdrop-filter: saturate(1.8) blur(24px);
+    color: var(--ink);
+  }
+  .map-loading {
+    border-radius: 28px;
+    background: #f1efe9;
+  }
+}
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .map-page {
+    --map-inset: 8px;
+    --map-rail: 8px;
+
+    &.map-page--framed {
+      --map-inset: 8px;
+      --map-rail: 8px;
+    }
+    .map-canvas {
+      border-radius: 24px;
+    }
+    .map-search-panel,
+    .map-tools {
+      left: 16px;
+      width: calc(100% - 32px);
+    }
+    .map-search-types,
+    .map-tools {
+      background: #ffffffc2;
+      -webkit-backdrop-filter: saturate(1.8) blur(24px);
+      backdrop-filter: saturate(1.8) blur(24px);
+      box-shadow:
+        inset 0 0.5px 0 #ffffffcc,
+        0 0 0 0.5px #0000001a,
+        0 8px 24px #0000001a;
+    }
+    .map-layer-panel,
+    .map-measure-panel,
+    .map-sources-panel {
+      left: 16px;
+      width: calc(100% - 32px);
+      border-radius: 24px;
+    }
+    .map-detail-panel:has(.place) {
+      max-height: min(64%, calc(100% - 190px));
+    }
+    .map-detail-panel {
+      top: auto;
+      bottom: 44px;
+      left: 16px;
+      width: calc(100% - 78px);
+      border-radius: 24px;
+    }
+  }
+}

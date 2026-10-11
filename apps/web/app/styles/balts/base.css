@@ -1,0 +1,330 @@
+/*
+ * Balts: the system-wide Apple-grade theme. One layer over the existing styles,
+ * scoped to :root[data-theme="balts"] so the classic look stays one switch away.
+ */
+:root[data-theme="balts"] {
+  --ap-font:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Helvetica Neue", Arial, sans-serif;
+  --ap-spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --ap-blue: #0071e3;
+  --ap-blue-text: #0066cc;
+  --ap-blue-hover: #0077ed;
+  /* The map and property panels' one accent green (links, icons, selection). */
+  --accent-green: #246b57;
+  --ap-shadow-card:
+    0 0 0 0.5px #0000000f, 0 1px 2px #0000000a, 0 12px 36px #0000000f;
+  --paper: #fff;
+  --canvas: #faf9f6;
+  --soft: #f5f5f7;
+  --ink: #1d1d1f;
+  --secondary: #626269;
+  --quiet: #707078;
+  --line: #e8e8ed;
+  --green: #0066cc;
+  --green-wash: #eaf3ff;
+  --positive: #1d8348;
+  --red: #d70015;
+  /* Warm neutrals: map panels, property sidebar, "Kā aprēķināts" and ranking tables. */
+  --warm-ink: #302f29;
+  --warm-secondary: #625e55;
+  --warm-quiet: #6e6b62;
+  --warm-panel: #f5f3ef;
+  --warm-wash: #f0eee8;
+  --warm-line: #e7e4dc;
+  --warm-line-strong: #c9c4b9;
+  color-scheme: light;
+
+  body,
+  button,
+  input,
+  select,
+  textarea {
+    font-family: var(--ap-font) !important;
+  }
+  body {
+    background: var(--canvas);
+    color: var(--ink);
+    font-size: 14px;
+    letter-spacing: -0.008em;
+    text-rendering: optimizeLegibility;
+  }
+  ::selection {
+    background: #b3d4fc;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  summary:focus-visible,
+  [role="button"]:focus-visible,
+  [role="tab"]:focus-visible {
+    outline: 3px solid #0071e366;
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+
+  /* ───── Global header: Apple's 56px translucent bar ───── */
+  .site-header {
+    position: sticky;
+    top: 0;
+    z-index: 60;
+    height: 56px;
+    border-bottom: 0.5px solid #0000001a;
+    background: #faf9f6cc;
+    -webkit-backdrop-filter: saturate(1.8) blur(20px);
+    backdrop-filter: saturate(1.8) blur(20px);
+  }
+  .site-header .header-inner {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    max-width: none;
+    min-height: 56px;
+    padding-inline: clamp(20px, 3vw, 44px);
+    gap: 0;
+  }
+  .site-header .wordmark {
+    gap: 9px;
+    font-size: 19px;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .site-header .wordmark img {
+    width: 24px;
+    height: 24px;
+  }
+  .site-nav {
+    gap: clamp(22px, 2.8vw, 40px);
+  }
+  .site-nav .header-section,
+  .header-section {
+    font-size: 13px;
+    letter-spacing: -0.01em;
+    color: var(--secondary);
+    transition: color 160ms ease;
+  }
+  .site-nav .header-section:hover,
+  .header-section:hover {
+    color: var(--ink);
+  }
+  .site-nav .header-section[aria-current="page"] {
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .site-nav .header-section[aria-current="page"]::after,
+  .site-nav:not([data-indicator-ready="true"])
+    .header-section[aria-current="page"]::after,
+  .site-nav-indicator {
+    display: none;
+  }
+  .header-search {
+    justify-self: end;
+    gap: 7px;
+    min-height: 36px;
+    padding: 0 14px;
+    border-radius: 999px;
+    background: #e8e8ed99;
+    color: var(--secondary);
+    font-size: 13px;
+    transition: background 160ms ease;
+  }
+  .header-search:hover {
+    background: var(--line);
+  }
+
+  /* ───── Footer ───── */
+  .site-footer {
+    max-width: 1280px;
+    width: calc(100% - 56px);
+    margin-top: 32px;
+    padding: 22px 0 28px;
+    border-top: 0.5px solid #0000001a;
+    color: var(--quiet);
+  }
+  .site-footer a:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+
+  /* ───── Type ───── */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.022em;
+    font-weight: 600;
+  }
+  .centrs-hero h1,
+  .section-title {
+    letter-spacing: -0.03em;
+  }
+
+  /* ───── Buttons and links ───── */
+  .button {
+    min-height: 36px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #0000001f,
+      0 1px 2px #0000000a;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background 160ms ease,
+      box-shadow 200ms ease,
+      transform 200ms var(--ap-spring);
+  }
+  .button:hover {
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000029,
+      0 2px 8px #00000014;
+    color: var(--ink);
+  }
+  .button:active {
+    transform: scale(0.97);
+  }
+  .button.primary {
+    background: var(--ap-blue);
+    box-shadow: none;
+    color: #fff;
+  }
+  .button.primary:hover {
+    background: var(--ap-blue-hover);
+    box-shadow: none;
+  }
+  .text-action,
+  .browse-back {
+    color: var(--ap-blue-text);
+  }
+  .text-action:hover,
+  .browse-back:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .source-link {
+    color: var(--ap-blue-text);
+  }
+
+  /* ───── Fields ───── */
+  .discovery-search {
+    padding: 0 8px 0 20px;
+    min-height: 56px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+    transition: box-shadow 260ms var(--ap-spring);
+  }
+  .discovery-search:hover {
+    box-shadow:
+      0 0 0 0.5px #0000001f,
+      0 1px 2px #0000000a,
+      0 10px 28px #00000012;
+  }
+  .discovery-search:focus-within {
+    border: 0;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 5px #0071e340,
+      0 12px 32px #0000001a;
+  }
+  .discovery-search input {
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .discovery-search input:focus-visible {
+    outline: 0;
+  }
+  .discovery-search > svg {
+    color: var(--quiet);
+  }
+  .discovery-search button {
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    background: var(--ap-blue);
+    color: #fff;
+  }
+  .discovery-filters label,
+  .discovery-filters legend {
+    color: var(--secondary);
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  .discovery-filters input,
+  .range-inputs input[type="number"] {
+    min-height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #7676801f;
+    font-size: 14px;
+    transition:
+      background 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .discovery-filters input:hover {
+    background: #76768026;
+  }
+  .discovery-filters input:focus,
+  .discovery-filters input:focus-visible {
+    outline: 0;
+    background: var(--paper);
+    border: 0;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .atlas-select-trigger {
+    height: 40px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: #7676801f;
+    box-shadow: none;
+    color: var(--ink);
+    font-size: 14px;
+    transition:
+      background 200ms ease,
+      box-shadow 240ms var(--ap-spring);
+  }
+  .atlas-select-trigger:hover {
+    border: 0;
+    background: #76768026;
+  }
+  .atlas-select-trigger[data-state="open"] {
+    background: var(--paper);
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .atlas-select-trigger:focus-visible {
+    outline: 0;
+    box-shadow:
+      0 0 0 1px var(--ap-blue),
+      0 0 0 4px #0071e340;
+  }
+  .atlas-select-menu {
+    border: 0;
+    border-radius: 16px;
+    background: #ffffffe6;
+    -webkit-backdrop-filter: saturate(1.8) blur(30px);
+    backdrop-filter: saturate(1.8) blur(30px);
+    box-shadow:
+      0 0 0 0.5px #0000001a,
+      0 12px 40px #00000026;
+  }
+  .atlas-select-chevron,
+  .atlas-select-prefix {
+    color: var(--quiet);
+  }
+}

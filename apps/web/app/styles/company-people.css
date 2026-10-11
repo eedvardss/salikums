@@ -1,0 +1,314 @@
+/* Company-local names with their roles kept together, without source-record dumps. */
+.people-overview,
+.people-roles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.people-entry {
+  display: grid;
+  grid-template-columns: minmax(150px, 0.75fr) minmax(0, 2.6fr);
+  gap: 24px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--line);
+}
+.people-entry:first-child {
+  padding-top: 4px;
+}
+.people-entry:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+.people-entry h3 {
+  font-size: 14px;
+  line-height: 1.65;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.people-entry h3 a {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+}
+.people-entry h3 a svg {
+  flex-shrink: 0;
+}
+.people-entry h3 a:hover {
+  color: var(--green);
+}
+.people-roles {
+  display: grid;
+  grid-template-columns: minmax(145px, 0.85fr) minmax(0, 1.5fr) auto;
+  column-gap: 18px;
+  min-width: 0;
+}
+.people-roles li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  gap: 8px 18px;
+  align-items: baseline;
+  padding: 6px 0;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.people-roles li:first-child {
+  padding-top: 2px;
+}
+.people-role-name {
+  color: var(--text);
+}
+.people-role-detail {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.people-role-date {
+  color: var(--quiet);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 1000px) {
+  .people-entry {
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .people-roles {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+  }
+  .people-roles li {
+    gap: 2px 12px;
+    padding: 9px 0;
+  }
+  .people-role-name {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .people-role-date {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .people-role-detail {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+@media (max-width: 600px) {
+  .people-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 16px 0;
+  }
+  .people-entry h3 {
+    font-size: 14px;
+  }
+  .people-roles li {
+    font-size: 12px;
+  }
+}
+.chart-toolbar {
+  position: absolute;
+  top: calc((var(--chart-header-height) - 32px) / 2);
+  right: 36px;
+}
+.statement-context {
+  font-size: 12px;
+  color: var(--secondary);
+  margin: 0 0 12px;
+}
+.statement-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 20px;
+}
+.statement-tabs > button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 8px 0 10px;
+  margin-bottom: -1px;
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.statement-tabs > button:hover,
+.statement-tabs > button[aria-selected="true"] {
+  color: var(--green);
+}
+.statement-tabs > button[aria-selected="true"] {
+  border-bottom-color: var(--green);
+}
+.statement-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px 48px;
+}
+.statement-group h3 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 0 0 5px;
+}
+.statement-group dl {
+  margin: 0;
+}
+.statement-group dl > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 18px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.statement-group dt {
+  color: var(--secondary);
+}
+.statement-group dd {
+  margin: 0;
+  white-space: nowrap;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.statement-total {
+  font-weight: 600;
+}
+.statement-total dt {
+  color: var(--ink);
+}
+.statement-group dd.positive {
+  color: var(--positive);
+}
+.statement-info {
+  margin-top: 18px;
+}
+.statement-info > summary {
+  display: flex;
+  width: fit-content;
+  align-items: center;
+  gap: 5px;
+  color: var(--quiet);
+  font-size: 11px;
+  cursor: pointer;
+  list-style: none;
+}
+.statement-info > summary::-webkit-details-marker {
+  display: none;
+}
+.statement-info > summary:hover {
+  color: var(--green);
+}
+.statement-info dl {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.statement-info dl > div {
+  display: grid;
+  grid-template-columns: 105px 1fr;
+  gap: 14px;
+}
+.statement-info dd {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .statement-groups {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  .statement-tabs {
+    gap: 18px;
+  }
+  .statement-tabs > button {
+    font-size: 11px;
+  }
+  .statement-group dl > div {
+    gap: 12px;
+  }
+}
+.financial-tooltip {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+  box-shadow: 0 3px 12px #17271e12;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.financial-tooltip-year {
+  color: var(--quiet);
+}
+.financial-tooltip strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.financial-tooltip .positive {
+  color: var(--green);
+}
+.financial-tooltip .negative {
+  color: var(--red);
+}
+.copyable-fact {
+  position: relative;
+}
+.fact-copy-target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+}
+.fact-copy-target:hover {
+  background: #1d665305;
+}
+.fact-copy-target:focus-visible {
+  outline: 1px solid #709382;
+  outline-offset: 2px;
+}
+.fact-copy-hint {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  font-size: 10px;
+  line-height: 1.2;
+  font-weight: 400;
+  background: var(--paper);
+  color: var(--secondary);
+  box-shadow: -5px 0 8px 3px #fff;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms;
+}
+.fact-copy-target:hover .fact-copy-hint,
+.fact-copy-target:focus-visible .fact-copy-hint,
+.fact-copy-target[data-status="copied"] .fact-copy-hint,
+.fact-copy-target[data-status="failed"] .fact-copy-hint {
+  opacity: 1;
+}
+.fact-copy-target[data-status="copied"] .fact-copy-hint {
+  color: var(--green);
+}
+.fact-copy-target[data-status="failed"] .fact-copy-hint {
+  color: var(--red);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fact-copy-hint {
+    transition: none;
+  }
+}

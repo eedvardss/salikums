@@ -1,0 +1,323 @@
+/* Secondary company data shares the compact, flat profile layout. */
+.tax-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 18px;
+  flex-wrap: wrap;
+}
+.tax-rating-compact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+.tax-rating-compact strong {
+  display: block;
+  font-weight: 500;
+}
+.tax-rating-compact div > span {
+  display: block;
+  color: var(--secondary);
+  font-size: 11px;
+  margin-top: 3px;
+}
+.tax-grade {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 600;
+}
+.tax-grade-good {
+  color: var(--accent-green);
+  background: #edf7f0;
+  border-color: #d8eadf;
+}
+.tax-table {
+  min-width: 560px;
+}
+.tax-table abbr {
+  text-decoration: none;
+  cursor: help;
+}
+.statement-info p {
+  max-width: 760px;
+  margin: 8px 0;
+  font-size: 11px;
+  line-height: 1.7;
+  color: var(--secondary);
+}
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.source-link:hover {
+  color: var(--green);
+}
+.supplemental-record + .supplemental-record,
+.contract-record + .contract-record {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 16px;
+}
+.compact-record-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 36px;
+  margin: 0;
+}
+.compact-record-facts > div {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.65fr) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 14px;
+  padding: 9px 0;
+  font-size: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.compact-record-facts dt {
+  color: var(--secondary);
+}
+.compact-record-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.contract-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 24px;
+  margin: 0 0 10px;
+}
+.contract-heading h3 {
+  font-size: 14px;
+  font-weight: 500;
+  margin: 0;
+  line-height: 1.5;
+}
+.contract-heading p {
+  color: var(--secondary);
+  font-size: 12px;
+  margin: 5px 0 0;
+  line-height: 1.6;
+}
+.contract-heading p a {
+  color: var(--ink);
+}
+.contract-heading p a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.contract-amount {
+  padding-top: 2px;
+}
+.contract-amount strong {
+  display: block;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.contract-amount span {
+  display: block;
+  color: var(--secondary);
+  font-size: 11px;
+  margin-top: 4px;
+}
+.contract-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  margin-top: 14px;
+}
+.snapshot-line {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+.snapshot-line span {
+  color: var(--secondary);
+}
+.snapshot-line strong {
+  font-weight: 500;
+}
+.provenance .source-intro {
+  margin-bottom: 12px;
+}
+.compact-sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 36px;
+}
+.compact-sources li {
+  flex-direction: row;
+  padding: 10px 0;
+  font-size: 11px;
+  align-items: baseline;
+  gap: 12px;
+}
+.compact-sources .source-link {
+  font-size: 12px;
+}
+.compact-sources svg {
+  flex-shrink: 0;
+}
+@media (max-width: 700px) {
+  .compact-record-facts,
+  .compact-sources {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .compact-record-facts > div {
+    grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1fr);
+    gap: 12px;
+  }
+  .contract-heading {
+    flex-direction: column;
+    gap: 12px;
+  }
+  .tax-toolbar {
+    gap: 12px;
+  }
+}
+
+.person-candidate-list {
+  list-style: none;
+  padding: 0;
+  margin: 16px 0 0;
+}
+.person-candidate-list li + li {
+  border-top: 1px solid var(--line);
+}
+.person-candidate-list a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+}
+.person-candidate-list strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+.person-candidate-list small {
+  display: block;
+  color: var(--secondary);
+  margin-top: 4px;
+}
+.person-candidate-list a:hover {
+  color: var(--green);
+}
+
+.person-company-history {
+  grid-column: 1 / -1;
+  margin-top: -16px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.person-company-history summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.person-company-history summary::-webkit-details-marker {
+  display: none;
+}
+.person-company-history[open] summary svg {
+  transform: rotate(180deg);
+}
+.person-company-history ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.person-company-history li + li {
+  margin-top: 10px;
+}
+.person-company-history small {
+  display: block;
+  margin-top: 3px;
+  color: var(--quiet);
+}
+.person-company-history a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.person-company-history a:hover,
+.person-company-history summary:hover {
+  color: var(--green);
+}
+@media (max-width: 1000px) {
+  .person-company-history {
+    margin-top: 0;
+  }
+}
+
+.network-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 14px;
+}
+.network-depth {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--secondary);
+}
+.network-depth button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  width: 36px;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 1px 2px #00000008;
+}
+.network-depth button:hover:not(:disabled) {
+  background: var(--soft);
+  border-color: var(--green);
+  color: var(--green);
+}
+.network-depth button:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px #0000000a;
+}
+.network-depth button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.network-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+  font-size: 11px;
+}
+.network-error {
+  color: var(--red);
+  font-size: 12px;
+}
+.network-connections strong > span {
+  color: var(--quiet);
+  padding: 0 5px;
+}

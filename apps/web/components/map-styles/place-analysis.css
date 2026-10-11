@@ -1,0 +1,433 @@
+/* Place analysis: all viewports */
+:root[data-theme="balts"] {
+  /* ───── Place analysis ───── */
+  .place {
+    margin: 22px 0 6px;
+    padding: 0 10px;
+  }
+  .map-detail-panel > .place,
+  .map-detail-panel > * .place {
+    margin-inline: 0;
+  }
+  .place-head h2 {
+    margin: 2px 0 14px;
+    font-size: 22px;
+    line-height: 1.15;
+    letter-spacing: -0.026em;
+  }
+  .place-keys {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin: 0 0 14px;
+  }
+  .place-keys > div {
+    min-width: 0;
+    padding: 10px 12px;
+    border-radius: 16px;
+    background: var(--warm-wash);
+  }
+  .place-keys dt {
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  .place-keys dd {
+    margin: 2px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 18px;
+    font-weight: 600;
+    letter-spacing: -0.025em;
+    font-variant-numeric: tabular-nums;
+  }
+  .place-keys small {
+    display: block;
+    overflow: hidden;
+    color: var(--quiet);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .place-progress {
+    position: relative;
+    display: grid;
+    gap: 6px;
+    margin: 4px 0 14px;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  .place-progress i {
+    display: block;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--ap-blue);
+    transition: width 360ms var(--ap-spring);
+  }
+  .place h3 {
+    margin: 22px 0 6px;
+    color: var(--quiet);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+  .place-signals h3 {
+    margin-top: 6px;
+  }
+  .place-signals {
+    display: grid;
+    gap: 8px;
+  }
+  .place-signals li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 20px;
+    background: var(--warm-wash);
+    animation: place-in 420ms var(--ap-spring) both;
+  }
+  .place-signals li[data-level="attention"] {
+    background: #fff3e6;
+    color: #7a3a00;
+  }
+  .place-signals li[data-level="attention"] svg {
+    color: #d65f00;
+  }
+  .place-signals li[data-level="note"] svg {
+    color: var(--ap-blue);
+  }
+  .place-signals li svg {
+    margin-top: 1px;
+  }
+  .place-signals strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+  }
+  .place-signals small {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    opacity: 0.75;
+  }
+  .place-check {
+    margin: 0 -10px;
+    border-radius: 16px;
+    transition: background 140ms ease;
+  }
+  .place-check summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px;
+    border-radius: 16px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .place-check summary::-webkit-details-marker {
+    display: none;
+  }
+  .place-check summary:hover {
+    background: var(--warm-wash);
+  }
+  .place-check[open] summary {
+    background: var(--warm-wash);
+  }
+  .place-check summary svg {
+    flex: none;
+    color: var(--warm-line-strong);
+    transition: transform 260ms var(--ap-spring);
+  }
+  .place-check[open] summary svg {
+    transform: rotate(90deg);
+  }
+  .place-check-text {
+    min-width: 0;
+  }
+  .place-check strong {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+  .place-check small {
+    display: block;
+    margin-top: 1px;
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .place-check[data-severity="2"] strong,
+  .place-check[data-severity="3"] strong {
+    color: #b54a00;
+  }
+  .place-check-body {
+    padding: 4px 12px 12px;
+  }
+  .place-facts {
+    margin: 0 0 10px;
+  }
+  .place-facts > div {
+    display: grid;
+    grid-template-columns: minmax(80px, 0.8fr) minmax(0, 1.4fr);
+    gap: 4px 14px;
+    padding: 5px 0;
+    font-size: 13px;
+  }
+  .place-facts dt {
+    color: var(--secondary);
+  }
+  .place-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .place-item {
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .place-note {
+    margin: 6px 0 0;
+    color: var(--quiet);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .place-note a {
+    color: var(--ap-blue-text);
+  }
+}
+
+/* Signal rows reuse the expandable check row */
+:root[data-theme="balts"] .place-check[data-signal] {
+  margin: 0;
+  border-radius: 20px;
+  background: var(--warm-wash);
+  animation: place-in 420ms var(--ap-spring) both;
+}
+:root[data-theme="balts"] .place-check[data-signal="attention"] {
+  background: #fff3e6;
+}
+:root[data-theme="balts"] .place-check[data-signal] summary {
+  align-items: flex-start;
+  padding: 14px 16px;
+}
+:root[data-theme="balts"] .place-check[data-signal="attention"] summary:hover,
+:root[data-theme="balts"] .place-check[data-signal="attention"][open] summary {
+  background: #ffe9d1;
+}
+:root[data-theme="balts"] .place-check[data-signal] summary > svg:first-child {
+  margin-top: 1px;
+  color: var(--ap-blue);
+  transform: none;
+}
+:root[data-theme="balts"]
+  .place-check[data-signal="attention"]
+  summary
+  > svg:first-child {
+  color: #d65f00;
+}
+:root[data-theme="balts"] .place-check[data-signal] .place-check-text {
+  flex: 1;
+}
+:root[data-theme="balts"] .place-check[data-signal] summary svg:last-child {
+  margin-top: 2px;
+}
+:root[data-theme="balts"] .place-check summary {
+  color: var(--ink);
+}
+:root[data-theme="balts"] .place-check[data-signal="attention"] strong {
+  color: #7a3a00;
+}
+:root[data-theme="balts"] .place-coords {
+  margin: -8px 0 14px;
+  color: var(--quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes place-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+:root[data-theme="balts"] .map-legacy {
+  margin: 18px 10px 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+:root[data-theme="balts"] .map-legacy > summary {
+  color: var(--ap-blue-text);
+  font-size: 14px;
+  cursor: pointer;
+  list-style: none;
+}
+:root[data-theme="balts"] .map-legacy > summary::-webkit-details-marker {
+  display: none;
+}
+:root[data-theme="balts"] .map-legacy[open] > summary {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .place-keys {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.map-command-panel {
+  display: contents;
+}
+:root[data-theme="balts"] .map-page {
+  .map-command-panel {
+    display: block;
+    position: absolute;
+    top: 12px;
+    left: 16px;
+    width: 356px;
+    z-index: 5;
+    padding: 4px 8px 8px;
+    border-radius: 26px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 4px 20px #0000000a;
+  }
+  .map-command-panel .map-search-panel,
+  .map-command-panel .map-tools {
+    position: static;
+    width: 100%;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .map-command-panel .map-search-box {
+    gap: 2px;
+  }
+  .map-command-panel .map-search-input,
+  .map-command-panel .map-search-input:focus-within {
+    background: transparent;
+    box-shadow: none;
+  }
+  .map-search-input input:focus-visible {
+    outline: none;
+  }
+  .map-command-panel .map-search-types,
+  .map-command-panel .map-tools {
+    background: transparent;
+    padding: 2px;
+    gap: 4px;
+  }
+  .map-command-panel .map-search-types button,
+  .map-command-panel .map-tools > button {
+    border-radius: 12px;
+    transition: color 160ms ease;
+  }
+  .map-command-panel .map-search-types button[aria-pressed="true"],
+  .map-command-panel .map-tools > button[aria-pressed="true"],
+  .map-command-panel .map-tools > button[aria-expanded="true"] {
+    background: var(--warm-wash);
+    color: var(--warm-ink);
+    box-shadow: none;
+  }
+  .map-command-panel .map-search-results {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    width: 100%;
+    padding-right: 16px;
+    scrollbar-color: var(--warm-line-strong) transparent;
+    scrollbar-gutter: stable;
+  }
+  .map-hover-surface {
+    position: relative;
+    isolation: isolate;
+  }
+  .map-moving-highlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    pointer-events: none;
+    z-index: -1;
+    transition:
+      transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      width 160ms,
+      height 160ms;
+  }
+  .map-base-options > .map-moving-highlight {
+    border-radius: inherit;
+  }
+  .map-search-results.map-hover-surface button,
+  .map-search-results.map-hover-surface button:hover {
+    background: transparent;
+  }
+  button:focus-visible,
+  a:focus-visible,
+  .map-layer-panel input[type="checkbox"]:focus-visible {
+    outline: 1px solid #938b7c;
+    outline-offset: 2px;
+  }
+  .map-layer-search:focus {
+    background: var(--warm-wash);
+    box-shadow: 0 0 0 1px #938b7c;
+  }
+  .map-layer-panel,
+  .map-measure-panel,
+  .map-sources-panel {
+    top: 162px;
+    max-height: calc(100% - 182px);
+    scrollbar-color: var(--warm-line-strong) transparent;
+    padding-right: 16px;
+    animation: map-panel-enter 180ms ease;
+  }
+}
+@keyframes map-panel-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .map-page .map-command-panel {
+    width: calc(100% - 32px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .map-page .map-moving-highlight {
+    transition: none;
+  }
+  :root[data-theme="balts"]
+    .map-page
+    :is(.map-layer-panel, .map-measure-panel, .map-sources-panel) {
+    animation: none;
+  }
+}
+:root[data-theme="balts"] .map-page .map-command-panel .map-tools {
+  position: relative;
+  top: auto;
+  left: auto;
+  right: auto;
+}
+
+:root[data-theme="balts"] .map-page .map-layer-panel.map-hover-surface {
+  position: absolute;
+  label:hover {
+    background: transparent;
+  }
+}
+:root[data-theme="balts"] .map-page .map-command-panel .map-search-types {
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

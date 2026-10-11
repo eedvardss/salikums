@@ -4,10 +4,30 @@ import SiteNav from "@/components/site-nav";
 import SiteSearch from "@/components/site-search";
 import { PublicationProvider } from "@/components/publication-context";
 import { personsPublished } from "@/lib/publication";
-import "./globals.css";
+// Base styles, split by area; the order is the cascade order.
+import "./styles/base.css";
+import "./styles/search.css";
+import "./styles/company.css";
+import "./styles/select.css";
+import "./styles/company-people.css";
+import "./styles/copy-button.css";
+import "./styles/person.css";
+import "./styles/company-sections.css";
+import "./styles/relationships.css";
+import "./styles/compare.css";
+import "./styles/discovery-funding.css";
 import "./centrs.css";
 import "./atlas.css";
-import "./balts.css";
+// The Balts theme, split by area; the order is the cascade order.
+import "./styles/balts/base.css";
+import "./styles/balts/surfaces.css";
+import "./styles/balts/pages.css";
+import "./styles/balts/phone.css";
+import "./styles/balts/compare-procurement-forms.css";
+import "./styles/balts/person-companies.css";
+import "./styles/balts/search-map-graph.css";
+import "./styles/balts/filters.css";
+import "./styles/balts/refinement.css";
 export const metadata: Metadata = {
   title: {
     default: "Salikums — Latvijas uzņēmumu dati",

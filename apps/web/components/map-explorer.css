@@ -500,7 +500,7 @@ body:has(.map-page) .site-content {
   margin-bottom: 8px;
 }
 
-/* Place analysis (classic look; Balts restyles it in map-balts.css) */
+/* Place analysis (classic look; Balts restyles it in map-styles/place-analysis.css) */
 .place {
   margin-top: 16px;
 }

@@ -1,0 +1,359 @@
+/* Place detail: quiet facts, relevant findings, secondary information on demand. */
+:root[data-theme="balts"] {
+  .place-head {
+    margin-bottom: 10px;
+  }
+  .place-keys {
+    grid-template-columns: 1fr;
+    gap: 0;
+    margin-bottom: 20px;
+  }
+  .place-keys > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    align-items: baseline;
+    gap: 2px 12px;
+    padding: 9px 0;
+    background: transparent;
+    border-radius: 0;
+    border-bottom: 1px solid var(--warm-wash);
+  }
+  .place-keys dd {
+    font-size: 16px;
+    text-align: right;
+    white-space: normal;
+    overflow: visible;
+    overflow-wrap: anywhere;
+  }
+  .place-keys small {
+    grid-column: 2;
+    text-align: right;
+    white-space: normal;
+    overflow: visible;
+    font-size: 11px;
+    line-height: 1.4;
+  }
+  .place h3 {
+    margin: 18px 0 6px;
+    font-size: 12px;
+    color: var(--warm-quiet);
+    font-weight: 500;
+  }
+  .place-signals {
+    gap: 2px;
+  }
+  .place-check[data-signal],
+  .place-check[data-signal="attention"] {
+    background: transparent;
+    border-radius: 12px;
+    animation: none;
+  }
+  .place-check[data-signal] summary {
+    padding: 12px 8px;
+    gap: 10px;
+    border-radius: 12px;
+    align-items: center;
+  }
+  .place-check[data-signal] strong {
+    font-size: 14px;
+    line-height: 1.45;
+    font-weight: 500;
+    color: var(--warm-ink);
+  }
+  .place-check[data-signal] summary:hover,
+  .place-check[data-signal][open] summary {
+    background: var(--warm-wash);
+  }
+  .place-check[data-signal] summary > svg:first-child {
+    width: 16px;
+    height: 16px;
+    color: var(--warm-quiet);
+  }
+  .place-check[data-signal="attention"] summary > svg:first-child {
+    color: #a56a25;
+  }
+  .place-check summary {
+    transition: background 160ms ease;
+  }
+  .map-detail-panel .map-profile-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 13px;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    color: var(--warm-ink);
+    font-size: 13px;
+    text-decoration: none;
+  }
+  .map-detail-panel .map-caption {
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--warm-quiet);
+  }
+  .map-address-companies {
+    margin-top: 18px;
+  }
+  .map-address-companies > summary {
+    cursor: pointer;
+    padding: 12px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--warm-ink);
+  }
+  .map-address-companies .map-company-list {
+    margin: 0;
+  }
+  .map-detail-panel .map-source-link {
+    display: inline-block;
+    font-size: 11px;
+    color: var(--warm-quiet);
+    margin-top: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .place-check summary {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* A single sidebar owns the outer corners. Its content scrolls inside them. */
+.map-sidebar-body,
+.map-sidebar-content {
+  display: contents;
+}
+.map-search-backdrop {
+  display: none;
+}
+:root[data-theme="balts"] .map-page {
+  .map-command-panel {
+    --sidebar-radius: 26px;
+    border-radius: var(--sidebar-radius);
+    padding: 6px 8px 12px;
+    overflow: hidden;
+    isolation: isolate;
+  }
+  .map-sidebar-body {
+    display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    flex: 0 1 auto;
+    min-height: 0;
+    margin-top: 8px;
+    isolation: isolate;
+  }
+  /* Empty unless search results or the open time machine fill it. */
+  .map-sidebar-body:has(> .map-sidebar-content:empty):not(
+      :has(> .map-search-results, > .map-history-sidebar:not([hidden]))
+    ) {
+    display: none;
+  }
+  .map-sidebar-content {
+    display: block;
+    grid-area: 1 / 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--warm-line-strong) transparent;
+    scrollbar-gutter: stable;
+    margin: 0;
+    padding: 0 4px 4px;
+  }
+  .map-sidebar-content:empty {
+    display: none;
+  }
+  .map-sidebar-content
+    > :is(
+      .map-detail-panel,
+      .map-layer-panel,
+      .map-measure-panel,
+      .map-sources-panel
+    ) {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    min-height: 0;
+    max-height: none;
+    margin: 0;
+    padding: 12px 8px 8px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    overflow: visible;
+    scrollbar-gutter: auto;
+    animation: none;
+  }
+  .map-sidebar-content > [hidden] {
+    display: none;
+  }
+  .map-sidebar-content .map-layer-scroll {
+    padding: 0;
+    overflow: visible;
+    scrollbar-gutter: auto;
+  }
+  .map-sidebar-content .map-layer-frame {
+    display: block;
+  }
+  .map-sidebar-content
+    :is(.map-detail-panel, .map-measure-panel, .map-sources-panel)
+    > * {
+    margin-inline: 0;
+  }
+  .map-sidebar-content .map-detail-panel > .map-panel-close {
+    position: relative;
+    top: auto;
+    float: right;
+    width: 32px;
+    height: 32px;
+    min-width: 32px;
+    min-height: 32px;
+    margin: 0 0 6px 8px;
+    padding: 7px;
+    border-radius: 10px;
+    background: var(--paper);
+    z-index: 2;
+    transition: background 160ms ease;
+  }
+  .map-sidebar-content .map-panel-close:hover {
+    background: var(--warm-wash);
+  }
+  /* The history link shares the close button's 32px row, centred on the same line. */
+  .map-sidebar-content
+    .map-detail-panel
+    > .map-panel-close
+    + .map-history-shortcut {
+    min-height: 32px;
+    margin-top: 0;
+    padding-block: 0;
+  }
+  .map-sidebar-content .map-detail-panel > h1 {
+    margin-right: 40px;
+  }
+  .map-sidebar-content .place {
+    padding: 0;
+    margin: 20px 0 8px;
+  }
+  .map-sidebar-content .map-place-panel > .place {
+    margin-top: 0;
+  }
+  .map-sidebar-content .map-company-list {
+    padding-right: 6px;
+    scrollbar-gutter: stable;
+  }
+  .map-measure-panel .map-search-types > button[aria-label="Beigt mērīt"] {
+    flex: 0 0 34px;
+    padding: 6px;
+  }
+
+  .place-check,
+  .place-check[data-signal] {
+    margin: 0;
+    border-radius: 12px;
+    background: transparent;
+  }
+  .place-check summary,
+  .place-check[data-signal] summary {
+    padding: 11px 8px;
+    border-radius: 12px;
+    transform: none;
+  }
+  .place-check summary:hover {
+    transform: none;
+  }
+  .place-findings .place-check > summary:hover {
+    background: transparent;
+  }
+  .place-findings .place-check[open] > summary {
+    background: var(--warm-panel);
+  }
+  .place-findings .place-check[open] > summary:hover {
+    background: transparent;
+  }
+  .place-check summary > svg {
+    transform: none;
+  }
+  .place-check[open] summary > svg:last-child {
+    transform: rotate(90deg);
+  }
+  .place-check-body {
+    padding: 8px 8px 12px;
+  }
+  .place-check-body .place-document-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin: 8px 0;
+    font-size: 12px;
+    color: var(--accent-green);
+  }
+  .place-facts > div {
+    grid-template-columns: minmax(80px, 0.75fr) minmax(0, 1.4fr);
+  }
+
+  .map-search-backdrop {
+    display: block;
+    position: absolute;
+    inset: var(--map-inset);
+    z-index: 4;
+    padding: 0;
+    border: 0;
+    border-radius: 28px;
+    background: transparent;
+    cursor: default;
+  }
+  .map-sidebar-body > .map-search-results {
+    position: relative;
+    inset: auto;
+    grid-area: 1 / 1;
+    align-self: start;
+    z-index: 1;
+    min-height: 0;
+    width: 100%;
+    max-height: min(100%, 62dvh, 620px);
+    margin: 0;
+    padding: 4px 8px 4px 4px;
+    border: 0;
+    border-radius: 0;
+    background: #fffffff5;
+    box-shadow: none;
+    scrollbar-gutter: stable;
+    scrollbar-width: thin;
+  }
+  .map-command-panel[data-searching] .map-sidebar-content {
+    filter: blur(6px);
+    opacity: 0.45;
+    pointer-events: none;
+    user-select: none;
+  }
+  .map-sidebar-body > .map-search-results button {
+    padding: 11px 10px;
+    border-radius: 12px;
+  }
+}
+
+:root[data-theme="balts"] .map-page .place-facts > .place-fact-wide {
+  grid-template-columns: 1fr;
+  gap: 3px;
+  padding-block: 8px;
+  dd {
+    text-align: left;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .map-page .map-command-panel {
+    max-height: min(70dvh, calc(100% - 60px));
+    --sidebar-radius: 24px;
+  }
+}
+
+:root[data-theme="balts"]
+  .map-page
+  .map-layer-scroll.map-hover-surface
+  label:hover {
+  background: transparent;
+}

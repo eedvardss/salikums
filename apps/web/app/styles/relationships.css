@@ -1,0 +1,366 @@
+/* Ownership direction stays separate from shared-person associations. */
+.ownership-canvas {
+  border-bottom: 1px solid var(--line);
+  overscroll-behavior: contain;
+}
+.ownership-stage {
+  position: relative;
+}
+.ownership-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.ownership-node {
+  position: absolute;
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  grid-template-rows: 1fr 20px;
+  column-gap: 9px;
+  text-align: left;
+  padding: 12px 14px 8px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink);
+  cursor: pointer;
+  font: inherit;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.ownership-node > svg {
+  margin-top: 2px;
+  color: var(--green);
+}
+.ownership-node-label {
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 17px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.ownership-node-meta {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--secondary);
+  white-space: nowrap;
+}
+.ownership-node:hover {
+  border-color: #87a89b;
+  box-shadow: 0 2px 5px #173e2910;
+}
+.ownership-node:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 4px;
+}
+.ownership-root {
+  background: var(--soft);
+}
+.ownership-root .ownership-node-label {
+  color: var(--green);
+  font-weight: 650;
+}
+.ownership-section-label {
+  position: absolute;
+  left: 28px;
+  color: var(--quiet);
+  font-size: 11px;
+}
+.ownership-relations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-bottom: 18px;
+}
+.ownership-relations > button {
+  display: grid;
+  grid-template-columns: 1fr 14px;
+  column-gap: 10px;
+  background: none;
+  border: 0;
+  border-left: 2px solid var(--line);
+  padding: 0 0 0 10px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  font: inherit;
+  max-width: 300px;
+}
+.ownership-relations > button:hover {
+  border-color: var(--green);
+}
+.ownership-relations span {
+  grid-column: 1 / -1;
+  font-size: 10px;
+  color: var(--quiet);
+  margin-bottom: 3px;
+}
+.ownership-relations strong {
+  font-size: 12px;
+  font-weight: 500;
+}
+.ownership-relations svg {
+  align-self: center;
+  color: var(--green);
+}
+.ownership-subheading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--secondary);
+  margin-bottom: 6px;
+}
+.ownership-subheading span,
+.ownership-shared summary > span {
+  color: var(--quiet);
+}
+.ownership-people ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 32px;
+  max-height: 340px;
+  overflow: auto;
+}
+.ownership-people li {
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  min-width: 0;
+}
+.ownership-people a {
+  font-size: 12px;
+  color: var(--ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.ownership-people a > svg {
+  color: var(--quiet);
+}
+.ownership-people a:hover {
+  color: var(--green);
+}
+.ownership-people small,
+.ownership-shared small {
+  display: block;
+  font-size: 10px;
+  color: var(--secondary);
+  margin-top: 3px;
+}
+.ownership-shared {
+  margin-top: 16px;
+  font-size: 11px;
+}
+.ownership-shared summary {
+  cursor: pointer;
+  color: var(--secondary);
+}
+.ownership-shared summary span {
+  margin-left: 6px;
+}
+.ownership-shared ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.ownership-shared li {
+  padding: 7px 0;
+}
+.ownership-shared button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+@media (max-width: 600px) {
+  .network-toolbar {
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .ownership-people ul {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ownership-node > svg {
+  width: 17px;
+  height: 17px;
+  margin: 2px 0 0;
+}
+.ownership-node-meta > svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.ownership-node-meta > svg:last-child {
+  margin-left: auto;
+}
+
+/* A fixed viewport keeps the page steady while the graph grows. */
+.network-camera {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  margin: -2px 0 12px;
+}
+.network-camera button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  color: var(--secondary);
+  cursor: pointer;
+}
+.network-camera button:hover:not(:disabled) {
+  color: var(--green);
+  background: var(--soft);
+}
+.network-camera button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.network-camera .network-scale {
+  width: 48px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.ownership-canvas {
+  height: 560px;
+  max-height: 65vh;
+  overflow: auto;
+  background: #fcfdfb;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: grab;
+  touch-action: pan-x pan-y;
+}
+.ownership-canvas[data-dragging] {
+  cursor: grabbing;
+  user-select: none;
+}
+.ownership-extent {
+  position: relative;
+  margin: 0 auto;
+}
+.ownership-stage {
+  transform-origin: top left;
+  margin: 0;
+}
+.ownership-card {
+  position: absolute;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  overflow: hidden;
+}
+.ownership-card.ownership-root {
+  background: var(--soft);
+}
+.ownership-card.is-expanded {
+  border-color: var(--green);
+  box-shadow:
+    0 0 0 1px var(--green),
+    0 4px 12px #173e290a;
+}
+.ownership-card .ownership-node {
+  position: relative;
+  width: 100%;
+  height: 86px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.ownership-node[aria-expanded="true"] .ownership-node-meta > svg:last-child {
+  transform: rotate(180deg);
+}
+.ownership-inline {
+  padding: 0 13px 12px;
+  overflow: auto;
+  cursor: default;
+  border-top: 1px solid var(--line);
+}
+.ownership-open {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--green);
+  padding: 10px 0;
+  position: sticky;
+  top: 0;
+  background: white;
+  z-index: 1;
+}
+.ownership-root .ownership-open {
+  background: var(--soft);
+}
+.ownership-inline .ownership-relations {
+  display: grid;
+  gap: 10px;
+  margin: 8px 0 14px;
+}
+.ownership-inline .ownership-people ul {
+  display: block;
+  max-height: none;
+  overflow: visible;
+}
+.ownership-inline .ownership-people li {
+  padding: 7px 0;
+}
+.ownership-inline .ownership-people a,
+.ownership-inline .ownership-relations strong {
+  font-size: 11px;
+}
+.ownership-inline svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.ownership-inline .ownership-shared {
+  margin-top: 12px;
+}
+.ownership-lines {
+  overflow: visible;
+}
+@media (max-width: 600px) {
+  .ownership-canvas {
+    height: 440px;
+  }
+}
+.ownership-inline {
+  height: calc(100% - 86px);
+}
+.network-toolbar .network-camera {
+  margin: 0;
+  margin-left: auto;
+}
+.network-toolbar .network-count {
+  margin-left: auto;
+}
+@media (max-width: 600px) {
+  .network-toolbar .network-count {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .network-depth {
+    gap: 8px;
+  }
+}

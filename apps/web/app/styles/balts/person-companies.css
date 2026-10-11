@@ -1,0 +1,201 @@
+:root[data-theme="balts"] {
+  /* ───── Person: content-sized, one card ───── */
+  .person-heading {
+    padding: 6px 0 4px;
+  }
+  .person-summary {
+    margin: 10px 0 0;
+    color: var(--ink);
+    font-size: 17px;
+    letter-spacing: -0.015em;
+  }
+  .person-match-note {
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .person-card {
+    margin-top: 22px;
+    padding: 8px 28px 12px;
+    border-radius: 28px;
+    background: var(--paper);
+    box-shadow: var(--ap-shadow-card);
+  }
+  .person-card > section,
+  .person-card > details {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .person-card > details {
+    padding: 14px 0;
+    border-top: 1px solid var(--line);
+  }
+  .person-card .person-company-list > li {
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+  }
+  .person-card .person-company-list > li:first-child {
+    border-top: 0;
+  }
+  .person-card .person-source-info {
+    color: var(--secondary);
+    font-size: 13px;
+  }
+  .person-card .disclosure > summary h2 {
+    font-size: 16px;
+  }
+  .person-card .disclosure-content {
+    padding-top: 10px;
+  }
+  .person-card .scroll-results {
+    padding: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  /* ───── Companies: search first, filters on demand ───── */
+  .discovery-bar {
+    display: flex;
+    align-items: stretch;
+    gap: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+    transition: box-shadow 240ms var(--ap-spring);
+  }
+  .discovery-bar:focus-within {
+    box-shadow:
+      0 0 0 1px #78756f,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+  }
+  .discovery-bar .discovery-search,
+  .discovery-bar .discovery-search:hover,
+  .discovery-bar .discovery-search:focus-within {
+    flex: 1;
+    min-width: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .filters-toggle {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    position: relative;
+    min-height: 56px;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    box-shadow: none;
+    color: var(--ink);
+    font-size: 14px;
+    font-weight: 500;
+    transition: background 160ms ease;
+  }
+  .filters-toggle:hover,
+  .filters-toggle[aria-expanded="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .discovery-bar .filters-toggle:focus-visible {
+    outline: 1px solid #78756f;
+    outline-offset: -4px;
+    border-radius: 999px;
+  }
+  .filters-toggle i {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--ap-blue);
+  }
+  .discovery-filter-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    transition: grid-template-rows 240ms cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .discovery-filter-panel[data-open] {
+    grid-template-rows: 1fr;
+  }
+  .discovery-filter-panel > div {
+    display: block;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 280ms ease;
+  }
+  .discovery-filter-panel[data-open] > div {
+    opacity: 1;
+    overflow: visible;
+  }
+  .discovery-filter-panel[data-open] .discovery-filters {
+    margin-top: 18px;
+  }
+
+  /* ───── Quiet strips instead of one-line cards ───── */
+  .centrs-summary {
+    padding: 16px 24px;
+    border-radius: 22px;
+  }
+  .funding-detail > details.project-description,
+  .funding-detail > details.browse-method {
+    margin-top: 12px;
+    padding: 0 4px;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .compare-slots:not(:has(.compare-company-name)) .compare-slot {
+    padding: 8px;
+    box-shadow: none;
+    background: transparent;
+  }
+  .compare-slots:not(:has(.compare-company-name)) .compare-search {
+    background: var(--paper);
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+  }
+  .centrs-topics {
+    scrollbar-width: none;
+  }
+  .centrs-topics::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 800px) {
+  :root[data-theme="balts"] {
+    .compare-slots {
+      grid-template-columns: 1fr;
+    }
+    .filters-toggle {
+      min-height: 56px;
+      padding: 0 16px;
+    }
+    .filters-toggle span {
+      display: none;
+    }
+    .centrs-summary {
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+    .explore {
+      justify-self: start;
+      width: auto;
+      min-width: 44px;
+      height: 44px;
+    }
+  }
+}

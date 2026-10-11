@@ -1,0 +1,255 @@
+/* Compact company filters, with shared range surfaces. */
+:root[data-theme="balts"] .discovery-filter-panel {
+  .discovery-filters {
+    gap: 16px;
+  }
+  .discovery-filters label,
+  .discovery-filters legend {
+    color: var(--warm-secondary);
+    font-size: 12px;
+    font-weight: 500;
+  }
+  .discovery-filters input {
+    height: 42px;
+    padding: 10px 12px;
+    font-size: 14px;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    color: var(--warm-ink);
+    box-shadow: none;
+  }
+  .discovery-filters input::placeholder {
+    color: var(--warm-quiet);
+  }
+  .discovery-filters input:hover {
+    background: var(--warm-line);
+  }
+  .range-inputs {
+    gap: 0;
+    background: var(--warm-wash);
+    border-radius: 12px;
+  }
+  .range-inputs input {
+    width: 0;
+    background: transparent;
+    border: 0;
+  }
+  .range-inputs span {
+    color: var(--warm-quiet);
+  }
+  .discovery-filters input:focus-visible {
+    outline: 1px solid #938b7c;
+    outline-offset: -1px;
+    box-shadow: none;
+  }
+  .discovery-actions {
+    margin-top: 12px;
+    gap: 8px;
+  }
+  .atlas-select-trigger {
+    min-height: 38px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    font-size: 13px;
+    box-shadow: none;
+  }
+  .atlas-select-prefix {
+    color: var(--warm-secondary);
+  }
+  .text-button {
+    font-size: 13px;
+    color: var(--warm-secondary);
+    margin-left: auto;
+  }
+}
+@media (max-width: 600px) {
+  :root[data-theme="balts"] .discovery-filter-panel .discovery-filters {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  :root[data-theme="balts"] .discovery-filter-panel .industry-picker {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Search and filters unfold as one continuous surface. */
+:root[data-theme="balts"] {
+  .discovery-form {
+    padding: 0;
+    margin-bottom: 16px;
+    background: var(--paper);
+    border-radius: 30px;
+    box-shadow:
+      0 0 0 0.5px #00000014,
+      0 1px 2px #0000000a,
+      0 8px 24px #0000000a;
+  }
+  .discovery-form .discovery-bar,
+  .discovery-form .discovery-bar:focus-within {
+    background: transparent;
+    box-shadow: none;
+  }
+  .discovery-form .discovery-filter-panel > div {
+    padding: 0 20px;
+    overflow: hidden;
+    transition:
+      opacity 140ms ease,
+      overflow 0s;
+  }
+  .discovery-form .discovery-filter-panel[data-open] > div {
+    overflow: visible;
+    transition:
+      opacity 180ms ease,
+      overflow 0s 240ms;
+  }
+  .discovery-form .discovery-filter-panel .discovery-filters {
+    margin-top: 8px;
+  }
+  .discovery-form .discovery-filter-panel > div::after {
+    content: "";
+    display: block;
+    height: 18px;
+  }
+  .discovery-form .browse-error {
+    margin: 0;
+    padding: 0 20px 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .discovery-filter-panel,
+  :root[data-theme="balts"] .discovery-form .discovery-filter-panel > div {
+    transition: none;
+  }
+}
+
+:root[data-theme="balts"] .company-results-toolbar {
+  margin: 10px 0 8px;
+  padding: 0 12px;
+  min-height: 36px;
+  gap: 8px;
+  color: var(--warm-secondary);
+  font-size: 13px;
+  p {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  .atlas-select-trigger {
+    min-height: 36px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: var(--warm-wash);
+    color: var(--warm-secondary);
+    font-size: 13px;
+    box-shadow: none;
+  }
+  .atlas-select-trigger:hover,
+  .atlas-select-trigger[data-state="open"] {
+    background: var(--warm-line);
+  }
+  .atlas-select-chevron {
+    color: var(--warm-quiet);
+  }
+}
+@media (max-width: 600px) {
+  :root[data-theme="balts"] .company-results-toolbar {
+    padding: 0;
+    font-size: 12px;
+    .atlas-select-trigger {
+      font-size: 12px;
+      padding: 8px;
+    }
+  }
+}
+
+:root[data-theme="balts"] {
+  --list-hover: #eeece6;
+  .atlas-select-highlight {
+    background: var(--list-hover);
+  }
+  .company-row-surface {
+    position: relative;
+    isolation: isolate;
+  }
+  .company-row-highlight {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    z-index: -1;
+    border-radius: 14px;
+    background: var(--list-hover);
+    pointer-events: none;
+    transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .company-row-surface .discovery-table tbody tr:hover td {
+    background: transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .company-row-highlight {
+    transition: none;
+  }
+}
+
+:root[data-theme="balts"] .company-data-note {
+  margin-top: 12px;
+  padding: 0 4px;
+  border: 0;
+  color: var(--warm-secondary);
+  summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 28px;
+    list-style: none;
+    color: var(--warm-secondary);
+    font-size: 12px;
+    font-weight: 400;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+  summary:hover {
+    color: var(--warm-secondary);
+  }
+  summary svg {
+    transition: transform 160ms ease;
+  }
+  &[open] summary svg {
+    transform: rotate(180deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-theme="balts"] .company-data-note summary svg {
+    transition: none;
+  }
+}
+
+/* Listing pages share the same search and filter geometry. */
+:root[data-theme="balts"] .browse-controls .discovery-search {
+  min-height: 56px;
+}
+:root[data-theme="balts"] .browse-controls > .atlas-select-trigger {
+  height: 56px;
+  padding-inline: 20px;
+  border-radius: 28px;
+  background: var(--warm-line);
+}
+:root[data-theme="balts"] .browse-controls > .atlas-select-trigger:hover {
+  background: var(--warm-line);
+}
+:root[data-theme="balts"] .browse-controls .discovery-search:focus-within {
+  box-shadow:
+    0 0 0 1px #78756f,
+    0 1px 2px #0000000a,
+    0 8px 24px #0000000a;
+}
+:root[data-theme="balts"] .browse-controls .discovery-search button {
+  background: var(--warm-line);
+  color: var(--warm-ink);
+  box-shadow: none;
+}
+:root[data-theme="balts"] .browse-controls .discovery-search button:hover {
+  background: var(--warm-line);
+}
