@@ -95,7 +95,8 @@ test("malformed source answers are rejected and layers are catalogued", () => {
   assert.throws(() => parseFieldBlocks({}), /Nederīga/);
   assert.equal(isRuralLayer("melioration"), true);
   assert.equal(isRuralLayer("zoning"), false);
-  // The LAD services draw nothing at coarse scales.
-  assert.ok(RURAL_LAYERS.declaredFields.minzoom >= 14);
+  // The LAD services draw nothing coarser than zoom 14; the server renders overviews down to 11.
+  assert.equal(RURAL_LAYERS.declaredFields.minzoom, 11);
+  assert.equal(RURAL_LAYERS.fieldBlocks.minzoom, 11);
   assert.match(RURAL_LAYERS.reliefLatvia.attribution, /CC BY 4\.0/);
 });

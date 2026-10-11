@@ -29,7 +29,7 @@ from PIL import Image
 
 from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
-from .map_rural_layers import RURAL, STYLES as RURAL_STYLES
+from .map_rural_layers import NATIVE_ZOOM, RURAL, STYLES as RURAL_STYLES
 from .map_tiles import (
     LATVIA_LNGLAT,
     WORLD as HALF,
@@ -189,6 +189,31 @@ def _fetch_metatile(kind, bounds):
     return _validate_png(data, (512, 512))
 
 
+OVERVIEW_MAX_PIXELS = 4096
+
+
+def _fetch_overview(kind, z, bounds):
+    """A 512px metatile for a zoom coarser than the source draws: render the area at its native
+    detail (a larger image), shrink it, and lift the alpha so hairlines stay visible."""
+    factor = 2 ** (NATIVE_ZOOM[kind] - z)
+    size = 512 * factor
+    if size > OVERVIEW_MAX_PIXELS:
+        raise ValueError('Overview outside the prepared zoom range')
+    data = _download(kind, bounds, size, size, 45, MAX_BYTES * 32)
+    if len(data) > MAX_BYTES * 32:
+        raise ValueError('Provider overview exceeds budget')
+    with Image.open(BytesIO(data)) as image:
+        if image.format != 'PNG' or image.size != (size, size):
+            raise ValueError('Invalid provider image')
+        # Premultiplied resampling avoids dark fringes around transparent edges.
+        small = image.convert('RGBA').convert('RGBa').resize((512, 512), Image.Resampling.BOX).convert('RGBA')
+    gain = min(3.0, 1 + 0.5 * (factor - 1))
+    small.putalpha(small.getchannel('A').point(lambda a: min(255, round(a * gain))))
+    output = BytesIO()
+    small.save(output, 'PNG', optimize=True)
+    return _validate_png(output.getvalue(), (512, 512))
+
+
 def _flight_key(key):
     kind, z, x, y = key
     # Already prepared country tiles retain the original exact cache contract.
@@ -197,7 +222,11 @@ def _flight_key(key):
 
 def _load_metatile(key):
     kind, z, x, y = key
-    data = _fetch_metatile(kind, block_bounds(z, x, y, x + 1, y + 1))
+    bounds = block_bounds(z, x, y, x + 1, y + 1)
+    if z < NATIVE_ZOOM.get(kind, 0):
+        data = _fetch_overview(kind, z, bounds)
+    else:
+        data = _fetch_metatile(kind, bounds)
     fetched = time.time()
     results = {}
     with Image.open(BytesIO(data)) as image:

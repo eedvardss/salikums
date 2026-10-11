@@ -954,17 +954,17 @@ LAYERS = {
         Layer(
             "rigaStreets", "Ielas un nosaukumu lēmumi", "ielas-adreses",
             (R("rigas-ielas-un-adreses", "ielas.gpkg", required=("nosaukums", "darbiba", "lemuma_dat")),),
-            street, "line", (("Iela", "#7c8790"), ("Nosaukums piešķirts vai pārdēvēts", "#b5562f")), minzoom=12,
+            street, "line", (("Iela", "#7c8790"), ("Nosaukums piešķirts vai pārdēvēts", "#b5562f")), minzoom=11,
         ),
         Layer(
             "rigaRedLines", "Ielu sarkanās līnijas", "sarkanas-linijas",
             (R("rigas-ielu-sarkanas-linijas", "sarkanas_linijas.gpkg"),),
-            red_line, "line", (("Sarkanā līnija", "#d1242f"),), minzoom=13,
+            red_line, "line", (("Sarkanā līnija", "#d1242f"),), minzoom=11,
         ),
         Layer(
             "rigaZoningFloors", "Rīgas zonējums un stāvu skaits", "rigas-teritorijas-planojums-speka",
             (R("rigas-teritorijas-planojuma-funkcionalais-zonejums", "funkcionalais_zonejums.zip", required=("Planotais_", "Stāvi")),),
-            zoning, "polygon", tuple((label, color) for color, label in ZONE.values() if label), minzoom=11,
+            zoning, "polygon", tuple((label, color) for color, label in ZONE.values() if label), minzoom=10,
         ),
         Layer(
             "rigaPlanAreas", "Perimetrālā apbūve un citas teritorijas", "rigas-teritorijas-planojums-speka",
@@ -984,14 +984,14 @@ LAYERS = {
             ),
             historic_use, "mixed",
             (("Centru apbūve", "#CD649B"), ("Jaukta apbūve", "#e39ac0"), ("Dzīvojamā apbūve", "#FFD77D"), ("Publiskā apbūve", "#FF7382"), ("Apstādījumi", "#AAFF2D"), ("Ielas", "#E1E1E1"), ("Ūdeņi", "#CDEBFF"), ("UNESCO un pieminekļa robežas", "#7a1f1f")),
-            minzoom=11,
+            minzoom=10,
         ),
         Layer(
             "rigaHistoricRules", "Vēsturiskā centra plānojums · apbūves noteikumi", "rigas-vesturiska-centra-un-ta-aizsardzibas-zonas-teritorijas-planojums",
             (R("rigas-vesturiska-centra-un-ta-aizsardzibas-zonas-teritorijas-planojums", "apbuves_veidosanas_pamatnosacijumi_gpkg.zip", tables=tuple(HISTORIC_RULES)),),
             historic_rules, "mixed",
             (("Būvlaides", "#b5523b"), ("Perimetrālā apbūve", "#8b5e3c"), ("Brīvstāvoša apbūve", "#d6a03c"), ("Kultūrvēsturiskā vērtība", "#a35a5a"), ("Apstādījumi un pagalmi", "#7aa36b")),
-            minzoom=13,
+            minzoom=11,
         ),
         Layer(
             "rigaMunicipalLand", "Pašvaldības zeme", "rigas-pasvaldibas-zemes",
@@ -1000,7 +1000,7 @@ LAYERS = {
                 R("rigas-pasvaldibas-zemes", "rvp_piekritigas_zemes.gpkg", required=("cadastre_designation", "ownership_mark"), part="assigned"),
                 R("rigas-pasvaldibas-zemes", "rvp_daleji_piederosa_zeme.gpkg", required=("cadastre_designation", "ownership_mark"), part="partly"),
             ),
-            municipal_land, "polygon", tuple((label, color) for label, color in LAND_PARTS.values()), minzoom=11,
+            municipal_land, "polygon", tuple((label, color) for label, color in LAND_PARTS.values()), minzoom=10,
             cadastral="Rīgas pašvaldības zeme",
         ),
         Layer(
@@ -1009,7 +1009,7 @@ LAYERS = {
                 R("rigas-valstspilsetas-pasvaldibai-piederosas-buves", "id_buves_piederosas.gpkg", required=("kad_apz", "piederiba"), part="owned"),
                 R("pasvaldibai-daleji-piederosas-buves", "id_buves_piederosas_daleji.gpkg", required=("kad_apz", "piederiba"), part="partly"),
             ),
-            municipal_building, "polygon", (("Pašvaldībai piederoša būve", "#2f6f9a"), ("Daļēji piederoša būve", "#8f6bb0")), minzoom=12,
+            municipal_building, "polygon", (("Pašvaldībai piederoša būve", "#2f6f9a"), ("Daļēji piederoša būve", "#8f6bb0")), minzoom=11,
             cadastral="Rīgas pašvaldības būve",
         ),
         Layer(
@@ -1019,25 +1019,25 @@ LAYERS = {
                 R("rigas-pasvaldibas-darijumi-ar-nekustamo-ipasumu", "iznomatie.gpkg", required=("kadastra_apzimejums", "lig_veids", "tips"), part="leasedOut"),
                 R("rigas-pasvaldibas-darijumi-ar-nekustamo-ipasumu", "nomatie.gpkg", required=("kadastra_apzimejums", "lig_veids", "tips"), part="leasedIn"),
             ),
-            municipal_deal, "polygon", tuple((label, color) for label, color in DEAL_PARTS.values()), minzoom=11,
+            municipal_deal, "polygon", tuple((label, color) for label, color in DEAL_PARTS.values()), minzoom=10,
             cadastral="Rīgas pašvaldības darījumi",
         ),
         Layer(
             "rigaFunctionLand", "Funkcijām nepieciešamā zeme", "funkcijam-nepieciesamas-zemes-vienibas",
             (R("funkcijam-nepieciesamas-zemes-vienibas-riga", "funkcijam_nepieciesamas_zemes_vienibas.gpkg", required=("cadastrename", "documentsectorname")),),
-            function_land, "polygon", tuple((label, color) for _, color, label in SECTORS), minzoom=11,
+            function_land, "polygon", tuple((label, color) for _, color, label in SECTORS), minzoom=10,
             cadastral="Pašvaldības funkcijām nepieciešama zeme",
         ),
         Layer(
             "rigaFunctionBuildings", "Funkcijām nepieciešamās būves", "funkcijam-nepieciesamas-buves",
             (R("pasvaldibas-funkcijam-nepieciesamas-buves", "id_buves_funkcijam.gpkg", required=("kad_apz", "nozare")),),
-            function_building, "polygon", tuple((label, color) for _, color, label in SECTORS), minzoom=12,
+            function_building, "polygon", tuple((label, color) for _, color, label in SECTORS), minzoom=11,
             cadastral="Pašvaldības funkcijām nepieciešama būve",
         ),
         Layer(
             "rigaEducationGrounds", "Izglītības, kultūras un sporta iestāžu teritorijas", "izglitibas-kulturas-un-sporta-iestazu-lietosana-nodotas-teritorijas",
             (R("izglitibas-kulturas-un-sporta-iestazu-lietosana-nodotas-teritorijas", "iksd_lietosana_nodotas_teritorijas.gpkg", required=("izgl_iesta",)),),
-            education_ground, "polygon", (("Iestādes lietošanā", "#3f7fbf"),), minzoom=11,
+            education_ground, "polygon", (("Iestādes lietošanā", "#3f7fbf"),), minzoom=10,
         ),
         Layer(
             "rigaInvestment", "Investīciju plāna projekti", "investiciju-plans",
@@ -1061,12 +1061,12 @@ LAYERS = {
                 R("afisu-stendi-un-stabi", "afisu_stendi.gpkg", required=("inv_nr", "adrese"), part="stand"),
                 R("afisu-stendi-un-stabi", "afisu_lielstendi.gpkg", required=("adrese",), part="large"),
             ),
-            posters, "mixed", (("Afišu stabs", "#b87c29"), ("Afišu stends", "#8b5e3c"), ("Lielstends", "#a8572b")), minzoom=11,
+            posters, "mixed", (("Afišu stabs", "#b87c29"), ("Afišu stends", "#8b5e3c"), ("Lielstends", "#a8572b")), minzoom=10,
         ),
         Layer(
             "rigaAdSites", "Izsolītās reklāmas vietas", "izsolitas-tikla-reklamas-objektu-vietas-uz-pasvaldibas-zemes",
             (R("izsolitas-tikla-reklamas-objektu-vietas", "izsolitas_tikla_reklamas_objektu_vietas.gpkg", required=("adrese", "nomnieks", "izvietots")),),
-            ad_site, "point", (("Izvietots", "#7856ab"), ("Nav izvietots", "#b8a9d1"), ("Avotā nav norādīts", "#8e9089")), minzoom=11,
+            ad_site, "point", (("Izvietots", "#7856ab"), ("Nav izvietots", "#b8a9d1"), ("Avotā nav norādīts", "#8e9089")), minzoom=10,
         ),
         Layer(
             "rigaStopShelters", "Pieturu nojumes ar reklāmu", "sabiedriska-transporta-pieturvietu-nojumes",
@@ -1074,7 +1074,7 @@ LAYERS = {
                 R("sabiedriska-transporta-pieturvietu-nojumes", "sabiedriska_transporta_pieturvietu_nojumes_izsoles.gpkg", required=("pietura", "planmodel"), part="auction"),
                 R("sabiedriska-transporta-pieturvietu-nojumes", "rs_liguma_pieturvietas.gpkg", required=("pietura", "rs_jcd"), part="contract"),
             ),
-            stop_shelter, "point", (("Izsolē nodota vieta", "#b87c29"), ("Rīgas satiksmes līgums", "#5b6f8a")), minzoom=11,
+            stop_shelter, "point", (("Izsolē nodota vieta", "#b87c29"), ("Rīgas satiksmes līgums", "#5b6f8a")), minzoom=10,
         ),
         Layer(
             "rigaGeodetic", "Vietējais ģeodēziskais tīkls", "geodeziskie-tikli",
@@ -1083,7 +1083,7 @@ LAYERS = {
                 R("rigas-vietejais-geodeziskais-tikls", "shema.gpkg", part="scheme"),
                 R("rigas-vietejais-geodeziskais-tikls", "aizsargjoslas.gpkg", required=("nosaukums", "apgrutinajums"), part="zones"),
             ),
-            geodetic, "mixed", (*GEODETIC_STATES.items(), ("Aizsargjosla", "#b9a06a")), minzoom=13,
+            geodetic, "mixed", (*GEODETIC_STATES.items(), ("Aizsargjosla", "#b9a06a")), minzoom=11,
         ),
         Layer(
             "rigaStreetWorks", "Ielu seguma remontdarbi", "amd-ielu-seguma-remontdarbi",
@@ -1101,7 +1101,7 @@ LAYERS = {
                 R("elektroskrejritenu-izmantosanas-nosacijumi", "elektroskrejritenu_no_parking_zona.gpkg", part="noParking"),
                 R("elektroskrejritenu-izmantosanas-nosacijumi", "elektroskrejritenu_low_speed_zona.gpkg", part="lowSpeed"),
             ),
-            scooter, "mixed", (("Stāvvieta", "#2f7d6d"), ("Novietot aizliegts", "#c0392b"), ("Samazināts ātrums", "#d08a2e")), minzoom=11,
+            scooter, "mixed", (("Stāvvieta", "#2f7d6d"), ("Novietot aizliegts", "#c0392b"), ("Samazināts ātrums", "#d08a2e")), minzoom=10,
         ),
         Layer(
             "rigaPolice", "Pašvaldības policija un glābēji", "rigas-valstspilsetas-pasvaldibas-policijas-parvaldes-un-strukturvienibas",
@@ -1140,13 +1140,13 @@ LAYERS = {
         Layer(
             "rigaHeatingEfficiency", "Daudzdzīvokļu māju apkures klase", "rigas-daudzdzivoklu-dzivojamo-eku-energoefektivitates-raditaji-apkurei",
             (R("rigas-daudzdzivoklu-maju-apkures-energoefektivitates-raditaji", "majas_energoefektivitates_raditaji.gpkg", required=("cadastrename", "enef_klase", "vid_ip_apkurei")),),
-            heating, "polygon", tuple(ENERGY.items()), minzoom=11,
+            heating, "polygon", tuple(ENERGY.items()), minzoom=10,
             cadastral="Apkures energoefektivitāte (Rīgas enerģētikas aģentūra)",
         ),
         Layer(
             "rigaRenovated", "Renovētās daudzdzīvokļu mājas", "renoveto-eku-energoefektivitate",
             (R("renoveto-eku-energoefektivitate", "renoveto_eku_energoefektiviate.gpkg", required=("cadastrename", "renovacijas_gads", "finansejums")),),
-            renovated, "polygon", (("Renovēta ēka", "#19764e"),), minzoom=11,
+            renovated, "polygon", (("Renovēta ēka", "#19764e"),), minzoom=10,
             cadastral="Renovācija un energoefektivitāte",
         ),
         Layer(
@@ -1157,12 +1157,12 @@ LAYERS = {
         Layer(
             "rigaStructures", "Būves (topogrāfiskais plāns)", "buves-rigas-valstspilsetas-administrativaja-teritorija",
             (R("buves-rigas-administrativaja-teritorija", "esosas_buves.gpkg", required=("tips", "stavu_skaits", "buves_teksts"), part="existing"),),
-            structure, "polygon", (*STRUCTURE_TYPES.items(), ("Cita", "#8e9089")), minzoom=14,
+            structure, "polygon", (*STRUCTURE_TYPES.items(), ("Cita", "#8e9089")), minzoom=13,
         ),
         Layer(
             "rigaDemolished", "Nojauktās būves", "buves-rigas-valstspilsetas-administrativaja-teritorija",
             (R("buves-rigas-administrativaja-teritorija", "nojauktas_buves.gpkg", required=("tips", "dzests_datums"), part="demolished"),),
-            structure, "polygon", (("Nojaukta būve", "#94655f"),), minzoom=13,
+            structure, "polygon", (("Nojaukta būve", "#94655f"),), minzoom=12,
         ),
     )
 }

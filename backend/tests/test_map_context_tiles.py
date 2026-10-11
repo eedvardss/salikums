@@ -273,3 +273,37 @@ def test_rural_layers_share_the_store_but_not_the_country_preparation():
     # Our own transparent style replaces the provider's opaque grey catchments.
     assert 'zmni_catchment' not in query['LAYERS'][0] and 'zmni_drain_system' in query['SLD_BODY'][0]
     assert 'SLD_BODY' not in parse_qs(urlsplit(tiles._url('fieldBlocks', (1, 2, 3, 4))).query)
+
+
+def test_lad_overview_renders_native_detail_and_keeps_hairlines(monkeypatch):
+    from io import BytesIO
+
+    from PIL import Image, ImageDraw
+
+    from atlas import map_context_tiles as tiles
+
+    requested = {}
+
+    def fake_download(kind, bounds, width, height, timeout, budget):
+        requested['size'] = (width, height)
+        image = Image.new('RGBA', (width, height), (0, 0, 0, 0))
+        ImageDraw.Draw(image).line((0, width // 2, width, width // 2), fill=(255, 230, 0, 255), width=1)
+        output = BytesIO()
+        image.save(output, 'PNG')
+        return output.getvalue()
+
+    monkeypatch.setattr(tiles, '_download', fake_download)
+    data = tiles._fetch_overview('fieldBlocks', 12, tiles.block_bounds(12, 2300, 1200, 2301, 1201))
+    assert requested['size'] == (2048, 2048)  # zoom-14 detail for a zoom-12 metatile
+    with Image.open(BytesIO(data)) as image:
+        assert image.size == (512, 512)
+        assert max(image.getchannel('A').getdata()) >= 100  # the line survives shrinking
+
+
+def test_lad_overview_refuses_zooms_beyond_the_pixel_budget():
+    import pytest
+
+    from atlas import map_context_tiles as tiles
+
+    with pytest.raises(ValueError):
+        tiles._fetch_overview('fieldBlocks', 10, tiles.block_bounds(10, 575, 300, 576, 301))

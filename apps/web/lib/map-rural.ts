@@ -20,7 +20,7 @@ export const RURAL_LAYERS = {
     group: GROUP,
     description:
       "Valsts meliorācijas kadastrā reģistrētās nosusināšanas sistēmas (zaļi laukumi), ūdensnotekas, grāvji un drenāžas caurules. Grāvji parādās tuvinot. Kadastrā informācija tiek papildināta pakāpeniski, tāpēc tukša vieta nenozīmē, ka meliorācijas nav; objektu stāvokli un piederību pārbaudi pie ekspluatētāja. Klikšķis rāda tuvākos objektus.",
-    minzoom: 9,
+    minzoom: 7,
     maxzoom: 19,
     sourceUrl: geolatvija("latvijas-meliorcijas-kadastra-karte-wms"),
     attribution: `Meliorācijas kadastrs · ${SERVICE} · CC0`,
@@ -31,8 +31,8 @@ export const RURAL_LAYERS = {
     label: "Lauku bloki (LAD)",
     group: GROUP,
     description:
-      "LAD lauku bloku robežas — atsauces zemes vienības platību maksājumu pieteikumiem. Bloks nav īpašuma robeža un neapliecina, ka tas ir deklarēts vai apstrādāts. Avots zīmē robežas tikai tuvos mērogos, tāpēc slānis parādās no 14. tuvinājuma.",
-    minzoom: 14,
+      "LAD lauku bloku robežas — atsauces zemes vienības platību maksājumu pieteikumiem. Bloks nav īpašuma robeža un neapliecina, ka tas ir deklarēts vai apstrādāts. Avots zīmē robežas tikai tuvos mērogos; tālākā skatā rādām to pašu karti samazinātu.",
+    minzoom: 11,
     maxzoom: 19,
     sourceUrl: geolatvija("lauku-bloku-eotelpisk-informcija-wms"),
     attribution: `LAD lauku bloki · ${SERVICE} · CC0`,
@@ -43,8 +43,8 @@ export const RURAL_LAYERS = {
     label: "Deklarētie lauki (LAD)",
     group: GROUP,
     description:
-      "Lauksaimnieku šogad LAD pieteiktie lauki: kontūra, kultūra un pieteiktā platība. Dati nesatur lauksaimnieka vārdu vai numuru. Pieteikums nav faktiskā sējumu uzskaite, un robeža nav īpašuma robeža. Avots atjauno datus katru dienu, mūsu kopija var atpalikt līdz mēnesim. Slānis parādās no 14. tuvinājuma.",
-    minzoom: 14,
+      "Lauksaimnieku šogad LAD pieteiktie lauki: kontūra, kultūra un pieteiktā platība. Dati nesatur lauksaimnieka vārdu vai numuru. Pieteikums nav faktiskā sējumu uzskaite, un robeža nav īpašuma robeža. Avots atjauno datus katru dienu, mūsu kopija var atpalikt līdz mēnesim. Tālākā skatā karte ir samazināta.",
+    minzoom: 11,
     maxzoom: 19,
     sourceUrl: geolatvija("lauku-informcija-wms"),
     attribution: `LAD lauku informācija · ${SERVICE} · CC0`,

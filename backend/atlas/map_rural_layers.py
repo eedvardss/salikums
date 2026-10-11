@@ -10,7 +10,8 @@ shape as the environmental layers.
 * declaredFields: LAD declared fields of the current year ("Lauku informācija").
 
 The two LAD services are ArcGIS WMS: no JSON point information (XML only), and they draw nothing
-coarser than about 12 m per pixel, so the map offers them from zoom 14.
+coarser than about 12 m per pixel (zoom 14). Below that, ``map_context_tiles`` asks for the same area
+as a larger image at zoom-14 detail and shrinks it (``NATIVE_ZOOM``), so the map offers them from zoom 11.
 """
 
 from xml.etree import ElementTree
@@ -33,6 +34,8 @@ RURAL = {
         'EPSG:3857',
     ),
 }
+# Coarsest zoom at which the source draws anything; overview tiles are rendered at this detail.
+NATIVE_ZOOM = {'fieldBlocks': 14, 'declaredFields': 14}
 # Kinds whose point information is the ArcGIS ``text/xml`` FeatureInfoResponse.
 XML_INFO = frozenset({'fieldBlocks', 'declaredFields'})
 
