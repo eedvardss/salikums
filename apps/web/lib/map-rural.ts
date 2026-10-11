@@ -56,7 +56,7 @@ export const RURAL_LAYERS = {
     group: "Reljefs",
     description:
       "LĢIA digitālais reljefa modelis ar 20 m soli (aerolāzerskenēšana 2013.–2019. g.), pārvērsts ēnojumā ar pastiprinātu reljefu: tumšāk — ēnā, gaišāk — apgaismotās nogāzēs. Ēkas, koki un mežs nav ietverti; izšķirtspēja piemērota novadu un lauku reljefam, ne atsevišķiem pagalmiem. Klikšķis rāda zemes augstumu virs jūras (LAS-2000,5).",
-    minzoom: 8,
+    minzoom: 5,
     maxzoom: 13,
     sourceUrl: "https://www.lgia.gov.lv/lv/atvertie-dati",
     attribution:

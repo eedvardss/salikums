@@ -2,6 +2,7 @@
 
 python -m atlas.import_map_relief            # download (400 MB), read, shade, write tiles
 python -m atlas.import_map_relief --source DTM_Latvija_20m.7z   # reuse a downloaded archive
+python -m atlas.import_map_relief --overviews-only   # add zoom 5-7 overviews to the published tiles
 
 Source: LĢIA "Digitālais reljefa modelis ar tīkla soli 20 m" (open data licence, CC BY 4.0),
 a 4.7 GB text grid inside a 7z archive, read through bsdtar without unpacking it. Output in
@@ -27,7 +28,7 @@ from pyproj import Transformer
 from .georiga_relief import block_mean, hillshade, shade_rgba
 from .crawler import USER_AGENT
 from .map_cache import file_sha256, no_redirect_opener, staging_file, stream_download, write_atomic
-from .map_relief import HEIGHTS, MAXZOOM, MINZOOM, NODATA, ROOT, TILES, Grid
+from .map_relief import HEIGHTS, MAXZOOM, MINZOOM, NODATA, RENDER_MINZOOM, ROOT, TILES, Grid
 from .map_tiles import LATVIA_LNGLAT, country_tiles, tile_bounds
 
 PAGE = "https://www.lgia.gov.lv/lv/atvertie-dati"
@@ -35,7 +36,8 @@ SOURCE_URL = "https://s3.storage.pub.lvdc.gov.lv/lgia-opendata/citi/dtm/DTM_Latv
 CATALOG = "https://data.gov.lv/dati/lv/dataset/digitlais-reljefa-modelis-ar-tkla-soli-20m"
 MAX_ARCHIVE = 600 * 1024 * 1024
 LEVELS = 7  # block means of 1..64 cells, so a coarse tile averages instead of aliasing
-EXAGGERATION = 6.0  # Latvia is flat: relief is stretched to read as light and shadow
+EXAGGERATION = 6.0
+OVERVIEW_GAIN = 1.35  # per overview level (zoom 7, 6, 5)  # Latvia is flat: relief is stretched to read as light and shadow
 _HTTP = no_redirect_opener("Unexpected relief source redirect")
 _TO_LKS = Transformer.from_crs(3857, 3059, always_xy=True)
 
@@ -140,7 +142,7 @@ def palette_png(rgba):
     return output.getvalue()
 
 
-def write_tiles(levels, grid, path, minzoom=MINZOOM, maxzoom=MAXZOOM, bounds=LATVIA_LNGLAT, progress=None):
+def write_tiles(levels, grid, path, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, bounds=LATVIA_LNGLAT, progress=None):
     db = sqlite3.connect(path)
     db.execute("PRAGMA journal_mode=OFF")
     db.execute("CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID")
@@ -158,6 +160,63 @@ def write_tiles(levels, grid, path, minzoom=MINZOOM, maxzoom=MAXZOOM, bounds=LAT
     return written
 
 
+def _rgba(data):
+    with Image.open(io.BytesIO(data)) as image:
+        return np.asarray(image.convert("RGBA"))
+
+
+def add_overviews(path, low=MINZOOM, top=RENDER_MINZOOM):
+    """Zoom ``low``..``top - 1`` tiles, each the four children one zoom down shrunk to 256 px.
+
+    Rendering coarse zooms straight from the grid would sample one cell per kilometre or more and
+    alias; averaging finished child tiles keeps the shading smooth. Returns the number written.
+    """
+    db = sqlite3.connect(path)
+    written = 0
+    for z in range(top - 1, low - 1, -1):
+        parents = {(x // 2, y // 2) for x, y in db.execute("SELECT x, y FROM tiles WHERE z=?", (z + 1,))}
+        for px, py in sorted(parents):
+            canvas = np.zeros((512, 512, 4), dtype=np.uint8)
+            for dx in (0, 1):
+                for dy in (0, 1):
+                    row = db.execute(
+                        "SELECT data FROM tiles WHERE z=? AND x=? AND y=?", (z + 1, 2 * px + dx, 2 * py + dy)
+                    ).fetchone()
+                    if row:
+                        canvas[dy * 256 : (dy + 1) * 256, dx * 256 : (dx + 1) * 256] = _rgba(row[0])
+            # Premultiplied averaging: transparent ground does not darken or lighten the edges.
+            image = Image.fromarray(canvas, "RGBA").convert("RGBa").resize((256, 256), Image.Resampling.BOX)
+            rgba = np.array(image.convert("RGBA"))
+            # Averaging flattens shading; lift opacity a step per level so the country view still reads.
+            rgba[..., 3] = np.clip(rgba[..., 3].astype(np.float32) * OVERVIEW_GAIN, 0, 255).astype(np.uint8)
+            if not rgba[..., 3].any():
+                continue
+            db.execute("INSERT OR REPLACE INTO tiles VALUES(?,?,?,?)", (z, px, py, palette_png(rgba)))
+            written += 1
+        db.commit()
+    db.close()
+    return written
+
+
+def overviews_in_place(output=ROOT, log=print):
+    """Add overview tiles to the published store (copy, add, swap) without re-reading the source."""
+    import shutil
+
+    output = Path(output)
+    stage = staging_file(output, "hillshade-overview-")
+    shutil.copyfile(output / TILES, stage)
+    count = add_overviews(stage)
+    with sqlite3.connect(stage) as db:
+        total = db.execute("SELECT count(*) FROM tiles").fetchone()[0]
+    stage.replace(output / TILES)
+    metadata_path = output / "metadata.json"
+    metadata = json.loads(metadata_path.read_text())
+    metadata.update(minzoom=MINZOOM, tiles=total)
+    write_atomic(metadata_path, json.dumps(metadata, ensure_ascii=False))
+    log(f"overview tiles written: {count}")
+    return count
+
+
 def archive_lines(source, size=64 * 1024 * 1024):
     process = subprocess.Popen(["bsdtar", "-xOf", str(source)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     while chunk := process.stdout.read(size):
@@ -166,7 +225,7 @@ def archive_lines(source, size=64 * 1024 * 1024):
         raise ValueError("bsdtar failed: " + process.stderr.read().decode(errors="replace")[:300])
 
 
-def build(source, output=ROOT, grid=None, chunks=None, minzoom=MINZOOM, maxzoom=MAXZOOM, log=print):
+def build(source, output=ROOT, grid=None, chunks=None, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, log=print):
     grid = grid or Grid()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -181,6 +240,7 @@ def build(source, output=ROOT, grid=None, chunks=None, minzoom=MINZOOM, maxzoom=
     stage = staging_file(output, "hillshade-stage-")
     stage.unlink()
     count = write_tiles(levels, grid, stage, minzoom, maxzoom, progress=lambda a, b: log(f"tiles scanned {a}, written {b}"))
+    count += add_overviews(stage, MINZOOM, minzoom)
     cm = np.full(heights.shape, NODATA, dtype=np.int16)
     valid = np.isfinite(heights)
     cm[valid] = np.clip(np.rint(heights[valid] * 100), NODATA + 1, 32767)
@@ -194,7 +254,7 @@ def build(source, output=ROOT, grid=None, chunks=None, minzoom=MINZOOM, maxzoom=
         "grid": {"east0": grid.east0, "north0": grid.north0, "cols": grid.cols, "rows": grid.rows, "cell": grid.cell},
         "cells": covered,
         "tiles": count,
-        "minzoom": minzoom,
+        "minzoom": min(MINZOOM, minzoom),
         "maxzoom": maxzoom,
         "heightRange": [float(np.nanmin(heights)), float(np.nanmax(heights))],
         "source": {
@@ -218,7 +278,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT / "sources" / "DTM_Latvija_20m.7z")
     parser.add_argument("--output-dir", type=Path, default=ROOT)
+    parser.add_argument("--overviews-only", action="store_true", help="add zoom 5-7 overviews to the published tiles")
     args = parser.parse_args()
+    if args.overviews_only:
+        overviews_in_place(args.output_dir)
+        return
     if not args.source.is_file():
         args.source.parent.mkdir(parents=True, exist_ok=True)
         download(args.source)

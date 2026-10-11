@@ -19,7 +19,8 @@ from .map_tiles import blank_png, valid_tile
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "map-relief"
 TILES = "hillshade.sqlite"
 HEIGHTS = "dtm-20m.npy"
-MINZOOM, MAXZOOM = 8, 13
+# Tiles from zoom 8 are rendered from the height grid; 5-7 are overviews shrunk from zoom 8.
+MINZOOM, RENDER_MINZOOM, MAXZOOM = 5, 8, 13
 NODATA = -32768
 router = APIRouter(prefix="/api/v1/map/relief", tags=["map"])
 _TO_LKS = Transformer.from_crs(4326, 3059, always_xy=True)

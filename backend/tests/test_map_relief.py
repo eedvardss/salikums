@@ -96,3 +96,29 @@ def test_api_serves_prepared_tiles_heights_and_blank_fallbacks(tmp_path, monkeyp
     assert client.get(f"/api/v1/map/relief/elevation?lng={lng}&lat={lat}").json() == {"elevation": 40.0}
     assert client.get("/api/v1/map/relief/elevation?lng=26.5&lat=57.5").status_code == 404
     assert json.loads(client.get("/api/v1/map/relief/metadata").content)["cells"] == GRID.cols * GRID.rows
+
+
+def test_overviews_shrink_children_into_coarser_tiles(tmp_path):
+    import io
+    import sqlite3
+
+    import numpy as np
+    from PIL import Image
+
+    from atlas import import_map_relief as relief
+
+    path = tmp_path / "tiles.sqlite"
+    db = sqlite3.connect(path)
+    db.execute("CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID")
+    rgba = np.zeros((256, 256, 4), dtype=np.uint8)
+    rgba[:128, :, :3], rgba[:128, :, 3] = 34, 200  # dark shadow on the upper half
+    db.execute("INSERT INTO tiles VALUES(8, 146, 76, ?)", (relief.palette_png(rgba),))
+    db.commit()
+    db.close()
+    assert relief.add_overviews(path, low=5, top=8) == 3
+    db = sqlite3.connect(path)
+    rows = {(z, x, y): data for z, x, y, data in db.execute("SELECT z, x, y, data FROM tiles")}
+    assert set(rows) == {(8, 146, 76), (7, 73, 38), (6, 36, 19), (5, 18, 9)}
+    with Image.open(io.BytesIO(rows[(7, 73, 38)])) as image:
+        alpha = np.asarray(image.convert("RGBA"))[..., 3]
+    assert alpha.any() and alpha.shape == (256, 256)
