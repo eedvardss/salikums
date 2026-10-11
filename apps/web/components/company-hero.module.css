@@ -166,7 +166,7 @@
   color: var(--ink, #1d1d1f);
 }
 .button:hover {
-  background: #f5f5f7;
+  background: var(--soft);
 }
 .icon {
   composes: button;
@@ -246,7 +246,7 @@
 }
 .menu a:hover,
 .menu a:focus-visible {
-  background: #f5f5f7;
+  background: var(--soft);
   color: var(--ink, #1d1d1f);
 }
 @keyframes menu-in {

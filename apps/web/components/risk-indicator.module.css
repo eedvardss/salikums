@@ -50,7 +50,7 @@
   gap: 4px;
 }
 .term strong {
-  color: #302f29;
+  color: var(--warm-ink);
   font-weight: 600;
 }
 .signal {

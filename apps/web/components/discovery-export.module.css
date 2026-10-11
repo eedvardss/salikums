@@ -12,7 +12,7 @@
   padding: 8px 12px;
   border: 0;
   border-radius: 12px;
-  background: #f0eee8;
+  background: var(--warm-wash);
   color: #49463e;
   font: inherit;
   font-size: 13px;
@@ -21,14 +21,14 @@
   transition: background 160ms ease;
 }
 .button:hover {
-  background: #eae7df;
+  background: var(--warm-line);
 }
 .button[aria-disabled="true"] {
   color: #8a857b;
   cursor: not-allowed;
 }
 .button[aria-disabled="true"]:hover {
-  background: #f0eee8;
+  background: var(--warm-wash);
 }
 .button[aria-busy="true"] {
   cursor: progress;

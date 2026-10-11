@@ -13,7 +13,7 @@
   margin: 4px 0;
 }
 .note {
-  color: #77796f;
+  color: var(--warm-quiet);
   font-size: 11px;
   line-height: 1.45;
 }
@@ -43,7 +43,7 @@
   overflow-wrap: anywhere;
 }
 .departures small {
-  color: #77796f;
+  color: var(--warm-quiet);
   white-space: nowrap;
 }
 .spark {
@@ -59,7 +59,7 @@
   display: grid;
 }
 .spark figcaption span {
-  color: #77796f;
+  color: var(--warm-quiet);
 }
 .spark svg {
   grid-area: chart;
@@ -78,7 +78,7 @@
 }
 .spark small {
   grid-area: range;
-  color: #77796f;
+  color: var(--warm-quiet);
   font-size: 11px;
 }
 

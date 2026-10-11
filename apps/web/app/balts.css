@@ -22,6 +22,14 @@
   --green-wash: #eaf3ff;
   --positive: #1d8348;
   --red: #d70015;
+  /* Warm neutrals: map panels, property sidebar, "Kā aprēķināts" and ranking tables. */
+  --warm-ink: #302f29;
+  --warm-secondary: #6c685f;
+  --warm-quiet: #6e6b62;
+  --warm-panel: #f5f3ef;
+  --warm-wash: #f0eee8;
+  --warm-line: #e7e4dc;
+  --warm-line-strong: #c9c4b9;
   color-scheme: light;
 
   body,
@@ -708,7 +716,7 @@
     /* Overlay scrollbars do not reserve space, even with a stable gutter. */
     padding: 0 16px 0 0;
     scrollbar-gutter: stable;
-    scrollbar-color: #c9c4b9 transparent;
+    scrollbar-color: var(--warm-line-strong) transparent;
     border-radius: 0;
     background: transparent;
     box-shadow: none;
@@ -1299,7 +1307,7 @@
   }
   .discovery-filters label,
   .discovery-filters legend {
-    color: #706b62;
+    color: var(--warm-secondary);
     font-size: 12px;
     font-weight: 500;
   }
@@ -1308,19 +1316,19 @@
     padding: 10px 12px;
     font-size: 14px;
     border-radius: 12px;
-    background: #f0eee8;
-    color: #292823;
+    background: var(--warm-wash);
+    color: var(--warm-ink);
     box-shadow: none;
   }
   .discovery-filters input::placeholder {
     color: #817c72;
   }
   .discovery-filters input:hover {
-    background: #eae7df;
+    background: var(--warm-line);
   }
   .range-inputs {
     gap: 0;
-    background: #f0eee8;
+    background: var(--warm-wash);
     border-radius: 12px;
   }
   .range-inputs input {
@@ -1344,16 +1352,16 @@
     min-height: 38px;
     padding: 8px 12px;
     border-radius: 12px;
-    background: #f0eee8;
+    background: var(--warm-wash);
     font-size: 13px;
     box-shadow: none;
   }
   .atlas-select-prefix {
-    color: #706b62;
+    color: var(--warm-secondary);
   }
   .text-button {
     font-size: 13px;
-    color: #706b62;
+    color: var(--warm-secondary);
     margin-left: auto;
   }
 }
@@ -1422,7 +1430,7 @@
   padding: 0 12px;
   min-height: 36px;
   gap: 8px;
-  color: #706b62;
+  color: var(--warm-secondary);
   font-size: 13px;
   p {
     margin: 0;
@@ -1432,14 +1440,14 @@
     min-height: 36px;
     padding: 8px 12px;
     border-radius: 12px;
-    background: #f0eee8;
+    background: var(--warm-wash);
     color: #49463e;
     font-size: 13px;
     box-shadow: none;
   }
   .atlas-select-trigger:hover,
   .atlas-select-trigger[data-state="open"] {
-    background: #eae7df;
+    background: var(--warm-line);
   }
   .atlas-select-chevron {
     color: #817c72;
@@ -1490,14 +1498,14 @@
   margin-top: 12px;
   padding: 0 4px;
   border: 0;
-  color: #706b62;
+  color: var(--warm-secondary);
   summary {
     display: flex;
     align-items: center;
     gap: 5px;
     min-height: 28px;
     list-style: none;
-    color: #706b62;
+    color: var(--warm-secondary);
     font-size: 12px;
     font-weight: 400;
   }

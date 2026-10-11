@@ -18,7 +18,7 @@
   line-height: 1.45;
 }
 .facts dt {
-  color: #77746b;
+  color: var(--warm-quiet);
 }
 .facts dd {
   margin: 0;
@@ -30,7 +30,7 @@
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #888479;
+  color: var(--warm-quiet);
 }
 .disclosure {
   margin-top: 10px;
@@ -79,7 +79,7 @@
 }
 .meta {
   margin: 7px 0 0;
-  color: #77746b;
+  color: var(--warm-quiet);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -114,7 +114,7 @@
 }
 .error {
   font-size: 12px;
-  color: #888479;
+  color: var(--warm-quiet);
 }
 .error button {
   appearance: none;
@@ -149,7 +149,7 @@
   line-height: 1.5;
 }
 .encumbrances small {
-  color: #888479;
+  color: var(--warm-quiet);
   font-size: 11px;
 }
 
@@ -160,7 +160,7 @@
   margin: 0;
 }
 .businessStats dt {
-  color: #77746b;
+  color: var(--warm-quiet);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -174,7 +174,7 @@
 }
 .businessStats small {
   display: block;
-  color: #77746b;
+  color: var(--warm-quiet);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -188,7 +188,7 @@
   min-width: 0;
 }
 .companyList li + li {
-  border-top: 1px solid #f0eee8;
+  border-top: 1px solid var(--warm-wash);
 }
 /* Same row as a sale: hover tint reaching past the text column. */
 .companyList a {
@@ -202,14 +202,14 @@
   transition: background 140ms ease;
 }
 .companyList a:hover {
-  background: #f5f3ef;
+  background: var(--warm-panel);
 }
 .companyList a:focus-visible {
   outline: 2px solid #426a59;
   outline-offset: -2px;
 }
 .companyList strong {
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 500;
@@ -217,7 +217,7 @@
 }
 .companyList small {
   display: block;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
 }

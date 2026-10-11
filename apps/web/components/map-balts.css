@@ -69,7 +69,7 @@
     gap: 2px;
     padding: 3px;
     border-radius: 999px;
-    background: #eeece6;
+    background: var(--warm-wash);
   }
   .map-search-types button,
   .map-tools > button {
@@ -118,7 +118,7 @@
   }
   .map-search-results button:hover,
   .map-company-list a:hover {
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
 
   .map-tools {
@@ -148,7 +148,7 @@
       0 1px 2px #0000000a,
       0 12px 36px #0000000f;
     scrollbar-width: thin;
-    scrollbar-color: #c9c4b9 transparent;
+    scrollbar-color: var(--warm-line-strong) transparent;
   }
   .map-layer-panel :is(h2, h3, h4, p, small, .map-caption, .map-eyebrow),
   .map-measure-panel > *,
@@ -231,7 +231,7 @@
     transition: background 140ms ease;
   }
   .map-layer-panel label:hover {
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
   .map-layer-panel label input[type="checkbox"] {
     order: 3;
@@ -280,7 +280,7 @@
     padding: 0 14px;
     border: 0;
     border-radius: 12px;
-    background: #eeece6;
+    background: var(--warm-wash);
     font-size: 14px;
   }
   .map-layer-search:focus {
@@ -293,7 +293,7 @@
   .map-base-options {
     padding: 3px;
     border-radius: 999px;
-    background: #eeece6;
+    background: var(--warm-wash);
     gap: 2px;
   }
   .map-base-options button {
@@ -321,7 +321,7 @@
   }
   .map-panel-close {
     border-radius: 50%;
-    background: #eeece6;
+    background: var(--warm-wash);
     color: #5b574e;
   }
 
@@ -434,7 +434,7 @@
     min-width: 0;
     padding: 10px 12px;
     border-radius: 16px;
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
   .place-keys dt {
     color: var(--secondary);
@@ -493,7 +493,7 @@
     gap: 12px;
     padding: 14px 16px;
     border-radius: 20px;
-    background: #f0eee8;
+    background: var(--warm-wash);
     animation: place-in 420ms var(--ap-spring) both;
   }
   .place-signals li[data-level="attention"] {
@@ -541,14 +541,14 @@
     display: none;
   }
   .place-check summary:hover {
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
   .place-check[open] summary {
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
   .place-check summary svg {
     flex: none;
-    color: #c9c4b9;
+    color: var(--warm-line-strong);
     transition: transform 260ms var(--ap-spring);
   }
   .place-check[open] summary svg {
@@ -613,7 +613,7 @@
 :root[data-theme="balts"] .place-check[data-signal] {
   margin: 0;
   border-radius: 20px;
-  background: #f0eee8;
+  background: var(--warm-wash);
   animation: place-in 420ms var(--ap-spring) both;
 }
 :root[data-theme="balts"] .place-check[data-signal="attention"] {
@@ -740,8 +740,8 @@
   .map-command-panel .map-search-types button[aria-pressed="true"],
   .map-command-panel .map-tools > button[aria-pressed="true"],
   .map-command-panel .map-tools > button[aria-expanded="true"] {
-    background: #f0eee8;
-    color: #292823;
+    background: var(--warm-wash);
+    color: var(--warm-ink);
     box-shadow: none;
   }
   .map-command-panel .map-search-results {
@@ -750,7 +750,7 @@
     left: 0;
     width: 100%;
     padding-right: 16px;
-    scrollbar-color: #c9c4b9 transparent;
+    scrollbar-color: var(--warm-line-strong) transparent;
     scrollbar-gutter: stable;
   }
   .map-hover-surface {
@@ -762,7 +762,7 @@
     top: 0;
     left: 0;
     border-radius: 12px;
-    background: #eeece6;
+    background: var(--warm-wash);
     pointer-events: none;
     z-index: -1;
     transition:
@@ -784,7 +784,7 @@
     outline-offset: 2px;
   }
   .map-layer-search:focus {
-    background: #f0eee8;
+    background: var(--warm-wash);
     box-shadow: 0 0 0 1px #938b7c;
   }
   .map-layer-panel,
@@ -792,7 +792,7 @@
   .map-sources-panel {
     top: 162px;
     max-height: calc(100% - 182px);
-    scrollbar-color: #c9c4b9 transparent;
+    scrollbar-color: var(--warm-line-strong) transparent;
     padding-right: 16px;
     animation: map-panel-enter 180ms ease;
   }
@@ -857,7 +857,7 @@
     z-index: -1;
     pointer-events: none;
     border-radius: 12px;
-    background: #f0eee8;
+    background: var(--warm-wash);
     transition:
       transform 420ms var(--ap-spring),
       width 420ms var(--ap-spring),
@@ -918,7 +918,7 @@
     transform: scale(0.97);
   }
   .map-measure-finish:disabled {
-    background: #eeece6;
+    background: var(--warm-wash);
     color: #8a867c;
     cursor: default;
   }
@@ -934,12 +934,12 @@
     border: 0;
     border-radius: 10px;
     background: transparent;
-    color: #6c685f;
+    color: var(--warm-secondary);
     font-size: 13px;
     transition: background 160ms ease;
   }
   .map-measure-undo:hover:not(:disabled) {
-    background: #eeece6;
+    background: var(--warm-wash);
   }
   .map-measure-undo:disabled {
     opacity: 0.45;
@@ -979,7 +979,7 @@
   padding: 4px 8px;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
-  scrollbar-color: #c9c4b9 transparent;
+  scrollbar-color: var(--warm-line-strong) transparent;
 }
 
 /* Search, modes and layer list share one continuous surface. */
@@ -1053,7 +1053,7 @@
     padding: 9px 0;
     background: transparent;
     border-radius: 0;
-    border-bottom: 1px solid #f0eee8;
+    border-bottom: 1px solid var(--warm-wash);
   }
   .place-keys dd {
     font-size: 16px;
@@ -1099,7 +1099,7 @@
   }
   .place-check[data-signal] summary:hover,
   .place-check[data-signal][open] summary {
-    background: #f0eee8;
+    background: var(--warm-wash);
   }
   .place-check[data-signal] summary > svg:first-child {
     width: 16px;
@@ -1118,7 +1118,7 @@
     gap: 8px;
     padding: 9px 13px;
     border-radius: 12px;
-    background: #f0eee8;
+    background: var(--warm-wash);
     color: #343a32;
     font-size: 13px;
     text-decoration: none;
@@ -1193,7 +1193,7 @@
     overflow-x: hidden;
     overscroll-behavior: contain;
     scrollbar-width: thin;
-    scrollbar-color: #c9c4b9 transparent;
+    scrollbar-color: var(--warm-line-strong) transparent;
     scrollbar-gutter: stable;
     margin: 0;
     padding: 0 4px 4px;
@@ -1255,7 +1255,7 @@
     transition: background 160ms ease;
   }
   .map-sidebar-content .map-panel-close:hover {
-    background: #eeece6;
+    background: var(--warm-wash);
   }
   /* The history link shares the close button's 32px row, centred on the same line. */
   .map-sidebar-content
@@ -1304,7 +1304,7 @@
     background: transparent;
   }
   .place-findings .place-check[open] > summary {
-    background: #f5f3ef;
+    background: var(--warm-panel);
   }
   .place-findings .place-check[open] > summary:hover {
     background: transparent;
@@ -1407,14 +1407,14 @@
   border: 0;
   border-radius: 12px;
   background: transparent;
-  color: #302f29;
+  color: var(--warm-ink);
   text-align: left;
   cursor: pointer;
   transition: background 160ms ease;
   transform: none;
 }
 :root[data-theme="balts"] .map-page .map-selection-context:hover {
-  background: #eeece6;
+  background: var(--warm-wash);
 }
 :root[data-theme="balts"] .map-page .map-selection-context:focus-visible {
   outline: 2px solid #8b887d;
@@ -1469,11 +1469,11 @@
     border: 0;
     border-radius: 12px;
     background: transparent;
-    color: #666258;
+    color: var(--warm-secondary);
     font-size: 14px;
   }
   .map-property-switch > button[aria-pressed="true"] {
-    color: #292823;
+    color: var(--warm-ink);
   }
   .map-property-heading {
     display: grid;
@@ -1508,7 +1508,7 @@
   }
   .map-property-facts dd {
     margin: 0;
-    color: #302f29;
+    color: var(--warm-ink);
     font-size: 16px;
     line-height: 1.45;
     overflow-wrap: anywhere;
@@ -1570,7 +1570,7 @@
     color: #635f55;
   }
   .map-noise-period > button[aria-pressed="true"] {
-    color: #292823;
+    color: var(--warm-ink);
   }
   .map-noise-options > .atlas-select-trigger {
     width: 100%;
@@ -1612,7 +1612,7 @@
   .map-property-use {
     margin: 0 0 12px;
     font-size: 14px;
-    color: #666258;
+    color: var(--warm-secondary);
     line-height: 1.45;
   }
   .map-property-building .map-property-area {
@@ -1630,12 +1630,12 @@
   color: #736f64;
 }
 :root[data-theme="balts"] .map-page .map-property-context summary:hover {
-  color: #302f29;
+  color: var(--warm-ink);
 }
 :root[data-theme="balts"] .map-page {
   .map-noise-options > .atlas-select-trigger,
   .map-property-context > .atlas-select-trigger {
-    background: #f0eee8;
+    background: var(--warm-wash);
     color: #58554d;
   }
   .map-noise-options summary {
@@ -1767,7 +1767,7 @@
 }
 :root .map-page .map-transit-result span {
   grid-column: 1;
-  color: #77796f;
+  color: var(--warm-quiet);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;

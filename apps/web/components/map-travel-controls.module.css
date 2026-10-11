@@ -7,7 +7,7 @@
   display: flex;
   gap: 4px;
   padding: 4px;
-  background: #eeece6;
+  background: var(--warm-wash);
   border-radius: 999px;
 }
 .modes button {
@@ -46,7 +46,7 @@
 .duration input {
   width: 100%;
   margin: 0;
-  accent-color: #0071e3;
+  accent-color: var(--ap-blue);
   cursor: pointer;
 }
 .duration small {

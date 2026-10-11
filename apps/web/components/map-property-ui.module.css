@@ -11,7 +11,7 @@
   margin: 22px 0 0;
   padding-top: 18px;
   border-top: 1px solid #ecebe5;
-  color: #302f29;
+  color: var(--warm-ink);
   min-width: 0;
 }
 :global(:root .map-page) .head {
@@ -37,7 +37,7 @@
 :global(:root .map-page) .aside {
   flex: 1;
   min-width: 0;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
   text-align: right;
@@ -56,7 +56,7 @@
 }
 :global(:root .map-page) .stats dt {
   margin: 0 0 2px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
@@ -76,13 +76,13 @@
   font-variant-numeric: tabular-nums;
 }
 :global(:root .map-page) .stats dd > span {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 :global(:root .map-page) .stats .hint {
   display: block;
   margin-top: 2px;
-  color: #746f65;
+  color: var(--warm-secondary);
   font-size: 11px;
   line-height: 1.4;
   white-space: normal;
@@ -101,7 +101,7 @@
   gap: 2px 14px;
   min-width: 0;
   padding: 8px 0;
-  border-bottom: 1px solid #f0eee8;
+  border-bottom: 1px solid var(--warm-wash);
   font-size: 14px;
   line-height: 1.45;
 }
@@ -109,12 +109,12 @@
   border-bottom: 0;
 }
 :global(:root .map-page) .rows dt {
-  color: #666258;
+  color: var(--warm-secondary);
   margin: 0;
 }
 :global(:root .map-page) .rows dd {
   margin: 0;
-  color: #302f29;
+  color: var(--warm-ink);
   text-align: right;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -126,7 +126,7 @@
 }
 :global(:root .map-page) .rows .sub dt {
   padding-left: 12px;
-  color: #6c685f;
+  color: var(--warm-secondary);
 }
 :global(:root .map-page) .rows .wide {
   grid-template-columns: minmax(0, 1fr);
@@ -136,7 +136,7 @@
 }
 :global(:root .map-page) .rows small {
   display: block;
-  color: #746f65;
+  color: var(--warm-secondary);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -156,7 +156,7 @@
   border-radius: 12px;
   list-style: none;
   cursor: pointer;
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.45;
   letter-spacing: -0.005em;
@@ -170,7 +170,7 @@
 }
 :global(:root .map-page) .row > summary:hover,
 :global(:root .map-page) .row[open] > summary {
-  background: #f5f3ef;
+  background: var(--warm-panel);
 }
 :global(:root .map-page) .row > summary:focus-visible {
   outline: 2px solid #426a59;
@@ -214,13 +214,13 @@
   overflow-wrap: anywhere;
 }
 :global(:root .map-page) .text small {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
 :global(:root .map-page) .value {
   flex: none;
-  color: #302f29;
+  color: var(--warm-ink);
   font-variant-numeric: tabular-nums;
   font-size: 14px;
 }
@@ -228,7 +228,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  color: #746f65;
+  color: var(--warm-secondary);
   transition: transform 160ms ease;
 }
 :global(:root .map-page) .row[open] > summary > .chevron {
@@ -236,7 +236,7 @@
 }
 :global(:root .map-page) .body {
   padding: 6px 8px 12px 34px;
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -245,12 +245,12 @@
 }
 :global(:root .map-page) .body p {
   margin: 8px 0;
-  color: #666258;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
 :global(:root .map-page) .quiet > summary {
-  color: #666258;
+  color: var(--warm-secondary);
   font-size: 12px;
   min-height: 36px;
 }
@@ -269,13 +269,13 @@
 }
 :global(:root .map-page) .detail dt {
   margin: 0 0 1px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 11px;
   line-height: 1.4;
 }
 :global(:root .map-page) .detail dd {
   margin: 0;
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 13px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -288,7 +288,7 @@
   align-items: center;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #f0eee8;
+  background: var(--warm-wash);
   color: #5b574e;
   font-size: 11px;
   line-height: 1.6;
@@ -303,7 +303,7 @@
 }
 :global(:root .map-page) .sublist > li {
   padding: 8px 0;
-  border-bottom: 1px solid #f0eee8;
+  border-bottom: 1px solid var(--warm-wash);
 }
 :global(:root .map-page) .sublist > li:last-child {
   border-bottom: 0;
@@ -314,11 +314,11 @@
   font-size: 13px;
   font-weight: 500;
   line-height: 1.45;
-  color: #302f29;
+  color: var(--warm-ink);
 }
 :global(:root .map-page) .note {
   margin: 8px 0 0;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -337,7 +337,7 @@
 }
 :global(:root .map-page) .status {
   margin: 8px 0 0;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -367,11 +367,11 @@
   min-width: 0;
 }
 :global(:root .map-page) .idrow > span {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 :global(:root .map-page) .idrow > strong {
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 15px;
   font-weight: 600;
   letter-spacing: -0.01em;
@@ -386,13 +386,13 @@
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: #746f65;
+  color: var(--warm-secondary);
   cursor: pointer;
   transition: background 140ms ease;
 }
 :global(:root .map-page) .copy:hover {
-  background: #f0eee8;
-  color: #302f29;
+  background: var(--warm-wash);
+  color: var(--warm-ink);
 }
 :global(:root .map-page) .grid {
   display: grid;
@@ -405,13 +405,13 @@
 }
 :global(:root .map-page) .grid dt {
   margin: 0 0 2px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
 }
 :global(:root .map-page) .grid dd {
   margin: 0;
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.4;
   overflow-wrap: anywhere;
@@ -437,7 +437,7 @@
 :global(:root .map-page) .grid dd small {
   display: block;
   margin-top: 1px;
-  color: #746f65;
+  color: var(--warm-secondary);
   font-size: 11px;
 }
 
@@ -456,12 +456,12 @@
   font-variant-numeric: tabular-nums;
 }
 :global(:root .map-page) .price span {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 :global(:root .map-page) .sub3 {
   margin: 14px 0 2px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   font-weight: 500;
 }
@@ -471,8 +471,8 @@
 
 /* The map's generic summary tint is more specific than the rows above; keep row text dark. */
 :global(:root .map-page .map-property-context) .row[class] > summary {
-  color: #302f29;
+  color: var(--warm-ink);
 }
 :global(:root .map-page .map-property-context) .quiet[class] > summary {
-  color: #666258;
+  color: var(--warm-secondary);
 }

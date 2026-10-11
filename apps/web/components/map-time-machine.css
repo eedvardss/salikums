@@ -483,7 +483,7 @@
   padding: 7px 0;
   border: 0;
   background: transparent;
-  color: var(--atlas-accent, #007aff);
+  color: var(--ap-blue-text);
   cursor: pointer;
   font: inherit;
   font-size: 13px;
@@ -566,7 +566,7 @@
 .tm-view-modes {
   display: flex;
   padding: 3px;
-  background: #f0eee8;
+  background: var(--warm-wash);
   border-radius: 12px;
   gap: 3px;
   margin-bottom: 18px;

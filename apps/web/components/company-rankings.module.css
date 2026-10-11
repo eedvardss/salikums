@@ -25,7 +25,7 @@
 }
 .pickers label {
   display: block;
-  color: #706b62;
+  color: var(--warm-secondary);
   font-size: 12px;
   font-weight: 500;
 }
@@ -35,8 +35,8 @@
   padding: 10px 30px 10px 12px;
   border: 0;
   border-radius: 12px;
-  background: #f0eee8;
-  color: #292823;
+  background: var(--warm-wash);
+  color: var(--warm-ink);
   font-size: 14px;
   text-overflow: ellipsis;
   box-shadow: none;
@@ -45,7 +45,7 @@
   color: #817c72;
 }
 .pickers input:hover {
-  background: #eae7df;
+  background: var(--warm-line);
 }
 .pickers input:focus-visible {
   outline: 1px solid #938b7c;
@@ -60,16 +60,16 @@
   min-height: 38px;
   padding: 8px 12px;
   border-radius: 12px;
-  background: #f0eee8;
+  background: var(--warm-wash);
   font-size: 13px;
   box-shadow: none;
 }
 .selects :global(.atlas-select-trigger:hover),
 .selects :global(.atlas-select-trigger[data-state="open"]) {
-  background: #eae7df;
+  background: var(--warm-line);
 }
 .selects :global(.atlas-select-prefix) {
-  color: #706b62;
+  color: var(--warm-secondary);
 }
 .secondaryAction {
   margin-left: 16px;
@@ -77,7 +77,7 @@
 .reset {
   justify-self: start;
   font-size: 13px;
-  color: #706b62;
+  color: var(--warm-secondary);
 }
 
 /* Results card. */

@@ -8,8 +8,8 @@
   margin: 2px 0 12px 27px;
   padding: 14px 16px;
   border-radius: 12px;
-  background: #f6f5f1;
-  color: #302f29;
+  background: var(--warm-panel);
+  color: var(--warm-ink);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -21,7 +21,7 @@
   gap: 2px;
 }
 .formula {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -47,10 +47,10 @@
   align-items: baseline;
   gap: 2px 18px;
   padding: 7px 0;
-  border-top: 1px solid #e7e4dc;
+  border-top: 1px solid var(--warm-line);
 }
 .inputs > div:last-child {
-  border-bottom: 1px solid #e7e4dc;
+  border-bottom: 1px solid var(--warm-line);
 }
 .inputs dt {
   min-width: 0;
@@ -58,7 +58,7 @@
 }
 .inputs dt small {
   margin-left: 6px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 .inputs dd {
@@ -67,7 +67,7 @@
   white-space: nowrap;
 }
 .period {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   text-align: right;
 }
@@ -83,7 +83,7 @@
   gap: 6px 10px;
 }
 .chipsLabel {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 .chips ul {
@@ -98,22 +98,22 @@
   padding: 1px 8px;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 0 0 1px #e7e4dc;
+  box-shadow: 0 0 0 1px var(--warm-line);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .chips li span {
-  color: #6c685f;
+  color: var(--warm-secondary);
 }
 .chipsNote {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
 }
 .foot {
   display: grid;
   gap: 3px;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.5;
   overflow-wrap: anywhere;

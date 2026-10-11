@@ -224,7 +224,7 @@
   opacity: 0.7;
 }
 .filters button:hover {
-  background: #e8e8ed;
+  background: var(--line);
 }
 .filters button[aria-pressed="true"] {
   background: var(--ink, #1d1d1f);

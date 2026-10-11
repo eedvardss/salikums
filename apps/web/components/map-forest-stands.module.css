@@ -68,7 +68,7 @@
   gap: 8px;
 }
 .ages span {
-  color: #77746b;
+  color: var(--warm-quiet);
 }
 .ages i {
   display: block;
@@ -90,7 +90,7 @@
   margin: 8px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #888479;
+  color: var(--warm-quiet);
 }
 .stands {
   list-style: none;
@@ -124,7 +124,7 @@
 }
 .stand em {
   font-style: normal;
-  color: #77746b;
+  color: var(--warm-quiet);
 }
 .stand[data-felling="reached"] em:first-of-type {
   color: #8a3b12;

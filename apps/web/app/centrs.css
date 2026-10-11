@@ -291,7 +291,7 @@ a {
 .centrs-panel-loading {
   margin: 0;
   padding: 24px 0;
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 13px;
 }
 .centrs-panel {

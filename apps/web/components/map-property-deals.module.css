@@ -12,7 +12,7 @@
   display: grid;
 }
 .deals > li + li {
-  border-top: 1px solid #f0eee8;
+  border-top: 1px solid var(--warm-wash);
 }
 .row {
   margin: 0;
@@ -37,7 +37,7 @@
 }
 .deal:hover,
 .row[open] > .deal {
-  background: #f5f3ef;
+  background: var(--warm-panel);
 }
 .deal:focus-visible {
   outline: 2px solid #426a59;
@@ -45,14 +45,14 @@
 }
 .what {
   min-width: 0;
-  color: #302f29;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 500;
   overflow-wrap: anywhere;
 }
 .core {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-weight: 400;
 }
 .amount {
@@ -66,7 +66,7 @@
 }
 .meta,
 .unit {
-  color: #6c685f;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;

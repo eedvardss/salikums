@@ -57,7 +57,7 @@
   background: var(--dot);
 }
 .legend button:hover {
-  background: #e8e8ed;
+  background: var(--line);
 }
 .legend button[aria-pressed="true"] {
   background: #fff;

@@ -3,7 +3,7 @@
 }
 .section h3 {
   margin: 0 0 5px;
-  color: #79776e;
+  color: var(--warm-quiet);
   font-size: 12px;
   font-weight: 600;
 }
@@ -47,7 +47,7 @@
   font-variant-numeric: tabular-nums;
 }
 .row small {
-  color: #79776e;
+  color: var(--warm-quiet);
   font-size: 11px;
   line-height: 1.45;
 }
@@ -73,7 +73,7 @@
   line-height: 1.45;
 }
 .body dt {
-  color: #79776e;
+  color: var(--warm-quiet);
 }
 .body dd {
   margin: 0;
@@ -83,7 +83,7 @@
 }
 .body p {
   margin: 10px 0 0;
-  color: #79776e;
+  color: var(--warm-quiet);
   font-size: 11px;
   line-height: 1.55;
 }

@@ -38,7 +38,7 @@
   color: #2f6b45;
 }
 .date {
-  color: #77746b;
+  color: var(--warm-quiet);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -50,14 +50,14 @@
 .what small {
   display: block;
   font-weight: 400;
-  color: #77746b;
+  color: var(--warm-quiet);
   font-size: 12px;
 }
 .source {
   margin: 12px 0 0;
   font-size: 12px;
   line-height: 1.5;
-  color: #888479;
+  color: var(--warm-quiet);
 }
 .source a {
   color: inherit;

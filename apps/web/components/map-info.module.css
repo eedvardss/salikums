@@ -45,13 +45,13 @@
   margin-inline: 0;
 }
 :global(:root .map-page) .footer .label small {
-  color: #77786e;
+  color: var(--warm-quiet);
   font-size: 11px;
   line-height: 1.4;
 }
 :global(:root .map-page) .footer .chevron {
   margin-left: auto;
-  color: #77786e;
+  color: var(--warm-quiet);
 }
 :global(:root .map-page) .footer[open] .chevron {
   transform: rotate(180deg);
