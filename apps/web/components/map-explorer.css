@@ -435,7 +435,14 @@ body:has(.map-page) .site-content {
 /* Rīga-only layers: one section after the national groups, same topic groups inside. */
 .map-layer-area {
   margin-top: 24px;
-  border-top: 1px solid #e3e6e1;
+  padding: 0 10px 8px;
+  border: 1px solid #e3e6e1;
+  border-radius: 14px;
+}
+.map-layer-area-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 .map-layer-area-head h3 {
   margin: 14px 0 0;

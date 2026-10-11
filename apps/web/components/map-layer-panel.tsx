@@ -1,5 +1,6 @@
 "use client";
 import type { ReactNode } from "react";
+import { MapPin } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
@@ -589,7 +590,10 @@ export default function MapLayerPanel({
           {rigaGroups.length > 0 && (
             <section className="map-layer-area" aria-labelledby="map-riga">
               <div className="map-layer-area-head">
-                <h3 id="map-riga">Rīga</h3>
+                <h3 id="map-riga">
+                  <MapPin size={15} aria-hidden="true" />
+                  Rīga
+                </h3>
                 <p className="map-caption">
                   Dati tikai Rīgā un tās tuvākajā apkārtnē
                 </p>
