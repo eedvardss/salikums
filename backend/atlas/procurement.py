@@ -183,13 +183,67 @@ ASSOCIATION = f"""
 """
 
 
-def _folded_source_field(key):
+def _folded_source_field(key, alias="r"):
     # The local database has C collation: lower() alone leaves uppercase Latvian
     # diacritics untouched. Translate both cases before applying ASCII lower().
+    column = f"{alias}.data" if alias else "data"
     return (
-        f"lower(translate(normalize(coalesce(r.data->>'{key}', ''), NFC), "
+        f"lower(translate(normalize(coalesce({column}->>'{key}', ''), NFC), "
         "'ĀČĒĢĪĶĻŅŠŪŽāčēģīķļņšūž', 'ACEGIKLNSUZacegiklnsuz'))"
     )
+
+
+_TEXT_KEYS = ("Iepirkuma_nosaukums", "Iepirkuma_dalas_nosaukums", "Iepirkuma_identifikacijas_numurs")
+
+
+def _search_text(alias="r"):
+    """The three searchable source fields, folded and joined by a unit separator so a
+    pattern cannot match across two fields. Indexed by SEARCH_INDEXES."""
+    return " || chr(31) || ".join(_folded_source_field(key, alias) for key in _TEXT_KEYS)
+
+
+# Created by every snapshot import (atlas.importer.INDEXES) and by atlas.person_index for an
+# existing database. They let a search find candidate rows without reading every contract.
+SEARCH_INDEXES = (
+    (
+        "source_records_eis_search_text_trgm",
+        "source_records",
+        f"USING gin (({_search_text(None)}) gin_trgm_ops) WHERE table_name='eis_contracts'",
+    ),
+    (
+        "source_records_eis_buyer_number",
+        "source_records",
+        f"(({source_field('Pasutitaja_registracijas_numurs', alias=None)})) WHERE table_name='eis_contracts'",
+    ),
+    (
+        "source_records_eis_supplier_number",
+        "source_records",
+        f"(({source_field('Uzvaretaja_registracijas_numurs', alias=None)})) WHERE table_name='eis_contracts'",
+    ),
+)
+# Rows that can match the search, found through indexes only (the full condition is re-applied).
+_CANDIDATES = f"""
+    named AS MATERIALIZED (
+        SELECT registration_number FROM companies
+        WHERE search_name LIKE :pattern ESCAPE '\\' OR registration_number = :exact
+    ), candidates AS MATERIALIZED (
+        SELECT r.company_number, r.source_id FROM source_records r
+        WHERE r.table_name = 'eis_contracts' AND {_search_text()} LIKE :pattern ESCAPE '\\'
+        UNION
+        -- An array keeps each party lookup on its index; a join here was planned as a full scan.
+        SELECT r.company_number, r.source_id FROM source_records r
+        WHERE r.table_name = 'eis_contracts'
+          AND r.company_number = ANY(ARRAY(SELECT registration_number FROM named))
+        UNION
+        SELECT r.company_number, r.source_id FROM source_records r
+        WHERE r.table_name = 'eis_contracts'
+          AND {_BUYER_NUMBER} = ANY(ARRAY(SELECT registration_number FROM named))
+        UNION
+        SELECT r.company_number, r.source_id FROM source_records r
+        WHERE r.table_name = 'eis_contracts'
+          AND {_SUPPLIER_NUMBER} = ANY(ARRAY(SELECT registration_number FROM named))
+    ),
+"""
 
 
 _SEARCH = (
@@ -257,6 +311,7 @@ def _search(q, company, role, limit, offset):
         conditions.append("r.data->>'role' = :role")
         params["role"] = ROLES[role]
     if q:
+        conditions.append("(r.company_number, r.source_id) IN (SELECT company_number, source_id FROM candidates)")
         conditions.append(_SEARCH)
         params.update(pattern=contains_pattern(q), exact=q)
     where = " WHERE " + " AND ".join(f"({condition})" for condition in conditions)
@@ -267,7 +322,7 @@ def _search(q, company, role, limit, offset):
         # and the page; only page rows load source JSON and public references.
         # A left join preserves the total even when an offset has no items.
         query = f"""
-            WITH matched AS MATERIALIZED (
+            WITH {_CANDIDATES if q else ""} matched AS MATERIALIZED (
                 SELECT r.company_number, r.source_id, {_DATE_KEY} AS publication_key {FROM} {where}
             ), page AS (
                 SELECT * FROM matched ORDER BY {_PAGE_ORDER} LIMIT :limit OFFSET :offset

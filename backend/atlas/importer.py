@@ -19,6 +19,7 @@ from .contract_history import PROCUREMENT_CONTEXT_INDEX
 from .db import create_indexes, psycopg_url, rename_staged_indexes
 from .domain import clean, public_record, search_text
 from .identity_store import stage_identity
+from .procurement import SEARCH_INDEXES as PROCUREMENT_SEARCH_INDEXES
 
 # Only source-shaped tables. Legacy synthesized specialty tables are excluded.
 COMPANY_KEYS = {
@@ -100,6 +101,8 @@ INDEXES = (
         "((data->>'legal_entity_registration_number')) WHERE table_name IN ('members','stockholders')",
     ),
     PROCUREMENT_CONTEXT_INDEX,
+    # Procurement search: folded title/lot/ID text and the buyer/supplier numbers.
+    *PROCUREMENT_SEARCH_INDEXES,
 )
 EIS_SOURCE_URL = "https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa"
 EU_FUNDS_SOURCE_URL = "https://data.gov.lv/dati/organization/centrala-finansu-un-ligumu-agentura"
