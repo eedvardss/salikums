@@ -45,7 +45,7 @@
   display: none;
 }
 .item > summary:hover {
-  background: #f6f8f6;
+  background: var(--soft);
 }
 /* Aligned with the first line of a wrapping sentence. */
 .icon {
@@ -90,7 +90,7 @@
   margin: 0 0 10px 27px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: #f7f9f8;
+  background: var(--soft);
   font-size: 12px;
   line-height: 1.55;
 }

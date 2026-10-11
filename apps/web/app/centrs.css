@@ -19,7 +19,7 @@
 }
 body {
   font-family: var(--atlas-font, "ABC Areal", Arial, sans-serif);
-  background: #fff;
+  background: var(--paper);
 }
 button:focus-visible,
 a:focus-visible,
@@ -181,10 +181,10 @@ a {
   transition: background 160ms ease;
 }
 .centrs-metric:hover {
-  background: #f6f8f6;
+  background: var(--soft);
 }
 .centrs-metric[aria-pressed="true"] {
-  background: #f1f6f3;
+  background: var(--soft);
 }
 .centrs-metric > span:first-child {
   display: block;
@@ -440,7 +440,7 @@ a {
   color: var(--secondary);
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .centrs #sources-panel {
   padding-top: 15px;
@@ -511,7 +511,7 @@ body:has(.centrs-dialog[open]) {
 }
 .preview-results button:hover,
 .preview-results button:focus-visible {
-  background: #f1f4f2;
+  background: var(--soft);
 }
 .preview-results strong {
   display: block;
@@ -550,7 +550,7 @@ body:has(.centrs-dialog[open]) {
   gap: 6px;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .centrs .insight-details summary::-webkit-details-marker,
 .centrs .statement-info summary::-webkit-details-marker {
@@ -1006,7 +1006,7 @@ body:has(.centrs-dialog[open]) {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .registry-source summary::-webkit-details-marker {
   display: none;
@@ -1243,7 +1243,7 @@ body:has(.centrs-dialog[open]) {
   color: var(--secondary);
   font-size: 11px;
   border-top: 0;
-  background: #fff;
+  background: var(--paper);
 }
 .competitor-table td {
   text-align: right;
@@ -1309,7 +1309,7 @@ body:has(.centrs-dialog[open]) {
   .competitor-table .competitor-company {
     position: sticky;
     left: 38px;
-    background: #fff;
+    background: var(--paper);
     z-index: 1;
     width: 170px;
     min-width: 170px;
@@ -1317,7 +1317,7 @@ body:has(.centrs-dialog[open]) {
   .competitor-table .competitor-rank {
     position: sticky;
     left: 0;
-    background: #fff;
+    background: var(--paper);
     z-index: 2;
   }
 }

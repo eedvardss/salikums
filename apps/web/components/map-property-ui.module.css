@@ -10,7 +10,7 @@
 :global(:root .map-page) .section {
   margin: 22px 0 0;
   padding-top: 18px;
-  border-top: 1px solid #ecebe5;
+  border-top: 1px solid var(--warm-line);
   color: var(--warm-ink);
   min-width: 0;
 }
@@ -24,11 +24,11 @@
   flex: none;
   width: 16px;
   height: 16px;
-  color: #5f6d61;
+  color: var(--warm-secondary);
 }
 :global(:root .map-page) .head h2 {
   margin: 0;
-  color: #222820;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
@@ -68,7 +68,7 @@
   white-space: nowrap;
 }
 :global(:root .map-page) .stats strong {
-  color: #1f231f;
+  color: var(--ink);
   font-size: 21px;
   line-height: 1.2;
   font-weight: 600;
@@ -173,14 +173,14 @@
   background: var(--warm-panel);
 }
 :global(:root .map-page) .row > summary:focus-visible {
-  outline: 2px solid #426a59;
+  outline: 2px solid var(--accent-green);
   outline-offset: -2px;
 }
 :global(:root .map-page) .row > summary > svg:first-child {
   flex: none;
   width: 16px;
   height: 16px;
-  color: #78766e;
+  color: var(--warm-quiet);
 }
 :global(:root .map-page) .row[data-severity="2"] > summary > svg:first-child {
   color: #a56a25;
@@ -281,7 +281,7 @@
   overflow-wrap: anywhere;
 }
 :global(:root .map-page) .detail a {
-  color: #246b57;
+  color: var(--accent-green);
 }
 :global(:root .map-page) .chip {
   display: inline-flex;
@@ -289,7 +289,7 @@
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--warm-wash);
-  color: #5b574e;
+  color: var(--warm-secondary);
   font-size: 11px;
   line-height: 1.6;
   white-space: nowrap;
@@ -328,7 +328,7 @@
   border: 0;
   background: transparent;
   padding: 6px 0;
-  color: #3d6859;
+  color: var(--accent-green);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -354,7 +354,7 @@
 :global(:root .map-page) .sources code {
   font: inherit;
   font-variant-numeric: tabular-nums;
-  color: #5b574e;
+  color: var(--warm-secondary);
 }
 
 /* Header facts */

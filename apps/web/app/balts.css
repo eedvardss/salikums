@@ -9,6 +9,9 @@
   --ap-spring: cubic-bezier(0.32, 0.72, 0, 1);
   --ap-blue: #0071e3;
   --ap-blue-text: #0066cc;
+  --ap-blue-hover: #0077ed;
+  /* The map and property panels' one accent green (links, icons, selection). */
+  --accent-green: #246b57;
   --ap-shadow-card:
     0 0 0 0.5px #0000000f, 0 1px 2px #0000000a, 0 12px 36px #0000000f;
   --paper: #fff;
@@ -24,7 +27,7 @@
   --red: #d70015;
   /* Warm neutrals: map panels, property sidebar, "Kā aprēķināts" and ranking tables. */
   --warm-ink: #302f29;
-  --warm-secondary: #6c685f;
+  --warm-secondary: #625e55;
   --warm-quiet: #6e6b62;
   --warm-panel: #f5f3ef;
   --warm-wash: #f0eee8;
@@ -97,7 +100,7 @@
   .header-section {
     font-size: 13px;
     letter-spacing: -0.01em;
-    color: #424245;
+    color: var(--secondary);
     transition: color 160ms ease;
   }
   .site-nav .header-section:hover,
@@ -121,7 +124,7 @@
     padding: 0 14px;
     border-radius: 999px;
     background: #e8e8ed99;
-    color: #424245;
+    color: var(--secondary);
     font-size: 13px;
     transition: background 160ms ease;
   }
@@ -136,7 +139,7 @@
     margin-top: 32px;
     padding: 22px 0 28px;
     border-top: 0.5px solid #0000001a;
-    color: #6e6e73;
+    color: var(--quiet);
   }
   .site-footer a:hover {
     color: var(--ink);
@@ -161,7 +164,7 @@
     padding: 0 16px;
     border: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #0000001f,
       0 1px 2px #0000000a;
@@ -174,7 +177,7 @@
       transform 200ms var(--ap-spring);
   }
   .button:hover {
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #00000029,
       0 2px 8px #00000014;
@@ -189,7 +192,7 @@
     color: #fff;
   }
   .button.primary:hover {
-    background: #0077ed;
+    background: var(--ap-blue-hover);
     box-shadow: none;
   }
   .text-action,
@@ -211,7 +214,7 @@
     min-height: 56px;
     border: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #00000014,
       0 1px 2px #0000000a,
@@ -275,7 +278,7 @@
   .discovery-filters input:focus,
   .discovery-filters input:focus-visible {
     outline: 0;
-    background: #fff;
+    background: var(--paper);
     border: 0;
     box-shadow:
       0 0 0 1px var(--ap-blue),
@@ -299,7 +302,7 @@
     background: #76768026;
   }
   .atlas-select-trigger[data-state="open"] {
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 1px var(--ap-blue),
       0 0 0 4px #0071e340;
@@ -368,13 +371,13 @@
   .scroll-results.browse-results {
     padding: 4px 18px 10px;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .discovery-table th {
     font-size: 12px;
     font-weight: 500;
-    background: #fff;
+    background: var(--paper);
     color: var(--secondary);
   }
   .discovery-table tbody tr {
@@ -444,7 +447,7 @@
   .centrs-details {
     border: 0;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .centrs-finance {
@@ -494,7 +497,7 @@
     border-radius: 999px;
     font-size: 13px;
     font-weight: 500;
-    color: #515154;
+    color: var(--secondary);
     transition:
       background 240ms var(--ap-spring),
       color 200ms ease,
@@ -505,7 +508,7 @@
   }
   .centrs-topics button[aria-selected="true"] {
     border: 0;
-    background: #fff;
+    background: var(--paper);
     color: var(--ink);
     box-shadow:
       0 3px 8px #0000001f,
@@ -535,7 +538,7 @@
     padding: 0 8px 0 22px;
     border: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #00000014,
       0 1px 2px #0000000a,
@@ -557,12 +560,12 @@
     color: #fff;
   }
   .search-submit:hover {
-    background: #0077ed;
+    background: var(--ap-blue-hover);
   }
   .compare-slot {
     border: 0;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .compare-search {
@@ -575,7 +578,7 @@
   .sources-list {
     padding: 8px 28px 20px;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
 
@@ -583,7 +586,7 @@
   .browse-page .scroll-results {
     padding: 8px 10px;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .funding-list > li,
@@ -616,6 +619,9 @@
   .quiet-toggle {
     color: var(--secondary);
   }
+  .quiet-toggle {
+    min-height: 24px;
+  }
   .site-nav .header-section {
     font-weight: 400;
   }
@@ -641,7 +647,7 @@
     padding: 24px 28px;
     border: 0;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .funding-detail h1,
@@ -680,7 +686,7 @@
   }
   .funding-detail td,
   .person-profile td {
-    border-color: #f0f0f3;
+    border-color: var(--line);
   }
   .comparison-view {
     display: flex;
@@ -696,7 +702,7 @@
     padding: 0 16px;
     border: 0;
     border-radius: 999px;
-    color: #515154;
+    color: var(--secondary);
     font-size: 13px;
     font-weight: 500;
     transition:
@@ -704,7 +710,7 @@
       box-shadow 240ms var(--ap-spring);
   }
   .comparison-view button[aria-pressed="true"] {
-    background: #fff;
+    background: var(--paper);
     color: var(--ink);
     box-shadow:
       0 3px 8px #0000001f,
@@ -784,7 +790,7 @@
         box-shadow 240ms var(--ap-spring);
     }
     .site-nav .header-section[aria-current="page"] {
-      background: #fff;
+      background: var(--paper);
       box-shadow:
         0 3px 8px #0000001f,
         0 3px 1px #0000000a;
@@ -827,7 +833,7 @@
   }
   .compare-search:focus-within {
     border: 0;
-    background: #fff;
+    background: var(--paper);
   }
   .compare-search input {
     font-size: 15px;
@@ -894,7 +900,7 @@
     padding: 0 14px;
     border: 0;
     border-radius: 999px;
-    color: #515154;
+    color: var(--secondary);
     font-size: 13px;
     font-weight: 500;
     transition:
@@ -902,7 +908,7 @@
       box-shadow 240ms var(--ap-spring);
   }
   .centrs-chart-switch button[aria-pressed="true"] {
-    background: #fff;
+    background: var(--paper);
     color: var(--ink);
     box-shadow:
       0 3px 8px #0000001f,
@@ -927,7 +933,7 @@
   .correction-fields textarea:focus,
   textarea:focus {
     outline: 0;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 1px var(--ap-blue),
       0 0 0 4px #0071e340;
@@ -955,7 +961,7 @@
     margin-top: 22px;
     padding: 8px 28px 12px;
     border-radius: 28px;
-    background: #fff;
+    background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
   .person-card > section,
@@ -969,11 +975,11 @@
   }
   .person-card > details {
     padding: 14px 0;
-    border-top: 1px solid #f0f0f3;
+    border-top: 1px solid var(--line);
   }
   .person-card .person-company-list > li {
     padding: 22px 0;
-    border-top: 1px solid #f0f0f3;
+    border-top: 1px solid var(--line);
   }
   .person-card .person-company-list > li:first-child {
     border-top: 0;
@@ -1000,7 +1006,7 @@
     align-items: stretch;
     gap: 0;
     border-radius: 999px;
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #00000014,
       0 1px 2px #0000000a,
@@ -1099,7 +1105,7 @@
     background: transparent;
   }
   .compare-slots:not(:has(.compare-company-name)) .compare-search {
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 0.5px #00000014,
       0 1px 2px #0000000a,
@@ -1159,7 +1165,7 @@
       box-shadow 240ms var(--ap-spring);
   }
   .preview-search:focus-within {
-    background: #fff;
+    background: var(--paper);
     box-shadow:
       0 0 0 1px var(--ap-blue),
       0 0 0 4px #0071e340;
@@ -1321,7 +1327,7 @@
     box-shadow: none;
   }
   .discovery-filters input::placeholder {
-    color: #817c72;
+    color: var(--warm-quiet);
   }
   .discovery-filters input:hover {
     background: var(--warm-line);
@@ -1337,7 +1343,7 @@
     border: 0;
   }
   .range-inputs span {
-    color: #9c9589;
+    color: var(--warm-quiet);
   }
   .discovery-filters input:focus-visible {
     outline: 1px solid #938b7c;
@@ -1380,7 +1386,7 @@
   .discovery-form {
     padding: 0;
     margin-bottom: 16px;
-    background: #fff;
+    background: var(--paper);
     border-radius: 30px;
     box-shadow:
       0 0 0 0.5px #00000014,
@@ -1441,7 +1447,7 @@
     padding: 8px 12px;
     border-radius: 12px;
     background: var(--warm-wash);
-    color: #49463e;
+    color: var(--warm-secondary);
     font-size: 13px;
     box-shadow: none;
   }
@@ -1450,7 +1456,7 @@
     background: var(--warm-line);
   }
   .atlas-select-chevron {
-    color: #817c72;
+    color: var(--warm-quiet);
   }
 }
 @media (max-width: 600px) {
@@ -1513,7 +1519,7 @@
     display: none;
   }
   summary:hover {
-    color: #49463e;
+    color: var(--warm-secondary);
   }
   summary svg {
     transition: transform 160ms ease;
@@ -1536,10 +1542,10 @@
   height: 56px;
   padding-inline: 20px;
   border-radius: 28px;
-  background: #eeece7;
+  background: var(--warm-line);
 }
 :root[data-theme="balts"] .browse-controls > .atlas-select-trigger:hover {
-  background: #e3e0d8;
+  background: var(--warm-line);
 }
 :root[data-theme="balts"] .browse-controls .discovery-search:focus-within {
   box-shadow:
@@ -1548,12 +1554,12 @@
     0 8px 24px #0000000a;
 }
 :root[data-theme="balts"] .browse-controls .discovery-search button {
-  background: #eeece7;
-  color: #393a33;
+  background: var(--warm-line);
+  color: var(--warm-ink);
   box-shadow: none;
 }
 :root[data-theme="balts"] .browse-controls .discovery-search button:hover {
-  background: #e3e0d8;
+  background: var(--warm-line);
 }
 
 /* Shared refinement: readable data, stable values, and complete input states. */

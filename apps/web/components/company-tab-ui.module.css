@@ -134,7 +134,7 @@
 .sub a {
   color: inherit;
   text-decoration: underline;
-  text-decoration-color: #c4c4cc;
+  text-decoration-color: var(--line);
   text-underline-offset: 3px;
 }
 .sub a:hover {
@@ -173,8 +173,8 @@
   align-items: center;
   padding: 1px 8px;
   border-radius: 999px;
-  background: #f0f0f3;
-  color: #515154;
+  background: var(--soft);
+  color: var(--secondary);
   font-size: 12px;
   line-height: 1.5;
   font-weight: 500;
@@ -183,7 +183,7 @@
 }
 .chip[data-tone="ok"] {
   background: #e8f4ec;
-  color: #17653a;
+  color: var(--accent-green);
 }
 .chip[data-tone="warn"] {
   background: #fbf3e4;
@@ -212,8 +212,8 @@
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: #f0f0f3;
-  color: #515154;
+  background: var(--soft);
+  color: var(--secondary);
   font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -388,7 +388,7 @@
 .fold > summary > span {
   color: var(--secondary, #626269);
   text-decoration: underline;
-  text-decoration-color: #c4c4cc;
+  text-decoration-color: var(--line);
   text-underline-offset: 3px;
 }
 .fold > summary:hover > span {

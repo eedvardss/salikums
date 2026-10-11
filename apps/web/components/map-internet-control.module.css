@@ -10,7 +10,7 @@
 }
 .heading span {
   font-weight: 400;
-  color: #71746e;
+  color: var(--warm-quiet);
 }
 .bands {
   display: grid;
@@ -33,16 +33,16 @@
   font-size: 11px;
   line-height: 1.5;
   margin: 10px 0 0;
-  color: #626960;
+  color: var(--warm-secondary);
 }
 .legend .empty {
   margin-top: 3px;
-  color: #858981;
+  color: var(--warm-quiet);
 }
 
 .focus {
   display: flex;
-  background: #f0efeb;
+  background: var(--soft);
   padding: 3px;
   border-radius: 9px;
   margin-bottom: 12px;
@@ -57,10 +57,10 @@
   font: inherit;
   font-size: 11px;
   cursor: pointer;
-  color: #626960;
+  color: var(--warm-secondary);
 }
 .focus button[aria-pressed="true"] {
   background: white;
-  color: #252925;
+  color: var(--ink);
   box-shadow: 0 1px 3px #00000015;
 }

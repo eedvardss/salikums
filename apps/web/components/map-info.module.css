@@ -2,7 +2,7 @@
 :global(:root .map-page) .footer {
   margin-top: 24px;
   padding-top: 14px;
-  border-top: 1px solid #e9e7e1;
+  border-top: 1px solid var(--warm-line);
 }
 :global(:root .map-page) .footer > summary {
   display: flex;
@@ -11,7 +11,7 @@
   padding: 10px 0;
   list-style: none;
   cursor: pointer;
-  color: #44483f;
+  color: var(--warm-secondary);
   font-size: 13px;
   line-height: 1.4;
 }
@@ -57,7 +57,7 @@
   transform: rotate(180deg);
 }
 :global(:root .map-page) .footer > summary:focus-visible {
-  outline: 2px solid #426a59;
+  outline: 2px solid var(--accent-green);
   outline-offset: 4px;
   border-radius: 4px;
 }
@@ -75,7 +75,7 @@
   min-width: 0;
   margin: 0;
   padding: 0;
-  color: #696b62;
+  color: var(--warm-secondary);
   font-size: 12px;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -87,14 +87,14 @@
 }
 :global(:root .map-page) .footer .topicHeader h3 {
   margin: 0;
-  color: #30382f;
+  color: var(--warm-ink);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;
   letter-spacing: -0.01em;
 }
 :global(:root .map-page) .footer .topicHeader > span {
-  color: #6f6c63;
+  color: var(--warm-secondary);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -108,7 +108,7 @@
   line-height: inherit;
 }
 :global(:root .map-page) .footer .content a {
-  color: #426a59;
+  color: var(--accent-green);
   font-size: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -126,7 +126,7 @@
   gap: 5px;
   background: transparent;
   border: 0;
-  color: #426a59;
+  color: var(--accent-green);
   font: inherit;
   padding: 4px 0;
   cursor: pointer;

@@ -44,7 +44,7 @@
   list-style: none;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .network-list > summary::-webkit-details-marker {
   display: none;
@@ -143,10 +143,10 @@ input[type="number"]::-webkit-outer-spin-button {
   gap: 12px 24px;
   align-items: center;
   padding: 10px 0;
-  border-bottom: 1px solid #edf0ed;
+  border-bottom: 1px solid var(--line);
 }
 .preview-results button[aria-selected="true"] {
-  background: #f0f3f0;
+  background: var(--soft);
 }
 .preview-results [role="listbox"] {
   display: grid;
@@ -218,7 +218,7 @@ input[type="number"]::-webkit-outer-spin-button {
   grid-template-columns: minmax(0, 1fr) 185px 125px;
   gap: 8px 20px;
   padding: 9px 0;
-  border-bottom: 1px solid #edf0ed;
+  border-bottom: 1px solid var(--line);
 }
 .procurement-title {
   font-size: 14px;
@@ -547,7 +547,7 @@ input[type="number"]::-webkit-outer-spin-button {
   gap: 12px;
 }
 .search-results li {
-  border-color: #edf0ed;
+  border-color: var(--line);
 }
 .search-results .result-body h2 {
   font-size: 14px;
@@ -566,7 +566,7 @@ input[type="number"]::-webkit-outer-spin-button {
 /* Compact secondary records without hiding values or wrapping long identifiers. */
 .centrs .statement-group dl > div {
   padding-block: 4px;
-  border-color: #edf0ed;
+  border-color: var(--line);
 }
 .funding-list > li {
   padding-block: 10px;
@@ -704,7 +704,7 @@ input[type="number"]::-webkit-outer-spin-button {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 4px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
   line-height: 1.5;
 }
 .company-wage-details > summary::-webkit-details-marker {

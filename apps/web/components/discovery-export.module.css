@@ -13,7 +13,7 @@
   border: 0;
   border-radius: 12px;
   background: var(--warm-wash);
-  color: #49463e;
+  color: var(--warm-secondary);
   font: inherit;
   font-size: 13px;
   white-space: nowrap;
@@ -24,7 +24,7 @@
   background: var(--warm-line);
 }
 .button[aria-disabled="true"] {
-  color: #8a857b;
+  color: var(--warm-quiet);
   cursor: not-allowed;
 }
 .button[aria-disabled="true"]:hover {

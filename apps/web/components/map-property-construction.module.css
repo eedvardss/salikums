@@ -1,13 +1,13 @@
 .summary {
   margin: 0 0 8px;
   font-size: 14px;
-  color: #3d4039;
+  color: var(--warm-ink);
 }
 .summary strong {
   font-variant-numeric: tabular-nums;
 }
 .live {
-  color: #2f6b45;
+  color: var(--accent-green);
 }
 .cases {
   list-style: none;
@@ -28,14 +28,14 @@
   justify-self: start;
   padding: 0 7px;
   border-radius: 999px;
-  background: #f1f0ec;
-  color: #5e5b52;
+  background: var(--soft);
+  color: var(--warm-secondary);
   font-size: 12px;
   font-weight: 550;
 }
 .stage[data-active="true"] {
   background: #e8f1ea;
-  color: #2f6b45;
+  color: var(--accent-green);
 }
 .date {
   color: var(--warm-quiet);

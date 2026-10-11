@@ -40,7 +40,7 @@
   background: var(--warm-panel);
 }
 .deal:focus-visible {
-  outline: 2px solid #426a59;
+  outline: 2px solid var(--accent-green);
   outline-offset: -2px;
 }
 .what {
@@ -57,7 +57,7 @@
 }
 .amount {
   justify-self: end;
-  color: #1f231f;
+  color: var(--ink);
   font-size: 14px;
   line-height: 1.4;
   font-weight: 600;

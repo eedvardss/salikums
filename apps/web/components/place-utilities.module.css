@@ -22,7 +22,7 @@
   border-radius: 12px;
   cursor: pointer;
   list-style: none;
-  color: #302f2a;
+  color: var(--warm-ink);
 }
 .row > summary::-webkit-details-marker {
   display: none;
@@ -33,7 +33,7 @@
 }
 .row > summary > svg {
   flex: none;
-  color: #7c796e;
+  color: var(--warm-quiet);
 }
 .row > summary > span {
   display: grid;
@@ -77,7 +77,7 @@
 }
 .body dd {
   margin: 0;
-  color: #302f2a;
+  color: var(--warm-ink);
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -92,7 +92,7 @@
   align-items: center;
   gap: 4px;
   margin-top: 10px;
-  color: #246b57;
+  color: var(--accent-green);
   font-size: 11px;
   text-decoration: none;
 }

@@ -2,7 +2,7 @@
 .map-page.map-page--framed {
   --map-rail: 346px;
   --map-inset: 12px;
-  background: #f9faf6;
+  background: var(--soft);
   min-height: 360px;
 }
 
@@ -27,7 +27,7 @@
 
 .map-page--framed .map-search-box {
   border-radius: 7px;
-  border-color: #d6ded0;
+  border-color: var(--warm-line-strong);
   box-shadow: none;
 }
 
@@ -48,8 +48,8 @@
   display: flex;
   gap: 2px;
   padding: 4px;
-  background: #fff;
-  border: 1px solid #e1e6dd;
+  background: var(--paper);
+  border: 1px solid var(--warm-line);
   border-radius: 9px;
   box-shadow: none;
 }
@@ -85,12 +85,12 @@
   width: 306px;
   max-height: calc(100% - 206px);
   padding: 0 3px 12px 0;
-  background: #f9faf6;
+  background: var(--soft);
   border: 0;
   border-radius: 0;
   box-shadow: none;
   scrollbar-width: thin;
-  scrollbar-color: #c3ccc1 transparent;
+  scrollbar-color: var(--warm-line-strong) transparent;
   scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
@@ -176,7 +176,7 @@
     width: min(340px, calc(100% - 40px));
     max-height: calc(100% - 232px);
     padding: 14px;
-    background: #fff;
+    background: var(--paper);
     border-radius: 10px;
     box-shadow: 0 3px 18px #14282016;
   }
@@ -188,7 +188,7 @@
     width: calc(100% - 76px);
     max-height: min(40%, calc(100% - 220px));
     padding: 14px;
-    background: #fff;
+    background: var(--paper);
     border-radius: 10px;
     box-shadow: 0 3px 18px #14282016;
   }

@@ -75,7 +75,7 @@
 .file,
 .tool {
   background: var(--warm-wash);
-  color: #49463e;
+  color: var(--warm-secondary);
   transition: background 160ms ease;
 }
 .file:hover,
@@ -93,7 +93,7 @@
   font-size: 13px;
 }
 .tool[aria-disabled="true"] {
-  color: #8a857b;
+  color: var(--warm-quiet);
   cursor: not-allowed;
 }
 .tool[aria-disabled="true"]:hover {

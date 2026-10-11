@@ -42,8 +42,8 @@
   padding: 0 12px;
   border: 0;
   border-radius: 999px;
-  background: #f0f0f3;
-  color: #515154;
+  background: var(--soft);
+  color: var(--secondary);
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
@@ -60,7 +60,7 @@
   background: var(--line);
 }
 .legend button[aria-pressed="true"] {
-  background: #fff;
+  background: var(--paper);
   color: var(--ink, #1d1d1f);
   box-shadow: inset 0 0 0 1.5px var(--ink, #1d1d1f);
 }

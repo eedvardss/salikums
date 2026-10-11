@@ -36,7 +36,7 @@
   border-radius: 6px;
 }
 .row:hover {
-  background: #f8faf8;
+  background: var(--soft);
 }
 .main {
   min-width: 0;

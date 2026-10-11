@@ -63,7 +63,7 @@
   border-radius: 6px;
 }
 .event:hover {
-  background: #f8faf8;
+  background: var(--soft);
 }
 .eventBody {
   min-width: 0;

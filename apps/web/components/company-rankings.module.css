@@ -42,7 +42,7 @@
   box-shadow: none;
 }
 .pickers input::placeholder {
-  color: #817c72;
+  color: var(--warm-quiet);
 }
 .pickers input:hover {
   background: var(--warm-line);

@@ -23,7 +23,7 @@
   margin: 2px 18px 0 0;
   padding: 7px;
   border-radius: 14px;
-  background: #fff;
+  background: var(--paper);
   box-shadow:
     0 0 0 1px #0000000f,
     0 1px 2px #0000000a;
@@ -49,7 +49,7 @@
   top: -0.35em;
   padding: 1px 7px;
   border-radius: 6px;
-  background: #ececef;
+  background: var(--soft);
   color: var(--secondary, #626269);
   font-size: 12px;
   font-weight: 500;
@@ -161,7 +161,7 @@
   cursor: pointer;
 }
 .button {
-  background: #fff;
+  background: var(--paper);
   box-shadow: 0 0 0 1px var(--line, #e8e8ed);
   color: var(--ink, #1d1d1f);
 }
@@ -184,7 +184,7 @@
 }
 .primary:hover,
 .split > :is(a, button):hover {
-  background: #0077ed;
+  background: var(--ap-blue-hover);
 }
 .split {
   position: relative;
@@ -221,7 +221,7 @@
   margin: 0;
   padding: 6px;
   border-radius: 14px;
-  background: #fff;
+  background: var(--paper);
   box-shadow:
     0 0 0 1px var(--line, #e8e8ed),
     0 12px 32px #0000001f;

@@ -62,7 +62,7 @@
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .more > summary {
   list-style: none;
@@ -93,7 +93,7 @@
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: #bcc6bf;
+  text-decoration-color: var(--warm-line-strong);
 }
 .sources {
   margin: 8px 0 0;

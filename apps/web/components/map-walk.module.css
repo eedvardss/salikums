@@ -31,7 +31,7 @@
   gap: 8px;
   margin: 18px 0 12px;
   font-size: 12px;
-  color: #777;
+  color: var(--quiet);
 }
 .origin button {
   display: flex;
@@ -41,12 +41,12 @@
   border: 0;
   border-radius: 12px;
   background: #efede7;
-  color: #343932;
+  color: var(--warm-ink);
   cursor: pointer;
 }
 .origin button[aria-pressed="true"] {
   background: #e4effb;
-  color: #006dd4;
+  color: var(--ap-blue-text);
 }
 .categories {
   display: flex;
@@ -63,14 +63,14 @@
   padding: 7px 8px;
   border: 1px solid transparent;
   border-radius: 10px;
-  background: #f3f2ee;
-  color: #525750;
+  background: var(--soft);
+  color: var(--warm-secondary);
   cursor: pointer;
 }
 .categories button[aria-pressed="true"] {
   background: #e7efea;
   border-color: #99b5a7;
-  color: #215a43;
+  color: var(--accent-green);
 }
 .categories i {
   width: 6px;
@@ -83,7 +83,7 @@
 .networkNote {
   font-size: 12px;
   line-height: 1.5;
-  color: #777;
+  color: var(--quiet);
   margin: 12px 0;
 }
 .results {
@@ -104,7 +104,7 @@
 }
 .results button:hover,
 .results button[aria-pressed="true"] {
-  background: #eeede8;
+  background: var(--warm-wash);
 }
 .results strong {
   display: block;
@@ -113,14 +113,14 @@
 }
 .results small {
   display: block;
-  color: #83857d;
+  color: var(--warm-quiet);
   margin-top: 3px;
   font-size: 12px;
 }
 .results b {
   font-size: 13px;
   white-space: nowrap;
-  color: #3b785f;
+  color: var(--accent-green);
 }
 .sourceLink {
   display: flex;
@@ -160,7 +160,7 @@
   }
   .compactSummary span {
     flex: none;
-    color: #3b785f;
+    color: var(--accent-green);
     font-variant-numeric: tabular-nums;
   }
 }

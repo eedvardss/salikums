@@ -22,11 +22,11 @@
   background: transparent;
   font: inherit;
   cursor: pointer;
-  color: #5b574e;
+  color: var(--warm-secondary);
 }
 .modes button[aria-pressed="true"] {
   background: white;
-  color: #202622;
+  color: var(--ink);
   box-shadow: 0 2px 5px #00000015;
 }
 .duration {
@@ -41,7 +41,7 @@
 }
 .duration strong {
   font-variant-numeric: tabular-nums;
-  color: #006dd4;
+  color: var(--ap-blue-text);
 }
 .duration input {
   width: 100%;
@@ -50,6 +50,6 @@
   cursor: pointer;
 }
 .duration small {
-  color: #83857d;
+  color: var(--warm-quiet);
   font-size: 11px;
 }

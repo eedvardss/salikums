@@ -1,7 +1,7 @@
 .block {
   margin: 10px 0 4px;
   padding-top: 10px;
-  border-top: 1px solid #e4e3dc;
+  border-top: 1px solid var(--warm-line);
   font-size: 12px;
 }
 .block h4 {
@@ -35,7 +35,7 @@
 }
 .route {
   font-weight: 600;
-  color: #176b54;
+  color: var(--accent-green);
   overflow-wrap: anywhere;
 }
 .headsign {
@@ -68,7 +68,7 @@
   overflow: visible;
 }
 .spark polyline {
-  stroke: #176b54;
+  stroke: var(--accent-green);
   stroke-width: 1.6;
   stroke-linejoin: round;
   stroke-linecap: round;
@@ -87,7 +87,7 @@
   gap: 5px;
   margin: 4px 6px 10px 38px;
   font-size: 11px;
-  color: #797b73;
+  color: var(--warm-quiet);
 }
 .ramp {
   height: 8px;
@@ -130,7 +130,7 @@
 .shade {
   height: 8px;
   border-radius: 4px;
-  background: linear-gradient(90deg, #222830, #b9bcb5 50%, #fffcf0);
+  background: linear-gradient(90deg, #222830, var(--warm-line-strong) 50%, #fffcf0);
 }
 .codes {
   display: grid;

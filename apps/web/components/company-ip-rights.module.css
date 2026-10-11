@@ -14,8 +14,8 @@
   min-width: 26px;
   padding: 0 6px;
   border-radius: 6px;
-  background: #f0f0f3;
-  color: #515154;
+  background: var(--soft);
+  color: var(--secondary);
   font-size: 12px;
   line-height: 1.6;
   text-align: center;

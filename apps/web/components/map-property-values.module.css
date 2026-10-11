@@ -7,7 +7,7 @@
   font-size: 13px;
   line-height: 1.4;
   font-weight: 600;
-  color: #3d4039;
+  color: var(--warm-ink);
 }
 .facts {
   display: grid;
@@ -34,7 +34,7 @@
 }
 .disclosure {
   margin-top: 10px;
-  color: #7b786f;
+  color: var(--warm-quiet);
   font-size: 12px;
   line-height: 1.55;
 }
@@ -46,7 +46,7 @@
   transition: color 160ms ease;
 }
 .disclosure summary:hover {
-  color: #292a26;
+  color: var(--ink);
 }
 .disclosure summary:focus-visible {
   outline: 2px solid #9caa9c;
@@ -74,7 +74,7 @@
   font-variant-numeric: tabular-nums;
 }
 .price span {
-  color: #7b786f;
+  color: var(--warm-quiet);
   font-size: 13px;
 }
 .meta {
@@ -101,7 +101,7 @@
 }
 .sale small {
   font-size: 11px;
-  color: #8a867b;
+  color: var(--warm-quiet);
   line-height: 1.5;
 }
 .sale .amount {
@@ -128,7 +128,7 @@
   font: inherit;
 }
 .encumbranceTitle {
-  color: #555349;
+  color: var(--warm-secondary);
   font-size: 13px;
   font-weight: 650;
 }
@@ -144,7 +144,7 @@
 }
 .encumbrances p {
   margin: 0 0 3px;
-  color: #393a34;
+  color: var(--warm-ink);
   font-size: 13px;
   line-height: 1.5;
 }
@@ -170,7 +170,7 @@
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.15;
-  color: #293a32;
+  color: var(--warm-ink);
 }
 .businessStats small {
   display: block;
@@ -205,7 +205,7 @@
   background: var(--warm-panel);
 }
 .companyList a:focus-visible {
-  outline: 2px solid #426a59;
+  outline: 2px solid var(--accent-green);
   outline-offset: -2px;
 }
 .companyList strong {
@@ -225,7 +225,7 @@
 .pagination button {
   border: 0;
   background: transparent;
-  color: #3d6859;
+  color: var(--accent-green);
   padding: 6px 0;
   font: inherit;
   font-size: 12px;
