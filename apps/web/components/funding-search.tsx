@@ -15,6 +15,7 @@ import {
 } from "@/lib/funding";
 import SourceEntity from "./source-entity";
 import ProjectsHeader from "./projects-header";
+import FundingOverview from "./funding-overview";
 import { queryOffset, usePagedResults } from "./use-paged-results";
 const MAX_OFFSET = 10000;
 
@@ -123,6 +124,7 @@ export default function FundingSearch() {
           onValueChange={(v) => update("program", v === "all" ? "" : v)}
         />
       </form>
+      {!query && <FundingOverview />}
       <div className="browse-results-toolbar">
         <p role="status">
           {stale && loading

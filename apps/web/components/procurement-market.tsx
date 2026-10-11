@@ -8,7 +8,7 @@ import { eurShort } from "@/lib/procurement-extras";
 import ProcurementHeader from "./procurement-header";
 import Select from "./select";
 import { useFetched } from "./company-tab-ui";
-import styles from "./procurement-market.module.css";
+import styles from "./data-overview.module.css";
 
 type Party = {
   registration_number: string | null;

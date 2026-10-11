@@ -17,6 +17,7 @@ from . import (
     discovery_export,
     environment,
     funding,
+    funding_overview,
     insights_api,
     ip_rights,
     lad_support,
@@ -50,8 +51,8 @@ from . import (
     map_property_layers,
     map_property_risks,
     map_property_tiles,
-    map_relief,
     map_reality,
+    map_relief,
     map_utilities,
     map_vector_cadastre,
     map_vector_context,
@@ -583,6 +584,11 @@ def funding_search(
 ):
     require_publication()
     return funding.search(q, program, company, role, limit, offset)
+
+
+@app.get("/api/v1/funding/overview")
+def funding_overview_route():
+    return funding_overview.overview()
 
 
 @app.get("/api/v1/funding/{reference}")

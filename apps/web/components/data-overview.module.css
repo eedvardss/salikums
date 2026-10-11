@@ -1,7 +1,10 @@
-/* Procurement market: one CPV area at a time, figures first, the two party lists side by side. */
+/* Data overviews (procurement market, EU projects): figures first, year bars, ranked lists side by side. */
 .page {
   display: grid;
   gap: 18px;
+}
+.overview {
+  margin-top: 14px;
 }
 .controls {
   display: flex;
@@ -67,6 +70,7 @@
 }
 .stats > div {
   display: grid;
+  align-content: start;
   gap: 2px;
   padding: 14px 16px;
   border-radius: 16px;
@@ -201,6 +205,24 @@
   color: var(--secondary);
 }
 .empty {
+  color: var(--secondary);
+}
+.funds {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.funds li {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.funds li > span:first-child {
   color: var(--secondary);
 }
 @media (max-width: 560px) {
