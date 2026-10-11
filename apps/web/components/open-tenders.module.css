@@ -326,3 +326,8 @@
   font-size: 13px;
   font-weight: 600;
 }
+.reason {
+  margin-top: 4px;
+  color: var(--accent-green);
+  font-size: 12px;
+}

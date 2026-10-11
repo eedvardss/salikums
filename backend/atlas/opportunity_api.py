@@ -11,6 +11,7 @@ from . import (
     contract_history,
     opportunities,
     procurement_activity,
+    tender_matches,
 )
 
 router = APIRouter()
@@ -58,6 +59,13 @@ def company_procurement_activity(registration_number: str):
     if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return procurement_activity.company_activity(registration_number)
+
+
+@router.get("/api/v1/companies/{registration_number}/tender-matches")
+def company_tender_matches(registration_number: str, limit: int = Query(20, ge=1, le=50)):
+    if not re.fullmatch(r"[0-9]{11}", registration_number):
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
+    return tender_matches.matches(registration_number, limit)
 
 
 def _registration(value):

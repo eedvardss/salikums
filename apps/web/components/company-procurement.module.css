@@ -82,3 +82,8 @@
     gap: 6px;
   }
 }
+.reason {
+  margin: 2px 0 0;
+  color: var(--accent-green);
+  font-size: 12px;
+}

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
 import { date, number, plural } from "@/lib/format";
 import {
@@ -13,9 +14,12 @@ import styles from "./open-tenders.module.css";
 export default function TenderRow({
   item,
   showBuyer = true,
+  reason,
 }: {
   item: OpenTender;
   showBuyer?: boolean;
+  /** Why this tender is listed (a company's matching CPV history). */
+  reason?: ReactNode;
 }) {
   const value = tenderValue(item.value);
   // Some buyers publish titles in lower case.
@@ -72,6 +76,7 @@ export default function TenderRow({
           ) : null}
         </div>
         {item.cpv && <div className={styles.cpv}>{cpvText(item.cpv)}</div>}
+        {reason && <div className={styles.reason}>{reason}</div>}
       </div>
       <div className={styles.value}>
         <strong>{value ? value.text : "Nav publicēta"}</strong>

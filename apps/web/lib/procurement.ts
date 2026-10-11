@@ -198,3 +198,44 @@ export const cpvText = (cpv: { code: string; label: string | null }) =>
 /** Share as a Latvian percentage, e.g. 0.285 → "28,5 %". */
 export const percent = (share: number) =>
   `${new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 }).format(share * 100)} %`;
+
+/** Why an open tender matches a company: the CPV class or category it shares with the company's history. */
+export type TenderMatch = {
+  level: "kategorija" | "klase";
+  code: string;
+  label: string | null;
+  procurements: number;
+  won: number;
+};
+
+export type TenderMatches = {
+  available: boolean;
+  company?: { registration_number: string; name: string | null };
+  items: (OpenTender & { match: TenderMatch })[];
+  total: number;
+  profile: {
+    code: string;
+    label: string | null;
+    procurements: number;
+    won: number;
+  }[];
+  as_of?: string;
+  sources?: {
+    key: string;
+    title: string;
+    publisher: string;
+    licence: string;
+    dataset_url: string;
+    acquired_at: string;
+  }[];
+  note: string;
+};
+
+/** "Iepriekš: Elektrība (CPV 09310) · 179 iepirkumi, 12 uzvarēti" */
+export function matchReason(match: TenderMatch) {
+  const what = match.label
+    ? `${match.label} (CPV ${match.code})`
+    : `CPV ${match.code}`;
+  const won = match.won ? `, uzvarēti ${match.won}` : "";
+  return `Iepriekš: ${what} · ${match.procurements} ${match.procurements === 1 ? "iepirkums" : "iepirkumi"}${won}`;
+}

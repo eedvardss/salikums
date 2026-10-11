@@ -13,6 +13,8 @@ import {
   type ProcurementActivity,
   type ProcurementSource,
   type TenderBuyer,
+  matchReason,
+  type TenderMatches,
 } from "@/lib/procurement";
 import {
   awardAmount,
@@ -74,7 +76,7 @@ function Ext({ href, children }: { href: string; children: ReactNode }) {
 
 /* ───── Open tenders of the company as buyer ───── */
 
-function Tender({ item }: { item: OpenTender }) {
+function Tender({ item, reason }: { item: OpenTender; reason?: string }) {
   const value = tenderValue(item.value);
   const title =
     item.title.charAt(0).toLocaleUpperCase("lv") + item.title.slice(1);
@@ -103,6 +105,7 @@ function Tender({ item }: { item: OpenTender }) {
             {[...meta, item.cpv && cpvText(item.cpv)].join(" · ")}
           </p>
         )}
+        {reason && <p className={styles.reason}>{reason}</p>}
         <Fold
           label="Detaļas"
           facts={[
@@ -169,6 +172,29 @@ function OpenTenders({
             Visi konkursi →
           </Link>
         )}
+    </Block>
+  );
+}
+
+/** Open tenders in the CPV classes the company has bid on or won before. */
+function MatchedTenders({ company }: { company: string }) {
+  const { data } = useFetched<TenderMatches>(
+    `/api/v1/companies/${company}/tender-matches?limit=5`,
+    "Atbilstošos konkursus neizdevās ielādēt.",
+  );
+  if (!data?.available || !data.items.length) return null;
+  return (
+    <Block title="Konkursi, kas atbilst pieredzei">
+      <ul className={tab.list}>
+        {data.items.slice(0, 3).map((item) => (
+          <Tender key={item.id} item={item} reason={matchReason(item.match)} />
+        ))}
+      </ul>
+      <Link className={tab.more} href={`/procurement/tenders?for=${company}`}>
+        {data.total > 3
+          ? `Visi ${number(data.total)} atbilstošie konkursi →`
+          : "Atvērt konkursu sarakstā →"}
+      </Link>
     </Block>
   );
 }
@@ -798,6 +824,7 @@ export default function CompanyProcurement({
       {open && open.total > 0 && (
         <OpenTenders tenders={open} company={company} />
       )}
+      <MatchedTenders company={company} />
       {contracts && rows.length > 0 && (
         <Contracts section={contracts} company={company} />
       )}
