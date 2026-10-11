@@ -12,6 +12,7 @@ from . import (
     contract_history,
     opportunities,
     procurement_activity,
+    procurement_market,
     tender_matches,
 )
 
@@ -39,6 +40,19 @@ def procurement_contract_history(reference: str):
         return contract_history.history(reference)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/api/v1/procurement/market")
+def procurement_market_overview(cpv: str = Query("45", max_length=5)):
+    try:
+        return procurement_market.overview(cpv)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+
+@router.get("/api/v1/procurement/market/options")
+def procurement_market_options():
+    return procurement_market.options()
 
 
 @router.get("/api/v1/procurement/tenders")

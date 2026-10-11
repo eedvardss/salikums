@@ -1,0 +1,218 @@
+/* Procurement market: one CPV area at a time, figures first, the two party lists side by side. */
+.page {
+  display: grid;
+  gap: 18px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.trail button,
+.children button {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--warm-wash);
+  color: var(--warm-ink);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.trail button:hover,
+.children button:hover {
+  background: var(--warm-line);
+}
+.title {
+  display: grid;
+  gap: 4px;
+}
+.title h2 {
+  margin: 0;
+  font-size: clamp(22px, 2.6vw, 30px);
+  font-weight: 650;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.title span {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.children {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.children button span {
+  margin-left: 4px;
+  color: var(--warm-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+.stats > div {
+  display: grid;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.stats dt {
+  color: var(--secondary);
+  font-size: 12.5px;
+}
+.stats dd {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.stats dd a {
+  color: var(--ap-blue-text);
+}
+.stats small {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.years {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+  list-style: none;
+}
+.years li {
+  display: grid;
+  grid-template-columns: 3.2em minmax(0, 1fr) minmax(12em, auto);
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.years li > span:first-child {
+  color: var(--secondary);
+}
+.bar {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent-green);
+}
+.yearValue {
+  text-align: right;
+  white-space: nowrap;
+}
+.yearValue small {
+  color: var(--secondary);
+}
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 14px;
+}
+.parties {
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.parties h2 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.parties ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.parties li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.parties li:first-child {
+  border-top: 0;
+}
+.name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.name a {
+  color: var(--ink);
+}
+.name a:hover {
+  color: var(--ap-blue-text);
+}
+.figure {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.figure small {
+  margin-left: 6px;
+  color: var(--secondary);
+}
+.count {
+  grid-column: 1 / -1;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.note {
+  font-size: 13px;
+}
+.note summary {
+  min-height: 24px;
+  color: var(--ap-blue-text);
+  cursor: pointer;
+}
+.note p {
+  max-width: 80ch;
+  margin: 6px 0 0;
+  color: var(--secondary);
+}
+.empty {
+  color: var(--secondary);
+}
+@media (max-width: 560px) {
+  .years li {
+    grid-template-columns: 3.2em minmax(0, 1fr);
+  }
+  .yearValue {
+    grid-column: 2;
+    text-align: left;
+    white-space: normal;
+  }
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

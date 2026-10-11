@@ -5,11 +5,11 @@ import { useSearchParams } from "next/navigation";
 import BrowseHeader from "./browse-header";
 import styles from "./projects.module.css";
 
-/** "Iepirkumi" title with the open-tender and contract-document views. */
+/** "Iepirkumi" title with the open-tender, contract-document and market views. */
 export default function ProcurementHeader({
   view,
 }: {
-  view: "tenders" | "contracts";
+  view: "tenders" | "contracts" | "market";
 }) {
   const params = useSearchParams();
   // A company filter carries over: contract party ↔ tender buyer.
@@ -31,6 +31,13 @@ export default function ProcurementHeader({
           scroll={false}
         >
           Līgumu dokumenti
+        </Link>
+        <Link
+          href="/procurement/market"
+          aria-current={view === "market" ? "page" : undefined}
+          scroll={false}
+        >
+          Tirgus
         </Link>
       </nav>
     </BrowseHeader>
