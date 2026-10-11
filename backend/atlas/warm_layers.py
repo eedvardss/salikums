@@ -9,6 +9,12 @@ generates, so requesting tiles ahead of users makes their first view instant.
 Source manifests are read from the API, so new layers and generations are
 picked up automatically. Safe to interrupt and repeat.
 
+LAD field layers (the source draws only from zoom 14, so zoom 12-13 are rendered as larger
+overviews and are slow the first time), wherever Latvia has addresses:
+
+    PYTHONPATH=backend backend/.venv/bin/python -m atlas.warm_layers --plan lad --dry-run
+    PYTHONPATH=backend backend/.venv/bin/python -m atlas.warm_layers --plan lad --workers 4
+
 Rasters rendered live by the state WMS (and Foto karte imagery) for the eleven
 largest cities, which the API then keeps permanently:
 
@@ -180,6 +186,60 @@ def city_extents(rows, names=CITIES, pad=0.005):
         )
         for name in names
     }
+
+
+_ADDRESS_POINTS = """
+    SELECT CAST(json_extract(data, '$.DD_E') AS REAL), CAST(json_extract(data, '$.DD_N') AS REAL)
+    FROM addresses
+    WHERE json_extract(data, '$.STATUSS') = 'EKS' AND coalesce(json_extract(data, '$.DAT_BEIG'), '') = ''
+      AND CAST(json_extract(data, '$.DD_E') AS REAL) BETWEEN 20 AND 29
+      AND CAST(json_extract(data, '$.DD_N') AS REAL) BETWEEN 55 AND 59
+"""
+LAD_KINDS = ("fieldBlocks", "declaredFields")
+
+
+def tile_of(lng, lat, z):
+    n = 2**z
+    y = (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n
+    return int((lng + 180) / 360 * n), int(y)
+
+
+def lad_urls(points, kinds=LAD_KINDS, stored=None):
+    """One request per 2x2 metatile at zoom 12 and 13, only where an address lies within the zoom-12 tile.
+
+    The API renders a whole metatile per request and stores all four tiles, so one tile of each block is
+    enough. ``stored(kind, z, x, y)`` skips blocks that are already on disk.
+    """
+    occupied = {tile_of(lng, lat, 12) for lng, lat in points}
+    blocks = {12: {(x - x % 2, y - y % 2) for x, y in occupied}, 13: {(2 * x, 2 * y) for x, y in occupied}}
+    urls = []
+    for kind in kinds:
+        for z, cells in blocks.items():
+            for x, y in sorted(cells):
+                if stored and stored(kind, z, x, y):
+                    continue
+                urls.append(f"{API}/api/v1/map/context/{kind}/{z}/{x}/{y}.png?v=1")
+    return urls
+
+
+def warm_lad(args):
+    from .address_register import open_snapshot
+    from .map_context_tiles import _path
+
+    with open_snapshot() as (db, _):
+        points = list(db.execute(_ADDRESS_POINTS))
+    urls = lad_urls(points, stored=lambda kind, z, x, y: _path((kind, z, x, y)).exists())
+    print(f"{len(points)} addresses, {len(urls)} metatile requests", flush=True)
+    if args.dry_run:
+        return 0
+    started, done, failed = time.monotonic(), 0, 0
+    with ThreadPoolExecutor(args.workers) as pool:
+        for future in as_completed([pool.submit(fetch, u) for u in urls]):
+            done += 1
+            failed += 0 if future.result() else 1
+            if done % 200 == 0 or done == len(urls):
+                print(f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s", flush=True)
+    return 1 if failed else 0
 
 
 def city_boxes(names=CITIES):
@@ -389,13 +449,13 @@ def warm_city_rasters(args):
 def main(argv=None):
     global API
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters"])
+    parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters", "lad"])
     parser.add_argument("--bbox", nargs=4, type=float)
     parser.add_argument("--minzoom", type=int)
     parser.add_argument("--maxzoom", type=int)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--api", default=API, help="the running API that stores the tiles")
-    parser.add_argument("--dry-run", action="store_true", help="city-rasters: print counts and sizes only")
+    parser.add_argument("--dry-run", action="store_true", help="city-rasters, lad: print counts only")
     parser.add_argument("--cities", nargs="+", choices=CITIES, help="city-rasters: only these cities")
     parser.add_argument("--layers", nargs="+", help="city-rasters: only these layer names")
     parser.add_argument(
@@ -407,6 +467,8 @@ def main(argv=None):
     API = args.api.rstrip("/")
     if args.plan == "city-rasters":
         return warm_city_rasters(args)
+    if args.plan == "lad":
+        return warm_lad(args)
     jobs = []
     if args.bbox:
         jobs.append((tuple(args.bbox), args.minzoom or 13, args.maxzoom or 16))
