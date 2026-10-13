@@ -27,6 +27,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, urlunsplit
 from urllib.robotparser import RobotFileParser
+
 from .crawler import USER_AGENT
 
 VERSION = 3
@@ -59,7 +60,7 @@ DENIED_HOSTS = (
     "creditreform.lv",
     "infolapa.zl.lv",
 )
-LEGAL = re.compile(r"\b(?:reg\w*|pvn|vat|rekviz\w*|registration|registrac\w*)\b", re.I)
+LEGAL = re.compile(r"\b(?:reg\w*|pvn|vat|rekviz\w*|registration|registrac\w*)\b", re.IGNORECASE)
 GENERIC_NAME = {
     "sia",
     "as",
@@ -77,10 +78,10 @@ GENERIC_NAME = {
     "group",
 }
 CONTACT = re.compile(
-    r"kontakt|contact|rekviz|privat|privacy|legal|noteikum|terms|cookies?|s[iī]kdat|about|par-mums", re.I
+    r"kontakt|contact|rekviz|privat|privacy|legal|noteikum|terms|cookies?|s[iī]kdat|about|par-mums", re.IGNORECASE
 )
 EXCLUDED_PAGE = re.compile(
-    r"/(?:news|jaunumi|blog|article|companies|uznemumi|suppliers|clients|partners)(?:/|$)", re.I
+    r"/(?:news|jaunumi|blog|article|companies|uznemumi|suppliers|clients|partners)(?:/|$)", re.IGNORECASE
 )
 PHONE = re.compile(r"(?<![\w+])(?:(?:\+371|00371)[ .()-]*)?([2689](?:[ .()-]*\d){7})(?![ .()-]*\d)")
 
@@ -99,7 +100,7 @@ def tokens(name):
 
 def name_matches(name, text):
     text = re.sub(
-        r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu|net|org)\b", " ", text, flags=re.I
+        r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu|net|org)\b", " ", text, flags=re.IGNORECASE
     )
     parts = tokens(name)
     haystack = set(re.findall(r"[a-z0-9]+", normalized(text)))
@@ -119,7 +120,7 @@ def permitted_candidate(url):
             and not host.endswith(".gov.lv")
             and not any(host == d or host.endswith("." + d) for d in DENIED_HOSTS)
             and not EXCLUDED_PAGE.search(p.path)
-            and not re.search(r"\.(pdf|docx?|xlsx?|zip)$", p.path, re.I)
+            and not re.search(r"\.(pdf|docx?|xlsx?|zip)$", p.path, re.IGNORECASE)
         )
     except ValueError:
         return False
@@ -206,7 +207,7 @@ def verify_page(company, page, homepage):
     )
     if not brand:
         return None
-    for match in re.finditer(r"(?<!\d)(?:LV\s*)?" + number + r"(?!\d)", page.text, re.I):
+    for match in re.finditer(r"(?<!\d)(?:LV\s*)?" + number + r"(?!\d)", page.text, re.IGNORECASE):
         context = page.text[max(0, match.start() - 220) : match.end() + 180]
         before = page.text[max(0, match.start() - 100) : match.start()]
         if (
@@ -376,13 +377,13 @@ class SafeFetcher:
             raise FetchError(f"http_{status}")
         if "html" not in mime.lower():
             raise FetchError("not_html")
-        charset = re.search(r"charset=([\w-]+)", mime, re.I)
+        charset = re.search(r"charset=([\w-]+)", mime, re.IGNORECASE)
         try:
             html = data.decode(charset.group(1) if charset else "utf-8", "replace")
         except LookupError:
             html = data.decode("utf-8", "replace")
         if (
-            re.search(r"verify you are human|captcha|access denied|just a moment", html[:15000], re.I)
+            re.search(r"verify you are human|captcha|access denied|just a moment", html[:15000], re.IGNORECASE)
             and len(html) < 50000
         ):
             raise FetchError("challenge_or_denied")
@@ -397,7 +398,7 @@ def verified_contact_phones(company, pages, website):
     result = []
     for page in pages:
         if host_key(page.url) != host_key(website) or not re.search(
-            r'/(?:kontakti|contacts?)/?$', urlsplit(page.url).path, re.I
+            r'/(?:kontakti|contacts?)/?$', urlsplit(page.url).path, re.IGNORECASE
         ):
             continue
         text = normalized(page.text)
@@ -425,7 +426,7 @@ def verified_contact_phones(company, pages, website):
 def candidate_urls(record):
     # Provider text is data only. No model picks websites or interprets evidence.
     raw = record.get("result", "")
-    found = re.findall(r"^.*?\((https?://[^\s)]+)\)\s*$", raw, re.M)
+    found = re.findall(r"^.*?\((https?://[^\s)]+)\)\s*$", raw, re.MULTILINE)
     if "urls" in record:
         found.extend(record["urls"])
     return list(dict.fromkeys(u for u in found if permitted_candidate(u)))
@@ -502,9 +503,9 @@ def enrich(company, record, fetcher, output, verify=None):
                 # Prefer explicit legal/contact pages over repeated About navigation.
                 priority = lambda u: (
                     0
-                    if re.search(r"kontakt|contact|rekviz", urlsplit(u).path, re.I)
+                    if re.search(r"kontakt|contact|rekviz", urlsplit(u).path, re.IGNORECASE)
                     else 1
-                    if re.search(r"privat|privacy|cookie|sikdat|legal|noteikum|terms", urlsplit(u).path, re.I)
+                    if re.search(r"privat|privacy|cookie|sikdat|legal|noteikum|terms", urlsplit(u).path, re.IGNORECASE)
                     else 2
                 )
                 queue = sorted(dict.fromkeys([*queue, *links[:16]]), key=priority)
@@ -633,7 +634,7 @@ def enrich_all(companies, records, output, workers, results):
             c = futures[future]
             try:
                 result = future.result()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - one broken company must not stop the batch
                 result = {**c, "status": "error", "reason": type(exc).__name__, "websites": [], "phones": []}
                 result["checked_at"] = now()
             results.append(result)
