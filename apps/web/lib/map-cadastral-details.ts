@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCadastralResource } from "./use-cadastral-resource.ts";
 
 type Owner = [status: string, person: string];
 export type PremiseGroup = {
@@ -335,49 +335,15 @@ export function parseCadastralDetails(
   };
 }
 
-type State = { key: string; data?: CadastralDetails; error?: string };
 export function useCadastralDetails(
   kind: CadastralDetails["kind"],
   reference: string,
 ) {
-  const key = `${kind}:${reference}`;
-  const valid = (kind === "parcel" ? /^\d{11}$/ : /^\d{14}$/).test(reference);
-  const [state, setState] = useState<State>({ key: "" });
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  useEffect(() => {
-    if (!valid) return;
-    const controller = new AbortController();
-    let active = true;
-    const timeout = window.setTimeout(() => controller.abort(), 150_000);
-    setState({ key });
-    fetch(`/api/v1/map/cadastre/details/${kind}/${reference}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Cadastral details unavailable");
-        return parseCadastralDetails(await response.json(), kind, reference);
-      })
-      .then((data) => {
-        if (active) setState({ key, data });
-      })
-      .catch(() => {
-        if (active)
-          setState({ key, error: "Ēkas un īpašuma dati šobrīd nav pieejami." });
-      })
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearTimeout(timeout);
-    };
-  }, [kind, reference, key, valid, attempt]);
-  const current = state.key === key ? state : { key };
-  return {
-    data: current.data,
-    error: current.error,
-    loading: valid && !current.data && !current.error,
-    retry,
-  };
+  return useCadastralResource(
+    "details",
+    kind,
+    reference,
+    parseCadastralDetails,
+    "Ēkas un īpašuma dati šobrīd nav pieejami.",
+  );
 }

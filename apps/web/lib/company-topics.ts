@@ -14,7 +14,7 @@ export const registrySections = (data: Profile) =>
   );
 
 /** EIS contract documents, open tenders as buyer, offers received, bids, IUB awards or catalogue orders. */
-export const hasProcurement = (data: Profile) => {
+const hasProcurement = (data: Profile) => {
   const activity = data.procurement_activity;
   return Boolean(
     data.sections.some((s) => s.id === "eis_contracts") ||

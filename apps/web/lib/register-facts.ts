@@ -93,7 +93,7 @@ export const familyTitles: Record<FactFamily, string> = {
 };
 
 /** Families shown as dated red flags; statuses and complaints are not flags. */
-export const flagFamilies: FactFamily[] = [
+const flagFamilies: FactFamily[] = [
   "min_wage",
   "blacklist",
   "decisions",
@@ -134,7 +134,7 @@ export function currentMinWage(items: readonly RegisterFact[]) {
   );
 }
 
-export const factDate = (item: RegisterFact) =>
+const factDate = (item: RegisterFact) =>
   item.event_on || item.start_on || null;
 
 /** "avots atjaunināts 25.09.2026., kopija iegūta 09.10.2026." */

@@ -107,7 +107,7 @@ export type CompanyEnvironment = {
 };
 
 /** Status codes whose published label is only supported by a green tone. */
-export const currentStatuses = ["active", "partly_suspended", "registered"];
+const currentStatuses = ["active", "partly_suspended", "registered"];
 
 /** A permit is in force when its status says so and no end date has passed. */
 export function isCurrent(permit: Permit, today = new Date()) {
@@ -192,7 +192,7 @@ export function activityLines(permit: Permit) {
   return lines;
 }
 
-export const matchLabels: Record<string, string> = {
+const matchLabels: Record<string, string> = {
   registry_number: "reģistrācijas numurs avotā",
   permit_number: "atļaujas numurs",
   permit_site_name: "atļaujas darbības vieta un nosaukums",

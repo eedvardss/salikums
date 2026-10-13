@@ -92,7 +92,7 @@ export function scaleLabel(scale: string | null | undefined) {
 }
 
 /** Ground area of a lon/lat box, km². */
-export function boundsArea([west, south, east, north]: MapBounds) {
+function boundsArea([west, south, east, north]: MapBounds) {
   const latitude = ((south + north) / 2) * (Math.PI / 180);
   return (east - west) * 111.32 * Math.cos(latitude) * (north - south) * 110.57;
 }
@@ -265,7 +265,7 @@ export function coversPoint(map: HistoricMap, point: [number, number]) {
   );
 }
 
-export const HISTORY_PERIODS = [
+const HISTORY_PERIODS = [
   { id: "early", label: "Līdz 1800", until: 1799 },
   { id: "c19", label: "1800–1899", until: 1899 },
   { id: "empire", label: "1900–1917", until: 1917 },

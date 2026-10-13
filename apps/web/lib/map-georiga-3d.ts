@@ -6,7 +6,6 @@ import { number } from "./format.ts";
 
 /** Which 3D buildings the map draws when 3D is on. */
 export type BuildingModel = "auto" | "lod2" | "lod1";
-export const BUILDING_MODELS: BuildingModel[] = ["auto", "lod2", "lod1"];
 export type Buildings3dStatus =
   "off" | "zoom" | "outside" | "loading" | "ready" | "error" | "missing";
 type Bounds = [number, number, number, number];
@@ -128,7 +127,7 @@ export function normalizeManifest(raw: unknown): Georiga3dManifest {
   };
 }
 
-export function intersectsAny(view: number[], boxes: Bounds[] | undefined) {
+function intersectsAny(view: number[], boxes: Bounds[] | undefined) {
   const [w, s, e, n] = view;
   return (boxes ?? []).some(
     (b) => b[0] <= e && b[2] >= w && b[1] <= n && b[3] >= s,

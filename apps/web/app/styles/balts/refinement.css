@@ -37,26 +37,9 @@
     font-size: 15px;
     line-height: 1.4;
   }
-  .funding-project-name,
   .procurement-title {
     font-size: 15px;
     line-height: 1.5;
-  }
-  .funding-row-meta,
-  .procurement-meta,
-  .procurement-counterpart {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-  .funding-row-amount,
-  .procurement-amount {
-    font-variant-numeric: tabular-nums;
-  }
-  .procurement-row-end > a,
-  .procurement-row-end > button {
-    min-height: 28px;
-    display: inline-flex;
-    align-items: center;
   }
   .browse-results .scroll-results {
     scrollbar-gutter: auto;
@@ -169,11 +152,6 @@
     outline: 2px solid var(--ap-blue);
     outline-offset: 3px;
   }
-  .browse-controls .discovery-search:focus-within {
-    outline: 2px solid var(--ap-blue);
-    outline-offset: 3px;
-    box-shadow: none;
-  }
 }
 @media (min-width: 801px) {
   :root[data-theme="balts"] .centrs-finance-layout {
@@ -202,11 +180,6 @@
     .legal-body {
       padding: 22px 20px;
     }
-    .browse-controls > .atlas-select-trigger {
-      height: 44px;
-      min-height: 44px;
-      padding-inline: 16px;
-    }
     .centrs-topics {
       padding-right: 3px;
     }
@@ -223,35 +196,14 @@
     .browse-page .scroll-results {
       max-height: 65svh;
     }
-    .funding-list > li,
-    .procurement-row {
-      padding: 18px 12px;
-    }
-    .procurement-row {
-      grid-template-columns: minmax(0, 1fr) minmax(110px, auto);
-      gap: 10px;
-    }
-    .procurement-meta {
-      gap: 4px 10px;
-    }
-    .procurement-amount strong {
-      font-size: 15px;
-    }
-    .funding-row-amount strong,
     .discovery-search input {
       font-size: 16px;
     }
     .filters-toggle {
       padding-inline: 12px;
     }
-    .browse-controls {
-      gap: 10px;
-    }
     .company-results-toolbar {
       flex-wrap: wrap;
-    }
-    .centrs-hero h1 {
-      overflow-wrap: anywhere;
     }
     .site-footer {
       width: calc(100% - 40px);

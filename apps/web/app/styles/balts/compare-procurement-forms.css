@@ -40,26 +40,12 @@
     color: var(--ap-blue-text);
   }
   /* procurement */
-  .procurement-row {
-    border-bottom: 0;
-  }
-  .procurement-list {
-    padding-bottom: 6px;
-  }
-  .procurement-page .scroll-results {
-    margin-bottom: 14px;
-  }
   .procurement-title {
     font-weight: 600;
     letter-spacing: -0.015em;
   }
-  .procurement-title:hover,
-  .procurement-meta a:hover,
-  .procurement-counterpart a:hover {
+  .procurement-title:hover {
     color: var(--ap-blue-text);
-  }
-  .procurement-amount strong {
-    font-weight: 600;
   }
 
   /* Charts and in-card switches follow the system blue */

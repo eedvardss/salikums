@@ -63,61 +63,6 @@
 .source-link:hover {
   color: var(--green);
 }
-.supplemental-record + .supplemental-record,
-.contract-record + .contract-record {
-  border-top: 1px solid var(--line);
-  margin-top: 16px;
-  padding-top: 16px;
-}
-.compact-record-facts {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 36px;
-  margin: 0;
-}
-.compact-record-facts > div {
-  display: grid;
-  grid-template-columns: minmax(110px, 0.65fr) minmax(0, 1fr);
-  align-items: baseline;
-  gap: 14px;
-  padding: 9px 0;
-  font-size: 12px;
-  border-bottom: 1px solid var(--line);
-}
-.compact-record-facts dt {
-  color: var(--secondary);
-}
-.compact-record-facts dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font-variant-numeric: tabular-nums;
-}
-.contract-heading {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-  margin: 0 0 10px;
-}
-.contract-heading h3 {
-  font-size: 14px;
-  font-weight: 500;
-  margin: 0;
-  line-height: 1.5;
-}
-.contract-heading p {
-  color: var(--secondary);
-  font-size: 12px;
-  margin: 5px 0 0;
-  line-height: 1.6;
-}
-.contract-heading p a {
-  color: var(--ink);
-}
-.contract-heading p a:hover {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .contract-amount {
   padding-top: 2px;
 }
@@ -131,12 +76,6 @@
   color: var(--secondary);
   font-size: 11px;
   margin-top: 4px;
-}
-.contract-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 18px;
-  margin-top: 14px;
 }
 .snapshot-line {
   display: flex;
@@ -172,17 +111,8 @@
   flex-shrink: 0;
 }
 @media (max-width: 700px) {
-  .compact-record-facts,
   .compact-sources {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .compact-record-facts > div {
-    grid-template-columns: minmax(110px, 0.7fr) minmax(0, 1fr);
-    gap: 12px;
-  }
-  .contract-heading {
-    flex-direction: column;
-    gap: 12px;
   }
   .tax-toolbar {
     gap: 12px;

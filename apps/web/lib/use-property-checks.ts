@@ -13,7 +13,7 @@ import { parsePropertyRisks, type PropertyRisks } from "./map-property-risks";
  * areas and deals are answered by the parcel-based risk rows and the deals section, so
  * they are not asked twice; cases of this exact object come from the construction section.
  */
-export const PROPERTY_CHECKS = [
+const PROPERTY_CHECKS = [
   "zoning",
   "localPlans",
   "detailedPlans",

@@ -4,17 +4,17 @@ Only normalized map features are retained. No owner/person fields are imported.
 The serving path never downloads records or deserializes a national collection.
 """
 
-from contextlib import closing, contextmanager
-from datetime import UTC, datetime
 import json
 import logging
 import math
 import os
-from pathlib import Path
 import sqlite3
 import threading
 import time
 import uuid
+from contextlib import closing, contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
 
 from .map_cache import READ_ONLY, ByteLRU
 from .map_tiles import LATVIA_LNGLAT
@@ -448,22 +448,6 @@ def read_complete(kind, bounds, limit=500, zoom=14):
     if (current.st_ino, current.st_mtime_ns, current.st_size) == identity:
         _READ_CACHE.put(key, pair)
     return _with_zoom(pair, zoom)
-
-
-def prepare_query_index(kind):
-    """One-time, local migration for already complete point snapshots."""
-    path = _path(kind)
-    if path.exists():
-        with closing(sqlite3.connect(path, timeout=30)) as db:
-            db.execute('BEGIN IMMEDIATE')
-            db.execute('CREATE INDEX IF NOT EXISTS feature_map_sort ON features(id,lng,lat,date)')
-            db.execute(
-                "CREATE UNIQUE INDEX IF NOT EXISTS feature_source_identity "
-                "ON features(json_extract(payload, '$.id'))"
-            )
-            _prepare_country(db)
-            _prepare_cells(db)
-            db.commit()
 
 
 def refresh(kind, builder):

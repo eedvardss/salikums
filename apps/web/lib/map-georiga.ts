@@ -1,7 +1,7 @@
 import type { OverlayInspection } from "./map-overlays.ts";
 
 /** GEO RĪGA open datasets, imported by atlas.import_georiga and served as local vector tiles. */
-export const GEORIGA_ATTRIBUTION = "© GEO RĪGA · CC BY 4.0";
+const ATTRIBUTION_TEXT = "© GEO RĪGA · CC BY 4.0";
 export const GEORIGA_MANIFEST = "/api/v1/map/georiga/manifest";
 const PAGE = "https://georiga.eu/atvertie-dati/";
 const LINK_HOSTS = new Set([
@@ -24,7 +24,7 @@ const layer = (
   minzoom,
   inspectable: true,
   sourceUrl: `${PAGE}${page}/`,
-  attribution: GEORIGA_ATTRIBUTION,
+  attribution: ATTRIBUTION_TEXT,
   description,
 });
 

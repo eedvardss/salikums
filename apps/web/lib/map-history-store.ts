@@ -20,7 +20,7 @@ const types: Record<string, string> = {
   webp: "image/webp",
 };
 
-export const extensionFor = (contentType: string) =>
+const extensionFor = (contentType: string) =>
   Object.keys(types).find((ext) => contentType.startsWith(types[ext])) ?? null;
 
 /** `parts` must already be validated (map id from the catalog, numeric coordinates). */
@@ -51,7 +51,7 @@ async function atomicWrite(file: string, data: Uint8Array | string) {
   await rename(temp, file);
 }
 
-export async function storeTile(key: string, tile: StoredTile) {
+async function storeTile(key: string, tile: StoredTile) {
   if (tile === "empty") return atomicWrite(`${key}.empty`, "");
   const ext = extensionFor(tile.contentType);
   if (ext) await atomicWrite(`${key}.${ext}`, tile.bytes);

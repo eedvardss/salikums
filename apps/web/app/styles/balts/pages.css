@@ -67,39 +67,6 @@
     background: var(--paper);
     box-shadow: var(--ap-shadow-card);
   }
-  .funding-list > li,
-  .procurement-row {
-    margin: 0;
-    padding: 18px 20px;
-    border-top: 0;
-    border-radius: 18px;
-    transition: background 140ms ease;
-  }
-  .funding-list > li:hover,
-  .procurement-row:hover {
-    background: var(--soft);
-  }
-  .funding-row-main a,
-  .procurement-row a {
-    font-weight: 600;
-    letter-spacing: -0.015em;
-  }
-  .funding-row-meta {
-    color: var(--secondary);
-  }
-  .funding-row-meta a:hover {
-    color: var(--ap-blue-text);
-  }
-  .funding-row-amount strong {
-    font-weight: 600;
-  }
-  .procurement-caption,
-  .quiet-toggle {
-    color: var(--secondary);
-  }
-  .quiet-toggle {
-    min-height: 24px;
-  }
   .site-nav .header-section {
     font-weight: 400;
   }
@@ -108,7 +75,6 @@
   .funding-detail,
   .person-profile,
   .professional-profile,
-  .procurement-page,
   .compare-page {
     --card-gap: 16px;
   }

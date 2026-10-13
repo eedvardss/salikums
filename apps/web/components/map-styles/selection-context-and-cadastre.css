@@ -78,76 +78,10 @@
   .map-property-switch > button[aria-pressed="true"] {
     color: var(--warm-ink);
   }
-  .map-property-heading {
-    display: grid;
-    gap: 3px;
-    margin-bottom: 14px;
-  }
-  .map-property-heading strong {
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--warm-secondary);
-    font-variant-numeric: tabular-nums;
-  }
   .map-property-context > .atlas-select-trigger {
     width: 100%;
     margin-bottom: 16px;
     min-width: 0;
-  }
-  .map-property-facts {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 14px 18px;
-    margin: 0 0 18px;
-  }
-  .map-property-facts > div {
-    min-width: 0;
-  }
-  .map-property-facts dt {
-    color: var(--warm-quiet);
-    font-size: 12px;
-    line-height: 1.45;
-    margin-bottom: 3px;
-  }
-  .map-property-facts dd {
-    margin: 0;
-    color: var(--warm-ink);
-    font-size: 16px;
-    line-height: 1.45;
-    overflow-wrap: anywhere;
-  }
-  .map-property-facts .map-property-area {
-    grid-column: 1 / -1;
-  }
-  .map-property-area dd {
-    font-size: 30px;
-    font-weight: 600;
-    letter-spacing: -0.04em;
-    line-height: 1.2;
-  }
-  .map-property-area small {
-    font-size: 18px;
-    font-weight: 400;
-    letter-spacing: 0;
-  }
-  .map-property-provenance {
-    margin-top: 16px;
-    color: var(--warm-quiet);
-    font-size: 12px;
-    line-height: 1.55;
-  }
-  .map-property-provenance summary {
-    display: list-item;
-    cursor: pointer;
-    color: var(--warm-quiet);
-    padding: 4px 0;
-  }
-  .map-property-provenance p {
-    margin: 8px 0;
-    font-size: inherit;
-  }
-  .map-property-provenance a {
-    color: var(--warm-secondary);
   }
 }
 :root[data-theme="balts"] .map-page {
@@ -182,50 +116,6 @@
   .map-noise-options > .map-caption {
     margin: 9px 0 0;
     font-size: 11px;
-  }
-}
-
-:root[data-theme="balts"] .map-page .map-property-wide {
-  grid-column: 1 / -1;
-}
-
-:root[data-theme="balts"] .map-page .map-property-energy > summary {
-  cursor: pointer;
-  color: var(--text);
-  padding: 8px 0;
-  font-size: 13px;
-}
-:root[data-theme="balts"] .map-page .map-property-energy > summary small {
-  color: var(--warm-quiet);
-  font-size: 11px;
-}
-
-:root[data-theme="balts"] .map-page {
-  .map-property-heading {
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
-  }
-  .map-property-heading strong {
-    font-size: 12px;
-    color: var(--warm-quiet);
-  }
-  .map-property-use {
-    margin: 0 0 12px;
-    font-size: 14px;
-    color: var(--warm-secondary);
-    line-height: 1.45;
-  }
-  .map-property-building .map-property-area {
-    grid-column: auto;
-  }
-  .map-property-facts {
-    align-items: end;
-  }
-  .map-property-provenance .map-property-facts {
-    margin-top: 12px;
   }
 }
 
@@ -271,9 +161,6 @@
     cursor: pointer;
     font-size: 12px;
     color: var(--warm-quiet);
-  }
-  .map-property-context .map-property-facts {
-    gap: 10px 16px;
   }
 }
 :root[data-theme="balts"]

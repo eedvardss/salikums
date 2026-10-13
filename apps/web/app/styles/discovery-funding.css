@@ -226,57 +226,6 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.funding-list > li {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  padding: 22px 0;
-  border-top: 1px solid var(--line);
-}
-.funding-row-main {
-  min-width: 0;
-}
-.funding-project-name {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 10px;
-  font-weight: 550;
-  overflow-wrap: anywhere;
-}
-.funding-project-name:hover {
-  color: var(--green);
-}
-.funding-project-name svg {
-  color: var(--quiet);
-}
-.funding-row-meta {
-  display: flex;
-  flex-wrap: wrap;
-  color: var(--secondary);
-  font-size: 12px;
-}
-.funding-row-meta a:hover {
-  color: var(--green);
-}
-.funding-role {
-  color: var(--green);
-}
-.funding-row-amount {
-  text-align: right;
-  flex-shrink: 0;
-  padding-top: 2px;
-}
-.funding-row-amount strong {
-  font-size: 16px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-.funding-row-amount span {
-  display: block;
-  font-size: 11px;
-  color: var(--secondary);
-  margin-top: 4px;
-}
 .funding-context-note {
   font-size: 12px;
   color: var(--secondary);
@@ -498,20 +447,6 @@
   }
   .discovery-table td p {
     font-size: 11px;
-  }
-  .funding-list > li {
-    flex-direction: column;
-    padding: 20px 0;
-  }
-  .funding-row-amount {
-    text-align: left;
-    display: flex;
-    align-items: baseline;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .funding-row-amount span {
-    margin: 0;
   }
   .funding-detail h1 {
     font-size: 23px;

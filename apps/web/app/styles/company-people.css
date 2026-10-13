@@ -1,40 +1,8 @@
 /* Company-local names with their roles kept together, without source-record dumps. */
-.people-overview,
 .people-roles {
   list-style: none;
   margin: 0;
   padding: 0;
-}
-.people-entry {
-  display: grid;
-  grid-template-columns: minmax(150px, 0.75fr) minmax(0, 2.6fr);
-  gap: 24px;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--line);
-}
-.people-entry:first-child {
-  padding-top: 4px;
-}
-.people-entry:last-child {
-  border-bottom: 0;
-  padding-bottom: 4px;
-}
-.people-entry h3 {
-  font-size: 14px;
-  line-height: 1.65;
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.people-entry h3 a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 5px;
-}
-.people-entry h3 a svg {
-  flex-shrink: 0;
-}
-.people-entry h3 a:hover {
-  color: var(--green);
 }
 .people-roles {
   display: grid;
@@ -68,10 +36,6 @@
   font-variant-numeric: tabular-nums;
 }
 @media (max-width: 1000px) {
-  .people-entry {
-    grid-template-columns: 180px minmax(0, 1fr);
-    gap: 20px;
-  }
   .people-roles {
     grid-template-columns: minmax(0, 1fr) auto;
     column-gap: 12px;
@@ -94,14 +58,6 @@
   }
 }
 @media (max-width: 600px) {
-  .people-entry {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 8px;
-    padding: 16px 0;
-  }
-  .people-entry h3 {
-    font-size: 14px;
-  }
   .people-roles li {
     font-size: 12px;
   }

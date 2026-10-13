@@ -127,24 +127,6 @@ input[type="number"]::-webkit-outer-spin-button {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.hero-address:hover {
-  color: var(--green);
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-.address-companies {
-  list-style: none;
-  padding: 0;
-  margin: 16px 0;
-}
-.address-companies li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: 12px 24px;
-  align-items: center;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--line);
-}
 .preview-results button[aria-selected="true"] {
   background: var(--soft);
 }
@@ -171,151 +153,13 @@ input[type="number"]::-webkit-outer-spin-button {
   min-height: 32px;
   font-size: 13px;
 }
-.browse-controls {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin: 0;
-}
-.browse-controls .discovery-search {
-  flex: 1;
-  margin: 0;
-}
-.browse-controls > .atlas-select-trigger {
-  flex: 0 0 auto;
-  max-width: min(100%, 320px);
-}
-@media (max-width: 600px) {
-  .browse-controls {
-    flex-wrap: wrap;
-    gap: 12px;
-  }
-  .browse-controls .discovery-search {
-    flex-basis: 100%;
-  }
-}
-.procurement-caption,
-.procurement-provenance,
-.procurement-company-filter {
-  color: var(--secondary);
-  font-size: 12px;
-}
-.procurement-company-filter {
-  display: flex;
-  gap: 16px;
-  margin: 14px 0 0;
-}
-.procurement-company-filter a {
-  color: var(--green);
-}
-.procurement-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-}
-.procurement-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 185px 125px;
-  gap: 8px 20px;
-  padding: 9px 0;
-  border-bottom: 1px solid var(--line);
-}
 .procurement-title {
   font-size: 14px;
   line-height: 1.4;
   font-weight: 550;
 }
-.procurement-title:hover,
-.procurement-meta a:hover,
-.procurement-counterpart a:hover {
+.procurement-title:hover {
   color: var(--green);
-}
-.procurement-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--secondary);
-}
-.procurement-counterpart {
-  margin-top: 2px;
-  font-size: 12px;
-  color: var(--secondary);
-}
-.procurement-amount,
-.procurement-row-end {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: flex-end;
-  text-align: right;
-  font-size: 12px;
-  color: var(--secondary);
-}
-.procurement-amount strong {
-  font-size: 14px;
-  font-weight: 550;
-  color: var(--ink);
-  font-variant-numeric: tabular-nums;
-}
-.procurement-details {
-  grid-column: 1 / -1;
-  max-width: 920px;
-}
-.procurement-details dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px 24px;
-  margin: 0;
-  font-size: 12px;
-}
-.procurement-details dl > div {
-  display: grid;
-  grid-template-columns: 115px minmax(0, 1fr);
-  gap: 12px;
-}
-.procurement-details dt {
-  color: var(--secondary);
-}
-.procurement-details dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.procurement-source-links {
-  display: flex;
-  gap: 20px;
-  margin-top: 12px;
-  font-size: 12px;
-  color: var(--green);
-}
-.procurement-provenance {
-  max-width: 85ch;
-  margin-top: 16px;
-}
-.procurement-provenance a {
-  color: var(--green);
-}
-@media (max-width: 760px) {
-  .procurement-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 8px 16px;
-  }
-  .procurement-row-main {
-    grid-column: 1 / -1;
-  }
-  .procurement-amount {
-    align-items: flex-start;
-    text-align: left;
-  }
-  .procurement-details dl {
-    grid-template-columns: 1fr;
-  }
-}
-@media (max-width: 520px) {
-  .procurement-caption {
-    line-height: 1.5;
-  }
 }
 .correction-request {
   max-width: 76ch;
@@ -432,10 +276,6 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   .legal-page h1 {
     font-size: 27px;
-  }
-  .address-companies li {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 12px;
   }
 }
 @media (max-width: 520px) {
@@ -569,23 +409,8 @@ input[type="number"]::-webkit-outer-spin-button {
   padding-block: 4px;
   border-color: var(--line);
 }
-.funding-list > li {
-  padding-block: 10px;
-  gap: 12px 22px;
-}
-.funding-project-name {
-  font-size: 14px;
-  line-height: 1.4;
-}
-.funding-row-meta {
-  margin-top: 3px;
-  gap: 3px 12px;
-}
 .funding-payments th,
 .funding-payments td {
-  padding-block: 6px;
-}
-.address-companies li {
   padding-block: 6px;
 }
 
@@ -624,13 +449,6 @@ input[type="number"]::-webkit-outer-spin-button {
   }
   .search-area .search-results a {
     gap: 8px;
-  }
-  .centrs .people-entry {
-    padding-block: 8px;
-  }
-  .centrs .people-entry h3 {
-    font-size: 14px;
-    margin-bottom: 5px;
   }
 }
 

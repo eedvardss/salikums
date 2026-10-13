@@ -25,7 +25,7 @@ export const ALTMAN_VERSION = 1;
  * UR open data has no retained-earnings line, so X2 uses a disclosed proxy.
  * Set to false to show no Z″ until genuine retained earnings are available.
  */
-export const RETAINED_EARNINGS_PROXY = true;
+const RETAINED_EARNINGS_PROXY = true;
 export const WEIGHTS = { x1: 6.56, x2: 3.26, x3: 6.72, x4: 1.05 } as const;
 /** Zone limits of the model: above SAFE, between GREY and SAFE, below GREY. */
 export const SAFE = 2.6;
@@ -85,7 +85,7 @@ export const zoneOf = (score: number): Zone =>
   score > SAFE ? "safe" : score >= GREY ? "grey" : "distress";
 
 /** The single paid-up EUR capital record, or null when it is missing or ambiguous. */
-export function paidUpCapital(rows: readonly CapitalRow[] | undefined) {
+function paidUpCapital(rows: readonly CapitalRow[] | undefined) {
   if (!rows || rows.length !== 1) return null;
   const [row] = rows;
   const amount = Number(row.amount);

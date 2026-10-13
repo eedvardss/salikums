@@ -100,11 +100,11 @@ export function roleDetails(role: Role) {
 const unnamedHolder = "Nosaukums nav norādīts";
 
 /** A holder the register gives no name for, e.g. shares kept with a depository. */
-export const isUnnamed = (person: Pick<PersonGroup, "name">) =>
+const isUnnamed = (person: Pick<PersonGroup, "name">) =>
   person.name === unnamedHolder;
 
 /** The depository that keeps the shares of an unnamed holder, as published. */
-export function roleDepository(role: Role) {
+function roleDepository(role: Role) {
   const name = role.raw?.depository_name;
   return typeof name === "string" && name ? `Depozitārijs ${name}` : "";
 }

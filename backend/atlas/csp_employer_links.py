@@ -163,16 +163,6 @@ def fetch_unlinked(client):
     return list(pages(client, lambda cursor: unlinked_query(cursor), ID_PAGE))
 
 
-def fetch_text(client, ids, store, progress=None):
-    """Page texts into ``store`` (id -> text). The store is a temporary file the caller deletes."""
-    for batch in chunks(ids, TEXT_PAGE):
-        for row in client.sql(text_query(batch)):
-            store[int(row['id'])] = row['body'] or ''
-        if progress:
-            progress({'requests': client.requests, 'texts': len(store)})
-    return store
-
-
 def cleanup():
     """Delete the temporary copies of ad text."""
     shutil.rmtree(RUNTIME_DIR, ignore_errors=True)

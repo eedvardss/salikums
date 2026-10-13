@@ -191,10 +191,6 @@ def group(rows, key):
     return groups
 
 
-def first_value(entries, column):
-    return clean(next((row[column] for _, row in entries if clean(row[column])), None))
-
-
 def parse_ab(rows, ctx):
     statuses = {"Izsniegta": "active", "Apturēta daļā": "partly_suspended", "Apturēta": "suspended"}
     out = []

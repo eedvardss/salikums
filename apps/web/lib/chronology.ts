@@ -123,7 +123,7 @@ export type TimelineRow =
     };
 
 /** Runs at least this long collapse into one row (e.g. hundreds of shareholders). */
-export const bundleThreshold = 4;
+const bundleThreshold = 4;
 
 /**
  * Consecutive events of one type on one date become one expandable row, so a

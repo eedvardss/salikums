@@ -155,7 +155,4 @@
     min-height: 0;
     padding-top: clamp(40px, 12svh, 120px);
   }
-  .funding-row-amount span {
-    color: var(--quiet);
-  }
 }

@@ -93,7 +93,7 @@ function write(change: (store: Storage) => void) {
 }
 
 /** Records a company profile view unless the visitor turned history off. */
-export function recordCompanyView(company: { id: string; name: string }) {
+function recordCompanyView(company: { id: string; name: string }) {
   const current = snapshot();
   if (!current.available || !current.enabled) return;
   write((store) =>

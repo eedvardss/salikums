@@ -87,32 +87,6 @@
     padding: 36px 0 0;
     gap: 22px;
   }
-  .centrs-hero h1 {
-    margin: 14px auto 12px;
-    font-size: clamp(40px, 4.8vw, 68px);
-    font-weight: 600;
-    line-height: 1.04;
-    letter-spacing: -0.035em;
-  }
-  .centrs-meta {
-    gap: 6px 14px;
-    font-size: 13px;
-  }
-  .centrs-hero-bottom p,
-  .hero-address {
-    color: var(--secondary);
-    font-size: 15px;
-  }
-  .centrs-actions .button {
-    min-height: 40px;
-    padding: 0 20px;
-    font-size: 14px;
-  }
-  .centrs-actions .primary {
-    border: 0;
-    background: var(--ap-blue);
-    color: #fff;
-  }
   .centrs-finance,
   .centrs-summary,
   .centrs-details {

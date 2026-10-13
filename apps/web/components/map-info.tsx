@@ -24,7 +24,7 @@ const ORDERS = [
   60, 70, 75, 80, 85, 90,
 ];
 /** Opens the footer and scrolls to the topic a section's "avots ↓" link names. */
-export function openInfoTopic(anchor: string) {
+function openInfoTopic(anchor: string) {
   const topic = document.getElementById(`src-${anchor}`);
   if (!topic) return;
   for (let node = topic.parentElement; node; node = node.parentElement)

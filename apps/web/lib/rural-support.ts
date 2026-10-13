@@ -74,7 +74,7 @@ export type RuralSupport = {
   notes: string[];
 };
 
-export const fundLabel = (fund: string) =>
+const fundLabel = (fund: string) =>
   ({
     ELGF: "ELGF · Eiropas Lauksaimniecības garantiju fonds",
     ELFLA: "ELFLA · Eiropas Lauksaimniecības fonds lauku attīstībai",

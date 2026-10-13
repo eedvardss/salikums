@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCadastralResource } from "./use-cadastral-resource.ts";
 
 export type CadastralFacts = {
   areaM2?: number;
@@ -163,49 +163,15 @@ export function parseCadastralProfile(
   };
 }
 
-type State = { key: string; data?: CadastralProfile; error?: string };
 export function useCadastralProfile(
   kind: CadastralProfile["kind"],
   reference: string,
 ) {
-  const key = `${kind}:${reference}`;
-  const valid = (kind === "parcel" ? /^\d{11}$/ : /^\d{14}$/).test(reference);
-  const [state, setState] = useState<State>({ key: "" });
-  const [attempt, setAttempt] = useState(0);
-  const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  useEffect(() => {
-    if (!valid) return;
-    const controller = new AbortController();
-    let active = true;
-    const timeout = window.setTimeout(() => controller.abort(), 150_000);
-    setState({ key });
-    fetch(`/api/v1/map/cadastre/profile/${kind}/${reference}`, {
-      signal: controller.signal,
-      cache: "no-store",
-    })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Cadastral facts unavailable");
-        return parseCadastralProfile(await response.json(), kind, reference);
-      })
-      .then((data) => {
-        if (active) setState({ key, data });
-      })
-      .catch(() => {
-        if (active)
-          setState({ key, error: "Kadastra papilddati šobrīd nav pieejami." });
-      })
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      active = false;
-      controller.abort();
-      window.clearTimeout(timeout);
-    };
-  }, [kind, reference, key, valid, attempt]);
-  const current = state.key === key ? state : { key };
-  return {
-    data: current.data,
-    error: current.error,
-    loading: valid && !current.data && !current.error,
-    retry,
-  };
+  return useCadastralResource(
+    "profile",
+    kind,
+    reference,
+    parseCadastralProfile,
+    "Kadastra papilddati šobrīd nav pieejami.",
+  );
 }

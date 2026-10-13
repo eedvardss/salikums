@@ -11,10 +11,10 @@ export const searchKinds = {
   industries: { label: "Nozares", placeholder: "Nozare vai NACE kods" },
 } as const;
 export type SearchKind = keyof typeof searchKinds;
-export const searchKindKeys = Object.keys(searchKinds) as SearchKind[];
+const searchKindKeys = Object.keys(searchKinds) as SearchKind[];
 const companyOnlyKinds = searchKindKeys.filter((key) => key !== "people");
 /** The categories on offer: no people while person data is unpublished. */
-export const useSearchKinds = () =>
+const useSearchKinds = () =>
   usePersonsPublished() ? searchKindKeys : companyOnlyKinds;
 
 export type SearchHit = {
