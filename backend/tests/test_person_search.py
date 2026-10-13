@@ -113,7 +113,7 @@ def test_matched_spelling_does_not_filter_other_evidence_in_group(monkeypatch):
                      forename,surname,invalid_evidence,name_keys,match_method,resolution_reason,resolver_version)
                     VALUES (:reference,:group,:name,:kind,:company,'test','test','test','test',false,
                             ARRAY['test'],'source_record','test','test')'''),
-                    dict(reference=reference, group=group, name=name, kind=kind, company=company))
+                    {'reference': reference, 'group': group, 'name': name, 'kind': kind, 'company': company})
             class ExistingConnection:
                 @contextmanager
                 def connect(self):

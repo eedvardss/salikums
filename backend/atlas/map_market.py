@@ -293,7 +293,7 @@ def market(lng, lat, kind, use_code=''):
         records = _fetch_sql(_query(lng, lat, kind, use_code, today), _LIMIT + 1, timeout=12)
         source = {**_source(kind), 'fetchedAt': datetime.now(UTC).isoformat()}
         result = summarize(records, lng, lat, kind, use_code, today, source)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(502, 'VZD darījumu avots šobrīd nav pieejams.') from None
     finally:
         _WORKERS.release()

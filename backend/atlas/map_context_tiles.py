@@ -288,7 +288,7 @@ def _schedule(key):
         try:
             result = _load_metatile(key) if key[1] >= 9 else {key: _load(key)}
             future.set_result(result)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - the failure is handed to the waiting request
             with _LOCK:
                 _RETRY[key] = time.monotonic() + 30
                 if len(_RETRY) > 2048:
@@ -337,7 +337,7 @@ def tile(kind, z, x, y):
         return cached
     try:
         return future.result(timeout=120)[key]
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
 
 
@@ -353,7 +353,7 @@ async def get_tile(kind: str, z: int, x: int, y: int):
             pending.add_done_callback(lambda done: None if done.cancelled() else done.exception())
             result = await asyncio.wait_for(asyncio.shield(pending), timeout=120)
             cached = result[key]
-        except Exception:
+        except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
             raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
     data, fetched = cached
     headers = {
@@ -478,7 +478,7 @@ if __name__ == '__main__':
                 result = prepare_atlas(*key)
                 print(json.dumps(result), flush=True)
                 return None
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
                 failure = {'kind': key[0], 'zoom': key[1], 'error': str(exc)}
                 print(json.dumps(failure), flush=True)
                 return failure

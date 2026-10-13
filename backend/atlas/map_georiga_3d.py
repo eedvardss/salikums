@@ -57,7 +57,7 @@ def metadata(path):
         return None
     try:
         return _metadata_for(str(path), identity)
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional local data is reported as unavailable
         return None
 
 
@@ -91,7 +91,7 @@ def lod2_manifest():
 def lod1_manifest():
     try:
         manifest = lod1_store.manifest()
-    except Exception:
+    except Exception:  # noqa: BLE001 - optional local data is reported as unavailable
         return {"available": False}
     if not manifest.get("available"):
         return {"available": False}

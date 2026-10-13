@@ -194,38 +194,38 @@ def test_plan_is_applied_additively_and_agency_ads_leave_the_hiring_counts():
         records = []
         for number, company in ((1, AGENCY), (2, AGENCY), (3, CLIENT)):
             records.append(
-                dict(
-                    id=f'csp:vacancies:{number}',
-                    source_key='csp:vacancies',
-                    record_number=str(number),
-                    portal='cv.lv',
-                    portal_ad_id=None,
-                    nva_number=None,
-                    company_number=company,
-                    link_method=1,
-                    title=f'Ad {number}',
-                    isco_code=None,
-                    salary_from=None,
-                    salary_to=None,
-                    salary_unit=None,
-                    salary_basis=None,
-                    workload=None,
-                    schedule=None,
-                    remote=None,
-                    location='Rīga',
-                    posted_on=None,
-                    valid_until=None,
-                    url=None,
-                    first_seen_on=date(2026, 10, 1),
-                    last_seen_on=date(2026, 10, 9),
-                    in_latest=True,
-                )  # fmt: skip
+                {
+                    'id': f'csp:vacancies:{number}',
+                    'source_key': 'csp:vacancies',
+                    'record_number': str(number),
+                    'portal': 'cv.lv',
+                    'portal_ad_id': None,
+                    'nva_number': None,
+                    'company_number': company,
+                    'link_method': 1,
+                    'title': f'Ad {number}',
+                    'isco_code': None,
+                    'salary_from': None,
+                    'salary_to': None,
+                    'salary_unit': None,
+                    'salary_basis': None,
+                    'workload': None,
+                    'schedule': None,
+                    'remote': None,
+                    'location': 'Rīga',
+                    'posted_on': None,
+                    'valid_until': None,
+                    'url': None,
+                    'first_seen_on': date(2026, 10, 1),
+                    'last_seen_on': date(2026, 10, 9),
+                    'in_latest': True,
+                }
             )
         csp.upsert(raw, records, NOW)
         raw.execute("INSERT INTO pg_temp.csp_vacancy_portals VALUES ('cv.lv', '2026-10-09', now())")
         plan = {
-            'aliases': [dict(alias_key='testel2', example='Testel2 SIA', company_number=CLIENT, method=3, confidence=0.97,
-                             evidence='name:unique', ads=1)],
+            'aliases': [{'alias_key': 'testel2', 'example': 'Testel2 SIA', 'company_number': CLIENT, 'method': 3, 'confidence': 0.97,
+                             'evidence': 'name:unique', 'ads': 1}],
             'agencies': [{'company_number': AGENCY, 'reason': 'nace', 'industry': '7810'}],
             'updates': [
                 {'record_number': '1', 'number': '40003900046', 'confidence': 0.9, 'via_agency': AGENCY,

@@ -7,27 +7,27 @@ from atlas import competitors as module
 
 class SortingTest(unittest.TestCase):
     def test_nulls_last_zero_losses_and_stable_ties(self):
-        rows = [dict(registration_number=k, turnover=v) for k,v in [('e',None),('d',0),('c',-10),('b',100),('a',100)]]
+        rows = [{'registration_number': k, 'turnover': v} for k,v in [('e',None),('d',0),('c',-10),('b',100),('a',100)]]
         for direction, expected in [('desc',['a','b','d','c','e']),('asc',['c','d','a','b','e'])]:
             self.assertEqual([r['registration_number'] for r in module.select_peers(rows,100,'turnover',direction,False)],expected)
 
     def test_size_filter_is_inclusive_and_optional(self):
-        rows = [dict(registration_number=str(i),turnover=v) for i,v in enumerate([None,0,49,50,100,200,201])]
+        rows = [{'registration_number': str(i),'turnover': v} for i,v in enumerate([None,0,49,50,100,200,201])]
         self.assertEqual([r['turnover'] for r in module.select_peers(rows,100,'turnover','desc',True)],[200,100,50])
         self.assertEqual(len(module.select_peers(rows,None,'turnover','desc',False)),7)
         self.assertEqual(module.select_peers(rows,0,'turnover','desc',True),[])
 
     def test_margin_unknown_for_zero_or_missing_turnover(self):
         for turnover, expected in [('0',None),(None,None),('100',-20)]:
-            row=dict(registration_number='1',name='Example',industry='6110',industry_year='2024',
-                metadata=dict(id='1',year=2025,rounded_to_nearest='THOUSANDS'),
-                income=dict(net_turnover=turnover,income_after_income_taxes='-20'))
+            row={'registration_number': '1','name': 'Example','industry': '6110','industry_year': '2024',
+                'metadata': {'id': '1','year': 2025,'rounded_to_nearest': 'THOUSANDS'},
+                'income': {'net_turnover': turnover,'income_after_income_taxes': '-20'}}
             self.assertEqual(module.present(row)['margin'],expected)
             self.assertEqual(module.present(row)['profit_after_tax'],-20000)
 
     def test_selected_company_gets_its_global_position_in_both_directions(self):
-        company = dict(registration_number='own', turnover=25)
-        peers = [dict(registration_number=str(i).zfill(2), turnover=100-i) for i in range(20)]
+        company = {'registration_number': 'own', 'turnover': 25}
+        peers = [{'registration_number': str(i).zfill(2), 'turnover': 100-i} for i in range(20)]
         for direction, expected_rank in [('desc', 21), ('asc', 1)]:
             own, others, total = module.rank_population(company, peers, 'turnover', direction, False)
             self.assertEqual(own['rank'], expected_rank)
@@ -38,8 +38,8 @@ class SortingTest(unittest.TestCase):
             self.assertTrue(all('rank' not in r for r in peers))
 
     def test_selected_ties_and_unknown_metric_share_everyones_ordering(self):
-        company = dict(registration_number='b', turnover=100, employees=None)
-        peers = [dict(registration_number=k, turnover=v, employees=e)
+        company = {'registration_number': 'b', 'turnover': 100, 'employees': None}
+        peers = [{'registration_number': k, 'turnover': v, 'employees': e}
                  for k, v, e in [('c',100,None),('a',100,0),('d',0,4),('e',None,None)]]
         own, others, _ = module.rank_population(company, peers, 'turnover', 'desc', False)
         self.assertEqual(own['rank'], 2)
@@ -50,16 +50,16 @@ class SortingTest(unittest.TestCase):
             self.assertEqual([r['rank'] for r in others], [1,2,4,5])
 
     def test_ineligible_company_is_context_not_a_ranked_row(self):
-        company = dict(registration_number='own', turnover=150)
-        peers = [dict(registration_number='p',turnover=100)]
+        company = {'registration_number': 'own', 'turnover': 150}
+        peers = [{'registration_number': 'p','turnover': 100}]
         own, others, total = module.rank_population(company, peers, 'turnover', 'desc', False, False)
         self.assertIsNone(own['rank'])
         self.assertEqual(total, 1)
         self.assertEqual(others[0]['rank'], 1)
 
     def test_size_filter_uses_same_population_for_selected_and_others(self):
-        company = dict(registration_number='own', turnover=100)
-        peers = [dict(registration_number=str(i),turnover=v) for i,v in enumerate([None,0,49,50,100,200,201])]
+        company = {'registration_number': 'own', 'turnover': 100}
+        peers = [{'registration_number': str(i),'turnover': v} for i,v in enumerate([None,0,49,50,100,200,201])]
         own, others, total = module.rank_population(company, peers, 'turnover', 'desc', True)
         self.assertEqual(own['rank'], 3)  # Identical metric follows registration-number order.
         self.assertEqual([r['turnover'] for r in others], [200,100,50])
@@ -78,7 +78,7 @@ class IndustryTest(unittest.TestCase):
                 FROM discovery_companies c JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
                 JOIN financial_reports r ON r.company_number=f.company_number AND r.source_id=f.source_id
                 WHERE c.status='active' AND c.registration_number<>:reg AND replace(c.industry,'.','')=:industry'''),
-                dict(reg=reg,year=year,industry=industry)).mappings().all()
+                {'reg': reg,'year': year,'industry': industry}).mappings().all()
             for row in raw:
                 view=module.financial_view(row)
                 self.assertEqual(view['period_start'],f'{year}-01-01')

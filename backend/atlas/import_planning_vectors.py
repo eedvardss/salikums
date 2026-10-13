@@ -344,7 +344,7 @@ def main():
         for task in as_completed(tasks):
             try:
                 task.result()
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
                 failures.append(tasks[task])
                 print(json.dumps({'kind': tasks[task], 'error': str(error)}), flush=True)
     if failures:

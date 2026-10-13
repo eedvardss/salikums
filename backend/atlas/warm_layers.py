@@ -130,7 +130,7 @@ def fetch(url):
             if response.status != 503:
                 return False
             time.sleep(0.5 * (attempt + 1))
-        except Exception:
+        except Exception:  # noqa: BLE001 - transient failure, retried
             _LOCAL.connection = None
             time.sleep(0.2 * (attempt + 1))
     return False
@@ -284,7 +284,7 @@ def _api_vectors():
     ):
         try:
             found[name] = complete_vectors(get_json(path))
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - a missing manifest keeps the existing rasters
             print(f"manifest {path} unavailable ({error}); keeping its rasters", file=sys.stderr)
             found[name] = set()
     return found
@@ -486,7 +486,7 @@ def main(argv=None):
     for name in [] if args.plan == "raster" else MANIFESTS:
         try:
             sources.update(find_sources(get_json(f"/api/v1/map/{name}/manifest")))
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
             print(f"manifest {name} unavailable: {error}", file=sys.stderr)
     print(f"{len(sources)} tile sources", flush=True)
     urls = []

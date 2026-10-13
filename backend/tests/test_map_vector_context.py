@@ -65,8 +65,7 @@ def test_forest_archive_rejects_traversal_and_missing_components():
         with zipfile.ZipFile(data,'w') as z:
             for name in names:z.writestr(name,b'')
         data.seek(0);return zipfile.ZipFile(data)
-    with archive(['../evil.shp']) as z:
-        with pytest.raises(ValueError):validate_archive(z)
+    with archive(['../evil.shp']) as z, pytest.raises(ValueError):validate_archive(z)
     with archive(['2651.shp']) as z, pytest.raises(ValueError):validate_archive(z)
     with archive(['2651'+ext for ext in ('.shp','.shx','.dbf','.prj','.cpg')]) as z:
         assert validate_archive(z)==['2651']

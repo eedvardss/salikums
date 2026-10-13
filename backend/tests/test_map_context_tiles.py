@@ -6,7 +6,7 @@ from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
@@ -81,7 +81,7 @@ def test_stale_data_returns_immediately_while_refresh_in_progress(monkeypatch):
 
 def test_invalid_provider_images_not_cached(monkeypatch):
     monkeypatch.setattr(tiles, '_fetch', lambda *a: tiles._validate_png(b'<ServiceException/>'))
-    with pytest.raises(Exception):tiles.tile('floodSea',4,9,4)
+    with pytest.raises(HTTPException):tiles.tile('floodSea',4,9,4)
     assert not list(tiles.ROOT.rglob('*.png'))
     with pytest.raises(ValueError):tiles._validate_png(png(size=(512,256)))
 
@@ -205,7 +205,7 @@ def test_metatile_failure_preserves_stale_children_and_never_caches_blank(monkey
     with pytest.raises(TimeoutError):future.result(timeout=2)
     assert all(tiles._path(key).read_bytes()==old for key in keys)
     assert tiles.tile(*keys[1])[0]==old
-    with pytest.raises(Exception):tiles.tile('floodSea',16,37194,20116)
+    with pytest.raises(HTTPException):tiles.tile('floodSea',16,37194,20116)
     assert not tiles._path(('floodSea',16,37194,20116)).exists()
 
 

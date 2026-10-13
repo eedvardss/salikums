@@ -14,15 +14,15 @@ AT = datetime(2026, 10, 1, 12, 0)
 
 
 def filing(reg='1', **values):
-    base = dict(
-        registration_number=reg, status='active', report_id='r' + reg, previous_report_id='p' + reg,
-        unit=1, previous_unit=1, turnover=Decimal(1000), previous_turnover=Decimal(800),
-        employees=Decimal(4), profit_after_tax=Decimal(50), assets=Decimal(500), equity=Decimal(200),
-        current_assets=Decimal(300), current_liabilities=Decimal(150), cash=Decimal(60),
-        receivables=Decimal(240), previous_receivables=Decimal(160), gross_profit=Decimal(400),
-        cost_of_sales=Decimal(600), previous_gross_profit=Decimal(240), previous_cost_of_sales=Decimal(560),
-        operating_cash_flow=Decimal(75),
-    )  # fmt: skip
+    base = {
+        'registration_number': reg, 'status': 'active', 'report_id': 'r' + reg, 'previous_report_id': 'p' + reg,
+        'unit': 1, 'previous_unit': 1, 'turnover': Decimal(1000), 'previous_turnover': Decimal(800),
+        'employees': Decimal(4), 'profit_after_tax': Decimal(50), 'assets': Decimal(500), 'equity': Decimal(200),
+        'current_assets': Decimal(300), 'current_liabilities': Decimal(150), 'cash': Decimal(60),
+        'receivables': Decimal(240), 'previous_receivables': Decimal(160), 'gross_profit': Decimal(400),
+        'cost_of_sales': Decimal(600), 'previous_gross_profit': Decimal(240), 'previous_cost_of_sales': Decimal(560),
+        'operating_cash_flow': Decimal(75),
+    }  # fmt: skip
     base.update(values)
     return base
 
@@ -46,25 +46,25 @@ def test_definitions_use_valid_inputs_and_consistent_scales():
 @pytest.mark.parametrize(
     'change,metric,reason',
     [
-        (dict(current_liabilities=Decimal(0)), 'current_ratio', 'invalid_denominator'),
-        (dict(current_liabilities=None), 'cash_ratio', 'missing_input'),
-        (dict(cash=Decimal(-5)), 'cash_ratio', 'invalid_input'),
-        (dict(assets=Decimal(0)), 'equity_ratio', 'invalid_denominator'),
-        (dict(assets=Decimal(-1)), 'return_on_assets', 'invalid_denominator'),
-        (dict(turnover=Decimal(0)), 'margin', 'invalid_denominator'),
-        (dict(previous_report_id=None), 'receivables_vs_turnover_growth', 'missing_previous'),
-        (dict(previous_receivables=Decimal(0)), 'receivables_vs_turnover_growth', 'base_too_small'),
+        ({'current_liabilities': Decimal(0)}, 'current_ratio', 'invalid_denominator'),
+        ({'current_liabilities': None}, 'cash_ratio', 'missing_input'),
+        ({'cash': Decimal(-5)}, 'cash_ratio', 'invalid_input'),
+        ({'assets': Decimal(0)}, 'equity_ratio', 'invalid_denominator'),
+        ({'assets': Decimal(-1)}, 'return_on_assets', 'invalid_denominator'),
+        ({'turnover': Decimal(0)}, 'margin', 'invalid_denominator'),
+        ({'previous_report_id': None}, 'receivables_vs_turnover_growth', 'missing_previous'),
+        ({'previous_receivables': Decimal(0)}, 'receivables_vs_turnover_growth', 'base_too_small'),
         # 10 x the rounding unit: a THOUSANDS report needs at least 10 000 EUR as a base.
-        (dict(previous_unit=1000), 'receivables_vs_turnover_growth', 'base_too_small'),
-        (dict(receivables=None), 'receivables_vs_turnover_growth', 'missing_input'),
-        (dict(previous_report_id=None), 'gross_margin_change', 'missing_previous'),
-        (dict(gross_profit=None), 'gross_margin_change', 'no_gross_profit'),
-        (dict(previous_cost_of_sales=Decimal(0)), 'gross_margin_change', 'no_cost_of_sales'),
-        (dict(previous_turnover=Decimal(0)), 'gross_margin_change', 'invalid_denominator'),
-        (dict(operating_cash_flow=None), 'cash_conversion', 'no_cash_flow'),
-        (dict(profit_after_tax=Decimal(0)), 'cash_conversion', 'non_positive_profit'),
-        (dict(profit_after_tax=Decimal(-3)), 'cash_conversion', 'non_positive_profit'),
-        (dict(employees=None), 'employees', 'missing_input'),
+        ({'previous_unit': 1000}, 'receivables_vs_turnover_growth', 'base_too_small'),
+        ({'receivables': None}, 'receivables_vs_turnover_growth', 'missing_input'),
+        ({'previous_report_id': None}, 'gross_margin_change', 'missing_previous'),
+        ({'gross_profit': None}, 'gross_margin_change', 'no_gross_profit'),
+        ({'previous_cost_of_sales': Decimal(0)}, 'gross_margin_change', 'no_cost_of_sales'),
+        ({'previous_turnover': Decimal(0)}, 'gross_margin_change', 'invalid_denominator'),
+        ({'operating_cash_flow': None}, 'cash_conversion', 'no_cash_flow'),
+        ({'profit_after_tax': Decimal(0)}, 'cash_conversion', 'non_positive_profit'),
+        ({'profit_after_tax': Decimal(-3)}, 'cash_conversion', 'non_positive_profit'),
+        ({'employees': None}, 'employees', 'missing_input'),
     ],
 )
 def test_missing_or_invalid_inputs_are_unknown_with_a_reason(change, metric, reason):

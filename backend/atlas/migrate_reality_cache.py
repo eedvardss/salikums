@@ -25,7 +25,7 @@ def migrate(path):
             return 0
         write_atomic(path, gzip.compress(upgraded, compresslevel=5, mtime=0))
         return 1
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
         print(f"skip {path.name}: {exc}", file=sys.stderr)
         return -1
 

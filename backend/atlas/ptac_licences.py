@@ -159,7 +159,7 @@ def source_date(value, column):
 def timestamp(value):
     if not value:
         return None
-    parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    parsed = datetime.fromisoformat(value)
     # CKAN's naive resource timestamps are UTC.
     return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
 

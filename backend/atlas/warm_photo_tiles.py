@@ -34,7 +34,7 @@ def main(argv=None):
         for future in as_completed(futures):
             try:
                 future.result()
-            except Exception:
+            except Exception:  # noqa: BLE001 - one failing item must not stop the run
                 failed += 1
             done += 1
             if done % 500 == 0 or done == len(todo):

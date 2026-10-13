@@ -309,13 +309,13 @@ class TileDelivery:
                 return
             try:
                 future.set_result(source.result())
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
                 future.set_exception(error)
 
         def completed(result):
             try:
                 self.cache.put(key, result.result())
-            except Exception:
+            except Exception:  # noqa: BLE001,S110 - the waiting request already holds this failure
                 pass  # The awaited future retains the failure for its callers.
             finally:
                 with self.lock:
@@ -342,14 +342,14 @@ class TileDelivery:
                         self.encoding -= 1
                     raise
                 generated.add_done_callback(encoded)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
                 if not future.done():
                     future.set_exception(error)
 
         future.add_done_callback(completed)
         try:
             _READ_POOL.submit(lookup).add_done_callback(looked_up)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
             future.set_exception(error)
         return future
 

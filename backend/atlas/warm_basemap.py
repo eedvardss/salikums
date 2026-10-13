@@ -42,7 +42,7 @@ def main(argv=None):
             done += 1
             try:
                 future.result()
-            except Exception:
+            except Exception:  # noqa: BLE001 - one failing item must not stop the run
                 failed += 1
             if done % 500 == 0 or done == len(tiles):
                 print(

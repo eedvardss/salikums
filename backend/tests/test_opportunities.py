@@ -66,7 +66,7 @@ def test_source_identity_licence_and_hash_fail_before_opening_database(tmp_path)
     path.write_bytes(source)
     valid = {"id": module.RESOURCE_ID, "license_id": "CC0-1.0", "content_sha256": hashlib.sha256(source).hexdigest(), "observed_at": "2026-09-30T12:00:00+00:00"}
     with patch.object(module.psycopg, "connect") as db:
-        for change in [dict(id="other"), dict(license_id="unknown"), dict(content_sha256="other"), dict(observed_at="2026-09-30T12:00:00")]:
+        for change in [{"id": "other"}, {"license_id": "unknown"}, {"content_sha256": "other"}, {"observed_at": "2026-09-30T12:00:00"}]:
             with pytest.raises(ValueError):
                 module.import_plans(path, {**valid, **change})
         db.assert_not_called()

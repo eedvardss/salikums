@@ -331,7 +331,7 @@ def test_failed_boundary_refresh_preserves_last_complete_atlas(monkeypatch):
     meta=nature.prepare_protected_raster()
     before=(nature._SNAPSHOT_DIR/'protectedAreas-z8-v1.json').read_bytes()
     monkeypatch.setattr(nature,'_download',lambda _:b'{"error":"offline"}')
-    with pytest.raises(Exception):nature.prepare_protected_raster()
+    with pytest.raises(OSError):nature.prepare_protected_raster()
     assert (nature._SNAPSHOT_DIR/'protectedAreas-z8-v1.json').read_bytes()==before
     assert nature._local_raster_tile('protectedAreas',8,meta['minX'],meta['minY'])
 

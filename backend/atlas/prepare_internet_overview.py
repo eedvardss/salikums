@@ -21,7 +21,7 @@ def prepare(kind):
         for index, future in enumerate(as_completed(futures), 1):
             try:
                 future.result()
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
                 failures.append({'tile': futures[future], 'error': str(exc)})
             print(
                 json.dumps({'kind': kind, 'processed': index, 'selected': len(jobs), 'failures': failures}),

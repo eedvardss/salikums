@@ -98,20 +98,20 @@ def load(reg, year, scope='class', sort='turnover', direction='desc', similar=Fa
         company = dict(present(own), rank=None)
         industry = (own['industry'] or '').replace('.', '')
         prefix = industry[:2] if scope == 'division' else industry
-        response = dict(
-            company=company,
-            items=[],
-            total=0,
-            ranked_total=0,
-            year=year,
-            industry=prefix,
-            snapshot_at=snapshot.isoformat(),
-            offset=offset,
-            has_more=False,
-            sort=sort,
-            direction=direction,
-            similar=similar,
-        )
+        response = {
+            'company': company,
+            'items': [],
+            'total': 0,
+            'ranked_total': 0,
+            'year': year,
+            'industry': prefix,
+            'snapshot_at': snapshot.isoformat(),
+            'offset': offset,
+            'has_more': False,
+            'sort': sort,
+            'direction': direction,
+            'similar': similar,
+        }
         response['benchmarks'] = peer_benchmarks([], company)
         if not re.fullmatch(r'\d{2,4}', industry):
             return dict(response, reason='missing_industry')

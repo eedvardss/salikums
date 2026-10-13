@@ -242,7 +242,7 @@ def worker(jobfile):
             'phones': [],
             'decision': 'abstained',
         }
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
         result = {
             **company,
             'status': 'error',

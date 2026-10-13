@@ -545,7 +545,7 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
             try:
                 body = map_photo.fetch_tile(z, int(tile[0]), int(tile[1]))
                 return tile, (np.asarray(Image.open(BytesIO(body)).convert("RGB")) if body else None)
-            except Exception:
+            except Exception:  # noqa: BLE001 - transient failure, retried
                 time.sleep(0.4 * (attempt + 1))
         raise RuntimeError("photo tile unavailable for overview")
 

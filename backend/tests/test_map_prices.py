@@ -12,25 +12,25 @@ def row(**kw):
 def test_excludes_partial_ownership_bundles_missing_area_and_future_sales():
     original=row()
     assert prices.eligible(original,'apartment',TODAY)['price']==2000
-    for changes in [dict(PregShareParts='1',PregNrOfShares=2),dict(FlatCount=2),dict(FlatTotalArea=0),dict(DeaAmount=float('inf')),dict(DeaDate='2027-01-01'),dict(DeaDate='2020-01-01'),dict(ObjType='Cits')]:
+    for changes in [{'PregShareParts': '1','PregNrOfShares': 2},{'FlatCount': 2},{'FlatTotalArea': 0},{'DeaAmount': float('inf')},{'DeaDate': '2027-01-01'},{'DeaDate': '2020-01-01'},{'ObjType': 'Cits'}]:
         assert prices.eligible(original|changes,'apartment',TODAY) is None
 
 def test_whole_house_includes_land_but_divides_by_building_area():
-    sale=dict(DeaId=1,DeaDate='2025-01-01',DeaAmount=150000,ParCount=1,BuiCount=1,BuiUtCode=1110,BuiShareParts=1,BuiNrOfShares=1,ParShareParts=1,ParNrOfShares=1,BuiTotalArea=100,BuiCadNr='1000450058001')
+    sale={'DeaId': 1,'DeaDate': '2025-01-01','DeaAmount': 150000,'ParCount': 1,'BuiCount': 1,'BuiUtCode': 1110,'BuiShareParts': 1,'BuiNrOfShares': 1,'ParShareParts': 1,'ParNrOfShares': 1,'BuiTotalArea': 100,'BuiCadNr': '1000450058001'}
     assert prices.eligible(sale,'house',TODAY)['price']==1500
-    assert prices.eligible(sale|dict(BuiCount=2),'house',TODAY) is None
-    assert prices.eligible(sale|dict(ParCount=2),'house',TODAY) is None
+    assert prices.eligible(sale|{'BuiCount': 2},'house',TODAY) is None
+    assert prices.eligible(sale|{'ParCount': 2},'house',TODAY) is None
 
 def test_deduplicates_sales_and_rejects_conflicts_or_ambiguous_coordinates():
     loc={('1',row()['PregCadNr']):{(24.1,56.95)}}
     assert len(prices.select_sales([row(),row()],loc,'apartment',TODAY))==1
-    assert prices.select_sales([row(),row()|dict(DeaAmount=1)],loc,'apartment',TODAY)==[]
+    assert prices.select_sales([row(),row()|{'DeaAmount': 1}],loc,'apartment',TODAY)==[]
     assert prices.select_sales([row()],{},'apartment',TODAY)==[]
     loc[('1',row()['PregCadNr'])].add((25,57))
     assert prices.select_sales([row()],loc,'apartment',TODAY)==[]
 
 def test_grid_median_sample_floor_and_real_geography():
-    sales=[dict(price=p,date='2025-01-01',coordinates=[24.12,56.95]) for p in [1,2,3,4,10000]]
+    sales=[{'price': p,'date': '2025-01-01','coordinates': [24.12,56.95]} for p in [1,2,3,4,10000]]
     assert prices.collection(sales[:4],1000,{})['features']==[]
     data=prices.collection(sales,1000,{})
     feature=data['features'][0]

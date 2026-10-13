@@ -7,6 +7,7 @@ Pollution is the explicitly historical October 2024 official coordinate export.
 import contextlib
 import csv
 import json
+import logging
 import math
 import threading
 import time
@@ -24,6 +25,8 @@ from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener, write_atomic
 from .map_tiles import WORLD, checked_tile_bounds
 from .map_tiles import intersects as _intersects
+
+_LOG = logging.getLogger(__name__)
 
 router = APIRouter()
 SOURCES = {
@@ -267,8 +270,8 @@ def _schedule_refresh(kind):
     def refresh():
         try:
             _refresh_records(kind)
-        except Exception:
-            pass  # Retain the complete old snapshot on any failure.
+        except Exception:  # noqa: BLE001 - a failed refresh keeps the previous snapshot
+            _LOG.warning("Environment layer %s refresh failed; keeping the previous snapshot", kind, exc_info=True)
         finally:
             with _REFRESH_LOCK:
                 _REFRESHING.discard(kind)

@@ -48,7 +48,7 @@ def fetch(url, maximum):
 def timestamp(value):
     if not value:
         raise ValueError('Missing source publication timestamp')
-    result = datetime.fromisoformat(value.replace('Z', '+00:00'))
+    result = datetime.fromisoformat(value)
     return result.replace(tzinfo=UTC) if result.tzinfo is None else result
 
 

@@ -156,7 +156,7 @@ def _recover_records(kind, directory, params, expected, meta):
             one = {**params, 'objectIds': str(identity)}
             try:
                 raw = fetch(source_url(kind) + '/query', one, retries=1)
-            except Exception:
+            except Exception:  # noqa: BLE001 - a failed query is retried with simplified geometry
                 one['quantizationParameters'] = json.dumps(
                     {
                         'mode': 'view',
@@ -213,7 +213,7 @@ def prepare_source(kind, refresh=False):
             }
             try:
                 data = native_geojson(fetch(source_url(kind) + '/query', params, retries=1))
-            except Exception:
+            except Exception:  # noqa: BLE001 - a failed page is rebuilt from saved records
                 data = _recover_records(kind, directory, params, expected, meta)
             validate_page(data, expected)
             atomic_json(path, data)

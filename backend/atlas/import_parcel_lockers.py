@@ -96,7 +96,7 @@ def run(carriers=tuple(CARRIERS), cache=None, root=ROOT, fetcher=fetch, log=prin
             fresh[carrier] = carrier_snapshot(
                 carrier, raw, download, previous["count"] if previous else None
             )
-        except Exception as error:  # any feed failure keeps the last-good snapshot
+        except Exception as error:  # noqa: BLE001 - any feed failure keeps the last-good snapshot
             failures[carrier] = f"{type(error).__name__}: {error}"[:300]
             statuses[carrier] = {
                 "status": "stale" if previous else "missing",

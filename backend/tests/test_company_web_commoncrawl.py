@@ -99,7 +99,7 @@ def test_archive_throttle_waits_then_retries_without_caching_failure(tmp_path, m
     calls=[]
     class Response:
         status=206
-        headers={'Content-Range':'bytes 0-2/3'}
+        headers={'Content-Range':'bytes 0-2/3'}  # noqa: RUF012 - read-only test stub
         def __enter__(self):return self
         def __exit__(self,*args):pass
         def read(self,n):return b'abc'

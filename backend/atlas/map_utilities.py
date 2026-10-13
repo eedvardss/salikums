@@ -397,7 +397,7 @@ def utilities_for_address(address):
     for name, future in jobs.items():
         try:
             result = future.result(timeout=28)
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - a failed refresh keeps the last good data
             _LOG.warning(
                 "Utility context source %s could not complete (%s): %s", name, type(exc).__name__, exc
             )
@@ -430,7 +430,7 @@ def tariff_points(bbox: str | None = Query(default=None, max_length=150)):
     bounds = parse_bbox(bbox) if bbox else None
     try:
         data = _tariffs()
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(503, "SPRK tarifi pašlaik nav pieejami.", headers=_UNAVAILABLE) from None
     features = []
     for row in data["records"]:
@@ -474,7 +474,7 @@ def tariff_areas(
         boundaries, geometries = map_tariff_areas.load_boundaries()
         data = _tariffs()
         result = map_tariff_areas.area_collection(data, boundaries, geometries, bounds, zoom)
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(
             503, "Tarifu teritoriju dati pašlaik nav pieejami.", headers=_UNAVAILABLE
         ) from None

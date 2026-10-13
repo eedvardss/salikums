@@ -5,6 +5,7 @@ Install the optional map-import dependency (osmium) for this offline importer.
 """
 
 import argparse
+import itertools
 import json
 import math
 import os
@@ -225,7 +226,7 @@ def build(source, target=DB, mode="foot"):
                 if mode == "car":
                     speed = car_speed(tags)
                     direction = car_direction(tags)
-                for a, b in zip(nodes, nodes[1:], strict=False):
+                for a, b in itertools.pairwise(nodes):
                     if a[0] in self.blocked or b[0] in self.blocked:
                         continue
                     length = math.hypot(b[1] - a[1], b[2] - a[2])

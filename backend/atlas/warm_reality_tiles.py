@@ -69,7 +69,7 @@ def main(argv=None):
             for future in as_completed(walk):
                 try:
                     scene, node_id, node = future.result()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
                     failed += 1
                     print(f"metadata failed: {exc}", file=sys.stderr, flush=True)
                     continue
@@ -87,7 +87,7 @@ def main(argv=None):
             for future in as_completed(jobs):
                 try:
                     future.result()
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
                     failed += 1
                     print(f"failed {jobs[future]}: {exc}", file=sys.stderr, flush=True)
                 done += 1

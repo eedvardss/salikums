@@ -125,7 +125,7 @@ def sample(level, row, col):
 
 def render_tile(levels, grid, z, x, y):
     """PNG bytes of one transparent hillshade tile, or None when nothing is drawn."""
-    west, south, east, north = tile_bounds(z, x, y)
+    west, _south, east, north = tile_bounds(z, x, y)
     step = (east - west) / 256
     centres = (np.arange(256) + 0.5) * step
     mx, my = np.meshgrid(west + centres, north - centres)
@@ -161,9 +161,8 @@ def write_tiles(levels, grid, path, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, bou
     db = sqlite3.connect(path)
     db.execute("PRAGMA journal_mode=OFF")
     db.execute("CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID")
-    written = scanned = 0
-    for z, x, y in country_tiles(bounds, minzoom, maxzoom):
-        scanned += 1
+    written = 0
+    for scanned, (z, x, y) in enumerate(country_tiles(bounds, minzoom, maxzoom), 1):
         data = render_tile(levels, grid, z, x, y)
         if data:
             db.execute("INSERT INTO tiles VALUES(?,?,?,?)", (z, x, y, data))

@@ -26,3 +26,8 @@ testpaths = ["tests"]
 
 [tool.setuptools.package-data]
 atlas = ["data/*.csv", "data/*.sld", "data/*.pem"]
+
+[tool.ruff.lint]
+# Malformed source data raises ValueError on purpose: importers and API handlers
+# catch ValueError to report a bad upstream file instead of crashing a run.
+extend-ignore = ["TRY004"]

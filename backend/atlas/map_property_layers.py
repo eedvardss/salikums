@@ -492,7 +492,7 @@ async def new_buildings(
         return await delivery
     except HTTPException:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(
             503, "Kartes dati šobrīd nav pieejami. Mēģiniet vēlreiz.", headers=retry
         ) from None
@@ -557,7 +557,7 @@ def _property_response(kind, bbox, limit, zoom):
         return _save_response(key, result, _OVERVIEW_TTL if overview else _TTL)
     except HTTPException:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(502, "Slāņa dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
     finally:
         if acquired:
@@ -721,7 +721,7 @@ def building_energy(designation: str):
         loaded = _energy_index()
     except HTTPException:
         raise
-    except Exception:
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
         raise HTTPException(502, "Energosertifikātu dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
     records = loaded["buildings"].get(designation, [])
     today = date.today()

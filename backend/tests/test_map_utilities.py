@@ -200,7 +200,7 @@ def test_partial_and_stale_utility_responses_are_not_http_cached(monkeypatch):
     app.include_router(utilities.router)
     client = TestClient(app)
     for state in ["unavailable", "stale"]:
-        monkeypatch.setattr(utilities, "utilities_for_address", lambda _: {"tariffs": [], "debts": [], "sources": [{"status": state}]})
+        monkeypatch.setattr(utilities, "utilities_for_address", lambda _, state=state: {"tariffs": [], "debts": [], "sources": [{"status": state}]})
         response = client.get("/api/v1/map/utilities", params={"address": "Testa iela 1, Rīga"})
         assert response.headers["cache-control"] == "no-store"
     data = utilities.parse_tariffs(_tariff_html())

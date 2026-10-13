@@ -70,7 +70,7 @@ def test_real_benchmarks_use_all_peers_not_only_sorted_loaded_page(reg, year):
             FROM discovery_companies c JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
             JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
             WHERE c.status='active' AND c.registration_number<>:reg AND replace(c.industry,'.','')=:industry'''),
-            dict(reg=reg, year=year, industry=first['industry'])).mappings().all()
+            {'reg': reg, 'year': year, 'industry': first['industry']}).mappings().all()
     population = [competitors.present(row) for row in raw]
     assert len(population) > len(first['items'])
     assert first['benchmarks']['population_count'] == first['total'] == len(population)

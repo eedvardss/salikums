@@ -127,7 +127,7 @@ def _json(path):
         value = response.json()
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text(json.dumps(value))
-    except Exception:
+    except Exception:  # noqa: BLE001 - a failed refresh serves the cached copy
         if hit:
             return hit[1]
         value = json.loads(file.read_text())

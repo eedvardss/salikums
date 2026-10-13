@@ -672,7 +672,7 @@ def profile(kind, reference):
                 result['encumbranceCount'] = data.get('encumbranceCount', 0)
             else:
                 result['facts'] = data
-        except Exception:
+        except Exception:  # noqa: BLE001 - one failed source is reported as unavailable
             result['unavailable'].append(resource)
     if len(result['unavailable']) == 3:
         raise HTTPException(503, 'Kadastra papilddati šobrīd nav pieejami.')

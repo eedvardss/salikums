@@ -208,7 +208,7 @@ def _refresh(kind, z):
     def run():
         try:
             prepare_overview(kind, z)
-        except Exception:
+        except Exception:  # noqa: BLE001 - a failed refresh keeps the last good data
             # Keep the last complete generation; avoid retry storms on failures.
             with _REFRESH_LOCK:
                 _REFRESH_RETRY[key] = time.monotonic() + 300
@@ -348,7 +348,7 @@ def _detail_schedule(key):
     def run():
         try:
             future.set_result(_detail_load(key))
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
             with _DETAIL_LOCK:
                 _DETAIL_RETRY[key] = time.monotonic() + 30
                 if len(_DETAIL_RETRY) > 2048:
@@ -532,7 +532,7 @@ if __name__ == "__main__":
             try:
                 result = prepare_overview(*job)
                 result["seconds"] = round(time.monotonic() - started, 3)
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
                 result = {"kind": job[0], "zoom": job[1], "error": str(error)}
             print(json.dumps(result), flush=True)
             return result

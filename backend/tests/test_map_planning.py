@@ -170,7 +170,7 @@ def test_failed_preparation_keeps_last_complete_generation(monkeypatch):
     path = planning._PREPARED_DIR / 'riskZones' / '4' / 'current.json'
     before = path.read_bytes()
     monkeypatch.setattr(planning, '_download', lambda *a, **kw: b'upstream failed')
-    with pytest.raises(Exception): planning.prepare_overview('riskZones', 4)
+    with pytest.raises(OSError): planning.prepare_overview('riskZones', 4)
     assert path.read_bytes() == before
     x,y,_,_ = planning._grid(4)
     assert planning._prepared_tile('riskZones',4,x,y)

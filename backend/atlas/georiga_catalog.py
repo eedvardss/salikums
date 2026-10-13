@@ -926,7 +926,7 @@ def _noise(year, indicator, label):
         f"rigaNoise{year}{indicator[0].upper()}{indicator[1:]}",
         f"Troksnis {year} · {label}",
         "troksnu-kartesanas-dati",
-        (R("troksnu-kartesanas-dati", f"troksnu_kartesana_{year}_{dict(lden='videjais', day='diena', evening='vakars', night='nakts')[indicator]}.gpkg", required=("db",), part=f"{year}:{indicator}"),),
+        (R("troksnu-kartesanas-dati", f"troksnu_kartesana_{year}_{ {'lden': 'videjais', 'day': 'diena', 'evening': 'vakars', 'night': 'nakts'}[indicator]}.gpkg", required=("db",), part=f"{year}:{indicator}"),),
         noise,
         "polygon",
         (),  # Bands differ between mapping rounds: the legend lists the published ones.

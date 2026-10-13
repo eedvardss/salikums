@@ -447,7 +447,7 @@ def aid_events(rows):
     return [
         event("state_aid", "deminimis", row["id"], [("assigned", row["assigned_on"])],
               detail=_short(" · ".join(filter(None, (row["institution_short"] or row["institution"], row["programme"])))),
-              amount=row["amount"], currency=row["currency"])  # fmt: skip
+              amount=row["amount"], currency=row["currency"])
         for row in rows
     ]
 

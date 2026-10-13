@@ -144,7 +144,7 @@ def _schedule_overview_refresh(kind):
     def refresh():
         try:
             _load_overview_points(kind)
-        except Exception:
+        except Exception:  # noqa: BLE001 - a failed refresh keeps the last good data
             # A failed/incomplete refresh never evicts the previous complete set.
             with _REFRESH_LOCK:
                 _OVERVIEW_RETRY_AFTER[kind] = time.monotonic() + 60
@@ -405,7 +405,7 @@ def _run_detail_load(kind, z, x, y, key, future):
         with _DETAIL_LOCK:
             _DETAIL_RETRY_AFTER.pop(key, None)
         future.set_result(item)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - the failure is handed to the waiting request
         with _DETAIL_LOCK:
             _DETAIL_RETRY_AFTER[key] = time.monotonic() + 60
             while len(_DETAIL_RETRY_AFTER) > 512:
@@ -573,7 +573,7 @@ def _schedule_raster_refresh():
     def refresh():
         try:
             prepare_protected_raster()
-        except Exception:
+        except Exception:  # noqa: BLE001 - a failed refresh keeps the last good data
             _RASTER_RETRY_AFTER[key] = time.monotonic() + 60
         finally:
             with _RASTER_LOCK:

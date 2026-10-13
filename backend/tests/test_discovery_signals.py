@@ -62,9 +62,9 @@ def fixture_query():
     def add_report(key, year, turnover, employees, profit, selected=True, scale='ONES'):
         source_id = f'{key}-{year}' if selected else f'{key}-{year}-ignored'
         index = len(reports)
-        metadata = dict(rounded_to_nearest=scale, source_type='UGP' if selected else 'UKGP',
-                        currency='EUR', year_started_on=f'{year}-01-01', year_ended_on=f'{year}-12-31')
-        income = dict(income_after_income_taxes=profit, net_income='999999')
+        metadata = {'rounded_to_nearest': scale, 'source_type': 'UGP' if selected else 'UKGP',
+                        'currency': 'EUR', 'year_started_on': f'{year}-01-01', 'year_ended_on': f'{year}-12-31'}
+        income = {'income_after_income_taxes': profit, 'net_income': '999999'}
         params.update({f'reg{index}': key, f'y{index}': year, f'id{index}': source_id,
                        f't{index}': turnover, f'e{index}': employees,
                        f'm{index}': json.dumps(metadata), f'i{index}': json.dumps(income)})
@@ -115,9 +115,9 @@ def test_all_signal_combinations_use_exact_periods_selected_filings_and_and_sema
 
 
 @integration
-@pytest.mark.parametrize('flags', [dict(profitable_3y=True), dict(turnover_growing=True),
-                                  dict(employees_growing=True), dict(margin_falling=True),
-                                  dict(profitable_3y=True, turnover_growing=True, employees_growing=True, margin_falling=True)])
+@pytest.mark.parametrize('flags', [{'profitable_3y': True}, {'turnover_growing': True},
+                                  {'employees_growing': True}, {'margin_falling': True},
+                                  {'profitable_3y': True, 'turnover_growing': True, 'employees_growing': True, 'margin_falling': True}])
 def test_snapshot_results_independently_match_source_reports_and_pagination(flags):
     from atlas.domain import financial_view
     first = discovery.discover(year=2025, limit=5, **flags)

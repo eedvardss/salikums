@@ -355,7 +355,7 @@ def _refresh_detail(key):
                 kind, z, x, y = key
                 data = _fetch(kind, tile_bounds(z, x, y))
                 _save(key, data, time.time())
-    except Exception:
+    except Exception:  # noqa: BLE001 - a failed refresh keeps the last good data
         _LOG.warning("Internet detail refresh failed for %s; retaining cached overview", key, exc_info=True)
         with _DETAIL_LOCK:
             _DETAIL_RETRY[key] = time.monotonic() + 60

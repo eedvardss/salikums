@@ -37,21 +37,21 @@ def row(src, **values):
 
 
 def nva(**values):
-    ad = dict(
-        nva_id='464932308', nva_nr='260928-1', nva_title='APRŪPĒTĀJS', nva_salary='784-808',
-        nva_pay_kind='Laika darba alga', nva_load='Viena vesela slodze', nva_schedule='Summētais darba laiks',
-        nva_address='LATVIJA, Juglaskrasti, Ropaži, Ropažu pag., Ropažu nov.', nva_posted='2026-09-28',
-        nva_until='2026-10-11',
-    )  # fmt: skip
+    ad = {
+        'nva_id': '464932308', 'nva_nr': '260928-1', 'nva_title': 'APRŪPĒTĀJS', 'nva_salary': '784-808',
+        'nva_pay_kind': 'Laika darba alga', 'nva_load': 'Viena vesela slodze', 'nva_schedule': 'Summētais darba laiks',
+        'nva_address': 'LATVIJA, Juglaskrasti, Ropaži, Ropažu pag., Ropažu nov.', 'nva_posted': '2026-09-28',
+        'nva_until': '2026-10-11',
+    }  # fmt: skip
     return row(values.pop('src', 1), **{**ad, **values})
 
 
 def cv(**values):
-    ad = dict(
-        cv_title='Business Support Specialist', cv_from='1700.0', cv_to=None, cv_hourly='false', cv_town='Rīga',
-        cv_country='Latvia', cv_times='["Pilna slodze"]', cv_remote='HYBRID', cv_posted='2026-10-09T06:10:46.330+00:00',
-        cv_until='2026-11-09T23:59:59.999+00:00',
-    )  # fmt: skip
+    ad = {
+        'cv_title': 'Business Support Specialist', 'cv_from': '1700.0', 'cv_to': None, 'cv_hourly': 'false', 'cv_town': 'Rīga',
+        'cv_country': 'Latvia', 'cv_times': '["Pilna slodze"]', 'cv_remote': 'HYBRID', 'cv_posted': '2026-10-09T06:10:46.330+00:00',
+        'cv_until': '2026-11-09T23:59:59.999+00:00',
+    }  # fmt: skip
     return row(2, **{**ad, **values})
 
 
@@ -118,8 +118,8 @@ def test_visidarbi_pay_text_year_less_deadline_and_link_host():
 
 
 def test_ss_ad_uses_the_extracted_pay_only_when_the_portal_states_none():
-    ad = dict(ss_title='Pārdevējs', ss_location='Rīga, Vecrīga', ss_days='Maiņās', ss_posted='09.10.2026 12:26',
-              ss_url='https://www.ss.lv/msg/lv/work/are-required/seller/blxdfi.html', ss_reg='Lv40003900011')  # fmt: skip
+    ad = {'ss_title': 'Pārdevējs', 'ss_location': 'Rīga, Vecrīga', 'ss_days': 'Maiņās', 'ss_posted': '09.10.2026 12:26',
+              'ss_url': 'https://www.ss.lv/msg/lv/work/are-required/seller/blxdfi.html', 'ss_reg': 'Lv40003900011'}  # fmt: skip
     record = csp.normalise(row(4, **ad, llm_from='850', llm_to='1350', llm_currency='EUR', llm_hourly='FALSE'), AS_OF)[
         0
     ]
@@ -381,14 +381,14 @@ def test_company_read_side_merges_nva_open_data_with_csp_and_builds_history():
             (4, 'ss.lv', None, '2026-09-20', '2026-10-09', '2026-10-08'),  # open on the portal, deadline passed
             (5, 'cv.lv', None, '2026-10-05', '2026-10-09', '2099-01-01'),
         ):
-            record = dict(
-                id=f'csp:vacancies:{number}', source_key='csp:vacancies', record_number=str(number), portal=portal,
-                portal_ad_id=None, nva_number=nva_number, company_number=reg, link_method=1, title=f'Ads {number}',
-                isco_code=None, salary_from=None, salary_to=None, salary_unit=None, salary_basis=None, workload=None,
-                schedule=None, remote=None, location='Rīga', posted_on=None, valid_until=until and date.fromisoformat(until),
-                url=None, first_seen_on=date.fromisoformat(first), last_seen_on=date.fromisoformat(last),
-                in_latest=last == '2026-10-09',
-            )  # fmt: skip
+            record = {
+                'id': f'csp:vacancies:{number}', 'source_key': 'csp:vacancies', 'record_number': str(number), 'portal': portal,
+                'portal_ad_id': None, 'nva_number': nva_number, 'company_number': reg, 'link_method': 1, 'title': f'Ads {number}',
+                'isco_code': None, 'salary_from': None, 'salary_to': None, 'salary_unit': None, 'salary_basis': None, 'workload': None,
+                'schedule': None, 'remote': None, 'location': 'Rīga', 'posted_on': None, 'valid_until': until and date.fromisoformat(until),
+                'url': None, 'first_seen_on': date.fromisoformat(first), 'last_seen_on': date.fromisoformat(last),
+                'in_latest': last == '2026-10-09',
+            }  # fmt: skip
             records.append(record)
         csp.upsert(raw, records, NOW)
         raw.execute(
@@ -415,7 +415,7 @@ def test_company_read_side_merges_nva_open_data_with_csp_and_builds_history():
         assert result['sources'][1]['attribution'] == 'Centrālā statistikas pārvalde, CC BY 4.0'
         assert result['as_of'] == '2026-10-09'
         months = {point['month']: point['open_vacancies'] for point in result['history']}
-        assert list(months)[0] == '2025-08' and list(months)[-1] == '2026-10'
+        assert next(iter(months)) == '2025-08' and list(months)[-1] == '2026-10'
         assert months['2025-08'] == 1 and months['2025-09'] == 0 and months['2026-09'] == 1  # ad 4 only
         assert months['2026-10'] == 4  # ads 1, 2, 4 and 5 were still visible on 9 October
         assert result['history'][-1]['snapshot_on'] == '2026-10-09'

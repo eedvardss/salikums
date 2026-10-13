@@ -228,7 +228,7 @@ def osm_collections(raw, fetched_at=None):
     updated = data.get("osm3s", {}).get("timestamp_osm_base")
     if not updated:
         raise ValueError("Missing OSM snapshot date")
-    datetime.fromisoformat(updated.replace("Z", "+00:00"))
+    datetime.fromisoformat(updated)
     groups = {"fuelStations": [], "evCharging": []}
     excluded = defaultdict(int)
     seen = set()

@@ -92,7 +92,7 @@ def eligible(row, kind, today):
     length = {'land': 11, 'house': 14, 'apartment': 17}[kind]
     if not ok or not area or not ref.isdigit() or len(ref) != length or not math.isfinite(amount / area):
         return None
-    return dict(id=ident, reference=ref, date=sold.isoformat(), amount=amount, area=area, price=amount / area)
+    return {'id': ident, 'reference': ref, 'date': sold.isoformat(), 'amount': amount, 'area': area, 'price': amount / area}
 
 
 def select_sales(rows, locations, kind, today):
@@ -144,11 +144,11 @@ def collection(sales, size, metadata):
                 },
             }
         )
-    return dict(
-        type='FeatureCollection',
-        features=features,
-        metadata=dict(metadata, cellSizeM=size, minimumSample=MINIMUM),
-    )
+    return {
+        'type': 'FeatureCollection',
+        'features': features,
+        'metadata': dict(metadata, cellSizeM=size, minimumSample=MINIMUM),
+    }
 
 
 def fetch_page(query, limit):
@@ -205,14 +205,14 @@ def build(kind, today=None):
     sales = select_sales(source_rows(kind, today), locations, kind, today)
     if not sales:
         raise ValueError('No verified sales; preserve previous snapshot')
-    metadata = dict(
-        kind=kind,
-        source=source,
-        fromDate=str(_start(today)),
-        toDate=str(today),
-        saleCount=len(sales),
-        generatedAt=datetime.now(UTC).isoformat(),
-    )
+    metadata = {
+        'kind': kind,
+        'source': source,
+        'fromDate': str(_start(today)),
+        'toDate': str(today),
+        'saleCount': len(sales),
+        'generatedAt': datetime.now(UTC).isoformat(),
+    }
     # One file per property type keeps every resolution and its metadata atomic.
     raw = json.dumps(
         {str(size): collection(sales, size, metadata) for size in SIZES},

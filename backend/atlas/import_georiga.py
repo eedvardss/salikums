@@ -510,7 +510,7 @@ def main(argv=None):
         try:
             result = import_layer(kind, args.input_dir, args.output_dir, args.refresh, args.allow_drop)
             print(json.dumps(result, ensure_ascii=False), flush=True)
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
             failures.append(kind)
             print(json.dumps({"kind": kind, "error": str(error)}, ensure_ascii=False), flush=True)
     return 1 if failures else 0

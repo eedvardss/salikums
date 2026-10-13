@@ -313,7 +313,7 @@ class StoredTiles:
         def run():
             try:
                 future.set_result(self.save(key, self.validate(load())))
-            except Exception as error:
+            except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
                 with self._lock:
                     if len(self.retry) > 4096:
                         self.retry.clear()
