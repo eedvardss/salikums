@@ -102,8 +102,10 @@ export function MapSearchBox({
   return (
     <div className="map-search-panel">
       <div className="map-search-box">
+        {/* The command panel carries hover across this row and the tools below. */}
         <MapHoverSurface
           selectionKey={kind}
+          hover={false}
           className="map-search-types"
           aria-label="Meklēšanas veids"
         >

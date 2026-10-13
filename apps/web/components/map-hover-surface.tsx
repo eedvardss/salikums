@@ -4,7 +4,9 @@ import {
   useState,
   useLayoutEffect,
   useEffect,
+  type FocusEvent,
   type HTMLAttributes,
+  type PointerEvent,
 } from "react";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -21,20 +23,32 @@ function boxWithin(item: Element, host: HTMLElement): Box {
   };
 }
 
-/** One moving highlight without rerendering the map when the pointer moves. */
+/**
+ * One moving highlight without rerendering the map when the pointer moves.
+ *
+ * `hover={false}` keeps only the sliding selection, so an enclosing surface can carry
+ * one hover highlight across several rows. `hideOffItems` fades the highlight out over
+ * anything that is neither an item nor the row holding it; it stays where it was, so the
+ * next item it reaches slides in from there.
+ */
 export default function MapHoverSurface({
   children,
   className = "",
   selectionKey,
   itemSelector = "button:not(:disabled), label, a",
+  hover = true,
+  hideOffItems = false,
   ...props
 }: HTMLAttributes<HTMLDivElement> & {
   selectionKey?: string;
   itemSelector?: string;
+  hover?: boolean;
+  hideOffItems?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const active = useRef<Element | null>(null);
   const [highlight, setHighlight] = useState<Box | null>(null);
+  const [shown, setShown] = useState(false);
   const [selection, setSelection] = useState<Box | null>(null);
   const [selectionVisible, setSelectionVisible] = useState(false);
   useLayoutEffect(() => {
@@ -47,7 +61,7 @@ export default function MapHoverSurface({
       );
       setSelectionVisible(!!item && item.offsetWidth > 0);
       // A closed tool must not retain the hover fill that made it look selected.
-      if (!item) setHighlight(null);
+      if (!item) setShown(false);
       if (!item || !item.offsetWidth) return;
       setSelection({
         left: item.offsetLeft,
@@ -85,20 +99,29 @@ export default function MapHoverSurface({
     // Nested controls own their hover; do not carry a wider row into them.
     if (
       target instanceof Element &&
-      target.closest(".map-hover-surface") !== host
+      target.closest("[data-hover-owner]") !== host
     ) {
       clear();
       return;
     }
     const item =
       target instanceof Element ? target.closest(itemSelector) : null;
-    if (!item || !host.contains(item) || item === active.current) return;
+    if (!item || !host.contains(item)) {
+      const row =
+        target === host ||
+        (target instanceof Element &&
+          [...target.children].some((child) => child.matches(itemSelector)));
+      if (hideOffItems && !row) clear();
+      return;
+    }
+    if (item === active.current) return;
     active.current = item;
     setHighlight(boxWithin(item, host));
+    setShown(true);
   }
   function clear() {
     active.current = null;
-    setHighlight(null);
+    setShown(false);
   }
   return (
     <div
@@ -106,14 +129,17 @@ export default function MapHoverSurface({
       ref={root}
       className={`${className} map-hover-surface`}
       data-sliding-selection={selectionKey !== undefined || undefined}
-      onPointerOver={(event) => {
-        if (event.pointerType !== "touch") move(event.target);
-      }}
-      onPointerLeave={clear}
-      onFocus={(event) => move(event.target)}
-      onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) clear();
-      }}
+      data-hover-owner={hover || undefined}
+      {...(hover && {
+        onPointerOver: (event: PointerEvent<HTMLDivElement>) => {
+          if (event.pointerType !== "touch") move(event.target);
+        },
+        onPointerLeave: clear,
+        onFocus: (event: FocusEvent<HTMLDivElement>) => move(event.target),
+        onBlur: (event: FocusEvent<HTMLDivElement>) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) clear();
+        },
+      })}
     >
       {selection && (
         <span
@@ -132,6 +158,7 @@ export default function MapHoverSurface({
           aria-hidden="true"
           className="map-moving-highlight"
           style={{
+            opacity: shown ? 1 : 0,
             width: highlight.width,
             height: highlight.height,
             transform: `translate(${highlight.left}px, ${highlight.top}px)`,

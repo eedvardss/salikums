@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MapPin } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import MapHoverSurface from "./map-hover-surface";
@@ -341,6 +341,19 @@ export default function MapLayerPanel({
   onClear: () => void;
   onShowSources: () => void;
 }) {
+  const [pendingPhoto, setPendingPhoto] = useState<boolean | null>(null);
+  const shownPhoto = pendingPhoto ?? photo;
+  function chooseBase(next: boolean) {
+    setPendingPhoto(next);
+    // Swapping the map style blocks the main thread for a moment; start the pill's
+    // slide first so it is already running on the compositor when that happens.
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => {
+        onPhotoChange(next);
+        setPendingPhoto(null);
+      }),
+    );
+  }
   const search = lower(query);
   const matches = (group: string, riga: boolean) =>
     MAP_LAYER_KINDS.filter(
@@ -411,13 +424,17 @@ export default function MapLayerPanel({
           {error && <p role="alert">{error}</p>}
           <h3>Kartes skats</h3>
           <MapHoverSurface
+            selectionKey={shownPhoto ? "photo" : "streets"}
             className="map-base-options"
             aria-label="Kartes fons"
           >
-            <button aria-pressed={!photo} onClick={() => onPhotoChange(false)}>
+            <button
+              aria-pressed={!shownPhoto}
+              onClick={() => chooseBase(false)}
+            >
               <MapLayerIcon kind="streets" /> Ielu karte
             </button>
-            <button aria-pressed={photo} onClick={() => onPhotoChange(true)}>
+            <button aria-pressed={shownPhoto} onClick={() => chooseBase(true)}>
               <MapLayerIcon kind="photo" /> Foto karte
             </button>
           </MapHoverSurface>

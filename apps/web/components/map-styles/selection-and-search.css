@@ -190,4 +190,20 @@
   .map-base-options button[aria-pressed="true"] .map-layer-icon {
     color: currentColor;
   }
+  /* The white pill slides between the two views and stays above the hover fill. */
+  .map-base-options > button {
+    position: relative;
+    z-index: 1;
+  }
+  .map-base-options > button[aria-pressed="true"] {
+    box-shadow: none;
+  }
+  .map-base-options > .map-selection-highlight {
+    z-index: 0;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+  }
 }

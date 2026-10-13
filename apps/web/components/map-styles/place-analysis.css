@@ -344,7 +344,7 @@
     scrollbar-color: var(--warm-line-strong) transparent;
     scrollbar-gutter: stable;
   }
-  .map-hover-surface {
+  :where(.map-hover-surface) {
     position: relative;
     isolation: isolate;
   }
@@ -359,7 +359,8 @@
     transition:
       transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
       width 160ms,
-      height 160ms;
+      height 160ms,
+      opacity 120ms ease;
   }
   .map-base-options > .map-moving-highlight {
     border-radius: inherit;

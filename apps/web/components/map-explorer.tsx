@@ -738,9 +738,11 @@ export default function MapExplorer() {
             onClick={() => setSearchActive(false)}
           />
         )}
-        <div
+        <MapHoverSurface
           className="map-command-panel"
           data-searching={searchOpen || undefined}
+          itemSelector=".map-search-types > button, .map-tools > button:not(:disabled)"
+          hideOffItems
         >
           <MapSearchBox
             kind={kind}
@@ -755,6 +757,7 @@ export default function MapExplorer() {
           />
           <MapHoverSurface
             selectionKey={`${!!history.camera}:${layersOpen}:${measure.mode}:${sourcesOpen}:${walk.open}`}
+            hover={false}
             className="map-tools map-tools--history"
           >
             <button
@@ -949,7 +952,7 @@ export default function MapExplorer() {
               )}
             </div>
           </div>
-        </div>
+        </MapHoverSurface>
         {!history.camera &&
           (sourcesOpen ||
             (!layersOpen && !chosen && !place && !inspectionShown)) && (
