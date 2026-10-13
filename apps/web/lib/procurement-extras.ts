@@ -131,8 +131,10 @@ export const eur = (value: number | null | undefined) =>
 /** Compact euros for chart labels: 1,3 milj. €, 450 tūkst. €. */
 export function eurShort(value: number | null | undefined) {
   if (value == null) return "—";
-  const number = (n: number) =>
-    new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 }).format(n);
+  const number = (n: number, digits = 1) =>
+    new Intl.NumberFormat("lv-LV", { maximumFractionDigits: digits }).format(n);
+  if (Math.abs(value) >= 1_000_000_000)
+    return `${number(value / 1_000_000_000, 2)} mljrd. €`;
   if (Math.abs(value) >= 1_000_000)
     return `${number(value / 1_000_000)} milj. €`;
   if (Math.abs(value) >= 10_000) return `${number(value / 1_000)} tūkst. €`;

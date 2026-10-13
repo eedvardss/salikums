@@ -11,3 +11,19 @@ test("a contract and its amendments count once, at the latest current value", ()
   ];
   assert.deepEqual(contractFigures(rows), { count: 3, documents: 4, sum: 170, priced: 2 });
 });
+
+test("a document found from both parties is shown once with both", async () => {
+  const { mergeDocumentRows, contractParties } = await import("../lib/procurement.ts");
+  const base = { document_id: "D1", amount: 100, buyer: null, supplier: null };
+  const rows = [
+    { ...base, id: "a", role: "supplier", company: { registration_number: "1", name: "Piegādātājs" } },
+    { ...base, id: "b", role: "buyer", company: { registration_number: "2", name: "Pasūtītājs" } },
+    { ...base, id: "c", role: "buyer", document_id: "D2", company: { registration_number: "2", name: "Pasūtītājs" } },
+  ];
+  const merged = mergeDocumentRows(rows);
+  assert.equal(merged.length, 2);
+  assert.deepEqual(contractParties(merged[0]), {
+    buyer: { registration_number: "2", name: "Pasūtītājs" },
+    supplier: { registration_number: "1", name: "Piegādātājs" },
+  });
+});

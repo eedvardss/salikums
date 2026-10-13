@@ -1,9 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import BrowseHeader from "./browse-header";
-import styles from "./projects.module.css";
+import { SectionHeader } from "./section-ui";
 
 /** "Iepirkumi" title with the open-tender, contract-document and market views. */
 export default function ProcurementHeader({
@@ -16,30 +14,29 @@ export default function ProcurementHeader({
   const company = params.get(view === "tenders" ? "buyer" : "company");
   const valid = company && /^[0-9]{11}$/.test(company) ? company : "";
   return (
-    <BrowseHeader title="Iepirkumi">
-      <nav className={styles.views} aria-label="Iepirkumu skati">
-        <Link
-          href={`/procurement/tenders${valid ? `?buyer=${valid}` : ""}`}
-          aria-current={view === "tenders" ? "page" : undefined}
-          scroll={false}
-        >
-          Atvērtie konkursi
-        </Link>
-        <Link
-          href={`/procurement${valid ? `?company=${valid}` : ""}`}
-          aria-current={view === "contracts" ? "page" : undefined}
-          scroll={false}
-        >
-          Līgumu dokumenti
-        </Link>
-        <Link
-          href="/procurement/market"
-          aria-current={view === "market" ? "page" : undefined}
-          scroll={false}
-        >
-          Tirgus
-        </Link>
-      </nav>
-    </BrowseHeader>
+    <SectionHeader
+      title="Iepirkumi"
+      label="Iepirkumu skati"
+      tabs={[
+        {
+          href: `/procurement/tenders${valid ? `?buyer=${valid}` : ""}`,
+          label: "Atvērtie konkursi",
+          current: view === "tenders",
+        },
+        {
+          href: `/procurement${valid ? `?company=${valid}` : ""}`,
+          label: "Līgumu dokumenti",
+          current: view === "contracts",
+        },
+        {
+          href: "/procurement/market",
+          label: "Tirgus pa jomām",
+          current: view === "market",
+        },
+      ]}
+    >
+      Atvērtie konkursi, noslēgto līgumu dokumenti un tirgus pa CPV jomām no EIS
+      un IUB atvērtajiem datiem.
+    </SectionHeader>
   );
 }

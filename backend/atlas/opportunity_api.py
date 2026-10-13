@@ -60,11 +60,14 @@ def procurement_tenders(
     q: str = Query("", max_length=200),
     cpv: str = Query("", max_length=8),
     buyer: str = Query("", max_length=11),
+    due: str = Query("", max_length=5),
+    day: str = Query("", max_length=10),
+    value: str = Query("", max_length=9),
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10_000),
 ):
     try:
-        return procurement_activity.tenders(q, cpv, buyer, limit, offset)
+        return procurement_activity.tenders(q, cpv, buyer, limit, offset, due=due, day=day, value=value)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

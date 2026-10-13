@@ -192,3 +192,16 @@
     padding: 14px 0 26px;
   }
 }
+
+/* A result list that grows with the page (Iepirkumi, Projekti): no bounded card. */
+:root[data-theme="balts"] .browse-page .scroll-results.scroll-flow,
+.scroll-results.scroll-flow {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  scrollbar-gutter: auto;
+  margin: 0;
+}

@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
-import BrowseHeader from "./browse-header";
 import { useSearchParams } from "next/navigation";
-import styles from "./projects.module.css";
+import { SectionHeader } from "./section-ui";
 
+/** "Projekti" title with the funded-project and planned-procurement views. */
 export default function ProjectsHeader({
   view,
 }: {
@@ -18,25 +17,25 @@ export default function ProjectsHeader({
   if (company && /^[0-9]{11}$/.test(company)) context.set("company", company);
   const query = context.size ? `?${context}` : "";
   const currentQuery = params.size ? `?${params}` : "";
-
   return (
-    <BrowseHeader title="Projekti">
-      <nav className={styles.views} aria-label="Projektu skati">
-        <Link
-          href={`/projects${view === "overview" ? currentQuery : query}`}
-          aria-current={view === "overview" ? "page" : undefined}
-          scroll={false}
-        >
-          Projektu pārskats
-        </Link>
-        <Link
-          href={`/projects/opportunities${view === "business" ? currentQuery : query}`}
-          aria-current={view === "business" ? "page" : undefined}
-          scroll={false}
-        >
-          Uzņēmumiem
-        </Link>
-      </nav>
-    </BrowseHeader>
+    <SectionHeader
+      title="Projekti"
+      label="Projektu skati"
+      tabs={[
+        {
+          href: `/projects${view === "overview" ? currentQuery : query}`,
+          label: "ES fondu projekti",
+          current: view === "overview",
+        },
+        {
+          href: `/projects/opportunities${view === "business" ? currentQuery : query}`,
+          label: "Plānotie iepirkumi",
+          current: view === "business",
+        },
+      ]}
+    >
+      ES fondu un Atveseļošanas fonda projekti un to plānotie iepirkumi no CFLA
+      atvērtajiem datiem.
+    </SectionHeader>
   );
 }

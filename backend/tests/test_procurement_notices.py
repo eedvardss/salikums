@@ -263,7 +263,7 @@ def test_api_validates_filters_before_database_and_publication_gate_applies():
     with patch.object(activity, "tenders", return_value={"items": []}) as search:
         assert client.get("/api/v1/procurement/tenders?limit=0").status_code == 422
         assert client.get("/api/v1/procurement/tenders?cpv=4").status_code == 200
-        search.assert_called_with("", "4", "", 20, 0)
+        search.assert_called_with("", "4", "", 20, 0, due="", day="", value="")
     with patch.object(activity, "tenders", side_effect=ValueError("bad")):
         assert client.get("/api/v1/procurement/tenders?cpv=4").status_code == 422
     with patch.object(activity, "company_activity", return_value={"available": False}) as company:
@@ -299,5 +299,13 @@ def test_live_open_tenders_and_company_activity():
         (item["cpv"] and item["cpv"]["code"].startswith("45")) or any(c["code"].startswith("45") for c in item["cpv_additional"])
         for item in construction["items"]
     )  # fmt: skip
+    assert sum(result["due_counts"].values()) == result["total"]
+    tomorrow = activity.tenders(due="1", limit=5)
+    assert tomorrow["total"] == result["due_counts"]["1"]
+    assert all(item["days_left"] <= 1 for item in tomorrow["items"])
+    first_day = result["days"][0]
+    assert activity.tenders(day=first_day["date"], limit=1)["total"] == first_day["total"]
+    with pytest.raises(ValueError):
+        activity.tenders(due="soon")
     post = activity.company_activity("40003900011")  # Paraugpasts
     assert post["available"] and post["competition"] and post["competition"]["lots"] > 0

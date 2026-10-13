@@ -1,0 +1,420 @@
+/* Iepirkumi and Projekti charts: deadline calendar, year columns, programme split, rankings. */
+
+/* ───── Deadline calendar ───── */
+.deadlines {
+  margin: 26px 0 0;
+}
+.deadlineBars {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 150px;
+}
+.gap {
+  flex: 0.4 1 0;
+}
+.dayColumn {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0 0 34px;
+  border: 0;
+  background: none;
+  color: var(--warm-ink);
+  cursor: pointer;
+}
+.dayColumn i {
+  display: block;
+  height: var(--h);
+  border-radius: 3px 3px 1px 1px;
+  background: var(--warm-line-strong);
+  transition:
+    background 160ms ease,
+    opacity 160ms ease;
+}
+.dayColumn b {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: calc(34px + var(--h) * 116 / 150 + 3px);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  visibility: hidden;
+}
+.dayColumn[data-active] i {
+  background: var(--ink);
+}
+.dayColumn[data-dim] i {
+  opacity: 0.45;
+}
+.dayColumn:hover:not(:disabled) i {
+  background: var(--accent-green);
+  opacity: 1;
+}
+.dayColumn[data-active] b,
+.dayColumn:hover b,
+.dayColumn:focus-visible b {
+  visibility: visible;
+}
+.dayColumn:disabled {
+  cursor: default;
+}
+.axis {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 0;
+  height: 28px;
+  padding-top: 5px;
+  border-top: 1px solid var(--warm-line-strong);
+  color: var(--warm-quiet);
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.dayColumn[aria-pressed="true"] .axis {
+  color: var(--ink);
+  font-weight: 600;
+}
+.deadlines figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 8px;
+  color: var(--warm-quiet);
+  font-size: 12px;
+}
+
+/* ───── Year columns (stacked by programme where given) ───── */
+.yearChart {
+  margin: 0;
+}
+.yearBars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 200px;
+  border-bottom: 1px solid var(--warm-line-strong);
+}
+.yearBar {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column-reverse;
+  height: 100%;
+  min-width: 0;
+}
+.yearBar > i {
+  display: block;
+  flex: none;
+}
+.yearBar > i:last-of-type {
+  border-radius: 3px 3px 0 0;
+}
+.yearBar > b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--h) + 6px);
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: none;
+  pointer-events: none;
+  z-index: 1;
+}
+/* Edge columns anchor their label inward so it never widens the page. */
+.yearBar:nth-child(-n + 2) > b {
+  left: 0;
+  transform: none;
+}
+.yearBar:nth-last-child(-n + 2) > b {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.yearBar:hover > b,
+.yearBar:focus-visible > b {
+  display: block;
+}
+.yearBar:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.yearAxis {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--warm-quiet);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.yearAxis span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  color: var(--warm-secondary);
+  font-size: 12px;
+}
+.legend li::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--k);
+  vertical-align: -1px;
+}
+
+/* ───── Horizontal year rows (few years: market) ───── */
+.yearRows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.yearRows li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 210px;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--warm-line);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.yearRows li > span:first-child {
+  color: var(--warm-secondary);
+}
+.track {
+  display: block;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--warm-wash);
+  overflow: hidden;
+}
+.track i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent-green);
+}
+.yearRows li > span:last-child {
+  text-align: right;
+}
+.yearRows small {
+  color: var(--warm-quiet);
+  font-size: 12px;
+}
+
+/* ───── Programme split ───── */
+.split {
+  display: flex;
+  gap: 3px;
+  margin: 26px 0 0;
+}
+.split > div {
+  min-width: 0;
+}
+.splitBar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  height: 64px;
+  padding: 0 14px;
+  border-radius: 6px;
+  background: var(--k);
+  color: var(--fg);
+  overflow: hidden;
+}
+.splitBar b {
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+.splitBar span {
+  font-size: 12px;
+  opacity: 0.88;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.splitFacts {
+  margin: 10px 0 0;
+  padding: 0 2px;
+  color: var(--warm-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.splitFacts dt {
+  display: inline;
+  color: var(--warm-quiet);
+}
+.splitFacts dd {
+  display: inline;
+  margin: 0;
+  color: var(--warm-ink);
+  font-variant-numeric: tabular-nums;
+}
+.splitFacts div {
+  overflow-wrap: anywhere;
+}
+.fundMix {
+  display: flex;
+  height: 5px;
+  margin: 8px 0 6px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--warm-line);
+}
+.fundMix i {
+  display: block;
+  height: 100%;
+}
+.fundMix i + i {
+  border-left: 2px solid var(--canvas);
+}
+
+/* ───── Two columns and rankings ───── */
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 48px;
+  margin-top: 44px;
+}
+.pairEven {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.block h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.block > p {
+  margin: 3px 0 14px;
+  color: var(--warm-quiet);
+  font-size: 12px;
+}
+.rank {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: rank;
+}
+.rank li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  gap: 2px 10px;
+  padding: 9px 0 10px;
+  border-bottom: 1px solid var(--warm-line);
+  counter-increment: rank;
+  font-size: 13px;
+}
+.rank li::before {
+  content: counter(rank);
+  color: var(--warm-quiet);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rank .name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.rank .name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rank .name small {
+  display: block;
+  color: var(--warm-quiet);
+  font-size: 12px;
+}
+.rank .figure {
+  text-align: right;
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.rank .figure small {
+  display: block;
+  color: var(--warm-quiet);
+  font-size: 12px;
+  font-weight: 400;
+}
+.rank .share {
+  grid-column: 2 / -1;
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  border-radius: 2px;
+  background: var(--warm-wash);
+  overflow: hidden;
+}
+.rank .share i {
+  display: block;
+  height: 100%;
+  background: var(--accent-green);
+}
+
+@media (max-width: 760px) {
+  .deadlineBars {
+    height: 120px;
+  }
+  .axis {
+    visibility: hidden;
+  }
+  .axis[data-monday] {
+    visibility: visible;
+  }
+  .split {
+    flex-direction: column;
+  }
+  .split > div {
+    flex: none !important;
+  }
+  .pair,
+  .pairEven {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 36px;
+  }
+  .yearRows li {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+  .yearRows li > span:last-child {
+    grid-column: 2;
+    text-align: left;
+  }
+  .yearBars {
+    gap: 3px;
+  }
+  .yearAxis {
+    gap: 3px;
+    font-size: 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dayColumn i {
+    transition: none;
+  }
+}

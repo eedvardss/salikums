@@ -14,6 +14,7 @@ export default function ScrollResults({
   onLoadMore,
   resetKey,
   className = "",
+  flow = false,
 }: {
   label: string;
   children: ReactNode;
@@ -24,12 +25,14 @@ export default function ScrollResults({
   onLoadMore: () => void;
   resetKey?: string;
   className?: string;
+  /** Grow with the page and load as the window scrolls, instead of a bounded box. */
+  flow?: boolean;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    root.current?.scrollTo({ top: 0 });
-  }, [resetKey]);
+    if (!flow) root.current?.scrollTo({ top: 0 });
+  }, [resetKey, flow]);
   useEffect(() => {
     if (!hasMore || loading || error || !root.current || !end.current) return;
     let requested = false;
@@ -43,21 +46,23 @@ export default function ScrollResults({
           onLoadMore();
         }
       },
-      {
-        root: root.current,
-        rootMargin: `0px ${horizontalMargin}px 120px ${horizontalMargin}px`,
-      },
+      flow
+        ? { root: null, rootMargin: "0px 0px 600px 0px" }
+        : {
+            root: root.current,
+            rootMargin: `0px ${horizontalMargin}px 120px ${horizontalMargin}px`,
+          },
     );
     observer.observe(end.current);
     return () => observer.disconnect();
-  }, [hasMore, loading, error, onLoadMore]);
+  }, [hasMore, loading, error, onLoadMore, flow]);
   return (
     <div
       ref={root}
-      className={`scroll-results ${className}`}
+      className={`scroll-results${flow ? " scroll-flow" : ""} ${className}`}
       role="region"
       aria-label={label}
-      tabIndex={0}
+      tabIndex={flow ? undefined : 0}
       aria-busy={loading}
     >
       {error && (

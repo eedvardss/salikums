@@ -2,14 +2,22 @@
 
 import Link from "next/link";
 import { useCallback } from "react";
-import { ArrowUpRight, Search } from "lucide-react";
-import { date, number } from "@/lib/format";
+import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
+import { date, number, plural } from "@/lib/format";
+import { dayHeading, groupByDay } from "@/lib/days";
 import type { ProcurementCompany } from "@/lib/procurement";
-import Select from "./select";
-import ScrollResults from "./scroll-results";
-import styles from "./opportunities.module.css";
+import ledger from "./ledger.module.css";
 import ProjectsHeader from "./projects-header";
-import projectStyles from "./projects.module.css";
+import ScrollResults from "./scroll-results";
+import {
+  DayGroup,
+  Facet,
+  RailContext,
+  RailLinks,
+  RailSearch,
+  SectionLayout,
+  sectionStyles as s,
+} from "./section-ui";
 import { usePagedResults } from "./use-paged-results";
 import { useUrlFilters } from "./use-url-filters";
 
@@ -74,10 +82,10 @@ function serialize(values: ReturnType<typeof parse>) {
 }
 function PlanRow({ item }: { item: Plan }) {
   return (
-    <li className={styles.row}>
-      <div className={styles.main}>
-        <strong className={styles.title}>{item.subject}</strong>
-        <div className={styles.metadata}>
+    <li className={`${ledger.row} ${ledger.single}`}>
+      <div className={ledger.what}>
+        <span className={ledger.title}>{item.subject}</span>
+        <div className={ledger.meta}>
           {item.project ? (
             <Link href={`/projects/${item.project.id}`}>
               {item.project.name || item.project_number}
@@ -92,12 +100,20 @@ function PlanRow({ item }: { item: Plan }) {
               {item.project.recipient.name}
             </Link>
           )}
+          {item.procedure && (
+            <span className={ledger.quiet}>{item.procedure}</span>
+          )}
+          {item.date_state === "date_passed" && (
+            <span className={ledger.soon}>Plānotais datums pagājis</span>
+          )}
         </div>
         {item.match_reason && (
-          <p className={styles.match}>{item.match_reason}</p>
+          <div className={ledger.reason}>{item.match_reason}</div>
         )}
-        <details className={styles.details}>
-          <summary>Plāna detaļas</summary>
+        <details className={ledger.details}>
+          <summary>
+            Plāna detaļas <ChevronDown size={12} aria-hidden="true" />
+          </summary>
           <dl>
             <div>
               <dt>Procedūra</dt>
@@ -116,20 +132,12 @@ function PlanRow({ item }: { item: Plan }) {
               <dd>{item.source_row}. datu ieraksts CSV failā</dd>
             </div>
           </dl>
-          <a href={item.source_url} target="_blank" rel="noreferrer">
-            CFLA avots ↗
-          </a>
+          <div className={ledger.actions}>
+            <a href={item.source_url} target="_blank" rel="noreferrer">
+              CFLA avots <ArrowUpRight size={12} aria-hidden="true" />
+            </a>
+          </div>
         </details>
-      </div>
-      <div className={styles.timing}>
-        <strong>
-          {item.planned_on ? date(item.planned_on) : "Nav datuma"}
-        </strong>
-        <span>
-          {item.date_state === "date_passed"
-            ? "Plānotais datums pagājis"
-            : "Plānots izsludināt"}
-        </span>
       </div>
     </li>
   );
@@ -153,144 +161,161 @@ export default function OpportunitiesSearch() {
   const loadMore = useCallback(() => {
     if (!pending) paged.loadMore();
   }, [pending, paged.loadMore]);
-  return (
-    <main id="main" className={`browse-page ${styles.page}`}>
-      <ProjectsHeader view="business" />
-      <div className="browse-controls" role="search">
-        <div className="discovery-search">
-          <Search size={18} />
-          <input
-            aria-label="Iepirkuma tēma, projekts vai saņēmējs"
-            placeholder="Iepirkuma tēma, projekts vai saņēmējs"
-            maxLength={200}
-            value={q}
-            onChange={(event) => edit(event.target.value)}
-          />
-        </div>
-        <Select
-          label="Plānoto iepirkumu periods"
-          value={selection.period}
-          options={periods}
-          onValueChange={(period) => apply({ period })}
-        />
-      </div>
-      <div className={projectStyles.businessContext}>
-        <p>Plānotais izsludināšanas datums nav piedāvājumu termiņš.</p>
-        <div className={projectStyles.resources}>
-          <a
-            href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Finansējuma konkursi CFLA{" "}
-            <ArrowUpRight size={14} aria-hidden="true" />
-          </a>
-          <Link href="/procurement/tenders">Atvērtie konkursi →</Link>
-          <Link
-            href={`/procurement${selection.company ? `?company=${selection.company}` : ""}`}
-          >
-            Līgumu dokumenti →
-          </Link>
-        </div>
-      </div>
+  const today = data?.as_of?.slice(0, 10);
+  const filtered =
+    !!q ||
+    !!selection.company ||
+    !!selection.project ||
+    selection.period !== "upcoming";
+  const rail = (
+    <>
+      <RailSearch
+        label="Iepirkuma tēma, projekts vai saņēmējs"
+        placeholder="Tēma, projekts, saņēmējs"
+        value={q}
+        onChange={edit}
+      />
       {(selection.company || selection.project) && (
-        <div className={styles.context}>
-          {selection.company && (
-            <span>
-              Uzņēmuma{" "}
+        <RailContext
+          title={selection.company ? "Uzņēmuma projekti" : "Viens projekts"}
+          clearLabel="Visi projekti"
+          onClear={() => apply({ company: "", project: "" })}
+        >
+          {selection.company ? (
+            <>
               <Link href={`/company/${selection.company}`}>
                 {selection.company}
               </Link>{" "}
-              projekti; saņēmēja vai partnera loma.
+              ir saņēmējs vai partneris. Tas nenozīmē atbilstību konkursam.
+            </>
+          ) : (
+            <Link href={`/projects/${selection.project}`}>Atvērt projektu</Link>
+          )}
+        </RailContext>
+      )}
+      <Facet
+        title="Plānotais izsludināšanas laiks"
+        value={selection.period}
+        onChange={(period) => apply({ period })}
+        options={periods}
+      />
+      <RailLinks>
+        <Link href="/procurement/tenders">
+          Atvērtie konkursi <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+        <Link
+          href={`/procurement${selection.company ? `?company=${selection.company}` : ""}`}
+        >
+          Līgumu dokumenti <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+        <a
+          href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Finansējuma konkursi CFLA{" "}
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
+      </RailLinks>
+    </>
+  );
+  return (
+    <main id="main" className={`browse-page ${s.shell}`}>
+      <ProjectsHeader view="business" />
+      <SectionLayout rail={rail}>
+        <p className={s.summary} aria-live="polite">
+          {data && !stale ? (
+            <>
+              {number(data.total)}{" "}
+              {plural(data.total, "plānots iepirkums", "plānoti iepirkumi")} ES
+              fondu projektos.{" "}
+              <span>Plānotais datums nav piedāvājumu termiņš.</span>
+            </>
+          ) : (
+            <span>
+              {error ? "Dati šobrīd nav pieejami." : "Ielādē iepirkumu plānu…"}
             </span>
           )}
-          {selection.project && (
-            <Link href={`/projects/${selection.project}`}>
-              Izvēlētais projekts
-            </Link>
-          )}
-          <button
-            type="button"
-            className="quiet-toggle"
-            onClick={() => apply({ company: "", project: "" })}
-          >
-            Visi projekti
-          </button>
-          <span>Šī saite nenozīmē piegādātāja atbilstību konkursam.</span>
-        </div>
-      )}
-      <div className={styles.toolbar}>
-        <p role="status">
+        </p>
+        <p className={s.status} role="status">
           {(stale || pending) && busy
             ? "Meklē plāna ierakstus…"
-            : !stale && data
-              ? `${number(data.total)} plāna ieraksti · ielādēti ${number(data.items.length)}`
-              : ""}
+            : "Kad iepirkums tiek izsludināts, tas parādās atvērtajos konkursos."}
+          {filtered && (
+            <button
+              type="button"
+              onClick={() =>
+                reset({ q: "", period: "upcoming", company: "", project: "" })
+              }
+            >
+              Notīrīt atlasi
+            </button>
+          )}
         </p>
-        {(q ||
-          selection.company ||
-          selection.project ||
-          selection.period !== "upcoming") && (
-          <button
-            className="quiet-toggle"
-            onClick={() =>
-              reset({ q: "", period: "upcoming", company: "", project: "" })
-            }
-          >
-            Notīrīt
-          </button>
-        )}
-      </div>
-      <ScrollResults
-        label="Plānoto iepirkumu rezultāti"
-        initialLoading={!data}
-        resetKey={selectionQuery}
-        hasMore={hasMore}
-        loading={busy}
-        error={error}
-        onLoadMore={loadMore}
-        className={styles.scroll}
-      >
-        <div
-          style={{ visibility: stale || pending ? "hidden" : undefined }}
-          aria-hidden={stale || pending || undefined}
-          inert={stale || pending || undefined}
+        <ScrollResults
+          flow
+          label="Plānoto iepirkumu rezultāti"
+          initialLoading={!data}
+          resetKey={selectionQuery}
+          hasMore={hasMore}
+          loading={busy}
+          error={error}
+          onLoadMore={loadMore}
         >
-          {data &&
-            (data.items.length ? (
-              <ul className={styles.list}>
-                {data.items.map((item) => (
-                  <PlanRow item={item} key={item.id} />
-                ))}
-              </ul>
-            ) : (
-              <p className={styles.empty}>
-                Šajā atlasē plāna ierakstu nav. Izmēģini citu tēmu vai periodu.
+          <div
+            style={{ visibility: stale || pending ? "hidden" : undefined }}
+            aria-hidden={stale || pending || undefined}
+            inert={stale || pending || undefined}
+          >
+            {data &&
+              (data.items.length ? (
+                groupByDay(data.items, (item) => item.planned_on).map(
+                  (group, index) => (
+                    <DayGroup
+                      key={`${group.day}-${index}`}
+                      heading={
+                        group.day
+                          ? dayHeading(group.day, today)
+                          : "Bez plānotā datuma"
+                      }
+                      aside={group.day ? "plānots izsludināt" : null}
+                    >
+                      {group.items.map((item) => (
+                        <PlanRow item={item} key={item.id} />
+                      ))}
+                    </DayGroup>
+                  ),
+                )
+              ) : (
+                <p className={s.empty}>
+                  Šajā atlasē plāna ierakstu nav. Izmēģini citu tēmu vai
+                  periodu.
+                </p>
+              ))}
+            {capped && (
+              <p className={s.empty}>
+                Sašaurini meklējumu, lai apskatītu pārējos ierakstus.
               </p>
-            ))}
-          {capped && (
-            <p className={styles.empty}>
-              Sašaurini meklējumu, lai apskatītu pārējos ierakstus.
+            )}
+          </div>
+        </ScrollResults>
+        <details className={s.sources}>
+          <summary>Par plānu un avotiem</summary>
+          <p>
+            {data?.coverage_note ||
+              "Šeit ir plānotie iepirkumi, nevis pārbaudīti atvērti konkursi. Plānā nav iepirkuma budžeta."}
+          </p>
+          {data && (
+            <p>
+              Vietējā kopija: {date(data.snapshot_at)} · CFLA 2021–2027 ·{" "}
+              {data.license_id}.{" "}
+              <a href={data.source_url} target="_blank" rel="noreferrer">
+                Oficiālais plāns <ArrowUpRight size={13} aria-hidden="true" />
+              </a>
             </p>
           )}
-        </div>
-      </ScrollResults>
-      <details className={styles.sources}>
-        <summary>Par plānu un avotiem</summary>
-        <p>
-          {data?.coverage_note ||
-            "Šeit ir plānotie iepirkumi, nevis pārbaudīti atvērti konkursi. Plānā nav iepirkuma budžeta."}
-        </p>
-        {data && (
-          <p>
-            Vietējā kopija: {date(data.snapshot_at)} · CFLA 2021–2027 ·{" "}
-            {data.license_id}.{" "}
-            <a href={data.source_url} target="_blank" rel="noreferrer">
-              Oficiālais plāns ↗
-            </a>
-          </p>
-        )}
-      </details>
+        </details>
+      </SectionLayout>
     </main>
   );
 }

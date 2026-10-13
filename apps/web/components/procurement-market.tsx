@@ -1,14 +1,20 @@
 "use client";
 
 import Link from "next/link";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { number, plural } from "@/lib/format";
 import { percent } from "@/lib/procurement";
 import { eurShort } from "@/lib/procurement-extras";
-import ProcurementHeader from "./procurement-header";
-import Select from "./select";
+import charts from "./charts.module.css";
 import { useFetched } from "./company-tab-ui";
-import styles from "./data-overview.module.css";
+import ProcurementHeader from "./procurement-header";
+import {
+  Facet,
+  RailLinks,
+  SectionLayout,
+  sectionStyles as s,
+} from "./section-ui";
 
 type Party = {
   registration_number: string | null;
@@ -47,14 +53,24 @@ type Options = {
 const cpvOf = (value: string | null) =>
   value && /^[0-9]{2,5}$/.test(value) ? value : "45";
 
-function Parties({ title, rows }: { title: string; rows: Party[] }) {
+function Ranking({
+  title,
+  note,
+  rows,
+}: {
+  title: string;
+  note: string;
+  rows: Party[];
+}) {
+  const top = Math.max(...rows.map((r) => r.amount), 1);
   return (
-    <section className={styles.parties}>
+    <section className={charts.block}>
       <h2>{title}</h2>
-      <ol>
+      <p>{note}</p>
+      <ol className={charts.rank}>
         {rows.map((row) => (
           <li key={`${row.registration_number}-${row.name}`}>
-            <span className={styles.name}>
+            <span className={charts.name}>
               {row.registration_number && row.linked !== false ? (
                 <Link href={`/company/${row.registration_number}`}>
                   {row.name}
@@ -62,14 +78,17 @@ function Parties({ title, rows }: { title: string; rows: Party[] }) {
               ) : (
                 row.name
               )}
+              <small>
+                {number(row.parts)}{" "}
+                {plural(row.parts, "līguma daļa", "līguma daļas")}
+              </small>
             </span>
-            <span className={styles.figure}>
+            <span className={charts.figure}>
               {eurShort(row.amount)}
               {row.share !== null && <small>{percent(row.share)}</small>}
             </span>
-            <span className={styles.count}>
-              {number(row.parts)}{" "}
-              {plural(row.parts, "līguma daļa", "līguma daļas")}
+            <span className={charts.share} aria-hidden="true">
+              <i style={{ width: `${(row.amount / top) * 100}%` }} />
             </span>
           </li>
         ))}
@@ -94,174 +113,183 @@ export default function ProcurementMarket() {
     "Tirgus pārskatu neizdevās ielādēt.",
   );
   const current = data && data.cpv === cpv ? data : null;
-  const divisions = options.data?.divisions || [];
+  const divisions = [...(options.data?.divisions || [])].sort(
+    (a, b) => b.parts - a.parts,
+  );
   const trail = [2, 3, 4, 5]
     .filter((n) => n < cpv.length)
     .map((n) => cpv.slice(0, n));
   const years = current?.years || [];
   const peak = Math.max(...years.map((y) => y.amount), 1);
   const competition = current?.competition;
+  const lastYear = years.length ? years[years.length - 1].year : null;
+
+  const rail = (
+    <>
+      <Facet
+        title="CPV joma"
+        value={cpv.slice(0, 2)}
+        onChange={open}
+        options={divisions.map((d) => ({
+          value: d.code,
+          label: d.label || `CPV ${d.code}`,
+          title: `CPV ${d.code}${d.label ? ` · ${d.label}` : ""}`,
+          count: d.parts,
+        }))}
+      />
+      <RailLinks>
+        <Link href={`/procurement/tenders?cpv=${cpv.slice(0, 2)}`}>
+          Atvērtie konkursi šajā jomā{" "}
+          <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      </RailLinks>
+    </>
+  );
+
   return (
-    <main id="main" className={`browse-page ${styles.page}`}>
+    <main id="main" className={`browse-page ${s.shell}`}>
       <ProcurementHeader view="market" />
-      <div className={styles.controls}>
-        <Select
-          label="CPV joma"
-          value={cpv.slice(0, 2)}
-          options={divisions.map((d) => ({
-            value: d.code,
-            label: `${d.code} · ${d.label || "CPV " + d.code} · ${number(d.parts)}`,
-            triggerLabel: `${d.code} · ${d.label || "CPV " + d.code}`,
-          }))}
-          onValueChange={open}
-        />
-        {trail.length > 0 && (
-          <nav className={styles.trail} aria-label="CPV līmeņi">
-            {trail.map((code) => (
-              <button key={code} type="button" onClick={() => open(code)}>
-                CPV {code}
-              </button>
-            ))}
-          </nav>
+      <SectionLayout rail={rail}>
+        {error && (
+          <p className={s.status}>
+            {error}
+            <button type="button" onClick={retry}>
+              Mēģināt vēlreiz
+            </button>
+          </p>
         )}
-      </div>
-      {error && (
-        <p className={styles.empty}>
-          {error}{" "}
-          <button type="button" className="quiet-toggle" onClick={retry}>
-            Mēģināt vēlreiz
-          </button>
-        </p>
-      )}
-      {!current && !error && (
-        <p className={styles.empty} role="status">
-          Ielādē tirgus pārskatu…
-        </p>
-      )}
-      {current && (
-        <>
-          <header className={styles.title}>
-            <h2>{current.label || `CPV ${current.cpv}`}</h2>
-            <span>
-              CPV {current.cpv}
-              {current.from_year
-                ? ` · IUB rezultātu paziņojumi kopš ${current.from_year}. gada`
-                : ""}
-            </span>
-          </header>
-          {current.children.length > 0 && (
-            <ul className={styles.children} aria-label="Šaurākas jomas">
-              {current.children.map((child) => (
-                <li key={child.code}>
-                  <button type="button" onClick={() => open(child.code)}>
-                    {child.label || `CPV ${child.code}`}{" "}
-                    <span>{number(child.parts)}</span>
+        {!current && !error && (
+          <p className={s.summary} role="status">
+            <span>Ielādē tirgus pārskatu…</span>
+          </p>
+        )}
+        {current && (
+          <>
+            {trail.length > 0 && (
+              <nav className={s.trail} aria-label="CPV līmeņi">
+                {trail.map((code) => (
+                  <button key={code} type="button" onClick={() => open(code)}>
+                    <ArrowLeft size={13} aria-hidden="true" /> CPV {code}
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!current.available ? (
-            <p className={styles.empty}>
-              Šajā jomā IUB rezultātu paziņojumu nav.
-            </p>
-          ) : (
-            <>
-              <dl className={styles.stats}>
-                <div>
-                  <dt>Līgumcena kopā</dt>
-                  <dd>{eurShort(current.total_amount ?? 0)}</dd>
-                  <small>
-                    {number(current.total_parts ?? 0)}{" "}
-                    {plural(
-                      current.total_parts ?? 0,
-                      "līguma daļa",
-                      "līguma daļas",
-                    )}
-                  </small>
-                </div>
-                {competition?.average_offers !== null &&
-                  competition?.average_offers !== undefined && (
-                    <div>
-                      <dt>Piedāvājumi uz daļu</dt>
-                      <dd>{number(competition.average_offers, 1)}</dd>
-                      <small>vidēji, {number(competition.parts)} daļās</small>
-                    </div>
-                  )}
-                {competition?.single_offer_share !== null &&
-                  competition?.single_offer_share !== undefined && (
-                    <div>
-                      <dt>Viens piedāvājums</dt>
-                      <dd>{percent(competition.single_offer_share)}</dd>
-                      <small>daļu īpatsvars</small>
-                    </div>
-                  )}
-                {current.top5_share !== null &&
-                  current.top5_share !== undefined &&
-                  current.top5_share <= 1 && (
-                    <div>
-                      <dt>5 lielākie piegādātāji</dt>
-                      <dd>{percent(current.top5_share)}</dd>
-                      <small>no līgumcenas</small>
-                    </div>
-                  )}
-                <div>
-                  <dt>Atvērtie konkursi</dt>
-                  <dd>
-                    <Link
-                      href={`/procurement/tenders?cpv=${current.cpv.slice(0, 2)}`}
-                    >
-                      {number(current.open_tenders ?? 0)}
-                    </Link>
-                  </dd>
-                  <small>šobrīd</small>
-                </div>
-              </dl>
-              <ul className={styles.years} aria-label="Līgumcena pa gadiem">
-                {years.map((y) => (
-                  <li key={y.year}>
-                    <span>{y.year}</span>
-                    <span className={styles.bar} aria-hidden="true">
-                      <i
-                        style={{
-                          width: `${Math.max(2, (y.amount / peak) * 100)}%`,
-                        }}
-                      />
-                    </span>
-                    <span className={styles.yearValue}>
-                      {eurShort(y.amount)} · {number(y.parts)}{" "}
-                      {plural(y.parts, "daļa", "daļas")}
-                      {y.frameworks > 0 && (
-                        <small>
-                          {" "}
-                          · {number(y.frameworks)} vispārīgās vienošanās
-                        </small>
-                      )}
-                    </span>
-                  </li>
                 ))}
-              </ul>
-              <div className={styles.columns}>
-                {current.suppliers && current.suppliers.length > 0 && (
-                  <Parties
-                    title="Lielākie piegādātāji"
-                    rows={current.suppliers}
-                  />
+              </nav>
+            )}
+            <h2 className={`${s.summary} ${s.summaryWide}`}>
+              {current.label || `CPV ${current.cpv}`}{" "}
+              <span>· CPV {current.cpv}</span>
+            </h2>
+            {current.available && (
+              <p className={s.status}>
+                {eurShort(current.total_amount ?? 0)} līgumcena{" "}
+                {number(current.total_parts ?? 0)}{" "}
+                {plural(
+                  current.total_parts ?? 0,
+                  "līguma daļā",
+                  "līguma daļās",
+                )}{" "}
+                {current.from_year && lastYear
+                  ? `${current.from_year}.–${lastYear}. gadā`
+                  : ""}
+                {competition?.average_offers != null &&
+                  ` · vidēji ${number(competition.average_offers, 1)} piedāvājumi uz daļu`}
+                {competition?.single_offer_share != null &&
+                  ` · ${percent(competition.single_offer_share)} daļu ar vienu piedāvājumu`}
+                {current.top5_share != null &&
+                  current.top5_share <= 1 &&
+                  ` · 5 lielākie piegādātāji saņēma ${percent(current.top5_share)} līgumcenas`}
+                {" · "}
+                <Link
+                  className={s.link}
+                  href={`/procurement/tenders?cpv=${current.cpv.slice(0, 2)}`}
+                >
+                  {number(current.open_tenders ?? 0)}{" "}
+                  {plural(
+                    current.open_tenders ?? 0,
+                    "atvērts konkurss",
+                    "atvērti konkursi",
+                  )}{" "}
+                  šobrīd
+                </Link>
+              </p>
+            )}
+            {current.children.length > 0 && (
+              <section
+                className={`${s.facet} ${s.columns}`}
+                aria-label="Šaurākas jomas"
+              >
+                <h2>Šaurākas jomas</h2>
+                <ul>
+                  {current.children.map((child) => (
+                    <li key={child.code}>
+                      <button type="button" onClick={() => open(child.code)}>
+                        <span>{child.label || `CPV ${child.code}`}</span>
+                        <span className={s.count}>{number(child.parts)}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            {!current.available ? (
+              <p className={s.empty}>Šajā jomā IUB rezultātu paziņojumu nav.</p>
+            ) : (
+              <>
+                <h2 className={s.sectionTitle}>
+                  Līgumcena pa gadiem
+                  <span>līguma daļu skaits un vispārīgās vienošanās</span>
+                </h2>
+                <ul
+                  className={charts.yearRows}
+                  aria-label="Līgumcena pa gadiem"
+                >
+                  {years.map((y) => (
+                    <li key={y.year}>
+                      <span>{y.year}</span>
+                      <span className={charts.track} aria-hidden="true">
+                        <i
+                          style={{
+                            width: `${Math.max(1, (y.amount / peak) * 100)}%`,
+                          }}
+                        />
+                      </span>
+                      <span>
+                        <b>{eurShort(y.amount)}</b>{" "}
+                        <small>
+                          · {number(y.parts)} {plural(y.parts, "daļa", "daļas")}
+                          {y.frameworks > 0 &&
+                            ` · ${number(y.frameworks)} vien.`}
+                        </small>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <div className={`${charts.pair} ${charts.pairEven}`}>
+                  {current.suppliers && current.suppliers.length > 0 && (
+                    <Ranking
+                      title="Lielākie piegādātāji"
+                      note="Līgumcena un daļa no jomas kopsummas"
+                      rows={current.suppliers}
+                    />
+                  )}
+                  {current.buyers && current.buyers.length > 0 && (
+                    <Ranking
+                      title="Lielākie pasūtītāji"
+                      note="Līgumcena un daļa no jomas kopsummas"
+                      rows={current.buyers}
+                    />
+                  )}
+                </div>
+                {current.note && (
+                  <details className={s.sources}>
+                    <summary>Kā aprēķināts</summary>
+                    <p>{current.note}</p>
+                  </details>
                 )}
-                {current.buyers && current.buyers.length > 0 && (
-                  <Parties title="Lielākie pasūtītāji" rows={current.buyers} />
-                )}
-              </div>
-              {current.note && (
-                <details className={styles.note}>
-                  <summary>Kā aprēķināts</summary>
-                  <p>{current.note}</p>
-                </details>
-              )}
-            </>
-          )}
-        </>
-      )}
+              </>
+            )}
+          </>
+        )}
+      </SectionLayout>
     </main>
   );
 }

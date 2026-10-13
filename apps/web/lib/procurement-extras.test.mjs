@@ -20,6 +20,7 @@ test("missing money is a dash, never a zero", () => {
 });
 
 test("short euros use Latvian units and keep small sums exact", () => {
+  assert.equal(space(eurShort(4_307_400_000)), "4,31 mljrd. €");
   assert.equal(space(eurShort(1_285_714)), "1,3 milj. €");
   assert.equal(space(eurShort(450_000)), "450 tūkst. €");
   assert.equal(space(eurShort(9_500)), "9500 €");
