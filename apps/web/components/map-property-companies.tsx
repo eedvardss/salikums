@@ -214,7 +214,7 @@ export default function MapPropertyCompanies({
         />
         <SourceLine
           name="Uzņēmumu reģistrs"
-          url="https://data.gov.lv/dati/dataset/uznemumu-registrs"
+          url="https://data.gov.lv/dati/dataset/uz"
           licence="CC0"
           dataDate={data.source.companiesObservedAt?.slice(0, 10)}
         />

@@ -115,12 +115,21 @@ The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes 
 
 `/funding` lists imported CFLA projects for the 2014–2020, 2021–2027 and Recovery Fund programmes. Project pages separate awarded EU funding, total costs, published payments and procurement contract records. Company profiles include a lazy-loaded **Finansējums** section and role filters. Existing EIS public-contract sections remain separate. Joins use explicit registration and project numbers. Exact registration-number searches show the matched company's role; involvement as a contractor does not attribute the full project grant to that contractor.
 
-Backfill/refresh from the existing downloaded snapshot, from the project root:
+Backfill/refresh from the downloaded snapshot, from the project root:
 
 ```bash
 backend/.venv/bin/python -m atlas.discovery
-backend/.venv/bin/python -m atlas.funding ../saraksts-lv/csv
+backend/.venv/bin/python -m atlas.funding .runtime/ur-source
 ```
+
+### Base snapshot (`atlas.build_ur_snapshot`)
+
+`python -m atlas.build_ur_snapshot [DIR]` (run from `backend/`, default DIR `.runtime/ur-source`) builds the `ur_data.db` file that `atlas-import` publishes. It lists the datasets of four data.gov.lv publishers (UR, VID, VDAA for EIS, CFLA), picks the files the importer reads by their published names, and stops if a file is missing, published twice or not CC0/CC BY. Download URLs, licences and SHA-256 hashes go to `DIR/sources.json`, which the importer uses for its source list. `--skip-download` rebuilds from the CSVs already in DIR.
+
+Loading keeps the published text. A column is stored as a number only when every value is a plain decimal without a leading zero and its name does not mark an identifier, so registration numbers and codes stay text. Two corrections are applied:
+
+- **Unit flags.** A few annual reports state euros where the figures are in thousands, or the reverse. A report's flag is switched when its turnover sits at least 200 times away from both neighbouring years of the same report type and the other unit brings it within 5 times. A report at either end of its series also needs a same-year report of another type to agree. On the 2026-09-20 files this corrects three reports (40003900001 2025, 40003900017 2018, 40103900004 2018).
+- **Quarterly VID tax totals.** VID publishes only the latest quarter. Earlier quarters are copied from the previous `ur_data.db` in DIR (or `--history-from PATH`), so the history grows with every build. A fresh install starts with one quarter.
 
 The base snapshot importer rebuilds the discovery index before committing. Funding publication is atomic and requires all four files (projects, partners, payments, contracts) for all three programmes. Schema errors, invalid amounts, orphan payment/contract references and unexpected coverage drops retain the previous published tables. Funding is a separate import and must be rerun after a company snapshot refresh to refresh its company joins/names. These commands do not download new source files or configure scheduled updates.
 

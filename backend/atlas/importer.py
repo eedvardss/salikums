@@ -7,7 +7,6 @@ an immutable migration input; PostgreSQL is the only runtime database.
 import argparse
 import csv
 import json
-import re
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -54,7 +53,7 @@ COMPANY_KEYS = {
     "ppi_delegated_entities": "delegatedEntityRegistrationNumber",
 }
 SOURCE_URLS = {
-    "register": "https://data.gov.lv/dati/dataset/uznemumu-registrs",
+    "register": "https://data.gov.lv/dati/dataset/uz",
     "financial_statements": "https://data.gov.lv/dati/dataset/gada-parskati",
     "officers": "https://data.gov.lv/dati/dataset/officers",
     "members": "https://data.gov.lv/dati/dataset/members",
@@ -274,12 +273,11 @@ def copy_source_records(conn, src, tables, known, raw_dir, counts):
 
 
 def register_sources(path, tables, observed):
-    # Read URLs only from public build configuration; never load local config/secrets.
+    # sources.json is written by atlas.build_ur_snapshot next to the downloaded CSVs.
     urls = dict(SOURCE_URLS)
-    public_config = path.parent.parent.parent / "registrs/build/config.php"
-    if public_config.is_file():
-        pattern = r'(https://[^"\s]+/download/([^/"#]+)\.csv)(?:#[^"]*)?"'
-        urls.update({filename: url for url, filename in re.findall(pattern, public_config.read_text())})
+    manifest = path.parent.parent / "sources.json"
+    if manifest.is_file():
+        urls.update({name.removesuffix(".csv"): entry["url"] for name, entry in json.loads(manifest.read_text()).items()})
     sources = []
     for table in [*REQUIRED_TABLES, *COMPANY_KEYS]:
         if table not in tables:
@@ -364,7 +362,7 @@ def main():
     parser.add_argument(
         "--allow-large-drop",
         action="store_true",
-        help="Allow a verified snapshot with a >10% company/report count reduction",
+        help="Allow a verified snapshot with a >10%% company/report count reduction",
     )
     args = parser.parse_args()
     import_snapshot(args.source, args.allow_large_drop)

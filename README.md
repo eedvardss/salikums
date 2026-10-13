@@ -66,10 +66,14 @@ backend/.venv/bin/pip install --no-deps -e './backend[test,mcp]'
 # 3. Frontend
 (cd apps/web && npm ci)
 
-# 4. Import the base company snapshot, then run everything
-backend/.venv/bin/atlas-import <path-to>/ur_data.db
+# 4. Download the company register (about 1.1 GB) and import it, then run everything
+(cd backend && .venv/bin/python -m atlas.build_ur_snapshot)
+backend/.venv/bin/atlas-import .runtime/ur-source/SQLite/ur_data.db
+backend/.venv/bin/python -m atlas.funding .runtime/ur-source
 ./scripts/dev.sh
 ```
+
+Step 4 is the only data you need. `build_ur_snapshot` finds the Uzņēmumu reģistrs, VID, EIS and CFLA files in the data.gov.lv catalogue, checks that each one is CC0 or CC BY, and builds `ur_data.db` in about a minute. Everything else is optional: each map layer and extra source has its own importer (below), and the 3D Rīga tiles fill a local cache as you view them.
 
 | | |
 |---|---|
@@ -108,7 +112,8 @@ Typical refresh commands (run from `backend/`):
 .venv/bin/python -m atlas.import_licences ptac
 .venv/bin/python -m atlas.import_georiga
 .venv/bin/python -m atlas.import_procurement_notices
-.venv/bin/python -m atlas.funding ../saraksts-lv/csv
+.venv/bin/python -m atlas.build_ur_snapshot && .venv/bin/atlas-import ../.runtime/ur-source/SQLite/ur_data.db
+.venv/bin/python -m atlas.funding ../.runtime/ur-source
 ```
 
 [Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md) describe every importer, its checks and its limits.
