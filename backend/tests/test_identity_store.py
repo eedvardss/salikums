@@ -1,14 +1,17 @@
 import os
 import sqlite3
+
 import pytest
-from atlas.identity_store import stage_identity
+
 from atlas.domain import public_record
+from atlas.identity_store import stage_identity
 
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Requires local PostgreSQL')
 def test_private_store_roundtrip_mismatched_snapshot_rollback_and_public_redaction():
     import psycopg
     from psycopg.types.json import Jsonb
+
     from atlas.db import psycopg_url
     src=sqlite3.connect(':memory:')
     src.row_factory=sqlite3.Row
@@ -30,9 +33,8 @@ def test_private_store_roundtrip_mismatched_snapshot_rollback_and_public_redacti
         except RuntimeError:
             pass
         src.execute("UPDATE officers SET name='Changed source' WHERE id=1")
-        with pytest.raises(ValueError,match='do not match'):
-            with conn.transaction():
-                stage_identity(conn,src,'source_records_staging')
+        with pytest.raises(ValueError,match='do not match'), conn.transaction():
+            stage_identity(conn,src,'source_records_staging')
         # Neither a test import nor the rejected stale snapshot replaces real data.
         assert conn.execute('SELECT count(*) FROM atlas_private.person_evidence').fetchone()[0]>600000
         conn.rollback()

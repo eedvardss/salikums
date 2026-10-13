@@ -9,8 +9,8 @@ Third-party aggregators are deliberately not a source.
 import hashlib
 import json
 import math
-from pathlib import Path
 import re
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse

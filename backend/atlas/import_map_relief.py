@@ -11,24 +11,39 @@ a 4.7 GB text grid inside a 7z archive, read through bsdtar without unpacking it
 """
 
 import argparse
-from datetime import UTC, datetime
 import io
 import json
 import math
-from pathlib import Path
 import sqlite3
 import subprocess
 import time
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.request import Request
 
 import numpy as np
 from PIL import Image
 from pyproj import Transformer
 
-from .georiga_relief import block_mean, hillshade, shade_rgba
 from .crawler import USER_AGENT
-from .map_cache import file_sha256, no_redirect_opener, staging_file, stream_download, write_atomic
-from .map_relief import HEIGHTS, MAXZOOM, MINZOOM, NODATA, RENDER_MINZOOM, ROOT, TILES, Grid
+from .georiga_relief import block_mean, hillshade, shade_rgba
+from .map_cache import (
+    file_sha256,
+    no_redirect_opener,
+    staging_file,
+    stream_download,
+    write_atomic,
+)
+from .map_relief import (
+    HEIGHTS,
+    MAXZOOM,
+    MINZOOM,
+    NODATA,
+    RENDER_MINZOOM,
+    ROOT,
+    TILES,
+    Grid,
+)
 from .map_tiles import LATVIA_LNGLAT, country_tiles, tile_bounds
 
 PAGE = "https://www.lgia.gov.lv/lv/atvertie-dati"

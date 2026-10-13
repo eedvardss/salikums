@@ -5,12 +5,12 @@ a 20 m height grid (``dtm-20m.npy``, centimetres). Requests only read those loca
 nothing is fetched or rendered while the map moves. The grid is LKS-92 TM (EPSG:3059).
 """
 
-from dataclasses import dataclass
 import json
+from dataclasses import dataclass
 from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Query, Response
 import numpy as np
+from fastapi import APIRouter, HTTPException, Query, Response
 from pyproj import Transformer
 
 from .map_cache import READ_ONLY

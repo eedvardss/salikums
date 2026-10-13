@@ -1,14 +1,15 @@
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from urllib.parse import parse_qs, urlparse
+from urllib.request import HTTPRedirectHandler
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-from urllib.request import HTTPRedirectHandler
+
 from atlas import map_planning as planning
 
 
@@ -239,7 +240,8 @@ def test_detail_singleflight_native_pixels_and_disk_restart(client, monkeypatch)
 
 
 def test_stale_detail_returns_before_slow_failed_refresh(monkeypatch):
-    import os,threading
+    import os
+    import threading
     z,x,y=riga(16);key=('restrictions',z,x,y)
     path=planning._detail_path(key);path.parent.mkdir(parents=True)
     old=png();path.write_bytes(old)
@@ -284,7 +286,8 @@ def test_detail_outside_latvia_never_fetches(monkeypatch):
 
 
 def test_detail_async_wait_does_not_occupy_executor_and_cancel_sibling(monkeypatch):
-    import asyncio,threading
+    import asyncio
+    import threading
     started=threading.Event();release=threading.Event();calls=[]
     def slow(url):
         calls.append(url);started.set();release.wait(3);return png()

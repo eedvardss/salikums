@@ -1,8 +1,8 @@
 """Shared Web Mercator tile arithmetic and request validation for map modules."""
 
+import math
 from functools import cache
 from io import BytesIO
-import math
 
 from fastapi import HTTPException
 from PIL import Image

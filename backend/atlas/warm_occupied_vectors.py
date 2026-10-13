@@ -5,12 +5,13 @@ renderer, native geometry, source identities or immutable tile generation.
 """
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 from .map_cache import write_json_atomic
-from .map_vector_store import VectorStore, occupied_tiles as occupied_in, run_preparation
+from .map_vector_store import VectorStore, run_preparation
+from .map_vector_store import occupied_tiles as occupied_in
 from .warm_map_vectors import source_store
 
 

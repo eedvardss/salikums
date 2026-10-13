@@ -1,6 +1,8 @@
-from datetime import date
 import json
+from datetime import date
+
 import pytest
+
 from atlas import map_prices as prices
 
 TODAY=date(2026,10,4)

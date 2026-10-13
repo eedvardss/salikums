@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import text
+
 from atlas import services
 from atlas.db import engine
 

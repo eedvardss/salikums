@@ -1,5 +1,6 @@
 from atlas.industry_catalogue import catalogue, industry_options
 
+
 def test_official_catalogue_contains_latvian_names_and_codes():
     rows=catalogue()
     assert len(rows)>900

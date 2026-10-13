@@ -4,10 +4,10 @@ import struct
 from array import array
 from io import BytesIO
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-import pytest
 
 from atlas import map_reality as r
 

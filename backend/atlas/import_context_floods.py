@@ -5,16 +5,22 @@ No raster tracing, coordinate rounding or future-climate scenario substitution.
 """
 
 import argparse
-from datetime import UTC, datetime
 import hashlib
 import json
 import sqlite3
+from datetime import UTC, datetime
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from pyproj import Transformer
 import shapefile
-from shapely import from_wkb, geos_version_string, get_num_coordinates, make_valid, to_wkb
+from pyproj import Transformer
+from shapely import (
+    from_wkb,
+    geos_version_string,
+    get_num_coordinates,
+    make_valid,
+    to_wkb,
+)
 from shapely.geometry import box, mapping, shape
 from shapely.ops import transform
 

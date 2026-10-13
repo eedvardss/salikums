@@ -1,7 +1,9 @@
 import io
-from warcio.warcwriter import WARCWriter
-from warcio.statusandheaders import StatusAndHeaders
+
 import pytest
+from warcio.statusandheaders import StatusAndHeaders
+from warcio.warcwriter import WARCWriter
+
 from atlas import company_web_commoncrawl as cc
 
 

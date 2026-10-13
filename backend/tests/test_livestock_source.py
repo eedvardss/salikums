@@ -1,10 +1,13 @@
-import io,json
-from datetime import datetime,timezone
+import io
+import json
+from datetime import UTC, datetime
+
 import pytest
 from openpyxl import Workbook
-from atlas.livestock_source import HEADERS,parse_workbook,fetch_snapshot
 
-NOW=datetime(2026,9,23,tzinfo=timezone.utc)
+from atlas.livestock_source import HEADERS, fetch_snapshot, parse_workbook
+
+NOW=datetime(2026,9,23,tzinfo=UTC)
 RESOURCE={'id':'source-resource','last_modified':'2025-03-11T10:38:51','url':'https://data.gov.lv/dati/test.xlsx','format':'.xlsx'}
 
 

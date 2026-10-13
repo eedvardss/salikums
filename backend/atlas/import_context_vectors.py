@@ -6,18 +6,19 @@ SQLite remains usable until every selected layer was parsed successfully.
 """
 
 import argparse
-from contextlib import closing
-from datetime import datetime, UTC
 import json
 import re
 import sqlite3
 import struct
-from urllib.request import Request, urlopen
+from contextlib import closing
+from datetime import UTC, datetime
 from urllib.parse import urlparse
+from urllib.request import Request, urlopen
 
 from pyproj import Transformer
-from shapely import from_wkb, force_2d
+from shapely import force_2d, from_wkb
 from shapely.ops import transform
+
 from .crawler import USER_AGENT
 from .map_cache import file_sha256, retry, stream_download
 from .map_vector_context import ROOT, STORE

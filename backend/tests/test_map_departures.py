@@ -1,11 +1,11 @@
-from datetime import datetime
 import io
 import zipfile
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import pytest
 
 from atlas import map_departures as departures
 

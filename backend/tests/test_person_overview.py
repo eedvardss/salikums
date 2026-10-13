@@ -1,9 +1,10 @@
 import os
+
 import pytest
 from fastapi.testclient import TestClient
+
 from atlas.api import app
-from atlas.people import person_reference
-from atlas.people import parse_reference, PersonNotFound
+from atlas.people import PersonNotFound, parse_reference, person_reference
 from atlas.person_service import public_role
 
 client = TestClient(app)
@@ -85,6 +86,7 @@ def test_real_person_overview_evidence_matches_pagination_and_graph_links():
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires imported local PostgreSQL snapshot')
 def test_common_name_does_not_collect_every_namesake_and_candidates_are_separate():
     from sqlalchemy import text
+
     from atlas.db import engine
     with engine().connect() as conn:
         stats = conn.execute(text("""SELECT count(*) AS roles,count(DISTINCT company_number) AS companies,

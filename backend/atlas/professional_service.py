@@ -21,15 +21,15 @@ _PROVENANCE = 'source_url,source_updated_at,acquired_at'
 # Per-profile collections: (columns, order, FROM clause).
 _COLLECTIONS = {
     'credentials': (
-        'id,scope_number,scope,status,issued_on,issuer_name,issuer_registration_number,certificate_status,'
-        f'certificate_issued_on,valid_until,{_PROVENANCE}',
+        ('id,scope_number,scope,status,issued_on,issuer_name,issuer_registration_number,certificate_status,'
+        f'certificate_issued_on,valid_until,{_PROVENANCE}'),
         'scope_number NULLS LAST,id',
         'professional_credentials',
     ),
     'affiliations': (
-        'a.id,a.employer_name,a.employer_country,a.employer_registration_number,a.company_registration_number,'
+        ('a.id,a.employer_name,a.employer_country,a.employer_registration_number,a.company_registration_number,'
         '(c.registration_number IS NOT NULL) AS company_available,a.scope_number,a.scope,a.started_on,a.ended_on,'
-        'a.source_url,a.source_updated_at,a.acquired_at',
+        'a.source_url,a.source_updated_at,a.acquired_at'),
         'a.started_on DESC NULLS LAST,a.id',
         'professional_affiliations a LEFT JOIN companies c ON c.registration_number=a.company_registration_number',
     ),

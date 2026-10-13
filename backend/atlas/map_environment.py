@@ -4,16 +4,17 @@ Riga building polygons are municipal classifications, not national BVKB coverage
 Pollution is the explicitly historical October 2024 official coordinate export.
 """
 
+import contextlib
 import csv
-from dataclasses import asdict, dataclass
-from io import BytesIO, StringIO
 import json
 import math
-from pathlib import Path
 import threading
 import time
-from urllib.request import Request
 import xml.etree.ElementTree as ET
+from dataclasses import asdict, dataclass
+from io import BytesIO, StringIO
+from pathlib import Path
+from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -21,8 +22,8 @@ from PIL import Image, ImageDraw
 
 from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener, write_atomic
-from .map_tiles import WORLD, checked_tile_bounds, intersects as _intersects
-import contextlib
+from .map_tiles import WORLD, checked_tile_bounds
+from .map_tiles import intersects as _intersects
 
 router = APIRouter()
 SOURCES = {

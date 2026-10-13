@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from html import escape
 
 import pytest
@@ -41,7 +41,7 @@ def fixture_html(people=None):
 
 def test_source_identity_certificates_affiliations_and_exact_contract():
     rows = sources.parse_lmb(fixture_html())
-    acquired = datetime(2026, 9, 23, tzinfo=timezone.utc)
+    acquired = datetime(2026, 9, 23, tzinfo=UTC)
     snapshot = sources.normalize_lmb(rows, acquired)
     assert len(snapshot['professional_profiles']) == 1
     profile = snapshot['professional_profiles'][0]
@@ -104,8 +104,8 @@ def test_changed_or_incomplete_markup_fails_closed(change):
 
 def test_repeated_publication_stable_ids_ignore_acquisition_time():
     rows = sources.parse_lmb(fixture_html())
-    first = sources.normalize_lmb(rows, datetime(2026, 9, 23, tzinfo=timezone.utc))
-    second = sources.normalize_lmb(rows, datetime(2026, 9, 24, tzinfo=timezone.utc))
+    first = sources.normalize_lmb(rows, datetime(2026, 9, 23, tzinfo=UTC))
+    second = sources.normalize_lmb(rows, datetime(2026, 9, 24, tzinfo=UTC))
     for table in ('professional_profiles', 'professional_credentials', 'professional_affiliations'):
         key = 'reference' if table == 'professional_profiles' else 'id'
         assert [r[key] for r in first[table]] == [r[key] for r in second[table]]

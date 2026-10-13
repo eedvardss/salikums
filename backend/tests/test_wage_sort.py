@@ -1,4 +1,5 @@
 import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -42,8 +43,9 @@ def test_salary_sort_route_preserves_pagination_and_filters(monkeypatch):
 
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local salary sorting index')
 def test_salary_order_matches_displayed_values_across_pages_and_all_results():
-    from atlas.db import engine
     from sqlalchemy import text
+
+    from atlas.db import engine
     first = discovery.discover(year=2025, sort='wage', limit=25)
     second = discovery.discover(year=2025, sort='wage', limit=25, offset=25)
     rows = first['items'] + second['items']

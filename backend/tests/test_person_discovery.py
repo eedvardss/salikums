@@ -1,12 +1,14 @@
 import os
 import unicodedata
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from atlas import person_discovery as discovery, services
+
+from atlas import person_discovery as discovery
+from atlas import services
 from atlas.api import app
 from atlas.db import engine
 from atlas.models import PersonDirectoryResult
@@ -25,7 +27,7 @@ def test_empty_short_and_invalid_requests_never_connect(monkeypatch):
 
 
 def test_union_response_model_and_mcp_strip_private_fields(monkeypatch):
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     ur = {'reference': 'officers:40103900008:test', 'name': 'Test Person', 'match_method': 'source_record',
           'company_count': 1, 'role_count': 1, 'role_kinds': ['officers'], 'companies': [], 'masked_code': 'PRIVATE'}
     pro = {'reference': 'bis:specialist:test', 'kind': 'construction_specialist', 'source_id': 'test',
@@ -62,7 +64,7 @@ def directory_records(monkeypatch):
                     {'reference': 'officers:40103900008:directory-test-' + row_id,
                      'group': 'officers:40103900008:directory-test-' + group,
                      'name': name, 'kind': kind, 'company': company, 'id': row_id})
-            now = datetime.now(timezone.utc)
+            now = datetime.now(UTC)
             for suffix, name in [('a','Directorytest Ābele'),('b','Directorytest Ābele'),
                                  ('c','Directorytest Ābele Other'),('d','Aaa Directorytest Ābele')]:
                 conn.execute(text("""INSERT INTO professional_profiles

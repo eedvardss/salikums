@@ -1,15 +1,15 @@
 """Persistent raster tiles: stored copies answer at once, refreshes never block. Offline."""
 
 import asyncio
-from io import BytesIO
 import os
 import threading
 import time
+from io import BytesIO
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-import pytest
 
 from atlas import map_cadastre as cad
 from atlas import map_photo as photo

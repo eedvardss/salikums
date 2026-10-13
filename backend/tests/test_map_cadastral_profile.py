@@ -6,6 +6,7 @@ import zipfile
 import zlib
 
 import pytest
+
 from atlas import map_cadastral_profile as profile
 
 N = profile.NS
@@ -70,6 +71,7 @@ def test_stream_packet_checks_region_crc_namespace_and_part_count():
 
 def test_unavailable_valuation_does_not_invent_zero(monkeypatch):
     from contextlib import contextmanager
+
     from atlas import map_vector_cadastre
     @contextmanager
     def connect():

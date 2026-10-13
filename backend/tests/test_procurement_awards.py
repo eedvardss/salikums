@@ -6,11 +6,12 @@ from decimal import Decimal
 from unittest.mock import patch
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
 from atlas import award_activity
 from atlas import procurement_awards as awards
 from atlas.opportunity_api import router
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
 BUYER = "90000012345"
 WINNER = "40003900024"

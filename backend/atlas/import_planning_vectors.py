@@ -5,18 +5,18 @@ The staging database is not served. A failed import leaves its last complete
 published database untouched. Public geometry/classification fields only.
 """
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import UTC, datetime
 import argparse
 import json
 import math
-from pathlib import Path
 import sqlite3
-import time
 import threading
+import time
+import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request
-import xml.etree.ElementTree as ET
 
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.geometry import shape

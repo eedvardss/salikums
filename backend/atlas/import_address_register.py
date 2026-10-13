@@ -17,7 +17,6 @@ from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
-from .crawler import USER_AGENT
 from .address_context import (
     API_URL,
     BUILDING_RESOURCE,
@@ -26,6 +25,7 @@ from .address_context import (
     PREMISES_RESOURCE,
 )
 from .address_register import SCHEMA_VERSION, build_spatial_index, snapshot_path
+from .crawler import USER_AGENT
 
 RESOURCES = {BUILDING_RESOURCE: ('aw_eka.csv', '108'), PREMISES_RESOURCE: ('aw_dziv.csv', '109')}
 FIELDS = ('KODS', 'TIPS_CD', 'STATUSS', 'STD', 'DAT_MOD', 'DAT_BEIG', 'VKUR_CD', 'VKUR_TIPS', 'DD_N', 'DD_E')

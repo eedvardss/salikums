@@ -1,8 +1,8 @@
 """Prepare local overview pyramids before activating a new vector snapshot."""
 
-from concurrent.futures import ProcessPoolExecutor
 import argparse
 import json
+from concurrent.futures import ProcessPoolExecutor
 
 from .map_cache import write_json_atomic
 from .map_tiles import country_tiles

@@ -4,6 +4,7 @@ import unittest
 
 from atlas import competitors as module
 
+
 class SortingTest(unittest.TestCase):
     def test_nulls_last_zero_losses_and_stable_ties(self):
         rows = [dict(registration_number=k, turnover=v) for k,v in [('e',None),('d',0),('c',-10),('b',100),('a',100)]]

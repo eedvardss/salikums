@@ -1,4 +1,12 @@
-from atlas.domain import financial_view,latest_reports,public_record,person_node_id,number,report_type
+from atlas.domain import (
+    financial_view,
+    latest_reports,
+    number,
+    person_node_id,
+    public_record,
+    report_type,
+)
+
 
 def report(id="1",year=2025,created="2026-01-01",type="UGP",scale="ONES",currency="EUR",profit=None):
     return {"metadata":{"id":id,"year":year,"created_at":created,"source_type":type,"rounded_to_nearest":scale,"currency":currency,"employees":7},"income":{"net_turnover":0,"net_income":profit},"balance":{"current_liabilities":0},"cash_flow":{}}

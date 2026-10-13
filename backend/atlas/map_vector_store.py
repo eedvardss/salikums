@@ -1,20 +1,20 @@
 """Shared exact-source geometry store and native vector tiles; isolated from company DB."""
 
 import asyncio
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager, suppress
 import gzip
 import hashlib
 import json
 import math
-from pathlib import Path
 import re
 import sqlite3
 import threading
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, suppress
+from pathlib import Path
 
-from fastapi import HTTPException, Response
 import mapbox_vector_tile
+from fastapi import HTTPException, Response
 from shapely import from_wkb, make_valid, to_wkb
 from shapely.errors import GEOSException
 from shapely.geometry import box

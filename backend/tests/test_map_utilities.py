@@ -1,5 +1,5 @@
 import json
-from datetime import date, datetime, timedelta, UTC
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from fastapi import FastAPI
@@ -210,8 +210,8 @@ def test_partial_and_stale_utility_responses_are_not_http_cached(monkeypatch):
 
 
 def test_concurrent_requests_only_refresh_one_provider_once(isolated_snapshots):
-    from concurrent.futures import ThreadPoolExecutor
     import time
+    from concurrent.futures import ThreadPoolExecutor
     calls = []
     def source():
         calls.append(True)

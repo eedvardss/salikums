@@ -6,18 +6,24 @@ native vector tiles, which already retain their original source coordinates.
 """
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import hashlib
 import json
 import math
-from pathlib import Path
 import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Response
 from shapely import from_wkb
 
 from .map_cache import write_json_atomic
-from .map_vector_store import WORLD, VectorStore, gzip_tile, run_preparation, tile_bounds
+from .map_vector_store import (
+    WORLD,
+    VectorStore,
+    gzip_tile,
+    run_preparation,
+    tile_bounds,
+)
 
 ROOT = Path(__file__).resolve().parents[2] / '.runtime'
 CONFIG = {

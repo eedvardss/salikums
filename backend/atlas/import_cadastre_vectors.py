@@ -5,21 +5,21 @@ Run from repo: backend/.venv/bin/python -m atlas.import_cadastre_vectors --all
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
 import hashlib
-from io import BytesIO
 import json
-from pathlib import Path
 import re
 import sqlite3
 import time
-from urllib.request import urlopen
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlparse
+from urllib.request import urlopen
 from zipfile import ZipFile
 
-from pyproj import CRS, Transformer
 import shapefile
+from pyproj import CRS, Transformer
 from shapely import make_valid, to_wkb
 from shapely.geometry import shape
 from shapely.ops import transform

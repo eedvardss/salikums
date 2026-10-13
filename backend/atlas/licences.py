@@ -241,8 +241,8 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
 # --- Read side -----------------------------------------------------------------
 
 NOTES = [
-    'Licence vai reģistrācija apliecina tikai ierakstu iestādes reģistrā. Tā neraksturo '
-    'uzņēmuma maksātspēju, darbības kvalitāti vai pārkāpumus.',
+    ('Licence vai reģistrācija apliecina tikai ierakstu iestādes reģistrā. Tā neraksturo '
+    'uzņēmuma maksātspēju, darbības kvalitāti vai pārkāpumus.'),
     'Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura, ko publicējusi iestāde.',
 ]
 CURRENT = ('active', 'registered', 'approved')

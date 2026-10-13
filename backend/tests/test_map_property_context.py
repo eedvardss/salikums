@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 from shapely import to_wkb
 from shapely.geometry import Polygon, box
 
-from atlas import map_property_context as context, map_vector_cadastre as store
+from atlas import map_property_context as context
+from atlas import map_vector_cadastre as store
 from atlas.import_cadastre_vectors import SCHEMA
+
 
 @pytest.fixture
 def db(tmp_path, monkeypatch):

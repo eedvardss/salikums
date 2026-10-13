@@ -5,7 +5,7 @@ import pytest
 
 from atlas import address_context as addresses
 from atlas import address_register as store
-from atlas.import_address_register import publish_snapshot, RESOURCES
+from atlas.import_address_register import RESOURCES, publish_snapshot
 
 BUILDING = {'KODS': '101000001', 'TIPS_CD': '108', 'STATUSS': 'EKS',
             'STD': 'Testa iela 1, Rīga', 'DD_N': '56.95', 'DD_E': '24.1',

@@ -2,9 +2,11 @@
 import gzip
 import json
 import sqlite3
+
+import mapbox_vector_tile
 import pytest
 from shapely.geometry import Polygon, mapping
-import mapbox_vector_tile
+
 from atlas import import_planning_vectors as importer
 from atlas import map_vector_planning as planning
 from atlas.map_vector_store import publish_snapshot

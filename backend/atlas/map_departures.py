@@ -8,16 +8,16 @@ read on a request. Times are scheduled times, not realtime predictions.
 """
 
 import csv
-from datetime import UTC, datetime, timedelta
 import io
 import json
-from pathlib import Path
 import re
 import sqlite3
 import struct
 import threading
-from zoneinfo import ZoneInfo
 import zipfile
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, HTTPException
 

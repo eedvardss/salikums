@@ -15,12 +15,12 @@ LABELS = {
     'beneficial_owners': 'Patiesais labuma guvējs',
 }
 NOTES = [
-    'Personu lomas apvienotas pēc avota identifikācijas pierādījumiem; vienāds vārds vien nav pietiekams. '
-    'Katras lomas avota ieraksts saglabāts.',
-    'Katrs līmenis pievieno vēl vienu saistību soli. Saites attiecas uz importēto kopiju, '
-    'nevis pilnīgu vēsturisko īpašumtiesību ķēdi.',
-    'Ārvalstu sabiedrības bez kopīgas reģistra identitātes netiek automātiski apvienotas. '
-    'Kopīpašuma un depozitāriju ieraksti nav atsevišķas personas.',
+    ('Personu lomas apvienotas pēc avota identifikācijas pierādījumiem; vienāds vārds vien nav pietiekams. '
+    'Katras lomas avota ieraksts saglabāts.'),
+    ('Katrs līmenis pievieno vēl vienu saistību soli. Saites attiecas uz importēto kopiju, '
+    'nevis pilnīgu vēsturisko īpašumtiesību ķēdi.'),
+    ('Ārvalstu sabiedrības bez kopīgas reģistra identitātes netiek automātiski apvienotas. '
+    'Kopīpašuma un depozitāriju ieraksti nav atsevišķas personas.'),
 ]
 
 

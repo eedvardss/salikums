@@ -1,13 +1,13 @@
 """Lossless category coverage for forest overview; original detail remains intact."""
 
 import asyncio
-from collections import OrderedDict
 import gzip
 import hashlib
 import json
+from collections import OrderedDict
 
-from fastapi import HTTPException
 import mapbox_vector_tile
+from fastapi import HTTPException
 from shapely import make_valid, union_all
 from shapely.geometry import MultiPolygon, shape
 

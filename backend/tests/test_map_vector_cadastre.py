@@ -2,15 +2,16 @@ import gzip
 import json
 import sqlite3
 
+import mapbox_vector_tile
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import mapbox_vector_tile
-from shapely.geometry import box
 from shapely import to_wkb
-import pytest
+from shapely.geometry import box
 
 from atlas import map_vector_cadastre as tiles
 from atlas.import_cadastre_vectors import SCHEMA
+
 
 @pytest.fixture
 def fixture_db(tmp_path,monkeypatch):
@@ -98,6 +99,7 @@ def test_exact_reference_does_not_match_prefix(fixture_db,client):
 
 def test_import_rejects_unsafe_zip(tmp_path):
     from zipfile import ZipFile
+
     from atlas.import_cadastre_vectors import import_archive
     path=tmp_path/'0001000.zip'
     with ZipFile(path,'w') as archive:
@@ -149,6 +151,7 @@ def test_atomic_replacement_cannot_mix_tile_generations(fixture_db,monkeypatch,t
 
 def test_failed_refresh_preserves_complete_active_snapshot(fixture_db,monkeypatch,tmp_path):
     from io import StringIO
+
     from atlas import import_cadastre_vectors as importer
     monkeypatch.setattr(importer,'DB_PATH',tiles.DB_PATH)
     monkeypatch.setattr(importer,'ROOT',tmp_path/'archives')
@@ -176,7 +179,8 @@ def test_invalid_polygon_clip_repairs_instead_of_losing_tile():
 
 
 def test_prepared_read_bypasses_four_blocked_encoders(fixture_db,monkeypatch):
-    import threading,time
+    import threading
+    import time
     first=tiles.get_tile(fixture_db,16,37168,20018).body
     tiles._DELIVERY.cache.clear()
     original=tiles.encode_tile
@@ -229,6 +233,7 @@ def test_occupied_preparation_persists_every_tile_before_ready(fixture_db,monkey
 
 def test_failed_cadastre_preparation_keeps_previous_marker(fixture_db,monkeypatch):
     from pathlib import Path
+
     from atlas import warm_cadastre_vectors as warmer
     class InlinePool:
         def __init__(self,**kwargs):pass
@@ -248,7 +253,8 @@ def test_failed_cadastre_preparation_keeps_previous_marker(fixture_db,monkeypatc
 
 
 def test_cancelled_cadastre_waiters_do_not_cancel_shared_work(fixture_db,monkeypatch):
-    import asyncio,threading
+    import asyncio
+    import threading
     release=threading.Event();started=threading.Event();calls=0;original=tiles.encode_tile
     def slow(*args,**kwargs):
         nonlocal calls

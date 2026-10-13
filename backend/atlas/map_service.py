@@ -16,9 +16,9 @@ from urllib.request import Request, urlopen
 from fastapi import HTTPException
 from sqlalchemy import text
 
-from .crawler import USER_AGENT
 from . import address_context as addresses
 from . import address_search_index as search_index
+from .crawler import USER_AGENT
 from .db import engine
 from .domain import search_text
 from .publication import require_publication

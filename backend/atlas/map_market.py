@@ -5,20 +5,21 @@ sale IDs, exact geographic radius, current-date bounds. Statistics are suppresse
 for truncated samples. Price-per-m² always uses the area sold in that transaction.
 """
 
-from collections import OrderedDict
-from datetime import date, datetime, UTC
 import math
 import re
 import statistics
 import threading
 import time
+from collections import OrderedDict
+from datetime import UTC, date, datetime
 from typing import Literal
 from urllib.parse import urlencode
 from urllib.request import Request
 
 from fastapi import APIRouter, HTTPException, Query, Response
+
 from .crawler import USER_AGENT
-from .map_property_layers import _fetch_sql, _transaction_scope, _HTTP
+from .map_property_layers import _HTTP, _fetch_sql, _transaction_scope
 
 router = APIRouter(prefix='/api/v1/map', tags=['map'])
 _RESOURCES = {

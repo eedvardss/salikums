@@ -8,12 +8,12 @@ upstream host and validated path shapes are reachable; this is not a proxy.
 OpenFreeMap is open data: https://openfreemap.org/ (OSM, OpenMapTiles).
 """
 
-from pathlib import Path
 import gzip
 import json
 import re
 import threading
 import time
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response

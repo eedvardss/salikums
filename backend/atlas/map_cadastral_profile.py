@@ -5,27 +5,28 @@ prefix guess. HTTP Range + ETag pinning avoids national downloads; only allowlis
 facts are atomically indexed. Fiscal/universal values stay distinct from prices.
 """
 
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
-from datetime import date, datetime, UTC
 import io
 import json
 import math
 import os
-from pathlib import Path
 import re
 import sqlite3
 import struct
 import threading
 import time
-from typing import Literal
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 import uuid
 import xml.etree.ElementTree as ET
 import zipfile
 import zlib
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Literal
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fastapi import APIRouter, HTTPException, Response
+
 from .crawler import USER_AGENT
 
 router = APIRouter(prefix='/api/v1/map/cadastre/profile', tags=['map'])

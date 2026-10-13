@@ -2,8 +2,9 @@ import json
 import sqlite3
 
 from shapely.geometry import Polygon, box
-from atlas.address_register import build_spatial_index
+
 from atlas.address_context import BUILDING_RESOURCE, PREMISES_RESOURCE
+from atlas.address_register import build_spatial_index
 from atlas.map_property_companies import address_codes, employee_summary
 
 
@@ -40,6 +41,7 @@ def test_employee_totals_use_one_year_active_only_and_keep_missing_distinct_from
 def test_invalid_property_identity_is_rejected_before_database_access():
     import pytest
     from fastapi import HTTPException
+
     from atlas.map_property_companies import property_companies
     with pytest.raises(HTTPException) as error:
         property_companies('buildings','123')
@@ -48,8 +50,9 @@ def test_invalid_property_identity_is_rejected_before_database_access():
 
 def test_publication_gate_applies_before_address_lookup(monkeypatch):
     import pytest
-    from atlas.publication import PublicationUnavailable
+
     from atlas.map_property_companies import property_companies
+    from atlas.publication import PublicationUnavailable
     monkeypatch.setenv('ATLAS_PUBLIC_MODE','true')
     monkeypatch.delenv('ATLAS_PUBLIC_LAUNCH_APPROVED',raising=False)
     with pytest.raises(PublicationUnavailable):

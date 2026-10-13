@@ -180,7 +180,7 @@ def archive_page(data, expected_url):
         if len(body) > MAX_RECORD:
             raise ValueError('archive_page_too_large')
         mime = record.http_headers.get_header('Content-Type') or ''
-        charset = re.search(r'charset=([\w-]+)', mime, re.I)
+        charset = re.search(r'charset=([\w-]+)', mime, re.IGNORECASE)
         try:
             html = body.decode(charset.group(1) if charset else 'utf-8', 'replace')
         except LookupError:

@@ -5,8 +5,9 @@ from contextlib import contextmanager
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+
+from atlas import person_search, services
 from atlas.api import app
-from atlas import services, person_search
 from atlas.db import engine
 
 client = TestClient(app)

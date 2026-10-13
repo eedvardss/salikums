@@ -1,10 +1,12 @@
+import asyncio
 import gzip
 import sqlite3
-import asyncio
-import pytest
+
 import mapbox_vector_tile
-from shapely.geometry import Polygon, Point, box
-from atlas.map_vector_store import VectorStore, publish_snapshot, EXTENT
+import pytest
+from shapely.geometry import Point, Polygon, box
+
+from atlas.map_vector_store import EXTENT, VectorStore, publish_snapshot
 
 
 def item(geom,identity='1',kind='area'):
@@ -104,8 +106,9 @@ def test_polygon_area_index_first_plan(tmp_path):
         assert 'SEARCH f USING COVERING INDEX feature_area' in plan[0][3]
 
 def test_native_esri_rings_preserve_holes_and_all_vertices():
-    from atlas.import_nature_vectors import native_geojson
     from shapely.geometry import shape
+
+    from atlas.import_nature_vectors import native_geojson
     exterior=[[24,57],[24,57.02],[24.03,57.02],[24.03,57],[24,57]]
     hole=[[24.01,57.005],[24.02,57.005],[24.02,57.01],[24.01,57.01],[24.01,57.005]]
     native={'features':[{'attributes':{'OBJECTID':1},'geometry':{'rings':[exterior,hole]}}]}
@@ -116,7 +119,7 @@ def test_native_esri_rings_preserve_holes_and_all_vertices():
     assert result['properties']['OBJECTID']==1
 
 def test_occupied_preparation_persists_same_native_detail(tmp_path):
-    from atlas.warm_occupied_vectors import occupied_tiles,_prepare
+    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700010,7700010))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
@@ -131,7 +134,8 @@ def test_occupied_preparation_persists_same_native_detail(tmp_path):
 
 def test_prepared_disk_hit_bypasses_three_busy_encoders(tmp_path):
     from threading import Event
-    from atlas.warm_occupied_vectors import occupied_tiles,_prepare
+
+    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
@@ -157,7 +161,8 @@ def test_prepared_disk_hit_bypasses_three_busy_encoders(tmp_path):
 
 def test_prepared_cache_rejects_old_generation_after_atomic_publish(tmp_path):
     from fastapi import HTTPException
-    from atlas.warm_occupied_vectors import occupied_tiles,_prepare
+
+    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']

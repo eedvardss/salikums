@@ -5,21 +5,23 @@ are retained; each ZIP member is streamed without extracting its padded DBF.
 These are VMD inventory polygons, not a claim of measured present-day tree cover.
 """
 
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
-from datetime import datetime, UTC
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import re
 import sqlite3
-from urllib.request import Request, urlopen
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
+from datetime import UTC, datetime
+from pathlib import Path
+from urllib.request import Request, urlopen
+
 import shapefile
 from pyproj import CRS, Transformer
 from shapely.geometry import shape
 from shapely.ops import transform
+
 from .crawler import USER_AGENT
 from .map_cache import file_sha256, retry, staging_file, stream_download, write_atomic
 from .map_vector_context import FOREST_STORE, ROOT

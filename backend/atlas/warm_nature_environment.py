@@ -5,10 +5,12 @@ Use --refresh to revalidate all sources, preserving old snapshots on failure.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
 import json
 import time
-from . import map_nature as nature, map_environment as environment
+from concurrent.futures import ThreadPoolExecutor
+
+from . import map_environment as environment
+from . import map_nature as nature
 
 
 def prepare(item):

@@ -2,11 +2,11 @@ import gzip
 import json
 import struct
 
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 import mapbox_vector_tile
 import numpy as np
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
 
 from atlas import georiga_3d as g
 from atlas import georiga_relief as relief

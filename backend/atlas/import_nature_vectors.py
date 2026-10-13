@@ -4,10 +4,10 @@ Run: PYTHONPATH=backend backend/.venv/bin/python -m atlas.import_nature_vectors
 Only public layers 4, 5 and 7 are accessed. No scale simplification is requested.
 """
 
+import json
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from functools import partial
-import json
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 

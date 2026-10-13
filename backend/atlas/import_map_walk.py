@@ -5,12 +5,12 @@ Install the optional map-import dependency (osmium) for this offline importer.
 """
 
 import argparse
-from datetime import datetime, UTC
 import json
 import math
 import os
-from pathlib import Path
 import sqlite3
+from datetime import UTC, datetime
+from pathlib import Path
 
 from .map_walk import DB, ROOT, project
 

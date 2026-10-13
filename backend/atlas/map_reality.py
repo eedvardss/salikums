@@ -4,23 +4,23 @@ Only catalogued public services are reachable. No generic URL proxy. Geometry is
 reprojected once; each browser tile contains its texture, avoiding I3S fan-out.
 """
 
-from concurrent.futures import ThreadPoolExecutor
-from functools import lru_cache
 import gzip
 import hashlib
-from io import BytesIO
 import json
 import logging
 import os
-from pathlib import Path
 import re
 import struct
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
+from io import BytesIO
+from pathlib import Path
 from urllib.request import Request
 
-from fastapi import APIRouter, HTTPException, Response
 import numpy as np
+from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 from pyproj import Transformer
 

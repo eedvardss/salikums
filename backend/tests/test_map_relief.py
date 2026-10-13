@@ -1,12 +1,12 @@
-from io import BytesIO
 import json
+from io import BytesIO
 
+import numpy as np
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import numpy as np
 from PIL import Image
 from pyproj import Transformer
-import pytest
 
 from atlas import import_map_relief as relief
 from atlas import map_relief

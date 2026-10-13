@@ -60,13 +60,13 @@ class NetRules(NamedTuple):
 #   EUR 1 800 of monthly income), fixed EUR 510 for 2025 and EUR 550 for 2026
 #   (EUR 570 for 2027) without any income test from 2025.
 # Compiled in the VID/ifinanses table "Nodokļu likmes 2022-2026".
-_PRE_2025 = ((Decimal('20004'), Decimal('0.20')), (Decimal('78100'), Decimal('0.23')), (None, Decimal('0.31')))
-_FROM_2025 = ((Decimal('105300'), Decimal('0.255')), (None, Decimal('0.33')))
+_PRE_2025 = ((Decimal(20004), Decimal('0.20')), (Decimal(78100), Decimal('0.23')), (None, Decimal('0.31')))
+_FROM_2025 = ((Decimal(105300), Decimal('0.255')), (None, Decimal('0.33')))
 NET_RULES = {
-    2023: NetRules(Decimal('0.105'), Decimal('78100'), Decimal('500'), _PRE_2025, True),
-    2024: NetRules(Decimal('0.105'), Decimal('78100'), Decimal('500'), _PRE_2025, True),
-    2025: NetRules(Decimal('0.105'), Decimal('105300'), Decimal('510'), _FROM_2025, False),
-    2026: NetRules(Decimal('0.105'), Decimal('105300'), Decimal('550'), _FROM_2025, False),
+    2023: NetRules(Decimal('0.105'), Decimal(78100), Decimal(500), _PRE_2025, True),
+    2024: NetRules(Decimal('0.105'), Decimal(78100), Decimal(500), _PRE_2025, True),
+    2025: NetRules(Decimal('0.105'), Decimal(105300), Decimal(510), _FROM_2025, False),
+    2026: NetRules(Decimal('0.105'), Decimal(105300), Decimal(550), _FROM_2025, False),
 }
 NET_METHOD = 'monthly_net_from_gross_standard_minimum'
 NET_SOURCE_URL = 'https://www.vid.gov.lv/lv/media/27931/download'

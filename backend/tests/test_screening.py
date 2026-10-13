@@ -202,7 +202,7 @@ def fact(family, **values):
 FACTS = [
     fact('min_wage', start_on=date(2026, 7, 1), end_on=date(2026, 7, 31), event_on=date(2026, 7, 1)),
     fact('min_wage', start_on=date(2026, 3, 1), end_on=date(2026, 3, 31), in_latest=False),
-    fact('decisions', event_on=date(2025, 2, 10), amount=Decimal('285000')),
+    fact('decisions', event_on=date(2025, 2, 10), amount=Decimal(285000)),
     fact('decisions', event_on=date(2026, 7, 16), amount=Decimal('5000.5')),
 ]
 FACT_SOURCE = {

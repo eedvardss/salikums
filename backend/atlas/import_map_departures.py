@@ -6,9 +6,9 @@ Downloaded ZIPs are kept under .runtime/map-departures/sources and reused with
 """
 
 import argparse
-from datetime import datetime, UTC
 import hashlib
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import import_map_civic_transport as civic

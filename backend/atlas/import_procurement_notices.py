@@ -28,8 +28,8 @@ from urllib.parse import urlencode, urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 
-from .crawler import USER_AGENT
 from . import procurement_notices as notices
+from .crawler import USER_AGENT
 from .db import psycopg_url
 
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "procurement-notices"

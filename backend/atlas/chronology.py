@@ -166,22 +166,22 @@ PROCEEDINGS = {
 }
 COMPANY_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
-    "Amatpersonu, dalībnieku, akcionāru, patieso labuma guvēju un pamatkapitāla datnes rāda pašreizējo "
-    "stāvokli. Iepriekšējās lomas un to beigas tajās nav publicētas, tāpēc šeit neparādās.",
-    "Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
-    "iecelšanas vai lēmuma datuma. Ja avotā ir arī spēkā stāšanās vai dokumenta datums, abi norādīti atsevišķi.",
+    ("Amatpersonu, dalībnieku, akcionāru, patieso labuma guvēju un pamatkapitāla datnes rāda pašreizējo "
+    "stāvokli. Iepriekšējās lomas un to beigas tajās nav publicētas, tāpēc šeit neparādās."),
+    ("Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
+    "iecelšanas vai lēmuma datuma. Ja avotā ir arī spēkā stāšanās vai dokumenta datums, abi norādīti atsevišķi."),
     "Gada pārskati nav iekļauti: finanšu datu kopā publicēts tikai ieraksta izveides laiks, nevis iesniegšanas datums.",
     "PVN reģistrācijas notikumi ir no VID PVN maksātāju reģistra.",
-    "VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
-    "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma.",
-    "De minimis atbalsts ir no Finanšu ministrijas reģistra, kas rāda kārtējo un divus iepriekšējos fiskālos gadus; "
-    "datums ir atbalsta piešķiršanas datums.",
+    ("VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
+    "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma."),
+    ("De minimis atbalsts ir no Finanšu ministrijas reģistra, kas rāda kārtējo un divus iepriekšējos fiskālos gadus; "
+    "datums ir atbalsta piešķiršanas datums."),
 )
 PERSON_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
     "UR publicē pašreizējās lomas: beigušās lomas un iepriekšējie uzņēmumi šeit neparādās.",
-    "Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
-    "iecelšanas datuma.",
+    ("Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
+    "iecelšanas datuma."),
 )
 _REG = re.compile(r"\d{11}")
 

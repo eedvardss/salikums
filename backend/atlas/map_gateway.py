@@ -19,8 +19,10 @@ from fastapi.responses import Response
 
 from .crawler import USER_AGENT
 from .map_cache import FlightCache, no_redirect_opener, write_atomic
-from .map_context_tiles import _GATEWAY as ENVIRONMENT_GATEWAY, LAYERS as ENVIRONMENT_LAYERS
-from .map_planning import _ENDPOINT as PLANNING_ENDPOINT, _LAYERS as PLANNING_LAYERS
+from .map_context_tiles import _GATEWAY as ENVIRONMENT_GATEWAY
+from .map_context_tiles import LAYERS as ENVIRONMENT_LAYERS
+from .map_planning import _ENDPOINT as PLANNING_ENDPOINT
+from .map_planning import _LAYERS as PLANNING_LAYERS
 from .map_rural_layers import XML_INFO, esri_features
 
 router = APIRouter(prefix="/api/v1/map/gateway", tags=["map"])

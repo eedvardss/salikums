@@ -111,7 +111,7 @@ def strict_verify(company, page, homepage):
             'corroboration': 'registry_address',
         }
     number = company['registration_number']
-    for match in re.finditer(r'(?<!\d)(?:LV\s*)?' + number + r'(?!\d)', page.text, re.I):
+    for match in re.finditer(r'(?<!\d)(?:LV\s*)?' + number + r'(?!\d)', page.text, re.IGNORECASE):
         before = page.text[max(0, match.start() - 220) : match.start()]
         clean = re.sub(
             r'https?://\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu)\b', '', base.normalized(before)

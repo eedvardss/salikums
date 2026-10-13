@@ -1,15 +1,16 @@
 """Prepare persistent cadastral tiles outside requests, including occupied detail."""
 
-from concurrent.futures import ProcessPoolExecutor
 import argparse
 import json
 import sqlite3
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 from . import map_vector_cadastre as tiles
 from .map_cache import write_json_atomic
 from .map_tiles import country_tiles
-from .map_vector_store import occupied_tiles as occupied_in, run_preparation
+from .map_vector_store import occupied_tiles as occupied_in
+from .map_vector_store import run_preparation
 
 
 def build(item):

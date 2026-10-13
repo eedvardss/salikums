@@ -6,25 +6,26 @@ data.gov.lv CKAN packages for the CityGML building models, and GEO RĪGA's
 published sheet index plus GeoTIFF sheets for the terrain model.
 """
 
-from dataclasses import dataclass
 import hashlib
-from itertools import pairwise
 import json
 import math
-from pathlib import Path
 import re
 import struct
 import time
-from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
 import xml.etree.ElementTree as ET
 import zipfile
+from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
 
 import numpy as np
-from pyproj import Transformer
 import shapely
+from pyproj import Transformer
 from shapely.errors import GEOSException
 from shapely.geometry import MultiPolygon, Polygon
+
 from .crawler import USER_AGENT
 
 ROOT = Path(__file__).resolve().parents[2]

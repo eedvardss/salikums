@@ -3,11 +3,11 @@ import json
 
 import mapbox_vector_tile
 import pytest
-from shapely.geometry import Polygon,box,shape
 from shapely import union_all
+from shapely.geometry import Polygon, box, shape
 
-from atlas.map_forest_overview import ForestOverview,country_tiles,dissolve_tile
-from atlas.map_vector_store import VectorStore,publish_snapshot
+from atlas.map_forest_overview import ForestOverview, country_tiles, dissolve_tile
+from atlas.map_vector_store import VectorStore, publish_snapshot
 
 
 def tile(features):

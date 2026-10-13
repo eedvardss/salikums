@@ -1,14 +1,16 @@
 import os
 import unicodedata
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from atlas.api import app
+
 from atlas import professional_service as service
-from atlas.professional_models import ProfessionalOverview, ProfessionalMatches
+from atlas.api import app
 from atlas.db import engine
+from atlas.professional_models import ProfessionalMatches, ProfessionalOverview
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local imported snapshot')
@@ -26,7 +28,7 @@ def test_short_search_and_bounds(monkeypatch):
 def isolated_professionals(monkeypatch):
     with engine().connect() as conn:
         transaction = conn.begin()
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         try:
             for suffix, name, keys, company in (
                 ('match', 'Testpersona Ābele', ['testpersona ābele', 'ābele testpersona'], '40103900008'),

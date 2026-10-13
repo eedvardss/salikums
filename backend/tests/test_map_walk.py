@@ -3,9 +3,9 @@ import json
 import math
 import sqlite3
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-import pytest
 
 from atlas import import_map_walk as importer
 from atlas import map_walk as walk

@@ -9,11 +9,11 @@ updater will call this (docs/TODO.md).
 """
 
 import argparse
-from datetime import datetime, UTC
-from email.utils import parsedate_to_datetime
 import json
-from pathlib import Path
 import sys
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request
 

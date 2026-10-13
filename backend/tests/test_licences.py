@@ -11,7 +11,13 @@ from fastapi.testclient import TestClient
 from atlas import licences, ptac_licences
 from atlas.api import app
 from atlas.licences import LicenceSnapshotError, publish_register, validate_snapshot
-from atlas.ptac_licences import FEEDS, columns, fetch_snapshot, holder_identifier, parse_feed
+from atlas.ptac_licences import (
+    FEEDS,
+    columns,
+    fetch_snapshot,
+    holder_identifier,
+    parse_feed,
+)
 
 NOW = datetime(2026, 10, 9, 12, tzinfo=UTC)
 client = TestClient(app)

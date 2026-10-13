@@ -11,27 +11,29 @@ and ``ATLAS_MAP_PLANNING_CACHE_FILES`` (2 million), longest-unfetched first.
 """
 
 import asyncio
+import json
+import math
+import os
+import shutil
+import threading
+import time
+import uuid
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from datetime import UTC, datetime
 from io import BytesIO
-import json
-import math
-import os
 from pathlib import Path
-import shutil
-import threading
-import time
 from urllib.parse import urlencode
 from urllib.request import Request
-import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 
 from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
-from .map_tiles import WORLD as _HALF, blank_png, block_bounds, checked_tile_bounds, tile_bounds as _bounds
+from .map_tiles import WORLD as _HALF
+from .map_tiles import blank_png, block_bounds, checked_tile_bounds
+from .map_tiles import tile_bounds as _bounds
 
 router = APIRouter(prefix="/api/v1/map/planning", tags=["map"])
 _ENDPOINT = (

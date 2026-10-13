@@ -1,6 +1,9 @@
 from copy import deepcopy
-from atlas.people import display_name, name_aliases, present_people as _present_people
+
+from atlas.people import display_name, name_aliases
+from atlas.people import present_people as _present_people
 from atlas.person_identity import extract_evidence, resolve_records
+
 
 def present_people(people):
     evidence=[]

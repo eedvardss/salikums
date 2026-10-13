@@ -703,7 +703,9 @@ def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None
     After the first complete pull a run only fetches vacancies first or last seen since the previous run (one day back).
     ``max_requests`` stops cleanly after that many requests (the next run continues).
     """
-    from . import vacancies  # creates the NVA tables beside the CSP ones, so that either import suffices
+    from . import (
+        vacancies,  # creates the NVA tables beside the CSP ones, so that either import suffices
+    )
 
     acquired_at = now or datetime.now(UTC)
     client.initialize()

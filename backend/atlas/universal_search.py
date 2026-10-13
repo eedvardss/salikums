@@ -14,7 +14,11 @@ from .address_search_index import LARGE_PLACES
 from .db import engine
 from .domain import all_like, search_text
 from .industry_catalogue import search_entries
-from .publication import PublicationUnavailable, person_publication_enabled, require_publication
+from .publication import (
+    PublicationUnavailable,
+    person_publication_enabled,
+    require_publication,
+)
 
 KINDS = ("companies", "people", "projects", "procurement", "addresses", "industries")
 Kind = Literal[

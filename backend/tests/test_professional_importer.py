@@ -4,13 +4,14 @@ import io
 import json
 import os
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import psycopg
 import pytest
 from psycopg import sql
-from atlas.db import psycopg_url
+
 from atlas import professional_importer as importer
+from atlas.db import psycopg_url
 
 
 def sample_feeds():
@@ -45,8 +46,8 @@ def sample_feeds():
         result[key] = {'rows': [{field: row.get(field) for field in importer.FIELDS[key]}],
             'source_slug': slug, 'resource_id': resource_id, 'title': key,
             'source_url': f'https://data.gov.lv/dati/dataset/{slug}/resource/{resource_id}/download/current.csv',
-            'source_updated_at': datetime(2026, 9, 23, tzinfo=timezone.utc),
-            'acquired_at': datetime(2026, 9, 23, 12, tzinfo=timezone.utc), 'row_count': 1, 'license': 'CC0-1.0'}
+            'source_updated_at': datetime(2026, 9, 23, tzinfo=UTC),
+            'acquired_at': datetime(2026, 9, 23, 12, tzinfo=UTC), 'row_count': 1, 'license': 'CC0-1.0'}
     return result
 
 
@@ -189,7 +190,7 @@ def test_current_pinned_resource_selected_not_archived_resource():
     feeds = importer.fetch_feeds(fetch)
     assert set(feeds) == set(importer.FEEDS)
     assert not any(url.endswith('old.csv') for url in calls)
-    assert all(feed['source_updated_at'].tzinfo == timezone.utc for feed in feeds.values())
+    assert all(feed['source_updated_at'].tzinfo == UTC for feed in feeds.values())
 
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local PostgreSQL')

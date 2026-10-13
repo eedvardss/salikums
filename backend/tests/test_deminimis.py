@@ -174,18 +174,18 @@ class Recorder:
                      "acquired_at": datetime(2026, 10, 10, tzinfo=UTC), "published_at": datetime(2026, 10, 10, tzinfo=UTC),
                      "row_count": 5, "window_start": date(2023, 1, 1), "latest_assigned_on": date(2026, 10, 10)}]  # fmt: skip
         elif "GROUP BY 1, 2" in sql:
-            rows = [{"institution": ALTUM, "programme": "Aizdevumu garantijas", "records": 2, "amount": Decimal("1200"),
+            rows = [{"institution": ALTUM, "programme": "Aizdevumu garantijas", "records": 2, "amount": Decimal(1200),
                      "first": date(2025, 1, 2), "latest": date(2026, 3, 1)},
-                    {"institution": ALTUM, "programme": None, "records": 1, "amount": Decimal("10"),
+                    {"institution": ALTUM, "programme": None, "records": 1, "amount": Decimal(10),
                      "first": date(2024, 1, 2), "latest": date(2024, 1, 2)},
-                    {"institution": LIAA, "programme": "ESF", "records": 1, "amount": Decimal("5000"),
+                    {"institution": LIAA, "programme": "ESF", "records": 1, "amount": Decimal(5000),
                      "first": date(2026, 1, 1), "latest": date(2026, 1, 1)}]  # fmt: skip
         elif "GROUP BY 1 ORDER BY 1" in sql:
-            rows = [{"year": 2024, "records": 1, "amount": Decimal("10")}, {"year": 2026, "records": 3, "amount": Decimal("6200")}]  # fmt: skip
+            rows = [{"year": 2024, "records": 1, "amount": Decimal(10)}, {"year": 2026, "records": 3, "amount": Decimal(6200)}]  # fmt: skip
         elif "ORDER BY assigned_on DESC" in sql:
             rows = self.items
         elif "GROUP BY 1" in sql:
-            rows = [{"company_number": "40000000001", "records": 4, "amount": Decimal("6210"),
+            rows = [{"company_number": "40000000001", "records": 4, "amount": Decimal(6210),
                      "latest": date(2026, 3, 1), "institutions": [ALTUM, "Cēsu novada pašvaldība"]}]  # fmt: skip
         elif "count(*)" in sql:
             scalar = 4
@@ -204,7 +204,7 @@ class Recorder:
 
 
 ITEM = {"id": "fm:deminimis:a", "assigned_on": date(2026, 3, 1), "listed_until": date(2028, 12, 31),
-        "institution": ALTUM, "programme": "Aizdevumu garantijas", "project": "Garantija", "amount": Decimal("1200"),
+        "institution": ALTUM, "programme": "Aizdevumu garantijas", "project": "Garantija", "amount": Decimal(1200),
         "instrument": "Galvojums/garantija", "regulation_code": "2023/2831", "regulation": "Vispārējā tautsaimniecība"}  # fmt: skip
 
 

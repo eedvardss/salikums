@@ -14,13 +14,13 @@ close-ups first and the prepared national zooms last.
 """
 
 import asyncio
+import math
+import threading
+import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import suppress
 from io import BytesIO
-import math
 from pathlib import Path
-import threading
-import time
 from urllib.parse import urlencode
 from urllib.request import Request
 
@@ -29,14 +29,17 @@ from PIL import Image
 
 from .crawler import USER_AGENT
 from .map_cache import GIB, ByteLRU, DiskBudget, env_number, no_redirect_opener
-from .map_rural_layers import NATIVE_ZOOM, RURAL, STYLES as RURAL_STYLES
+from .map_rural_layers import NATIVE_ZOOM, RURAL
+from .map_rural_layers import STYLES as RURAL_STYLES
 from .map_tiles import (
     LATVIA_LNGLAT,
-    WORLD as HALF,
     blank_png,
     block_bounds,
     checked_tile_bounds,
     country_tiles,
+)
+from .map_tiles import (
+    WORLD as HALF,
 )
 
 router = APIRouter(prefix='/api/v1/map/context', tags=['map'])

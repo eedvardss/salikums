@@ -4,26 +4,27 @@ Run python -m atlas.map_prices to atomically refresh the local snapshot.
 Serving requests only read precomputed summaries, never call the source.
 """
 
-from collections import defaultdict
-from datetime import date, datetime, UTC
-from functools import lru_cache
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import sqlite3
 import statistics
 import time
-from urllib.error import URLError
 import uuid
+from collections import defaultdict
+from datetime import UTC, date, datetime
+from functools import lru_cache
+from pathlib import Path
+from urllib.error import URLError
 
 from fastapi import APIRouter, HTTPException
-from fastapi.responses import Response, FileResponse
+from fastapi.responses import FileResponse, Response
 from pyproj import Transformer
-from .map_market import _RESOURCES, _positive, _whole, _start, _source
-from .map_property_layers import _fetch_sql
+
+from .map_market import _RESOURCES, _positive, _source, _start, _whole
 from .map_property_index import ROOT as POINT_ROOT
+from .map_property_layers import _fetch_sql
 
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-prices'
 SIZES = (1000, 5000, 20000)

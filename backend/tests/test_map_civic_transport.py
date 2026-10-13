@@ -8,8 +8,8 @@ import pytest
 from pyproj import Transformer
 from shapely.geometry import LineString, Point, Polygon
 
-from atlas import map_civic_transport as civic
 from atlas import import_map_civic_transport as importer
+from atlas import map_civic_transport as civic
 
 
 def gpkg(tmp_path, geometry_type, rows, srid=3059):

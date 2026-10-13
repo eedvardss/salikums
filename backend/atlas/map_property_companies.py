@@ -4,17 +4,18 @@ No nearest-address matching. Premises inherit only their explicit VZD parent cod
 This spatial address association is not ownership or evidence of on-site work.
 """
 
-from datetime import date
 import json
 import math
 import re
+from datetime import date
 
 from fastapi import HTTPException
 from shapely.geometry import Point
 from shapely.ops import transform
 from sqlalchemy import text
 
-from . import address_register, map_vector_cadastre as store
+from . import address_register
+from . import map_vector_cadastre as store
 from .address_context import PREMISES_RESOURCE
 from .db import engine
 from .discovery import ready

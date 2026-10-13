@@ -1,17 +1,21 @@
 import csv
-from datetime import date
 import io
 import json
 import sqlite3
+from datetime import date
 
 import pytest
 from pyproj import Transformer
+from shapely import to_wkb
 from shapely.geometry import box
 from shapely.ops import transform
-from shapely import to_wkb
 
-from atlas.map_energy_population import building_energy_collection, population_density_collection, publish
 from atlas.import_map_energy_population import download
+from atlas.map_energy_population import (
+    building_energy_collection,
+    population_density_collection,
+    publish,
+)
 
 
 def csv_stream(rows):

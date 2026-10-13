@@ -1,18 +1,18 @@
 """Shared bounded caches, atomic file writes and read-only SQLite reuse for map modules."""
 
 import asyncio
-from collections import OrderedDict
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager, suppress
 import hashlib
 import json
 import math
 import os
-from pathlib import Path
 import sqlite3
 import tempfile
 import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, suppress
+from pathlib import Path
 from urllib.request import HTTPRedirectHandler, build_opener
 
 from fastapi import HTTPException
@@ -448,7 +448,7 @@ class _NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         # None makes urllib raise the redirect as an HTTPError instead.
         if self.message is None:
-            return None
+            return
         raise ValueError(self.message)
 
 

@@ -1,17 +1,17 @@
 """15-minute pedestrian reachability against a manually imported local OSM graph."""
 
-from collections import defaultdict
-from functools import lru_cache
 import heapq
 import json
 import math
-from pathlib import Path
 import sqlite3
+from collections import defaultdict
+from functools import lru_cache
+from pathlib import Path
 from typing import Literal
 
+import numpy as np
 from fastapi import APIRouter, HTTPException, Query
 from pyproj import Transformer
-import numpy as np
 from shapely import linestrings
 from shapely.geometry import Point
 from shapely.strtree import STRtree

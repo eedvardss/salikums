@@ -1,11 +1,11 @@
 """Locality tariff indicators on official VZD cities/parishes, not network coverage."""
 
-from functools import lru_cache
 import json
-from pathlib import Path
 import re
 import threading
 import unicodedata
+from functools import lru_cache
+from pathlib import Path
 
 from shapely.geometry import Point, box, mapping, shape
 from shapely.strtree import STRtree

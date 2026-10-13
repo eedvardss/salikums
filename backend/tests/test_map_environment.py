@@ -1,9 +1,11 @@
+import math
 from io import BytesIO
 from unittest.mock import patch
-import math
+
 import pytest
 from fastapi import HTTPException
 from PIL import Image
+
 from atlas import map_environment as env
 
 CSV = ('Vietas reģistrācijas numurs;Vietas nosaukums;Pilna adrese;Kategorija;Piesārņotās vietas tips;Koordinātas Zpl;Koordinātas Ag\n'
@@ -112,7 +114,8 @@ def test_parsed_snapshot_survives_restart_without_csv_xml_parse(kind,raw,monkeyp
 
 
 def test_expired_environment_snapshot_returns_while_refresh_is_running(monkeypatch):
-    import threading,time
+    import threading
+    import time
     records=env.parse_records('pollutionHistorical',CSV)
     env._write_snapshot('pollutionHistorical',records,time.time()-7200)
     entered=threading.Event();release=threading.Event();calls=[]

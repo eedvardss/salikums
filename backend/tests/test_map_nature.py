@@ -1,16 +1,17 @@
 """Nature provider boundaries, concurrency and data minimisation. Offline tests."""
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 import json
 import math
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
+
 from atlas import map_nature as nature
 
 

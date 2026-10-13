@@ -5,28 +5,29 @@ Fees/AccessConstraints and GetMap responses were verified 2026-10-04. No basemap
 private layers, source feature extraction or inferred coverage is included.
 """
 
+import json
+import logging
+import math
+import re
+import threading
+import time
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from io import BytesIO
-import json
-import logging
-import math
 from pathlib import Path
-import re
-import threading
-import time
 from urllib.parse import parse_qsl, urlencode, urlsplit
 from urllib.request import Request
 
-from fastapi import APIRouter, HTTPException, Response
 import numpy as np
+from fastapi import APIRouter, HTTPException, Response
 from PIL import Image
 from shapely.geometry import Point, shape
 
 from .crawler import USER_AGENT
 from .map_cache import ByteLRU, no_redirect_opener, write_atomic
-from .map_tiles import WORLD as HALF, blank_png, checked_tile_bounds
+from .map_tiles import WORLD as HALF
+from .map_tiles import blank_png, checked_tile_bounds
 
 router = APIRouter(prefix="/api/v1/map/internet", tags=["map"])
 WMS = "https://www.platjoslaskarte.lv/geoserver/ows"
@@ -128,7 +129,7 @@ GRID_STYLE = re.sub(
     r"<sld:MaxScaleDenominator>.*?</sld:MaxScaleDenominator>|<sld:Stroke>.*?</sld:Stroke>",
     "",
     GRID_STYLE,
-    flags=re.S,
+    flags=re.DOTALL,
 )
 GRID_STYLE = re.sub(r">\s+<", "><", GRID_STYLE)
 

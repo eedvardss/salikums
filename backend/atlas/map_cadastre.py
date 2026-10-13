@@ -8,12 +8,12 @@ failed refresh keeps it. The store is bounded by ``ATLAS_MAP_CADASTRE_CACHE_GB``
 (16) and ``ATLAS_MAP_CADASTRE_CACHE_FILES`` (2 million), longest-unfetched first.
 """
 
-from io import BytesIO
 import json
 import math
-from pathlib import Path
 import threading
 import time
+from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request
 
@@ -22,7 +22,8 @@ from PIL import Image
 
 from .crawler import USER_AGENT
 from .map_cache import GIB, FlightCache, StoredTiles, env_number, no_redirect_opener
-from .map_tiles import WORLD as _HALF_WORLD, blank_png, checked_tile_bounds, tile_bounds
+from .map_tiles import WORLD as _HALF_WORLD
+from .map_tiles import blank_png, checked_tile_bounds, tile_bounds
 
 try:
     import httpx
@@ -32,13 +33,13 @@ except ImportError:  # httpx is an optional dependency; retain the base install 
 router = APIRouter(prefix="/api/v1/map/cadastre", tags=["map"])
 _SOURCES = {
     "parcels": (
-        "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Zemes_vien_296_ko1IlI/"
-        "818190b9-5cfd-4435-9707-17ca24f22de5",
+        ("https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Zemes_vien_296_ko1IlI/"
+        "818190b9-5cfd-4435-9707-17ca24f22de5"),
         "CP.CadastralParcel",
     ),
     "buildings": (
-        "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/"
-        "aa10065e-0b8f-43b9-a40e-4834058ae5c4",
+        ("https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/"
+        "aa10065e-0b8f-43b9-a40e-4834058ae5c4"),
         "BU.Building",
     ),
 }

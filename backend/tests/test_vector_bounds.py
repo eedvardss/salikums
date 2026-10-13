@@ -1,12 +1,16 @@
 """Coverage optimization must preserve immutable tiles and prepared readiness."""
-from contextlib import contextmanager
 import json
 import sqlite3
+from contextlib import contextmanager
 
-from shapely.geometry import box
 from pyproj import Transformer
+from shapely.geometry import box
 
-from atlas.map_vector_store import VectorStore, publish_snapshot, backfill_geographic_bounds
+from atlas.map_vector_store import (
+    VectorStore,
+    backfill_geographic_bounds,
+    publish_snapshot,
+)
 
 
 def test_publish_persists_conservative_bounds_without_changing_default_country_coverage(tmp_path):

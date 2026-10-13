@@ -162,6 +162,7 @@ def test_rapid_parallel_viewports_and_kinds_keep_exact_counts():
 def test_async_route_coalesces_matching_requests_and_cancels_abandoned_queue(monkeypatch):
     import asyncio
     from concurrent.futures import Future
+
     from fastapi.responses import JSONResponse
     class Pool:
         def __init__(self):self.jobs=[]
@@ -212,6 +213,7 @@ def test_changing_zoom_reuses_geometry_cache_but_updates_expansion_without_mutat
 def test_async_route_queue_saturation_is_retryable_and_bounded(monkeypatch):
     import asyncio
     from concurrent.futures import Future
+
     from fastapi import HTTPException
     monkeypatch.setattr(layers,'_POINT_PENDING',{i:Future() for i in range(64)})
     async def run():
@@ -262,8 +264,9 @@ def test_new_request_during_old_queued_cancellation_gets_fresh_future(monkeypatc
 def test_asgi_disconnect_detaches_queued_waiter_without_handler_task_cancel(monkeypatch):
     import asyncio
     from concurrent.futures import Future
-    from fastapi import Request
     from types import SimpleNamespace
+
+    from fastapi import Request
     queued=Future()
     monkeypatch.setattr(layers,'_POINT_POOL',SimpleNamespace(submit=lambda *a:queued))
     monkeypatch.setattr(layers,'_POINT_PENDING',{});monkeypatch.setattr(layers,'_POINT_WAITERS',{})
@@ -284,9 +287,10 @@ def test_asgi_disconnect_detaches_queued_waiter_without_handler_task_cancel(monk
 def test_asgi_disconnect_does_not_cancel_another_live_request(monkeypatch):
     import asyncio
     from concurrent.futures import Future
+    from types import SimpleNamespace
+
     from fastapi import Request
     from fastapi.responses import JSONResponse
-    from types import SimpleNamespace
     queued=Future()
     monkeypatch.setattr(layers,'_POINT_POOL',SimpleNamespace(submit=lambda *a:queued))
     monkeypatch.setattr(layers,'_POINT_PENDING',{});monkeypatch.setattr(layers,'_POINT_WAITERS',{})

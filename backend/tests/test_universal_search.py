@@ -1,8 +1,9 @@
 import pytest
 from fastapi.testclient import TestClient
-from atlas.api import app
+
 from atlas import industry_catalogue
 from atlas import universal_search as search
+from atlas.api import app
 from atlas.publication import PublicationUnavailable
 
 

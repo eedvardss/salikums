@@ -6,18 +6,18 @@ missing product is reported as unavailable in the manifest, and its tiles are
 empty, so the map degrades to the generic basemap where nothing was imported.
 """
 
-from functools import lru_cache
 import gzip
 import json
 import math
 import os
 import re
 import zlib
+from functools import lru_cache
 
-from fastapi import APIRouter, HTTPException, Query, Response
 import mapbox_vector_tile
 import numpy as np
 import shapely
+from fastapi import APIRouter, HTTPException, Query, Response
 from shapely.geometry import Point
 
 from . import georiga_3d as g

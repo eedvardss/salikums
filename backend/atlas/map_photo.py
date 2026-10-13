@@ -11,10 +11,10 @@ A tile the source does not have (404) is remembered as an empty file for
 bounded by ``ATLAS_MAP_PHOTO_CACHE_GB`` (24).
 """
 
-from contextlib import suppress
-from pathlib import Path
 import threading
 import time
+from contextlib import suppress
+from pathlib import Path
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response

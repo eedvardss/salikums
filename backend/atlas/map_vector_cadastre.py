@@ -1,18 +1,18 @@
 """Local, indexed official VZD geometry. No network request on the tile path."""
 
 import asyncio
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import contextmanager, nullcontext
 import gzip
 import hashlib
 import json
 import os
-from pathlib import Path
 import re
 import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
 
-from fastapi import APIRouter, HTTPException, Response
 import mapbox_vector_tile
+from fastapi import APIRouter, HTTPException, Response
 from pyproj import Transformer
 from shapely import from_wkb, make_valid, to_geojson
 from shapely.errors import GEOSException

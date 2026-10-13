@@ -4,16 +4,16 @@ Only subpixel overlaps are thinned by VectorStore; retained markers keep the
 original record identity and coordinate. No cluster or grid centre is emitted.
 """
 
-from contextlib import closing
 import hashlib
 import json
 import logging
 import math
-from pathlib import Path
 import sqlite3
 import struct
 import threading
 import time
+from contextlib import closing
+from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -22,7 +22,14 @@ from shapely.geometry import Point
 
 from . import map_property_index as index
 from .map_tiles import parse_bbox
-from .map_vector_store import EXTENT, WORLD, VectorStore, gzip_tile, publish_snapshot, tile_bounds
+from .map_vector_store import (
+    EXTENT,
+    WORLD,
+    VectorStore,
+    gzip_tile,
+    publish_snapshot,
+    tile_bounds,
+)
 
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-property-vectors'
 KINDS = Literal[

@@ -1,9 +1,13 @@
 import json
+
 import pytest
-from shapely.geometry import box, mapping, Polygon
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from atlas import map_tariff_areas as areas, map_utilities as utilities
+from shapely.geometry import Polygon, box, mapping
+
+from atlas import map_tariff_areas as areas
+from atlas import map_utilities as utilities
+
 
 @pytest.fixture
 def boundaries():

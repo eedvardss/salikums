@@ -55,7 +55,7 @@ def main(argv=None):
     started = time.monotonic()
     done = failed = 0
     with ThreadPoolExecutor(args.workers) as pool:
-        for level in range(0, args.max_level + 1):
+        for level in range(args.max_level + 1):
             jobs = {}
             next_frontier = {s["id"]: [] for s in scenes}
 

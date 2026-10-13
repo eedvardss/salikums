@@ -1,9 +1,9 @@
 """Prepare every country forest overview tile before atomic activation."""
 
 import argparse
-from concurrent.futures import ProcessPoolExecutor
 import json
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 from .map_cache import write_json_atomic
 from .map_forest_overview import ForestOverview, country_tiles

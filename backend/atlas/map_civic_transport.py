@@ -4,18 +4,18 @@ The importer is separate from request handlers. No source is fetched on pan/zoom
 Only publisher geometry is used: GTFS without shapes remains a stop-only layer.
 """
 
-from collections import Counter, defaultdict
 import csv
-from datetime import datetime
 import hashlib
 import io
 import math
-from pathlib import Path
 import re
 import sqlite3
 import struct
 import tempfile
 import zipfile
+from collections import Counter, defaultdict
+from datetime import datetime
+from pathlib import Path
 
 from pyproj import Transformer
 from shapely import from_wkb

@@ -19,8 +19,8 @@ from xml.etree import ElementTree
 RURAL = {
     'melioration': (
         'Latvijas_m_258_Hc1unC/7763a643-7e70-41a7-af9a-0f0e90841af8',
-        'zmni_drain_system,zmni_drain_collectors,zmni_big_drain_collectors,zmni_ditches,'
-        'zmni_state_rivers_line,zmni_drainpipes',
+        ('zmni_drain_system,zmni_drain_collectors,zmni_big_drain_collectors,zmni_ditches,'
+        'zmni_state_rivers_line,zmni_drainpipes'),
         'EPSG:3857',
     ),
     'fieldBlocks': (

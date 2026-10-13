@@ -1,11 +1,13 @@
 """Source mapping and read-only checks against the imported local snapshot."""
 import os
 from decimal import Decimal
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+
+from atlas import discovery, funding
 from atlas.api import app
-from atlas import funding, discovery
 from atlas.db import engine
 from atlas.domain import contains_pattern
 

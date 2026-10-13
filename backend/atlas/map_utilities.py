@@ -6,19 +6,19 @@ The debt lists carry no reuse licence: a public deployment omits them until the
 operator records the providers' permission (ATLAS_UTILITY_DEBTS_APPROVED=true).
 """
 
+import json
+import logging
+import math
+import re
+import threading
+import time
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO
-import json
-import logging
-import math
 from pathlib import Path
-import re
-import threading
-import time
-import unicodedata
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
 from urllib.request import Request
@@ -27,8 +27,8 @@ from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pypdf import PdfReader
 
-from .crawler import USER_AGENT
 from . import map_tariff_areas
+from .crawler import USER_AGENT
 from .map_cache import no_redirect_opener, write_atomic
 from .map_tiles import parse_bbox
 from .publication import source_approved
@@ -294,7 +294,7 @@ def _building_key(value, require_riga=False):
         return None
     if require_riga:
         parts = [
-            part for part in parts if _normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.I)
+            part for part in parts if _normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.IGNORECASE)
         ]
         if len(parts) != 1:
             return None

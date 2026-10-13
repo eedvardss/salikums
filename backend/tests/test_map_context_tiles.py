@@ -1,14 +1,14 @@
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-import pytest
 
 from atlas import map_context_tiles as tiles
 
@@ -243,6 +243,7 @@ def test_async_cancellation_does_not_cancel_shared_neighbor(monkeypatch):
 
 def test_pending_context_requests_do_not_exhaust_sync_route_workers(monkeypatch):
     import asyncio
+
     import httpx
     entered=threading.Event();finish=threading.Event()
     def fetch(*args):

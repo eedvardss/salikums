@@ -1,9 +1,14 @@
 from datetime import date, timedelta
+
 import pytest
 from fastapi import HTTPException
 
 from atlas.company_events import (
-    annual_basis, choose_comparison, comparable_pair, contract_identity, event_record,
+    annual_basis,
+    choose_comparison,
+    comparable_pair,
+    contract_identity,
+    event_record,
 )
 
 

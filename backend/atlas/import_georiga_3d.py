@@ -13,8 +13,6 @@ dataset. Each product records source URLs, dates, sizes and SHA-256 hashes.
 """
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
 import gzip
 import hashlib
 import json
@@ -24,6 +22,8 @@ import struct
 import sys
 import time
 import zlib
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 import numpy as np
 import shapely

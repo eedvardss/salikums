@@ -1,6 +1,16 @@
 import socket
+
 import pytest
-from atlas.company_web_enrichment import Page, verify_page, business_phones, candidate_urls, permitted_candidate, SafeFetcher, FetchError
+
+from atlas.company_web_enrichment import (
+    FetchError,
+    Page,
+    SafeFetcher,
+    business_phones,
+    candidate_urls,
+    permitted_candidate,
+    verify_page,
+)
 
 C = {"registration_number": "40000000001", "name": "Example Latvia"}
 

@@ -4,16 +4,16 @@ HTTP requests only serve prepared files. Run atlas.import_map_mobility manually
 to refresh; camera movement never causes a source download.
 """
 
-from collections import defaultdict
 import csv
-from datetime import datetime, UTC
 import hashlib
 import io
 import json
 import math
-from pathlib import Path
 import re
 import zipfile
+from collections import defaultdict
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, HTTPException

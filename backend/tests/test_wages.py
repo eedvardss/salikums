@@ -1,6 +1,6 @@
 """Wage estimates remain explicit, period-consistent and privacy bounded."""
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import event, text
@@ -237,7 +237,7 @@ def test_unsupported_year_has_no_net_or_rules():
 
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION')!='1',reason='requires local snapshot')
 def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
-    from atlas import services, discovery
+    from atlas import discovery, services
     from atlas.db import engine
     examples=[('40003900010',2746.02,2165.10),('40003900012',1151.24,1094.30),('40103900008',2009.01,1925.10)]
     for reg,current,previous in examples:
@@ -255,7 +255,7 @@ def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
         assert result['items'][0]['wage_estimate']==point
     with engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
-        at=datetime(2026,9,20,tzinfo=timezone.utc).isoformat()
+        at=datetime(2026,9,20,tzinfo=UTC).isoformat()
         rows=conn.execute(text("SELECT registration_number FROM discovery_companies ORDER BY registration_number LIMIT 50")).scalars().all()
         statements=[]
         def collect(conn,cursor,statement,params,context,executemany):

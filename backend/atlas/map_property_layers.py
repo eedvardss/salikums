@@ -5,20 +5,21 @@ source coordinates. Older construction cases are not proof of current works.
 """
 
 import asyncio
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
 import csv
-from datetime import UTC, date, datetime
-from io import BufferedReader, RawIOBase, TextIOWrapper
 import json
 import re
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import suppress
+from datetime import UTC, date, datetime
+from io import BufferedReader, RawIOBase, TextIOWrapper
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 
-from fastapi import APIRouter, HTTPException, Query, Request as ASGIRequest
+from fastapi import APIRouter, HTTPException, Query
+from fastapi import Request as ASGIRequest
 from fastapi.responses import JSONResponse, Response
 
 from .crawler import USER_AGENT

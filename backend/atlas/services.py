@@ -30,7 +30,11 @@ from .procurement_overview import counts as procurement_overview
 from .professional_service import get_professional as _get_professional
 from .professional_service import get_professional_matches as _get_professional_matches
 from .professional_service import search_professionals as _search_professionals
-from .publication import person_publication_enabled, require_publication, wage_min_employees
+from .publication import (
+    person_publication_enabled,
+    require_publication,
+    wage_min_employees,
+)
 from .sanctions import tables_available as sanctions_available
 from .wages import ANNUAL_TAX, QUARTERLY_TAX, wage_history
 
@@ -92,19 +96,19 @@ def coverage_notes(persons=True):
 _COVERAGE_NOTES = [
     "Faila datums ir vietējās avota kopijas datums, nevis apliecinājums par aktuālo stāvokli.",
     "Tukšs lauks nozīmē, ka šajā avota kopijā nav datu. Publicēta nulle tiek saglabāta.",
-    "Individuālie un konsolidētie pārskati netiek summēti. "
-    "Vienam periodam un veidam izmantota jaunākā iesniegtā versija.",
+    ("Individuālie un konsolidētie pārskati netiek summēti. "
+    "Vienam periodam un veidam izmantota jaunākā iesniegtā versija."),
     "Vēsturiskie LVL pārskati nav pārrēķināti EUR. Nezināms mērogs netiek minēts.",
     "VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir atšķirīgi rādītāji.",
-    "Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
+    ("Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
     "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
-    "aplēse netiek rādīta.",
-    "NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
+    "aplēse netiek rādīta."),
+    ("NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
     "CSP NACE 2 vai NACE 2.1 vārdnīcas tikai tad, ja redakcija ir skaidra (kods ir tikai vienā redakcijā, "
-    "nosaukums abās sakrīt vai to nosaka VID taksācijas gads).",
+    "nosaukums abās sakrīt vai to nosaka VID taksācijas gads)."),
     "Pašreizējā kopijā VID gada nodokļi aptver 2023.–2024. gadu; ceturkšņi — 2025. IV līdz 2026. II.",
-    f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
-    "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi.",
+    (f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
+    "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi."),
     "Ierakstu neesamība risku reģistrā nav apliecinājums risku neesamībai.",
 ]
 

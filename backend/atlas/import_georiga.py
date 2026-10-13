@@ -13,26 +13,26 @@ previous version stays on disk as the last good snapshot.
 """
 
 import argparse
-from collections import Counter, OrderedDict
-from datetime import UTC, datetime
-from email.utils import parsedate_to_datetime
 import hashlib
 import io
 import json
-from pathlib import Path
 import re
 import shutil
 import sqlite3
 import struct
 import sys
 import tempfile
+import zipfile
+from collections import Counter, OrderedDict
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
-import zipfile
 
 import numpy
-from pyproj import Transformer
 import shapely
+from pyproj import Transformer
 from shapely import from_wkb
 from shapely.ops import unary_union
 

@@ -229,12 +229,12 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
 # --- Read side -----------------------------------------------------------------
 
 NOTES = [
-    'Ieraksts nozīmē tikai to, ka iestāde to publicējusi savā atvērto datu kopā norādītajā datumā. '
-    'Tas nav Salikuma vērtējums par uzņēmumu.',
-    'Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura (IUB sūdzībās — pēc '
-    'precīza, viennozīmīga nosaukuma). Fiziskas personas netiek rādītas.',
-    'Ieraksta neesamība nenozīmē, ka lēmumu, sūdzību vai statusa izmaiņu nav bijis: datu kopās ir tikai '
-    'iestāžu publicētie ieraksti un periodi.',
+    ('Ieraksts nozīmē tikai to, ka iestāde to publicējusi savā atvērto datu kopā norādītajā datumā. '
+    'Tas nav Salikuma vērtējums par uzņēmumu.'),
+    ('Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura (IUB sūdzībās — pēc '
+    'precīza, viennozīmīga nosaukuma). Fiziskas personas netiek rādītas.'),
+    ('Ieraksta neesamība nenozīmē, ka lēmumu, sūdzību vai statusa izmaiņu nav bijis: datu kopās ir tikai '
+    'iestāžu publicētie ieraksti un periodi.'),
 ]
 # Families shown on the overview (highlights, wage card, statuses): small by nature.
 OVERVIEW_FAMILIES = ('min_wage', 'blacklist', 'decisions', 'commitments', 'public_benefit', 'interest_representatives')

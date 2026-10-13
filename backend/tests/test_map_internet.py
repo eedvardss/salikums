@@ -1,13 +1,13 @@
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from urllib.parse import parse_qs, urlsplit
 
+import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
-import pytest
 
 from atlas import map_internet as internet
 

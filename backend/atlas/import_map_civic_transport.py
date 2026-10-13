@@ -7,11 +7,11 @@ when its publisher is unavailable; the archive date stays in provenance.
 """
 
 import argparse
-from datetime import datetime, UTC
-from email.utils import parsedate_to_datetime
 import json
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 

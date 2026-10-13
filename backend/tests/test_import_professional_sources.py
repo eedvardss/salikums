@@ -1,4 +1,5 @@
 import pytest
+
 from atlas import import_professional_sources as command
 from atlas import regulated_professional_sources as vid
 

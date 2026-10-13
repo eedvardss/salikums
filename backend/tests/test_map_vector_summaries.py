@@ -5,9 +5,15 @@ import math
 
 import mapbox_vector_tile
 import pytest
-from shapely.geometry import Point, MultiPoint, Polygon, box
+from shapely.geometry import MultiPoint, Point, Polygon, box
 
-from atlas.map_vector_store import EXTENT, WORLD, VectorStore, publish_snapshot, tile_bounds
+from atlas.map_vector_store import (
+    EXTENT,
+    WORLD,
+    VectorStore,
+    publish_snapshot,
+    tile_bounds,
+)
 from atlas.map_vector_summaries import SummaryStore
 
 
@@ -156,6 +162,7 @@ def test_preparation_invalidates_old_centroids_and_preserves_native_bytes(tmp_pa
 
 def test_failed_prepare_preserves_previous_readiness(tmp_path, monkeypatch):
     from pathlib import Path
+
     from atlas import map_vector_summaries as summaries
     path = tmp_path / 'source.sqlite'
     publish_snapshot(path, {'trees': {}}, [{'kind': 'trees', 'source_id': 'one', 'geometry': Point(2700000, 7700000), 'properties': {}}])
@@ -194,6 +201,7 @@ def test_polygon_summary_partition_has_no_zoom_transition_gap(tmp_path):
 def test_summary_routes_validate_kind_generation_and_zoom(tmp_path, monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
+
     from atlas import map_vector_summaries as summaries
     path = tmp_path / 'source.sqlite'
     publish_snapshot(path, {'trees': {}}, [{'kind': 'trees', 'source_id': 'one', 'geometry': Point(2700000, 7700000), 'properties': {}}])

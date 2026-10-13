@@ -60,12 +60,12 @@ INDEXES = (
 )
 
 NOTES = [
-    'Dati: NVA atvērto datu kopa «Vakances» (CC0), ko NVA atjauno katru dienu. Tajā ir tikai tās vakances, '
-    'kas publicētas NVA portālā; tā nav visu Latvijas darba piedāvājumu apkopojums.',
-    'Alga ir norādīta tā, kā to publicējusi NVA; datu kopā nav norādīts, vai tā ir bruto. Summas līdz 100 € '
-    'uzskatītas par stundas likmi.',
-    'Izsludināšanas datums noteikts pēc vakances numura; vakances skaits pa mēnešiem sākas ar mūsu pirmo '
-    'datu kopijas iegūšanas dienu.',
+    ('Dati: NVA atvērto datu kopa «Vakances» (CC0), ko NVA atjauno katru dienu. Tajā ir tikai tās vakances, '
+    'kas publicētas NVA portālā; tā nav visu Latvijas darba piedāvājumu apkopojums.'),
+    ('Alga ir norādīta tā, kā to publicējusi NVA; datu kopā nav norādīts, vai tā ir bruto. Summas līdz 100 € '
+    'uzskatītas par stundas likmi.'),
+    ('Izsludināšanas datums noteikts pēc vakances numura; vakances skaits pa mēnešiem sākas ar mūsu pirmo '
+    'datu kopijas iegūšanas dienu.'),
 ]
 
 

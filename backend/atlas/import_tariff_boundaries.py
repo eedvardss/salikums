@@ -1,16 +1,23 @@
 """Manual VZD import: python -m atlas.import_tariff_boundaries [--archive ZIP]."""
 
 import argparse
-from datetime import datetime, UTC
-import hashlib, io, json, os, tempfile, zipfile
+import hashlib
+import io
+import json
+import os
+import tempfile
+import zipfile
+from datetime import UTC, datetime
 from pathlib import Path
-from urllib.request import urlopen, Request
+from urllib.request import Request, urlopen
+
 import shapefile
 from pyproj import Transformer
-from shapely.geometry import shape, mapping
+from shapely.geometry import mapping, shape
 from shapely.ops import transform
+
 from .crawler import USER_AGENT
-from .map_tariff_areas import SNAPSHOT, BOUNDARY_SOURCE
+from .map_tariff_areas import BOUNDARY_SOURCE, SNAPSHOT
 
 RESOURCE = 'https://data.gov.lv/dati/api/3/action/resource_show?id=b643b1b3-223f-4394-9beb-18524f8b0b82'
 URL = 'https://data.gov.lv/dati/dataset/6b06a7e8-dedf-4705-a47b-2a7c51177473/resource/b643b1b3-223f-4394-9beb-18524f8b0b82/download/aw_shp.zip'

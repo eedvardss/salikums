@@ -1,5 +1,5 @@
-from io import BytesIO
 import json
+from io import BytesIO
 
 import pytest
 from fastapi import FastAPI
@@ -135,8 +135,8 @@ def test_transaction_invalid_coordinates_skipped():
 
 
 def energy_csv(rows):
-    from io import StringIO
     import csv
+    from io import StringIO
     output = StringIO()
     writer = csv.DictWriter(output, fieldnames=[*layer._ENERGY_FIELDS, "Objektu_identificejosie_kadastra_apzimejumi", "Neatkarigais_eksperts"])
     writer.writeheader()

@@ -5,15 +5,15 @@ Certificates for a building part or a proposed building must not colour a whole
 existing building. CSP confidentiality buckets must not become exact counts.
 """
 
-from collections import Counter, defaultdict
-from contextlib import closing
 import csv
-from datetime import date
 import json
 import math
-from pathlib import Path
 import re
 import sqlite3
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import date
+from pathlib import Path
 
 from pyproj import Transformer
 from shapely import from_wkb

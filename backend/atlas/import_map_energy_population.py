@@ -4,11 +4,11 @@ Run from backend: python -m atlas.import_map_energy_population
 """
 
 import argparse
-from datetime import datetime, UTC
 import io
 import json
-from pathlib import Path
 import re
+from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request
 

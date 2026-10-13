@@ -1,14 +1,14 @@
 from collections import OrderedDict
 from contextlib import contextmanager
-from datetime import datetime, UTC
+from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlparse
 
-from fastapi.testclient import TestClient
 import pytest
+from fastapi.testclient import TestClient
 
-from atlas import address_context as addresses, map_service as maps
+from atlas import address_context as addresses
+from atlas import map_service as maps
 from atlas.api import app
-
 
 BUILDING = {"KODS": 101000001, "TIPS_CD": 108, "STATUSS": "EKS",
             "STD": "Testa iela 105, Rīga, LV-1050", "DD_N": 56.95, "DD_E": 24.1,

@@ -4,8 +4,13 @@ import pytest
 
 from atlas.professional_importer import COLUMNS
 from atlas.regulated_professional_sources import (
-    HEADERS, HumanVerificationRequired, SourceUnavailable, VIDCompanyLookup,
-    corporate_number, medical_register_access, parse_vid_company,
+    HEADERS,
+    HumanVerificationRequired,
+    SourceUnavailable,
+    VIDCompanyLookup,
+    corporate_number,
+    medical_register_access,
+    parse_vid_company,
 )
 
 NUMBER = '40103900008'

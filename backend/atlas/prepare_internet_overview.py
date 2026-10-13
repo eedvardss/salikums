@@ -1,7 +1,7 @@
 """Manually prepare public coverage-grid overview tiles; reruns reuse valid cache."""
 
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 from . import map_internet as internet
 from .map_tiles import tile_range

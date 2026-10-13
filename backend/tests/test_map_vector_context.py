@@ -5,12 +5,16 @@ import struct
 import zipfile
 
 import pytest
-from shapely.geometry import Polygon, mapping
 from shapely import to_wkb
+from shapely.geometry import Polygon, mapping
 
-from atlas.import_context_vectors import gpkg_geometry, category_properties, NOISE_COLORS
-from atlas.import_context_floods import validate_page, SERVICES
+from atlas.import_context_floods import SERVICES, validate_page
 from atlas.import_context_forest import validate_archive
+from atlas.import_context_vectors import (
+    NOISE_COLORS,
+    category_properties,
+    gpkg_geometry,
+)
 
 
 def test_gpkg_decodes_exact_polygon_and_rejects_wrong_crs_and_empty():
@@ -76,8 +80,8 @@ def test_forest_category_keeps_inventory_distinction():
 
 
 def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
-    from atlas.map_vector_store import publish_snapshot
     from atlas.import_context_forest import combine_snapshots
+    from atlas.map_vector_store import publish_snapshot
     paths=[]
     geom=Polygon([(2700000,7700000),(2700100,7700000),(2700000,7700100),(2700000,7700000)])
     for n in range(2):
@@ -98,8 +102,9 @@ def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
 
 
 def test_native_esri_rings_preserve_holes_and_reject_wrong_crs():
-    from atlas.import_context_floods import native_geojson
     from shapely.geometry import shape
+
+    from atlas.import_context_floods import native_geojson
     # ESRI outer rings clockwise, holes counterclockwise.
     data={'geometryType':'esriGeometryPolygon','spatialReference':{'wkid':3059},'features':[{'attributes':{'objectid':17},'geometry':{'rings':[
         [[500000,300000],[500000,301000],[501000,301000],[501000,300000],[500000,300000]],
@@ -114,9 +119,10 @@ def test_native_esri_rings_preserve_holes_and_reject_wrong_crs():
 
 
 def test_quantized_flood_delta_coordinates_are_decoded_and_disclosed():
-    from atlas.import_context_floods import native_geojson
-    from shapely.geometry import shape
     from pyproj import Transformer
+    from shapely.geometry import shape
+
+    from atlas.import_context_floods import native_geojson
     data={'geometryType':'esriGeometryPolygon','spatialReference':{'wkid':3059},
           'transform':{'originPosition':'upperLeft','scale':[.01,.01],'translate':[500000,301000]},
           'features':[{'attributes':{'objectid':1},'geometry':{'rings':[[[0,100000],[0,-100000],[100000,0],[0,100000],[-100000,0]]]}}]}
@@ -129,8 +135,9 @@ def test_quantized_flood_delta_coordinates_are_decoded_and_disclosed():
 
 
 def test_exact_subdivision_preserves_area_and_holes():
-    from atlas.import_context_floods import subdivide_geometry
     from shapely.ops import unary_union
+
+    from atlas.import_context_floods import subdivide_geometry
     geom=Polygon([(0,0),(4000,0),(4000,4000),(0,4000),(0,0)],holes=[[(1500,1500),(2500,1500),(2500,2500),(1500,2500),(1500,1500)]])
     parts=list(subdivide_geometry(geom,max_vertices=4,max_span=1000))
     assert len(parts)>1
@@ -139,9 +146,10 @@ def test_exact_subdivision_preserves_area_and_holes():
 
 
 def test_subdivision_repairs_source_self_touch_without_filling_holes():
-    from atlas.import_context_floods import subdivide_geometry
     from shapely import make_valid
     from shapely.ops import unary_union
+
+    from atlas.import_context_floods import subdivide_geometry
     # Self-touching exterior and a legitimate interior hole.
     geom=Polygon([(0,0),(2000,0),(2000,500),(1500,500),(2000,500),(2000,2000),(0,2000),(0,0)],holes=[[(200,200),(800,200),(800,800),(200,800),(200,200)]])
     expected=make_valid(geom,method='structure',keep_collapsed=False)
@@ -153,8 +161,8 @@ def test_subdivision_repairs_source_self_touch_without_filling_holes():
 
 
 def test_parent_visibility_upgrade_preserves_geometry_and_is_idempotent(tmp_path,monkeypatch):
-    from atlas.map_vector_store import VectorStore,publish_snapshot
     from atlas import import_context_floods as floods
+    from atlas.map_vector_store import VectorStore, publish_snapshot
     path=tmp_path/'floodSpring.sqlite'
     parts=[Polygon([(2700000+x,7700000),(2700100+x,7700000),(2700100+x,7700100),(2700000+x,7700100)]) for x in (0,100)]
     publish_snapshot(path,{'floodSpring':{'sourceFeatureCount':1}},[

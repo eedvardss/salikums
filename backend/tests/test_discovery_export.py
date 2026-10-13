@@ -10,7 +10,14 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 from atlas import api, discovery, discovery_export
-from atlas.discovery_export import COLUMNS, csv_date, csv_number, csv_text, export_row, selection_path
+from atlas.discovery_export import (
+    COLUMNS,
+    csv_date,
+    csv_number,
+    csv_text,
+    export_row,
+    selection_path,
+)
 
 AT = datetime(2026, 9, 20, 19, 40, tzinfo=UTC)
 NO_FILTERS = dict.fromkeys(discovery_export.FILTERS)
@@ -20,11 +27,11 @@ NO_FILTERS = dict.fromkeys(discovery_export.FILTERS)
     ('value', 'expected'),
     [
         (None, ''),
-        (Decimal('0'), '0'),
+        (Decimal(0), '0'),
         (Decimal('-0.0'), '0'),
         (Decimal('1221500.0'), '1221500'),
         (Decimal('12.50'), '12.5'),
-        (Decimal('-3400'), '-3400'),
+        (Decimal(-3400), '-3400'),
         (1e15, '1000000000000000'),
         (27, '27'),
         (Decimal('NaN'), ''),
@@ -85,7 +92,7 @@ def test_rows_preserve_unknown_and_zero_values():
     assert unknown['wage_estimate_monthly_gross_eur'] == unknown['wage_status'] == ''
     assert unknown['reporting_year'] == '2025' and '2025-01-01..2025-12-31' in unknown['financial_basis']
     assert unknown['profile_path'] == '/company/40003000001'
-    zero = record(source_row(turnover=Decimal('0'), employees=Decimal('0.0'), report_id='17'))
+    zero = record(source_row(turnover=Decimal(0), employees=Decimal('0.0'), report_id='17'))
     assert (zero['turnover_eur'], zero['employees'], zero['report_id']) == ('0', '0', '17')
 
 

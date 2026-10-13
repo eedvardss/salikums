@@ -6,10 +6,10 @@ facts. Only allowlisted attributes are published: photos, e-mail addresses and
 provider URLs outside a small official allowlist are never copied.
 """
 
-from dataclasses import dataclass, field
-from datetime import date
 import math
 import re
+from dataclasses import dataclass, field
+from datetime import date
 from urllib.parse import urlsplit
 
 PUBLISHER = "Rīgas dome"

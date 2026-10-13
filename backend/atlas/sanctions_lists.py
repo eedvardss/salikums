@@ -32,6 +32,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
 from .crawler import USER_AGENT
 
 RAW_ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "sanctions-sources"

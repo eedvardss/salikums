@@ -4,10 +4,11 @@ import os
 from unittest.mock import patch
 
 import pytest
+from fastapi import HTTPException
+
 from atlas import bis_construction as bis
 from atlas import construction_activity, map_construction_cases
 from atlas import import_bis_construction as importer
-from fastapi import HTTPException
 
 REG = "40003900019"
 
@@ -259,8 +260,9 @@ def test_company_validation_precedes_database():
     reason="requires imported BIS construction data",
 )
 def test_live_cases_and_builder_register():
-    from atlas.db import engine
     from sqlalchemy import text
+
+    from atlas.db import engine
 
     with engine().connect() as conn:
         building, parcel = conn.execute(

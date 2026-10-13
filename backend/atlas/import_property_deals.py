@@ -22,6 +22,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
+
 from .crawler import USER_AGENT
 
 ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "property-deals"

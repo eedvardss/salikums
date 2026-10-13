@@ -1,18 +1,19 @@
 """Fixed-source tile/inspection adapter budget and cache regressions; offline."""
-from concurrent.futures import ThreadPoolExecutor
-from io import BytesIO
 import json
 import math
 import time
+from concurrent.futures import ThreadPoolExecutor
+from io import BytesIO
 from urllib.parse import parse_qs, urlparse
+from urllib.request import HTTPRedirectHandler
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
-from urllib.request import HTTPRedirectHandler
-from atlas.map_tiles import tile_bounds
+
 from atlas import map_cadastre as cad
+from atlas.map_tiles import tile_bounds
 
 
 @pytest.fixture(autouse=True)

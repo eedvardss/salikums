@@ -7,7 +7,6 @@ import pytest
 from atlas import services
 from atlas.publication import PublicationUnavailable, require_publication
 
-
 FLAGS = (
     "ATLAS_PUBLIC_MODE",
     "ATLAS_PUBLIC_LAUNCH_APPROVED",

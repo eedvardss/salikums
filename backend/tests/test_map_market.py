@@ -1,4 +1,5 @@
 from datetime import date
+
 from atlas import map_market as market
 
 TODAY = date(2026, 10, 2)

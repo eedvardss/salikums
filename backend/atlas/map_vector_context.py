@@ -5,7 +5,8 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException
 
 from .map_forest_overview import ForestOverview
-from .map_vector_noise_partitions import partition_manifest, router as noise_partitions_router
+from .map_vector_noise_partitions import partition_manifest
+from .map_vector_noise_partitions import router as noise_partitions_router
 from .map_vector_store import VectorStore, prepared_manifest
 
 ROOT = Path(__file__).resolve().parents[2] / '.runtime/context-vectors'

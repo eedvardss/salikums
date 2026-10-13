@@ -1,22 +1,22 @@
 """Fixed, bounded anonymous DAP map adapter. Never exposes species observation layers."""
 
 import asyncio
-from bisect import bisect_left, bisect_right
-from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import closing, suppress
-from functools import partial
 import hashlib
-from io import BytesIO
 import json
 import math
 import os
-from pathlib import Path
 import re
 import shutil
 import sqlite3
 import tempfile
 import threading
 import time
+from bisect import bisect_left, bisect_right
+from concurrent.futures import Future, ThreadPoolExecutor
+from contextlib import closing, suppress
+from functools import partial
+from io import BytesIO
+from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request
 
@@ -25,7 +25,8 @@ from PIL import Image, ImageDraw
 
 from .crawler import USER_AGENT
 from .map_cache import READ_ONLY, ByteLRU, FlightCache, no_redirect_opener, write_atomic
-from .map_tiles import blank_png, block_bounds, tile_bounds as _bounds, tile_range
+from .map_tiles import blank_png, block_bounds, tile_range
+from .map_tiles import tile_bounds as _bounds
 
 router = APIRouter(prefix="/api/v1/map/nature", tags=["map"])
 _BASE = "https://ozols.gov.lv/arcgis/rest/services/OZOLS_DABASDATI_PUB_DATU_APMAINA/MapServer"
