@@ -336,9 +336,15 @@ class SafeFetcher:
         if entry is None:
             try:
                 status, _, data, _ = self.raw(key + "/robots.txt", robots_fetch=True)
+                html = data.lstrip().lower().startswith((b"<!doctype html", b"<html"))
                 if status in (404, 410):
                     entry = True
-                elif status == 200 and not data.lstrip().lower().startswith((b"<!doctype html", b"<html")):
+                elif status == 200 and html:
+                    # The site answers /robots.txt with an ordinary page (often its home page):
+                    # RFC 9309 ignores lines that are not rules, so there are none to obey.
+                    # Default per-site spacing still applies.
+                    entry = True
+                elif status == 200:
                     entry = RobotFileParser()
                     entry.parse(data.decode("utf-8", "replace").splitlines())
                     delay = entry.crawl_delay(USER_AGENT) or 1

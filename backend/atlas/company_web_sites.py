@@ -11,10 +11,17 @@ client/partner/developer wording. A number that qualifies on more than two sites
 domains) is not attributed by this pass. Phones are published only for legal entities, never next to a
 person's role, and only one main number per company.
 
+Sites that never print a registration number get a second, weaker rule (NAME_PROOF_RULE): the domain
+is exactly a legal entity's whole name and one page shows that name with the company's UR registered
+street address and house number. When several group companies qualify the site is left unattributed,
+and published records rank this rule below a printed registration number.
+
 One-off command; no schedule. Robots rules, public-IP pinning and per-site spacing come from SafeFetcher.
 
     .venv/bin/python -m atlas.company_web_sites hosts --crawl CC-MAIN-2026-30 ...
     .venv/bin/python -m atlas.company_web_sites scan --workers 32
+    .venv/bin/python -m atlas.company_web_sites proof-jobs      # second pass, then:
+    .venv/bin/python -m atlas.company_web_sites scan --jobs jobs-proof.json
     .venv/bin/python -m atlas.company_web_sites consolidate
 """
 
@@ -41,6 +48,9 @@ from .db import psycopg_url
 ROOT = Path(__file__).resolve().parents[2] / '.runtime/company-web'
 OUT = ROOT / 'sites-v2'
 RULE = 'registry_owner_on_site'
+# Second, weaker rule for sites that never print a registration number: the domain is the
+# company's whole name and its pages show that name together with the UR registered address.
+NAME_PROOF_RULE = 'name_domain_with_address'
 RULES_VERSION = 2
 MAX_PAGES = 4
 SITE_DEADLINE = 60
@@ -285,6 +295,62 @@ def best_icon(fetcher, home, output):
 # ---------------------------------------------------------------- one site
 
 
+def address_pattern(address):
+    """Street and house number of a UR address as a regex over normalized page text.
+
+    "Rīga, Brīvības iela 40 - 27" matches "Brīvības ielā 40" or "brivibas 40"; the flat
+    number is ignored. Addresses without a house number (farmsteads) give no pattern."""
+    for part in reversed([p.strip() for p in (address or '').split(',')]):
+        m = re.match(r'^\s*([^\d]*?)\s*(\d+)([a-z])?\b', base.normalized(part))
+        if not m or not m.group(1):
+            continue
+        words = [w for w in re.findall(r'[a-z]+', m.group(1)) if len(w) >= 3]
+        if not words:
+            return None
+        stem = words[0][: max(4, len(words[0]) - 2)]
+        letter = rf'\s?{m.group(3)}' if m.group(3) else ''
+        return re.compile(rf'\b{re.escape(stem)}[a-z]*\W+(?:[a-z.]+\W+){{0,2}}{m.group(2)}{letter}(?![\d])')
+    return None
+
+
+def _normalized_with_positions(text):
+    """base.normalized(text) plus, for each of its characters, the index of the original one."""
+    out, origin = [], []
+    for i, char in enumerate(text):
+        for c in base.normalized(char):
+            out.append(c)
+            origin.append(i)
+    return ''.join(out), origin
+
+
+def name_proof(pages, company, registry=None):
+    """Evidence that a site whose domain is the company's name belongs to it: one page shows
+    the company's name tokens and its registered street address. None when not shown."""
+    pattern = address_pattern(company.get('address'))
+    if pattern is None:
+        return None
+    for page in pages:
+        text, origin = _normalized_with_positions(page.text)
+        m = pattern.search(text)
+        if m and base.name_matches(company['name'], page.text):
+            # Cut the excerpt from the original text around the address that matched.
+            start, end = origin[m.start()], origin[m.end() - 1] + 1
+            excerpt = page.text[max(0, start - 160) : end + 120]
+            # Another registration number printed by that address names a different owner
+            # (a parent company, the operator of a brand site): not this company's site.
+            # Only registered companies count: an 11-digit run can also be a phone (371…).
+            if any(n != company['registration_number'] and n in (registry or {}) for n in NUMBER.findall(excerpt)):
+                return None
+            return {
+                'rule': NAME_PROOF_RULE,
+                'registration_number': company['registration_number'],
+                'source_url': page.url,
+                'excerpt': excerpt,
+                'page_sha256': hashlib.sha256(page.text.encode()).hexdigest(),
+            }
+    return None
+
+
 def scan_site(job, fetcher, registry, output):
     """Fetch up to MAX_PAGES public pages of one site and report owners, main phone and icon."""
     started = time.monotonic()
@@ -324,6 +390,19 @@ def scan_site(job, fetcher, registry, output):
     for page in pages:
         for number, evidence in owner_matches(page, registry).items():
             result['owners'].setdefault(number, evidence)
+    if not result['owners'] and job.get('candidates'):
+        proven = {}
+        for number in job['candidates']:
+            company = registry.get(number)
+            if company and not company['natural_person']:
+                evidence = name_proof(pages, company, registry)
+                if evidence:
+                    proven[number] = evidence
+        # Group companies often share a name and an address: then the site names no single owner.
+        if len(proven) == 1:
+            result['owners'] = proven
+        elif proven:
+            result['ambiguous_name_proof'] = sorted(proven)
     result['phone'] = main_phone(pages)
     if time.monotonic() - started < SITE_DEADLINE:
         result['icon'] = best_icon(fetcher, home, output)
@@ -412,13 +491,73 @@ def build_jobs(args):
 # ---------------------------------------------------------------- run
 
 
+# Unreachable sites worth one more try: an HTML page at /robots.txt (now read as no rules),
+# timeouts, refused connections and server errors. Dead domains, certificate failures,
+# bot challenges and 403s are not retried.
+RETRYABLE = re.compile(r'robots_invalid_html|timed out|Timeout|refused|http_5\d\d|robots_http_5\d\d|Connection reset')
+NOT_RETRYABLE = re.compile(r'gaierror|nodename|SSL|CERTIFICATE|challenge_or_denied|http_403|robots_http_4')
+
+
+def name_index(registry):
+    """Whole normalized company names -> registration numbers, for legal entities only."""
+    index = collections.defaultdict(list)
+    for number, company in registry.items():
+        if company['natural_person']:
+            continue
+        whole = ''.join(t for t in base.tokens(company['name']) if len(t) >= 2)
+        if len(whole) >= 4:
+            index[whole].append(number)
+    return index
+
+
+def proof_jobs(registry=None):
+    """One-off second pass: sites without an owner whose domain is a company's whole name
+    (re-read for name + address), and retryable unreachable sites."""
+    registry = registry or load_registry()
+    index = name_index(registry)
+    published = json.loads((ROOT / 'published/companies.json').read_text())
+    jobs, stats = [], collections.Counter()
+    for path in sorted((OUT / 'sites').glob('*.json')):
+        r = json.loads(path.read_text())
+        if r.get('owners'):
+            continue
+        host = r['host'].lower().removeprefix('www.')
+        candidates = [] if host.count('.') > 1 else [n for n in index.get(_registrable_label(host), []) if n not in published]
+        # Each scheme's attempt is judged on its own: a broken https certificate does not
+        # stop a retry over http that only failed on an HTML robots.txt.
+        retry = r.get('status') == 'unreachable' and any(
+            RETRYABLE.search(e) and not NOT_RETRYABLE.search(e) for e in r.get('errors', [])
+        )
+        if r.get('status') == 'scanned' and candidates:
+            stats['name_candidates'] += 1
+        elif retry:
+            stats['retry_unreachable'] += 1
+        else:
+            continue
+        job = {**r['job'], 'host': r['host'], 'pass': 'proof-2026-10-12'}
+        if candidates:
+            job['candidates'] = candidates
+        jobs.append(job)
+    base.save_json(OUT / 'jobs-proof.json', jobs)
+    return dict(stats, jobs=len(jobs))
+
+
 def result_path(host):
     return OUT / 'sites' / (hashlib.sha256(host.encode()).hexdigest() + '.json')
 
 
 def scan(args):
-    jobs = json.loads((OUT / 'jobs.json').read_text())
-    pending = [j for j in jobs if not result_path(j['host']).exists()]
+    jobs = json.loads((OUT / (args.jobs or 'jobs.json')).read_text())
+    done = set()
+    if args.jobs:
+        # A second pass re-reads sites that already have a result; resume by its pass marker.
+        for job in jobs:
+            path = result_path(job['host'])
+            if path.exists() and json.loads(path.read_text()).get('job', {}).get('pass') == job.get('pass'):
+                done.add(job['host'])
+    else:
+        done = {j['host'] for j in jobs if result_path(j['host']).exists()}
+    pending = [j for j in jobs if j['host'] not in done]
     if args.limit:
         pending = pending[: args.limit]
     (OUT / 'sites').mkdir(parents=True, exist_ok=True)
@@ -453,6 +592,53 @@ def scan(args):
                 print(json.dumps(summary), flush=True)
 
 
+def _registrable_label(host):
+    labels = host.lower().removeprefix('www.').split('.')
+    return re.sub(r'[^a-z0-9]', '', labels[-2] if len(labels) > 1 else labels[0])
+
+
+def host_name_score(host, name):
+    """How plainly the domain carries the company's own name: 3 for exactly the name
+    ("parotests.lv" for NEO), 2 for the name inside a longer domain ("testex.lv" for
+    Testex, "parotestsmajas.lv" for NEO), 1 for one distinctive word, 0 for a brand it
+    sells. Only the registered domain counts, so "fonds.testvieta.lv" does not match "fonds"."""
+    label = _registrable_label(host)
+    words = [t for t in base.tokens(name) if len(t) >= 4]
+    whole = ''.join(t for t in base.tokens(name) if len(t) >= 2)
+    if not label or not whole:
+        return 0
+    if label == whole:
+        return 3
+    if len(label) >= 4 and (label in whole or whole in label):
+        return 2
+    return int(any(t in label for t in words))
+
+
+def host_names_company(host, name):
+    return host_name_score(host, name) > 0
+
+
+def site_rank(r, number, name, published_host=None):
+    """Several sites can show one registration number: an importer's own site and
+    the brand sites it distributes (testex.lv vs zimols-paraugs.lv). Prefer, in order: the
+    site's own evidence names the company, the domain carries its name, the main
+    domain over a subdomain, a site the strict pipeline already verified, then the
+    shorter host."""
+    job = r.get('job', {})
+    host = r['host'].lower().removeprefix('www.')
+    # A site the strict pipeline verified earlier stays proven even if this scan missed the number.
+    verified_before = job.get('source') == 'published' and job.get('expected') == number
+    return (
+        number in r.get('owners', {}) or verified_before,
+        host_name_score(host, name),
+        host.count('.') <= 1,
+        # The site shown today keeps its place unless another names the company better.
+        host == published_host,
+        verified_before,
+        -len(host),
+    )
+
+
 def consolidate(args):
     """Turn site results into publishable company records under sites-v2/companies."""
     registry = load_registry()
@@ -480,8 +666,8 @@ def consolidate(args):
         if number not in registry:
             continue
         previous = chosen.get(number)
-        # Prefer the site whose own evidence names the company, then the shortest host.
-        rank = (number in owners, -len(r['host']))
+        current = urlsplit(published.get(number, {}).get('website') or '').hostname or ''
+        rank = site_rank(r, number, registry[number]['name'], current.lower().removeprefix('www.'))
         if previous and previous[0] >= rank:
             continue
         chosen[number] = (rank, r)
@@ -613,6 +799,8 @@ def main(argv=None):
     s = sub.add_parser('scan', help='scan pending sites')
     s.add_argument('--workers', type=int, default=32)
     s.add_argument('--limit', type=int)
+    s.add_argument('--jobs', help='job file in sites-v2 instead of jobs.json (re-scans its hosts)')
+    sub.add_parser('proof-jobs', help='second pass: name-domain proof and retryable unreachable sites')
     sub.add_parser('consolidate', help='write publishable records')
     sub.add_parser('publish', help='republish all sources with sites-v2')
     args = p.parse_args(argv)
@@ -620,6 +808,8 @@ def main(argv=None):
         print(json.dumps(build_jobs(args)))
     elif args.command == 'scan':
         scan(args)
+    elif args.command == 'proof-jobs':
+        print(json.dumps(proof_jobs()))
     elif args.command == 'consolidate':
         print(json.dumps(consolidate(args)))
     else:

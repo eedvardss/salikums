@@ -63,3 +63,112 @@ def test_template_numbers_are_not_phones():
     assert sites._phone('+371 20000000') is None
     assert sites._phone('21234567') is None
     assert sites._phone('+371 67 123 456') == '+37167123456'
+
+
+def test_importer_site_beats_a_brand_site_showing_its_number():
+    owners = {'40003900020': {'rule': sites.RULE}}
+    own = {'host': 'testex.lv', 'owners': owners, 'job': {'host': 'testex.lv', 'expected': '40003900020', 'source': 'published'}}
+    brand = {'host': 'zimols-paraugs.lv', 'owners': owners, 'job': {'host': 'zimols-paraugs.lv', 'source': 'seed'}}
+    rank = lambda r: sites.site_rank(r, '40003900020', '"Testex" SIA')
+    assert rank(own) > rank(brand)
+    assert sites.host_names_company('www.testi.lv', 'Akciju sabiedrība "TESTI-A"')
+    assert sites.host_names_company('testex.lv', '"Testex" SIA')
+    assert not sites.host_names_company('zimols-paraugs.lv', '"Testex" SIA')
+
+
+def test_previously_verified_site_wins_when_no_domain_names_the_company():
+    owners = {'40103111111': {'rule': sites.RULE}}
+    old = {'host': 'longer-brand.lv', 'owners': owners, 'job': {'host': 'longer-brand.lv', 'expected': '40103111111', 'source': 'published'}}
+    new = {'host': 'brand.lv', 'owners': owners, 'job': {'host': 'brand.lv', 'source': 'seed'}}
+    rank = lambda r: sites.site_rank(r, '40103111111', 'SIA "Web Studija"')
+    assert rank(old) > rank(new)
+
+
+def test_subdomains_and_partial_names_rank_below_the_main_domain():
+    owners = {'40003900014': {'rule': sites.RULE}}
+    main = {'host': 'paraugalus.lv', 'owners': owners, 'job': {'host': 'paraugalus.lv', 'source': 'seed'}}
+    staging = {'host': 'staging.paraugalus.lv', 'owners': owners, 'job': {'host': 'staging.paraugalus.lv', 'expected': '40003900014', 'source': 'published'}}
+    rank = lambda r: sites.site_rank(r, '40003900014', 'Akciju sabiedrība "Paraugalus"')
+    assert rank(main) > rank(staging)
+    assert sites.host_name_score('fonds.testvieta.lv', '"Testa izpētes fonds"') == 0
+    assert sites.host_name_score('tt-buve.lv', 'SIA "TT-BŪVE"') == 3
+    assert sites.host_name_score('parotests.lv', 'Akciju sabiedrība "PAROTESTS"') == 3
+    assert sites.host_name_score('parotestsmajas.lv', 'Akciju sabiedrība "PAROTESTS"') == 2
+    assert sites.host_name_score('testbuves.lv', 'SIA "TT-BŪVE"') == 1
+
+
+def test_address_pattern_matches_street_and_house_number_only():
+    p = sites.address_pattern('Rīga, Brīvības iela 40 - 27')
+    from atlas.company_web_enrichment import normalized
+    assert p.search(normalized('Mūs atradīsiet Brīvības ielā 40, Rīgā'))
+    assert p.search(normalized('Brivibas iela 40-27'))
+    assert not p.search(normalized('Brīvības iela 400'))
+    assert not p.search(normalized('Tērbatas iela 40'))
+    assert sites.address_pattern('Jēkabpils, Rīgas iela 216B').search(normalized('Rīgas iela 216 B'))
+    assert sites.address_pattern('Ķekavas nov., Ķekavas pag., Rāmava, Liepu aleja 4').search(normalized('Liepu aleja 4, Rāmava'))
+    assert sites.address_pattern('Siguldas nov., Mores pag., "Kalnieši"') is None
+
+
+GROUP = {
+    '42103900001': {'registration_number': '42103900001', 'name': 'SIA "TESTMETS"', 'address': 'Daugavpils, Ķiršu iela 21K', 'natural_person': False},
+    '40203900008': {'registration_number': '40203900008', 'name': 'SIA "TESTMETS LATVIJA"', 'address': 'Rīga, Krasta iela 7', 'natural_person': False},
+}
+
+
+def test_name_domain_needs_name_and_registered_address_on_a_page():
+    contact = page('<h1>Testmets</h1><p>Mūsu birojs: Ķiršu iela 21K, Daugavpils</p>', 'https://testmets.lv/kontakti/')
+    assert sites.name_proof([contact], GROUP['42103900001'])['rule'] == sites.NAME_PROOF_RULE
+    assert sites.name_proof([contact], GROUP['40203900008']) is None
+    elsewhere = page('<h1>Testmets</h1><p>Rīga, Brīvības iela 1</p>', 'https://testmets.lv/')
+    assert sites.name_proof([elsewhere], GROUP['42103900001']) is None
+    no_name = page('<p>Ķiršu iela 21K, Daugavpils</p>', 'https://testmets.lv/')
+    assert sites.name_proof([no_name], GROUP['42103900001']) is None
+
+
+class FakeFetcher:
+    def __init__(self, html):
+        self.html = html
+
+    def page(self, url):
+        return page(self.html, url)
+
+
+def test_scan_attributes_a_name_domain_only_to_the_one_company_with_proof(tmp_path, monkeypatch):
+    monkeypatch.setattr(sites, 'best_icon', lambda *a: None)
+    job = {'host': 'testmets.lv', 'candidates': list(GROUP)}
+    result = sites.scan_site(job, FakeFetcher('<h1>Testmets</h1><p>Ķiršu iela 21K, Daugavpils</p>'), GROUP, tmp_path)
+    assert list(result['owners']) == ['42103900001']
+    shared = {n: {**c, 'address': 'Daugavpils, Ķiršu iela 21K'} for n, c in GROUP.items()}
+    result = sites.scan_site(job, FakeFetcher('<h1>Testmets</h1><p>Ķiršu iela 21K, Daugavpils</p>'), shared, tmp_path)
+    assert result['owners'] == {} and result['ambiguous_name_proof'] == sorted(GROUP)
+
+
+def test_name_proof_excerpt_shows_the_matched_address():
+    text = '<p>' + 'Ēģīļņšžū ™ ½ ' * 40 + '</p><h1>Testmets</h1><p>Mūsu birojs: Ķiršu iela 21K, Daugavpils</p>'
+    proof = sites.name_proof([page(text, 'https://testmets.lv/')], GROUP['42103900001'])
+    assert 'Ķiršu iela 21K' in proof['excerpt']
+
+
+def test_name_proof_abstains_when_another_registration_number_sits_at_the_address():
+    known = {**GROUP, '40103900025': {'registration_number': '40103900025', 'name': 'SIA Cits'}}
+    text = '<h1>Testmets</h1><p>Rekvizīti SIA Cits Reģ. Nr. 40103900025, Ķiršu iela 21K, Daugavpils</p>'
+    assert sites.name_proof([page(text, 'https://testmets.lv/')], GROUP['42103900001'], known) is None
+    phone = '<h1>Testmets</h1><p>Tālr. 37127022994, Ķiršu iela 21K, Daugavpils</p>'
+    assert sites.name_proof([page(phone, 'https://testmets.lv/')], GROUP['42103900001'], known)
+    own = '<h1>Testmets</h1><p>SIA Testmets Reģ. Nr. 42103900001, Ķiršu iela 21K, Daugavpils</p>'
+    assert sites.name_proof([page(own, 'https://testmets.lv/')], GROUP['42103900001'])
+
+
+def test_the_currently_published_site_wins_a_tie_with_a_shorter_new_one():
+    owners = {'40103111111': {'rule': sites.RULE}}
+    current = {'host': 'testvecmate.lv', 'owners': owners, 'job': {'host': 'testvecmate.lv', 'source': 'CC'}}
+    newer = {'host': 'testfem.lv', 'owners': owners, 'job': {'host': 'testfem.lv', 'source': 'CC'}}
+    rank = lambda r: sites.site_rank(r, '40103111111', 'SIA "Web Studija"', 'testvecmate.lv')
+    assert rank(current) > rank(newer)
+
+
+def test_a_previously_verified_own_domain_beats_a_campaign_site_showing_the_number():
+    verified = {'host': 'testwerk.lv', 'owners': {}, 'job': {'host': 'testwerk.lv', 'expected': '40003900031', 'source': 'published'}}
+    campaign = {'host': 'kampana-nulle.lv', 'owners': {'40003900031': {'rule': sites.RULE}}, 'job': {'host': 'kampana-nulle.lv', 'source': 'CC'}}
+    rank = lambda r: sites.site_rank(r, '40003900031', 'Testwerk Latvija SIA')
+    assert rank(verified) > rank(campaign)

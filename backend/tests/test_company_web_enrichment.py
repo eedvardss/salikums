@@ -53,6 +53,11 @@ def test_robots_failure_does_not_allow_scraping(monkeypatch):
     monkeypatch.setattr(f,'raw',lambda *a,**k:(503,'text/plain',b'',a[0]))
     assert not f.allowed('https://example.lv/contacts')
 
+def test_html_page_at_robots_txt_has_no_rules(monkeypatch):
+    f=SafeFetcher()
+    monkeypatch.setattr(f,'raw',lambda *a,**k:(200,'text/html',b'<!DOCTYPE html><html><body>Sveiki</body></html>',a[0]))
+    assert f.allowed('https://example.lv/kontakti')
+
 def test_robots_allow_and_disallow(monkeypatch):
     f=SafeFetcher()
     monkeypatch.setattr(f,'raw',lambda *a,**k:(200,'text/plain',b'User-agent: *\nDisallow: /private\n',a[0]))

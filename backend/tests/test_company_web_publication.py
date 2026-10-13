@@ -67,3 +67,14 @@ def test_publisher_rejects_saved_lottery_distributor_match(tmp_path):
     r=record();r['websites'][0]['evidence'].update(corroboration='registry_address',excerpt='Loterijas preču izplatītājs: SIA Example reģ. nr. 40000000001')
     p.save_json(tmp_path/'source/companies/a.json',r)
     assert p.publish([tmp_path/'source'],tmp_path/'out')['companies']==0
+
+
+def test_name_domain_with_address_publishes_but_never_replaces_a_registration_number_match(tmp_path):
+    weak=record();weak['checked_at']='2026-10-12T10:00:00Z'
+    weak['websites'][0]['url']='https://examplelatvia.lv'
+    weak['websites'][0]['evidence'].update(rule='name_domain_with_address',excerpt='Example, Brīvības iela 1')
+    p.save_json(tmp_path/'weak/companies/a.json',weak)
+    assert p.publish([tmp_path/'weak'],tmp_path/'only')['companies']==1
+    p.save_json(tmp_path/'strong/companies/a.json',record())
+    p.publish([tmp_path/'strong',tmp_path/'weak'],tmp_path/'both')
+    assert json.loads((tmp_path/'both/companies.json').read_text())['40000000001']['website']=='https://example.lv'

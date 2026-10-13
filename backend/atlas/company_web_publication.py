@@ -51,7 +51,8 @@ def _owner_evidence(website, reg):
         safe_url(website.get('url'))
         and safe_url(e.get('source_url'))
         and e.get('registration_number') == reg
-        and e.get('rule') in ('named_legal_owner_before_exact_identifier', 'registry_owner_on_site')
+        and e.get('rule')
+        in ('named_legal_owner_before_exact_identifier', 'registry_owner_on_site', 'name_domain_with_address')
         and owner_evidence_allowed(e)
     )
 
@@ -98,8 +99,10 @@ def publish(sources, destination=ROOT):
                 if not _owner_evidence(w, reg):
                     continue
                 e = w['evidence']
-                # Registry-address corroboration ranks below a named legal owner.
-                strength = 0 if e.get('corroboration') == 'registry_address' else 1
+                # Registry-address corroboration and a name domain with the registered
+                # address both rank below a site that prints the registration number.
+                weaker = e.get('corroboration') == 'registry_address' or e.get('rule') == 'name_domain_with_address'
+                strength = 0 if weaker else 1
                 record = {
                     'website': w['url'],
                     'source_url': e['source_url'],
