@@ -42,7 +42,7 @@ export default function IncomeSankey({ report }: { report: Financial }) {
     );
   const left = grouped(data.inputs),
     right = grouped(data.outputs);
-  const height = 244,
+  const height = 300,
     gap = 6;
   // Preserve proportional widths while reserving readable space for tiny flows.
   let low = 0,
@@ -79,13 +79,29 @@ export default function IncomeSankey({ report }: { report: Financial }) {
     return `M${x1},${y1} C${middle},${y1} ${middle},${y2} ${x2},${y2} L${x2},${y2 + h} C${middle},${y2 + h} ${middle},${y1 + h} ${x1},${y1 + h} Z`;
   }
   const fullMoney = (v: number) => money(v, report.currency);
+  // Labels wrap onto a second line after about 22 characters.
+  const lines = (label: string) => {
+    if (label.length <= 22) return [label];
+    const cut = label.lastIndexOf(" ", 22);
+    return cut > 0 ? [label.slice(0, cut), label.slice(cut + 1)] : [label];
+  };
+  // Approximate label widths (11px text, 12px bold values) so the drawing,
+  // labels included, can be centred in the 810-unit frame.
+  const labelWidth = (f: Flow) =>
+    Math.max(
+      ...lines(f.label).map((line) => line.length * 6.1),
+      compactNumber(f.value, [2, 1, 2]).length * 7.2,
+    );
+  const leftEdge = 194 - Math.max(0, ...left.map(labelWidth));
+  const rightEdge = 614 + Math.max(0, ...right.map(labelWidth));
+  const shift = Math.max(
+    4 - leftEdge,
+    Math.min(806 - rightEdge, (810 - (rightEdge - leftEdge)) / 2 - leftEdge),
+  );
   return (
     <div className="income-sankey">
       <div className="centrs-chart-caption">
         <span>Ieņēmumi → izmaksas un peļņa</span>
-        <span>
-          {report.currency} · {report.year}
-        </span>
       </div>
       <div
         className="income-sankey-scroll"
@@ -97,71 +113,72 @@ export default function IncomeSankey({ report }: { report: Financial }) {
           role="img"
           aria-label={`Ieņēmumu un izmaksu sadalījums ${report.year}. gadā. Rezultāts pēc nodokļa: ${fullMoney(data.profit)}.`}
         >
-          <rect
-            x="398"
-            y={hubTop}
-            width="7"
-            height={hubHeight}
-            rx="2"
-            fill="#c8d3cd"
-          />
-          {[
-            { flows: positions(left), input: true },
-            { flows: positions(right), input: false },
-          ].map(({ flows, input }) =>
-            flows.map((f) => {
-              const x = input ? 204 : 598,
-                textX = input ? 194 : 614;
-              const title = `${f.label}: ${fullMoney(f.value)}`;
-              return (
-                <g
-                  key={`${input}-${f.key}`}
-                  tabIndex={0}
-                  aria-label={title}
-                  className="income-flow"
-                >
-                  <title>{title}</title>
-                  <path
-                    d={
-                      input
-                        ? band(x + 7, f.y, 398, f.hub, f.h)
-                        : band(405, f.hub, x, f.y, f.h)
-                    }
-                    fill={colors[f.kind]}
-                    fillOpacity=".25"
-                  />
-                  <rect
-                    x={x}
-                    y={f.y}
-                    width="7"
-                    height={f.h}
-                    fill={colors[f.kind]}
-                    rx="1"
-                  />
-                  <text
-                    x={textX}
-                    y={f.y + f.h / 2 - 4}
-                    textAnchor={input ? "end" : "start"}
-                    fill={f.kind === "profit" ? colors.profit : "#3d4842"}
+          <g transform={`translate(${shift.toFixed(1)} 0)`}>
+            <rect
+              x="398"
+              y={hubTop}
+              width="7"
+              height={hubHeight}
+              rx="2"
+              fill="#c8d3cd"
+            />
+            {[
+              { flows: positions(left), input: true },
+              { flows: positions(right), input: false },
+            ].map(({ flows, input }) =>
+              flows.map((f) => {
+                const x = input ? 204 : 598,
+                  textX = input ? 194 : 614;
+                const title = `${f.label}: ${fullMoney(f.value)}`;
+                return (
+                  <g
+                    key={`${input}-${f.key}`}
+                    tabIndex={0}
+                    aria-label={title}
+                    className="income-flow"
                   >
-                    {f.label.length > 29 ? (
-                      <>
-                        {f.label.slice(0, f.label.lastIndexOf(" ", 29))}
-                        <tspan x={textX} dy="13">
-                          {f.label.slice(f.label.lastIndexOf(" ", 29) + 1)}
-                        </tspan>
-                      </>
-                    ) : (
-                      f.label
-                    )}
-                    <tspan x={textX} dy="15" className="income-flow-value">
-                      {compactNumber(f.value, [2, 1, 2])}
-                    </tspan>
-                  </text>
-                </g>
-              );
-            }),
-          )}
+                    <title>{title}</title>
+                    <path
+                      d={
+                        input
+                          ? band(x + 7, f.y, 398, f.hub, f.h)
+                          : band(405, f.hub, x, f.y, f.h)
+                      }
+                      fill={colors[f.kind]}
+                      fillOpacity=".25"
+                    />
+                    <rect
+                      x={x}
+                      y={f.y}
+                      width="7"
+                      height={f.h}
+                      fill={colors[f.kind]}
+                      rx="1"
+                    />
+                    <text
+                      x={textX}
+                      y={f.y + f.h / 2 - 4}
+                      textAnchor={input ? "end" : "start"}
+                      fill={f.kind === "profit" ? colors.profit : "#3d4842"}
+                    >
+                      {lines(f.label).map((line, i) =>
+                        i ? (
+                          <tspan key={i} x={textX} dy="13">
+                            {line}
+                          </tspan>
+                        ) : (
+                          line
+                        ),
+                      )}
+                      <tspan x={textX} dy="15" className="income-flow-value">
+                        {compactNumber(f.value, [2, 1, 2])}
+                      </tspan>
+                    </text>
+                  </g>
+                );
+              }),
+            )}
+          </g>
         </svg>
       </div>
       <span className="income-scroll-hint" aria-hidden="true">

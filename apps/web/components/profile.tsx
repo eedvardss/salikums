@@ -47,6 +47,7 @@ import { wageForYear } from "@/lib/wages";
 import { currentMinWage, registerHighlights } from "@/lib/register-facts";
 import CompanyHero, { heroStyles } from "./company-hero";
 import CopyButton from "@/components/copy-button";
+import SlidingSwitch from "@/components/sliding-switch";
 import CopyableFact from "@/components/copyable-fact";
 import ScrollResults from "@/components/scroll-results";
 import { Taxes, DataSources } from "@/components/supplemental-sections";
@@ -569,6 +570,22 @@ export default function CompanyProfile({
             <div className="section-title">
               <h2>Finanses</h2>
               <div className="centrs-controls">
+                {selected && chartView !== "wages" && (
+                  <SlidingSwitch label="Finanšu grafika veids">
+                    <button
+                      aria-pressed={chartView === "trend"}
+                      onClick={() => setChartView("trend")}
+                    >
+                      Dinamika
+                    </button>
+                    <button
+                      aria-pressed={chartView === "sankey"}
+                      onClick={() => setChartView("sankey")}
+                    >
+                      Sankey
+                    </button>
+                  </SlidingSwitch>
+                )}
                 {selected && (
                   <span className="centrs-report-context">UR pārskats</span>
                 )}
@@ -657,24 +674,6 @@ export default function CompanyProfile({
                     />
                   ) : (
                     <>
-                      <div
-                        className="centrs-chart-switch"
-                        role="group"
-                        aria-label="Finanšu grafika veids"
-                      >
-                        <button
-                          aria-pressed={chartView === "trend"}
-                          onClick={() => setChartView("trend")}
-                        >
-                          Dinamika
-                        </button>
-                        <button
-                          aria-pressed={chartView === "sankey"}
-                          onClick={() => setChartView("sankey")}
-                        >
-                          Sankey
-                        </button>
-                      </div>
                       {chartView === "trend" ? (
                         <Trend
                           reports={series}

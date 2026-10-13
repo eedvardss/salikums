@@ -91,13 +91,8 @@ export default function MapSourcesPanel({
         <a href={MAP_LAYERS.reliefLatvia.sourceUrl} {...external}>
           LĢIA 20 m digitālais reljefa modelis
         </a>
-        , CC BY 4.0, ēnojums aprēķināts mūsu serverī. Laiks —{" "}
-        <a href={MAP_LAYERS.meteo.sourceUrl} {...external}>
-          LVĢMC hidrometeoroloģiskie novērojumi
-        </a>{" "}
-        (CC0): stundas dati bez tiešraides; gaisa kvalitāte no LVĢMC mēneša
-        publikācijas. Reisu laiki pieturu logā — Rīgas satiksmes, ATD un Vivi
-        publicētie saraksti (CC0), bez kavējumiem.
+        , CC BY 4.0, ēnojums aprēķināts mūsu serverī. Reisu laiki pieturu logā —
+        Rīgas satiksmes, ATD un Vivi publicētie saraksti (CC0), bez kavējumiem.
       </p>
       <p>
         Citi slāņi — LVĢMC, DAP, VMD, BIS, ATD, Rīgas satiksme (CC0); VZD

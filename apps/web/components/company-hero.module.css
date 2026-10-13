@@ -71,17 +71,28 @@
   align-items: center;
   margin: 0;
 }
+/*
+ * Hairline separators between register facts. Each fact after the first
+ * carries one in front; the row is shifted left by one separator (21px + the
+ * 4px gap) and clipped there, so a line that wraps starts flush instead of
+ * indented. The first fact (status, with its own dot) steps back in.
+ */
 .register {
   gap: 2px 0;
+  margin-left: -25px;
+  clip-path: inset(-8px -8px -8px 25px);
 }
-/* Hairline separators between register facts, dropped where a line wraps. */
 .register > span {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
+.register > span:first-child {
+  margin-left: 25px;
+}
 .register > span + span::before {
   content: "";
+  flex: none;
   width: 1px;
   height: 12px;
   margin: 0 10px;
@@ -289,6 +300,11 @@
   }
   .register {
     gap: 4px 14px;
+    margin-left: 0;
+    clip-path: none;
+  }
+  .register > span:first-child {
+    margin-left: 0;
   }
   .register > span + span::before {
     display: none;

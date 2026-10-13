@@ -10,6 +10,7 @@ import {
   georigaStyle,
   isGeorigaLayer,
 } from "./map-georiga.ts";
+import { PLANNING_PALETTES } from "./map-planning-colors.ts";
 
 export const VECTOR_MANIFESTS = [
   {
@@ -286,7 +287,8 @@ export function installVectorLayers(
         sources.set(key, source);
       }
       const kind = layer.id;
-      const color: ExpressionSpecification = [
+      const color: ExpressionSpecification = PLANNING_PALETTES[kind]
+        ?.expression ?? [
         "coalesce",
         ["get", "color"],
         VECTOR_COLORS[kind] ?? "#88664c",

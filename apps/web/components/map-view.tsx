@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { useEffect, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-explorer.css";
 import "./map-framed.css";
@@ -21,16 +22,22 @@ import "./map-walk.module.css";
 import "./map-travel-controls.module.css";
 import "./map-internet-control.module.css";
 import "./map-time-machine.css";
+const loading = (
+  <main id="main" className="map-page">
+    <div className="map-loading" role="status">
+      Ielādē karti…
+    </div>
+  </main>
+);
 const MapExplorer = dynamic(() => import("./map-explorer"), {
   ssr: false,
-  loading: () => (
-    <main id="main" className="map-page">
-      <div className="map-loading" role="status">
-        Ielādē karti…
-      </div>
-    </main>
-  ),
+  loading: () => loading,
 });
 export default function MapView() {
-  return <MapExplorer />;
+  // The explorer restores its camera, selection and layers from
+  // window.location. On an in-site link the router commits the new URL only
+  // after the first render, so wait one commit or ?company= reads as empty.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  return mounted ? <MapExplorer /> : loading;
 }

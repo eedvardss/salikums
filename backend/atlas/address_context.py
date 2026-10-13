@@ -310,10 +310,13 @@ def get_company_address(registration_number, limit=10, offset=0):
         company["address_code"] = code
         params = {"code": code, "reg": registration_number, "limit": limit, "offset": offset}
         condition = "data->>'addressid'=:code AND registration_number<>:reg"
-        total = (
-            conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"), params).scalar_one()
+        total, active = (
+            conn.execute(
+                text(f"SELECT count(*), count(*) FILTER (WHERE status='active') FROM companies WHERE {condition}"),
+                params,
+            ).one()
             if code
-            else 0
+            else (0, 0)
         )
         rows = (
             conn.execute(
@@ -326,7 +329,13 @@ def get_company_address(registration_number, limit=10, offset=0):
             if code
             else []
         )
-        registered = {"items": [dict(r) for r in rows], "total": total, "limit": limit, "offset": offset}
+        registered = {
+            "items": [dict(r) for r in rows],
+            "total": total,
+            "active": active,
+            "limit": limit,
+            "offset": offset,
+        }
     resolved = _cached_address(code) if code else resolve_address(None)
     return {
         **resolved,

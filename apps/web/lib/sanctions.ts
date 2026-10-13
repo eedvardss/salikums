@@ -207,7 +207,7 @@ export function hiddenNote(hidden: number) {
   return `${number(hidden)} ${plural(hidden, "vārda sakritība netiek rādīta", "vārda sakritības netiek rādītas")}: nav apstiprinoša pierādījuma (piemēram, atšķiras dzimšanas datums vai valsts).`;
 }
 
-/** Short cell text for batch screening. */
+/** Short text for list match counts (print report and signals). */
 export function listCounts(counts: SanctionsCounts) {
   const parts = [];
   if (counts.identifier)

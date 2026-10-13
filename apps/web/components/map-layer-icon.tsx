@@ -101,7 +101,6 @@ const icons: Record<string, LucideIcon> = {
   noiseRigaIndustryNight: Factory,
   heatTariffs: Flame,
   parcelLockers: Package,
-  meteo: CloudSun,
   melioration: WavesLadder,
   fieldBlocks: Tractor,
   declaredFields: Wheat,

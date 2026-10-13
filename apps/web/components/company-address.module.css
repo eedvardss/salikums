@@ -1,11 +1,20 @@
 /* The registered address as the tab's headline fact. */
 .address {
-  margin: 0 0 24px;
+  margin: 0;
   color: var(--ink, #1d1d1f);
   font-size: 18px;
   line-height: 1.4;
   font-weight: 600;
   letter-spacing: -0.015em;
+}
+.counts {
+  margin: 4px 0 0;
+  color: var(--secondary, #626269);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.plain {
+  margin-bottom: 24px;
 }
 .end {
   display: flex;

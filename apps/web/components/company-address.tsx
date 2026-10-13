@@ -1,21 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowUpRight, MapPin } from "lucide-react";
-import { date, number, statusLabel } from "@/lib/format";
+import { date, number, plural, statusLabel } from "@/lib/format";
 import {
   AboutData,
   Block,
   Chip,
   Empty,
-  More,
-  Stats,
   Status,
   TabTitle,
   tab,
 } from "./company-tab-ui";
+import ScrollResults from "./scroll-results";
+import type { MapPoint } from "./company-location-map";
 import styles from "./company-address.module.css";
+
+// The map library loads only on the client, once the address has a point.
+const CompanyLocationMap = dynamic(() => import("./company-location-map"), {
+  ssr: false,
+});
 
 type Neighbor = {
   registration_number: string;
@@ -27,10 +32,12 @@ type AddressContext = {
   status: "resolved" | "unresolved" | "unavailable";
   company: { address: string; address_code: string | null };
   address: { label: string; updated_at: string | null } | null;
-  map_point: { latitude: number; longitude: number; precision: string } | null;
+  map_point: MapPoint | null;
   registered_companies: {
     items: Neighbor[];
     total: number;
+    /** Of `total`, the ones still active in the register. */
+    active?: number;
     limit: number;
     offset: number;
   };
@@ -98,8 +105,13 @@ export default function CompanyAddress({ company }: { company: string }) {
     return () => abort.abort();
   }, [company, offset, attempt]);
 
+  const loadMore = useCallback(() => {
+    setBusy(true);
+    if (error) setAttempt((n) => n + 1);
+    else setOffset(nextOffset.current);
+  }, [error]);
+
   const point = data?.map_point;
-  const map = point ? `/map?company=${company}` : null;
   const neighbours = data?.registered_companies;
   const left = neighbours
     ? Math.min(neighbours.total, 100000) - neighbours.items.length
@@ -110,84 +122,83 @@ export default function CompanyAddress({ company }: { company: string }) {
       aria-labelledby="address-title"
       aria-busy={busy}
     >
-      <TabTitle
-        id="address-title"
-        actions={
-          map && (
-            <Link className="button small" href={map}>
-              <MapPin size={14} /> Vietas analīze kartē{" "}
-              <ArrowUpRight size={13} />
-            </Link>
-          )
-        }
-      >
-        Adrese
-      </TabTitle>
+      <TabTitle id="address-title">Adrese</TabTitle>
       {busy && !data && <Status loading="Ielādējam adreses datus…" />}
       {error && (!data || !data.company.address_code) && (
         <Status error={error} onRetry={() => setAttempt((n) => n + 1)} />
       )}
       {data && (
         <>
-          <p className={styles.address}>
-            {data.address?.label || data.company.address}
-          </p>
+          {(() => {
+            const label = data.address?.label || data.company.address;
+            const summary = (
+              <>
+                <p className={styles.address}>{label}</p>
+                {neighbours && neighbours.total > 0 && (
+                  <p className={styles.counts}>
+                    {number(neighbours.total)}{" "}
+                    {plural(neighbours.total, "cits uzņēmums", "citi uzņēmumi")}{" "}
+                    šajā adresē
+                    {neighbours.active != null &&
+                      ` · ${number(neighbours.active)} ${plural(neighbours.active, "aktīvs", "aktīvi")}`}
+                  </p>
+                )}
+              </>
+            );
+            // With a map point the address rides on the map; otherwise it stands alone.
+            return point ? (
+              <CompanyLocationMap company={company} point={point} label={label}>
+                {summary}
+              </CompanyLocationMap>
+            ) : (
+              <div className={styles.plain}>{summary}</div>
+            );
+          })()}
           {data.company.address_code ? (
             neighbours && neighbours.total > 0 ? (
               <>
-                <Stats
-                  items={[
-                    {
-                      label: "Citi uzņēmumi šajā adresē",
-                      value: number(neighbours.total),
-                    },
-                  ]}
-                />
                 <Block title="Reģistrēti šajā adresē">
-                  <ul className={tab.list} aria-label="Uzņēmumi šajā adresē">
-                    {neighbours.items.map((item) => (
-                      <li className={tab.row} key={item.registration_number}>
-                        <div className={tab.main}>
-                          <p className={tab.title}>
-                            <Link href={`/company/${item.registration_number}`}>
-                              {item.name}
+                  {/* Loads the next page as the list is scrolled near its end. */}
+                  <ScrollResults
+                    label="Uzņēmumi šajā adresē"
+                    hasMore={left > 0}
+                    loading={busy}
+                    error={data.registered_companies.items.length ? error : ""}
+                    onLoadMore={loadMore}
+                  >
+                    <ul className={tab.list} aria-label="Uzņēmumi šajā adresē">
+                      {neighbours.items.map((item) => (
+                        <li className={tab.row} key={item.registration_number}>
+                          <div className={tab.main}>
+                            <p className={tab.title}>
+                              <Link
+                                href={`/company/${item.registration_number}`}
+                              >
+                                {item.name}
+                              </Link>
+                            </p>
+                            <p className={tab.sub}>
+                              {item.registration_number}
+                            </p>
+                          </div>
+                          <div className={styles.end}>
+                            <Chip
+                              tone={item.status === "active" ? "ok" : "quiet"}
+                            >
+                              {statusLabel(item.status)}
+                            </Chip>
+                            <Link
+                              className={styles.compare}
+                              href={`/compare?left=${company}&right=${item.registration_number}`}
+                              aria-label={`Salīdzināt ar ${item.name}`}
+                            >
+                              Salīdzināt
                             </Link>
-                          </p>
-                          <p className={tab.sub}>{item.registration_number}</p>
-                        </div>
-                        <div className={styles.end}>
-                          <Chip
-                            tone={item.status === "active" ? "ok" : "quiet"}
-                          >
-                            {statusLabel(item.status)}
-                          </Chip>
-                          <Link
-                            className={styles.compare}
-                            href={`/compare?left=${company}&right=${item.registration_number}`}
-                            aria-label={`Salīdzināt ar ${item.name}`}
-                          >
-                            Salīdzināt
-                          </Link>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <More
-                    left={left}
-                    busy={busy}
-                    onClick={() => {
-                      if (busy) return;
-                      setBusy(true);
-                      if (error) setAttempt((n) => n + 1);
-                      else setOffset(nextOffset.current);
-                    }}
-                  />
-                  {error && (
-                    <Status
-                      error={error}
-                      onRetry={() => setAttempt((n) => n + 1)}
-                    />
-                  )}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  </ScrollResults>
                   {left <= 0 && nextOffset.current < neighbours.total && (
                     <p className={tab.empty}>
                       Pārējos atrodi{" "}

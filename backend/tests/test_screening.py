@@ -348,63 +348,6 @@ def client(monkeypatch):
     return TestClient(api.app)
 
 
-def test_endpoint_rejects_more_than_fifty_companies_before_database_access(monkeypatch, client):
-    monkeypatch.setattr(screening, 'engine', lambda: pytest.fail('database opened'))
-    response = client.post('/api/v1/screening', json={'lines': [str(40000000000 + i) for i in range(51)]})
-    assert response.status_code == 422 and 'līdz 50 uzņēmumiem' in response.json()['detail']
-
-
-@pytest.mark.parametrize('body', [{'lines': 'abc'}, {'lines': ['a'], 'year': 1800},
-                                  {'lines': ['a'], 'choices': {'a': '123'}}, {'lines': ['x'] * 501}])  # fmt: skip
-def test_endpoint_validates_the_request(monkeypatch, client, body):
-    monkeypatch.setattr(screening, 'screen', lambda *args: pytest.fail('screen called'))
-    assert client.post('/api/v1/screening', json=body).status_code == 422
-
-
-def test_endpoints_forward_the_request(monkeypatch, client):
-    seen = []
-    monkeypatch.setattr(screening, 'screen', lambda *args: seen.append(args) or {'items': []})
-    monkeypatch.setattr(screening, 'export', lambda *args: ('uznemumu-parbaude-2025-dati-2026-09-20.csv', '﻿a\r\n'))
-    body = {'lines': ['Testtel'], 'year': 2024, 'choices': {'Testtel': '40003900010'}}
-    assert client.post('/api/v1/screening', json=body).json() == {'items': []}
-    assert seen == [(['Testtel'], 2024, {'Testtel': '40003900010'})]
-    response = client.post('/api/v1/screening.csv', json=body)
-    assert response.status_code == 200 and response.headers['content-type'] == 'text/csv; charset=utf-8'
-    assert response.headers['cache-control'] == 'no-store'
-    assert 'filename="uznemumu-parbaude-2025-dati-2026-09-20.csv"' in response.headers['content-disposition']
-    assert response.content.startswith(b'\xef\xbb\xbfa')
-
-
-def test_endpoint_is_unavailable_while_publication_is_disabled(monkeypatch):
-    monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'true')
-    monkeypatch.delenv('ATLAS_PUBLIC_LAUNCH_APPROVED', raising=False)
-    response = TestClient(api.app).post('/api/v1/screening', json={'lines': ['private-query']})
-    assert response.status_code == 503 and 'private-query' not in response.text
-
-
-@integration
-def test_real_snapshot_resolution_and_key_parity():
-    from sqlalchemy import text
-
-    from atlas.db import engine
-
-    result = screening.screen(['LV40003900008', 'Paraugenergo AS', 'Testa Avio Corporation', 'SIA PARAUGFIRMA'])
-    first, by_name, unquoted, ambiguous = result['items']
-    assert first['company']['registration_number'] == '40003900008'
-    assert by_name['company']['registration_number'] == '40003900008' and by_name['same_as_line'] == 1
-    assert unquoted['resolution'] == 'name'
-    assert ambiguous['resolution'] in ('name', 'ambiguous')
-    with engine().connect() as conn:
-        rows = conn.execute(
-            text(f'''SELECT c.search_name, {screening.CORE_KEY} AS core, {screening.FULL_KEY} AS full
-                FROM companies c WHERE c.search_name ~ '[^a-z0-9 ]' LIMIT 2000'''),
-            screening._key_params(),
-        ).mappings()
-        for row in rows:
-            folded = row['search_name'].translate(screening.QUOTE_MAP)
-            quoted = re.search(screening.QUOTED_PATTERN, folded)
-            assert row['core'] == name_key(quoted.group(1) if quoted else folded)
-            assert row['full'] == name_key(folded)
 
 
 

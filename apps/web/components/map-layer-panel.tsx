@@ -29,10 +29,10 @@ import {
 } from "@/lib/map-georiga";
 import { PHOTO_MAP } from "@/lib/map-imagery";
 import { isParcelLayer, type ParcelMetadata } from "@/lib/map-parcel-lockers";
-import { isMeteoLayer, type MeteoMetadata } from "@/lib/map-meteo";
 import { isRuralLayer } from "@/lib/map-rural";
-import { MapMeteoLegend, MapMeteoSource } from "./map-meteo";
 import { MapRuralLegend, MapRuralSource } from "./map-rural";
+import { PLANNING_PALETTES } from "@/lib/map-planning-colors";
+import legendStyles from "./map-georiga.module.css";
 import { INTERNET_KINDS } from "@/lib/map-internet";
 import {
   isMobilityLayer,
@@ -56,7 +56,6 @@ export type LayerData = {
   communityMetadata: Record<string, CommunityMetadata>;
   mobilityMetadata: Record<string, MobilityMetadata>;
   parcelMetadata?: ParcelMetadata;
-  meteoMetadata?: MeteoMetadata;
   vectorOverlays: Set<string>;
   vectorMetadata: Record<string, VectorLayer>;
   /** Every local vector manifest has answered (available or not). */
@@ -149,7 +148,6 @@ function LayerOption({
   const community = isCommunityLayer(kind);
   const mobility = isMobilityLayer(kind);
   const parcel = isParcelLayer(kind);
-  const meteo = isMeteoLayer(kind);
   const rural = isRuralLayer(kind);
   const mobilityMetadata = data.mobilityMetadata[kind];
   const forestVector = kind === "forestStands" && data.vectorOverlays.has(kind);
@@ -210,8 +208,17 @@ function LayerOption({
         />
       )}
       {parcel && on && <MapParcelLegend metadata={data.parcelMetadata} />}
-      {meteo && on && <MapMeteoLegend metadata={data.meteoMetadata} />}
       {rural && on && <MapRuralLegend kind={kind} />}
+      {on && PLANNING_PALETTES[kind] && (
+        <ul className={legendStyles.legend} aria-label="Apzīmējumi">
+          {PLANNING_PALETTES[kind].legend.map(([label, color]) => (
+            <li key={label}>
+              <i style={{ background: color }} aria-hidden="true" />
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
       {riga && on && (
         <MapGeorigaLegend
           kind={kind}
@@ -249,7 +256,6 @@ function LayerOption({
             <MapMobilityInfo kind={kind} metadata={mobilityMetadata} />
           )}
           {parcel && <MapParcelSource metadata={data.parcelMetadata} />}
-          {meteo && <MapMeteoSource metadata={data.meteoMetadata} />}
           {rural && <MapRuralSource kind={kind} />}
           {riga && (
             <MapGeorigaSource

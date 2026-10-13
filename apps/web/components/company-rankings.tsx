@@ -146,7 +146,6 @@ export default function CompanyRankings() {
     <main id="main" className={`browse-page ${styles.page}`}>
       <BrowseHeader title="TOP uzņēmumi">
         <Link href="/companies">Uzņēmumu atlase</Link>
-        <Link href="/screening">Pārbaudīt sarakstu (līdz 50)</Link>
       </BrowseHeader>
       <form
         className={styles.controls}

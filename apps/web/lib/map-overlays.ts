@@ -39,7 +39,11 @@ function overlay(
       description +
       (kind === "zoning"
         ? ""
-        : " Latvijas pārskatā teritorijas parādītas vienā slāņa krāsā; tuvinot redzami avota detalizētie apzīmējumi."),
+        : kind === "restrictions"
+          ? " Krāsa rāda apgrūtinājuma veidu pēc oficiālā klasifikatora koda."
+          : kind === "specialConditions"
+            ? " Krāsa rāda teritorijas grupu (TIN)."
+            : " Latvijas pārskatā teritorijas parādītas vienā slāņa krāsā; tuvinot redzami avota detalizētie apzīmējumi."),
     group: "Teritorijas plānojums",
     filter,
     sourceUrl: TAPIS_SOURCE,
@@ -111,9 +115,7 @@ export type OverlayInspection = {
   }[];
   limited: boolean;
 };
-export type ItemDetail =
-  | { type: "departures"; feed: string; stopId: string }
-  | { type: "meteo"; stationId: string };
+export type ItemDetail = { type: "departures"; feed: string; stopId: string };
 
 function scalar(value: unknown): string | null {
   if (typeof value === "string") return value.trim().slice(0, 1200) || null;

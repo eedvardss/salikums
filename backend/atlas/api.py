@@ -6,7 +6,6 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, StringConstraints
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.background import BackgroundTask
 
@@ -39,7 +38,6 @@ from . import (
     map_georiga_3d,
     map_internet,
     map_market,
-    map_meteo,
     map_mobility,
     map_nature,
     map_parcel_lockers,
@@ -66,7 +64,6 @@ from . import (
     rankings,
     register_facts,
     sanctions,
-    screening,
     services,
     universal_search,
     vacancies,
@@ -126,7 +123,6 @@ for module in (
     map_cadastral_details,
     map_market,
     map_prices,
-    map_meteo,
     map_mobility,
     map_parcel_lockers,
     map_community,
@@ -531,46 +527,6 @@ def company_rankings(
         return rankings.rank(metric, year, industry, municipality, status, limit)
     except rankings.RankingError as error:
         raise HTTPException(422, str(error)) from None
-
-
-class ScreeningRequest(BaseModel):
-    """One company per entry (registration number or name), as split by the client."""
-
-    lines: list[Annotated[str, StringConstraints(max_length=1000)]] = Field(
-        max_length=screening.MAX_ENTRIES
-    )
-    year: int | None = Field(default=None, ge=1900, le=2200)
-    # Entry text -> registration number the user picked among ambiguous candidates.
-    choices: dict[
-        str, Annotated[str, StringConstraints(pattern=r"^[0-9]{9}(?:[0-9]{2})?$")]
-    ] = Field(default_factory=dict, max_length=screening.MAX_COMPANIES)
-
-
-def _screening_call(function, request):
-    require_publication()
-    try:
-        return function(request.lines, request.year, request.choices)
-    except screening.ScreeningError as error:
-        raise HTTPException(422, str(error)) from None
-
-
-@app.post("/api/v1/screening")
-def company_screening(request: ScreeningRequest):
-    return _screening_call(screening.screen, request)
-
-
-@app.post("/api/v1/screening.csv")
-def company_screening_export(request: ScreeningRequest):
-    filename, body = _screening_call(screening.export, request)
-    return Response(
-        body,
-        media_type="text/csv; charset=utf-8",
-        # Built from the validated year and snapshot date only.
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}"',
-            "Cache-Control": "no-store",
-        },
-    )
 
 
 @app.get("/api/v1/funding")

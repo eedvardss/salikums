@@ -390,11 +390,12 @@ input[type="number"]::-webkit-outer-spin-button {
     margin-block: 1px;
   }
 }
+/* Fits its column down to 600px (text scales to about 8px); narrower screens scroll. */
 .income-sankey svg {
-  min-width: 810px;
-  height: 244px;
+  min-width: 600px;
+  height: auto;
 }
-@container (max-width: 809px) {
+@container (max-width: 599px) {
   .income-scroll-hint {
     display: block;
   }

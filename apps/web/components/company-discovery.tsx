@@ -299,7 +299,6 @@ export default function CompanyDiscovery() {
     <main id="main" className="browse-page">
       <BrowseHeader title="Uzņēmumi">
         <Link href="/top">TOP uzņēmumi</Link>
-        <Link href="/screening">Pārbaudīt sarakstu (līdz 50)</Link>
       </BrowseHeader>
       <form
         ref={form}

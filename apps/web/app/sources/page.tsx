@@ -515,19 +515,6 @@ export default async function SourcesPage() {
           izmantotas.
         </p>
         <p>
-          Laika slānis:{" "}
-          <a href="https://data.gov.lv/dati/lv/dataset/hidrometeorologiskie-noverojumi">
-            LVĢMC hidrometeoroloģiskie novērojumi
-          </a>{" "}
-          (stundas dati par pēdējām 48 stundām, tikai pamata kontrole) un{" "}
-          <a href="https://data.gov.lv/dati/lv/dataset/ikmenesa-gaisa-kvalitate">
-            ikmēneša gaisa kvalitāte
-          </a>{" "}
-          (jaunākā publicētā stunda ar datumu; nav tiešraides),{" "}
-          <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0</a>.
-          Atjauno pēc pieprasījuma ne biežāk kā reizi stundā.
-        </p>
-        <p>
           Lauku slāņi:{" "}
           <a href="https://data.gov.lv/dati/lv/dataset/latvijas-meliorcijas-kadastra-karte-wms">
             Latvijas meliorācijas kadastra karte

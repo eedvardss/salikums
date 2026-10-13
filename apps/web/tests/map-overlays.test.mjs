@@ -132,7 +132,12 @@ test("planning document details preserve approval dates and construct only offic
 test("national planning layers are visible and explain the overview symbols", () => {
   for (const [kind, layer] of Object.entries(MAP_OVERLAYS)) {
     assert.equal(layer.minzoom, 4);
-    if (kind !== "zoning") assert.match(layer.description, /vienā slāņa krāsā/);
+    if (kind === "restrictions")
+      assert.match(layer.description, /apgrūtinājuma veidu/);
+    else if (kind === "specialConditions")
+      assert.match(layer.description, /teritorijas grupu/);
+    else if (kind !== "zoning")
+      assert.match(layer.description, /vienā slāņa krāsā/);
   }
 });
 

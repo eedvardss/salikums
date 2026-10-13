@@ -92,6 +92,65 @@
       background 240ms var(--ap-spring),
       box-shadow 240ms var(--ap-spring);
   }
+  /* Finance header dropdowns share the chart switch's pill: same height, shape, tint and type. */
+  .centrs-controls .atlas-select-trigger {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 12px 0 16px;
+    border: 0;
+    border-radius: 999px;
+    background: #7676801f;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    box-shadow: none;
+    transition: background 160ms ease;
+  }
+  .centrs-controls .atlas-select-trigger:hover,
+  .centrs-controls .atlas-select-trigger[data-state="open"] {
+    background: #7676802e;
+  }
+  /* Sliding pill: the thumb carries the selected look and glides between options. */
+  .sliding-switch {
+    position: relative;
+    isolation: isolate;
+  }
+  .sliding-switch-thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 0;
+    z-index: -1;
+    border-radius: 999px;
+    background: var(--paper);
+    box-shadow:
+      0 3px 8px #0000001f,
+      0 3px 1px #0000000a;
+    transition:
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .sliding-switch[data-thumb-ready] button[aria-pressed="true"] {
+    background: transparent;
+    box-shadow: none;
+  }
+  .sliding-switch button {
+    transition:
+      color 200ms ease,
+      transform 120ms ease;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sliding-switch-thumb,
+    .sliding-switch button {
+      transition: none;
+    }
+    .sliding-switch button:active {
+      transform: none;
+    }
+  }
+  .sliding-switch button:active {
+    transform: scale(0.97);
+  }
   .centrs-chart-switch button[aria-pressed="true"] {
     background: var(--paper);
     color: var(--ink);

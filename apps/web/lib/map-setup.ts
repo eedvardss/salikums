@@ -19,7 +19,6 @@ import {
   installMapMarkerLayer,
   registerMapMarkerIcons,
 } from "./map-marker-icons";
-import { installMeteoLayers, isMeteoLayer } from "./map-meteo";
 import { installTransitLayers } from "./map-mobility";
 import {
   installParcelLockerLayers,
@@ -127,7 +126,6 @@ function installGeoJsonOverlay(map: maplibregl.Map, kind: string) {
   });
   if (isCommunityLayer(kind)) installCommunityLayers(map, kind);
   else if (isParcelLayer(kind)) installParcelLockerLayers(map, kind);
-  else if (isMeteoLayer(kind)) installMeteoLayers(map, kind);
   else if (kind === "publicTransport") {
     installTransitLayers(map);
     installMapMarkerLayer(map, kind, { id: `${kind}-stop-icons`, minzoom: 12 });

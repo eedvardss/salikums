@@ -1,0 +1,145 @@
+/* Registered address as a small still map in the Adrese tab. */
+.card {
+  position: relative;
+  width: 100%;
+  margin: 0 0 28px;
+}
+.map {
+  position: relative;
+  display: block;
+  height: 280px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--warm-wash, #f0eee8);
+  box-shadow:
+    0 0 0 1px #0000000f,
+    0 1px 2px #0000000a;
+  transition: box-shadow 180ms ease;
+}
+.map:hover {
+  box-shadow:
+    0 0 0 1px #00000024,
+    0 6px 18px #0000001a;
+}
+.map:focus-visible {
+  outline: 3px solid #0071e366;
+  outline-offset: 2px;
+}
+.canvas {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 260ms ease-out;
+}
+.map[data-ready] .canvas {
+  opacity: 1;
+}
+.canvas :global(.maplibregl-canvas) {
+  outline: none;
+}
+/* The full map's entry point, sitting on the map's top-right corner. */
+.open {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--paper, #fff);
+  color: var(--ink, #1d1d1f);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow:
+    0 0 0 1px #0000000f,
+    0 2px 8px #0000001f;
+  transition: box-shadow 180ms ease;
+}
+.open svg {
+  flex: none;
+  color: var(--secondary, #626269);
+}
+.map:hover .open {
+  box-shadow:
+    0 0 0 1px #00000024,
+    0 4px 12px #00000029;
+}
+/* The address card on the map's lower-left corner. */
+.overlay {
+  position: absolute;
+  left: 14px;
+  bottom: 40px;
+  z-index: 1;
+  max-width: min(440px, calc(100% - 28px));
+  padding: 14px 16px 12px;
+  border-radius: 14px;
+  background: var(--paper, #fff);
+  box-shadow:
+    0 0 0 1px #0000000f,
+    0 6px 20px #0000001f;
+  pointer-events: auto;
+}
+.pin {
+  display: block;
+  width: 16px;
+  height: 16px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--accent-green, #246b57);
+  box-shadow:
+    0 0 0 6px #246b5733,
+    0 2px 6px #0000004d;
+}
+.card figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  margin-top: 6px;
+  color: var(--quiet, #707078);
+  font-size: 12px;
+}
+.card figcaption button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ap-blue-text, #0066cc);
+  font-size: 12px;
+  cursor: pointer;
+}
+.card figcaption button:hover,
+.card figcaption a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.card figcaption small {
+  margin-left: auto;
+  font-size: 10px;
+}
+.card figcaption small a {
+  color: var(--quiet, #707078);
+}
+@media (max-width: 640px) {
+  .overlay {
+    position: static;
+    max-width: none;
+    margin-top: 10px;
+    padding: 0;
+    background: none;
+    box-shadow: none;
+  }
+}
+@media (max-width: 800px) {
+  .map {
+    height: 170px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .canvas,
+  .map {
+    transition: none;
+  }
+}

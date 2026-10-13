@@ -1315,3 +1315,45 @@ body:has(.centrs-dialog[open]) {
     z-index: 2;
   }
 }
+
+/*
+ * Desktop: the chart column starts level with the first figure and stretches to
+ * the full height of the figures list, instead of floating at its middle with an
+ * empty band above the switch.
+ */
+@media (min-width: 951px) {
+  .centrs-finance-layout {
+    align-items: stretch;
+  }
+  .centrs-chart-view {
+    display: flex;
+    flex-direction: column;
+  }
+  .centrs-chart-view > .centrs-chart {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .centrs-chart-view > .centrs-chart > .centrs-plot {
+    flex: 1;
+    min-height: 235px;
+    height: auto;
+  }
+  /* The Sankey keeps its proportions; centre it in the stretched column. */
+  .centrs-chart-view > .income-sankey {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+  .centrs-chart-view > .income-sankey > .income-sankey-scroll {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    justify-content: center;
+  }
+}
+
+/* The chart switch sits with the report controls in the section header. */
+.centrs-controls .centrs-chart-switch {
+  margin: 0 8px 0 0;
+}
