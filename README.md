@@ -22,19 +22,19 @@ Every number shows where it comes from, when it was published and under which li
 
 ## Why
 
-A business check in Latvia usually means several paid sites and a few official lookups. Most of what those sites sell is public data. Salikums puts it together for free, and stays free: no paywall, no AI verdicts, no proprietary scores.
+A business check in Latvia usually means several paid sites and a few official lookups. Most of what those sites sell is public data. Salikums puts it together for free, with no paywall, AI verdicts or proprietary scores.
 
 - **Sourced.** Every value keeps its source, date and licence.
 - **Explained.** Calculations show their formula and inputs ("Kā aprēķināts").
-- **Factual.** Signals and estimates are labelled as such; judgement stays with the reader.
-- **Legal first.** Only official open data whose licence allows reuse. Sources that need an account, a key or permission are listed in [blocked sources](docs/research/blocked-data-sources.md) and not used.
+- **Factual.** The app labels signals and estimates as such and draws no conclusions about a company.
+- **Legal first.** Only official open data whose licence allows reuse. Sources that need an account, a key or permission stay out, and [blocked sources](docs/research/blocked-data-sources.md) lists them.
 
 ## Features
 
 | | |
 |---|---|
 | **Company profile** | Status, VAT, address, website and phone, full annual reports with a Sankey view, highlights, an Altman Z″ estimate, industry comparison, people and roles, taxes, wages, procurement, EU funding, licences, trademarks, environmental permits, state aid, sanctions checks and a register timeline. Print or save as PDF. |
-| **Discovery and rankings** | Filter all companies by industry, municipality, turnover, staff and year, then export to CSV. TOP lists by turnover, profit, staff, assets or equity. Check a list of up to 50 companies at once. |
+| **Discovery and rankings** | Filter all companies by industry, municipality, turnover, staff and year, then export to CSV. TOP lists by turnover, profit, staff, assets or equity. |
 | **Public money** | Procurement search, open tenders with deadlines, bidding history per company, and CFLA EU-funded projects. |
 | **Map** | Cadastre parcels and buildings, zoning and restrictions, deals and price map, floods and noise, nature, farm fields, transport, Rīga city layers, 3D buildings and a time machine of historical maps. Click any property for its value, deals, risks and restrictions. |
 
@@ -51,7 +51,7 @@ A business check in Latvia usually means several paid sites and a few official l
 
 ## Quick start
 
-Requirements: **Node 22+**, **Python 3.11+**, **PostgreSQL 17** (native, or Docker Compose with PostGIS).
+You need Node 22+, Python 3.11+ and PostgreSQL 17 (native, or Docker Compose with PostGIS).
 
 ```bash
 # 1. Database on 127.0.0.1:55432 (choose one)
@@ -82,17 +82,17 @@ Services bind to loopback only. Logs and runtime files live in the git-ignored `
 <details>
 <summary><b>Troubleshooting</b></summary>
 
-- **PostgreSQL stops with "postmaster became multithreaded during startup"** (seen after macOS updates): it needs a locale; `start-db.sh` now sets `LC_ALL=en_US.UTF-8` itself.
-- **Your database lives in another folder:** run `PG_DATA=/path/to/cluster ./scripts/start-db.sh`, or symlink `.runtime/postgres` to it. Without one, the script warns and creates a new, empty cluster.
-- **Port already in use:** `dev.sh` never stops other processes. Stop the one on port 3000 or 8100 first.
-- **Using Docker for the database:** run `python3 scripts/dev.py` after the import instead of `dev.sh`.
-- **Map layers say "nav importēti":** run that source's importer (below). Layers stay hidden until their data has been imported.
+- **PostgreSQL stops with "postmaster became multithreaded during startup".** This happens after some macOS updates when no locale is set. `start-db.sh` sets `LC_ALL=en_US.UTF-8` to prevent it.
+- **The database lives in another folder.** Run `PG_DATA=/path/to/cluster ./scripts/start-db.sh`, or symlink `.runtime/postgres` to it. Without either, the script warns and creates a new, empty cluster.
+- **A port is already in use.** `dev.sh` never stops other processes. Stop whatever runs on port 3000 or 8100 first.
+- **The database runs in Docker.** After the import, run `python3 scripts/dev.py` instead of `dev.sh`.
+- **A map layer says "nav importēti".** Run that source's importer (below). A layer stays hidden until its data is imported.
 
 </details>
 
 ## Data sources
 
-Each source has its own importer. An import validates the publisher, licence and schema, and replaces the previous snapshot only when everything checks out. Nothing runs on a schedule; refreshes are run by hand.
+Each source has its own importer. It checks the publisher, licence and schema, and replaces the previous snapshot only if all three pass. Nothing runs on a schedule. You start every refresh by hand.
 
 | Area | Sources |
 |---|---|
@@ -111,7 +111,7 @@ Typical refresh commands (run from `backend/`):
 .venv/bin/python -m atlas.funding ../saraksts-lv/csv
 ```
 
-Every importer, its checks and its limits are described in [Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md).
+[Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md) describe every importer, its checks and its limits.
 
 ## Project layout
 
@@ -124,7 +124,7 @@ docs/              architecture, API contract, decisions, research and reviews
 .runtime/          local database, caches, tiles and logs (git-ignored)
 ```
 
-How it fits together: importers write validated snapshots to PostgreSQL. The API reads them, and the web app renders server-side pages from the API. Map layers are served as local raster or vector tiles, so normal browsing makes no requests to the original sources.
+Importers write validated snapshots to PostgreSQL. The API reads them, and the web app renders pages on the server from the API. Map layers come from local raster or vector tiles, so browsing the site sends no requests to the original sources.
 
 ## Development
 
@@ -135,7 +135,7 @@ How it fits together: importers write validated snapshots to PostgreSQL. The API
 (cd apps/web && npm run build)
 ```
 
-**MCP:** `backend/.venv/bin/atlas-mcp` exposes read-only tools over stdio, using the same service functions as the REST API. It offers no SQL and no writes.
+`backend/.venv/bin/atlas-mcp` runs an MCP server over stdio. Its read-only tools call the same service functions as the REST API, with no SQL access and no writes.
 
 ## Documentation
 
@@ -153,8 +153,8 @@ How it fits together: importers write validated snapshots to PostgreSQL. The API
 
 Salikums runs locally and is not yet public. Before launch it still needs a registered operating entity, hosting, and a legal review of person pages. A company-only mode (`ATLAS_PUBLIC_MODE`) hides all person data.
 
-**Planned:** a public read-only API with bulk downloads, watchlists and change alerts, and Estonian and Lithuanian registers.
+Planned next are a public read-only API with bulk downloads, watchlists with change alerts, and the Estonian and Lithuanian registers.
 
 ## Licence
 
-**Proprietary — all rights reserved.** See [LICENSE](LICENSE). The data belongs to its publishers: each source's licence (mostly CC0 and CC BY 4.0) is shown next to its data in the app and on its `/sources` page.
+Proprietary, all rights reserved. See [LICENSE](LICENSE). The data belongs to its publishers. The app shows each source's licence (mostly CC0 and CC BY 4.0) next to its data and on the `/sources` page.
