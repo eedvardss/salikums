@@ -87,6 +87,8 @@ The adapter resolves the current CSV through CKAN `package_show` (the file names
 
 ## Source expansion
 
+Every refreshable source and its proposed cadence is in [refresh.md](refresh.md) (`python -m atlas.refresh`); nothing is fetched on a schedule until the owner approves it.
+
 Use the [source inventory](docs/research/source-inventory.md) for implemented sources, pending registers and the broader funding/property/service backlog. Refresh its official catalogue metadata with `python3 scripts/catalogue_sources.py`; the output is research metadata, not imported application facts.
 
 No person/company facts or special-case identity overrides may be hardcoded. Facts must be imported or reproducibly derived with provenance. Source/schema configuration and test fixtures are separate from live records. Authenticated UR API integration is deferred.
