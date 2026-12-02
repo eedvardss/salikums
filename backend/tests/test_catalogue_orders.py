@@ -167,10 +167,29 @@ def _app():
     os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported catalogue orders"
 )
 def test_live_supplier_and_buyer_views():
-    supplier = catalogue_activity.company_catalogue("40103900006")["as_supplier"]
-    assert supplier["totals"]["order_sum"] > 1_000_000 and len(supplier["years"]) >= 3
+    """The largest multi-year supplier in the snapshot, and its largest buyer, picked at run time."""
+    from sqlalchemy import text
+
+    from atlas.core.db import engine
+
+    with engine().connect() as conn:
+        number = conn.execute(
+            text("""SELECT supplier_number FROM catalogue_order_totals GROUP BY 1
+                HAVING count(DISTINCT year) >= 3 ORDER BY sum(order_sum) DESC NULLS LAST, 1 LIMIT 1"""),
+        ).scalar_one_or_none()  # fmt: skip
+    if number is None:
+        pytest.skip("no multi-year catalogue supplier in the snapshot")
+    supplier = catalogue_activity.company_catalogue(number)["as_supplier"]
+    assert supplier["totals"]["order_sum"] > 0 and len(supplier["years"]) >= 3
+    assert supplier["totals"]["order_sum"] == pytest.approx(
+        sum(year["order_sum"] or 0 for year in supplier["years"])
+    )
+    assert [y["year"] for y in supplier["years"]] == sorted(y["year"] for y in supplier["years"])
     assert (
         supplier["catalogues"][0]["label"] and supplier["parties"][0]["company"]["name"]
     )
-    buyer = catalogue_activity.company_catalogue(BUYER)["as_buyer"]
+    assert supplier["totals"]["parties"] >= len(supplier["parties"])
+    top_buyer = supplier["parties"][0]["company"]["registration_number"]
+    buyer = catalogue_activity.company_catalogue(top_buyer)["as_buyer"]
     assert buyer["parties"] and buyer["totals"]["parties"] >= len(buyer["parties"])
+    assert buyer["totals"]["order_sum"] >= supplier["parties"][0]["order_sum"] - 0.01

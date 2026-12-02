@@ -4,8 +4,8 @@ python -m atlas.maps.mobility.import_parcel_lockers [--carriers omniva venipak .
 
 Only keyless feeds that the carriers publish for their e-shop modules are used.
 A failing or suspiciously shrunken feed keeps that carrier's last-good snapshot;
-the other carriers are still refreshed. No scheduler: the future unified source
-updater will call this (docs/TODO.md).
+the other carriers are still refreshed. No scheduler of its own: the unified source
+updater (atlas.refresh) runs it.
 """
 
 import argparse

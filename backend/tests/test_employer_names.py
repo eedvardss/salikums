@@ -9,7 +9,7 @@ def index():
         (
             '40003900040',
             'Rīgas pašvaldības sabiedrība ar ierobežotu atbildību "Testa satiksme"',
-            'Rīgas satiksme',
+            'Testa satiksme',
             True,
             '4931',
             'SIA',
@@ -162,7 +162,7 @@ def test_registration_numbers_are_read_from_text_once_each():
 
 def test_website_names_come_from_the_registrable_domain():
     assert names.web_label('https://www.tstb.lv/lv') == 'tstb'
-    assert names.web_label('https://shop.paraugveikals.com.lv') is None or names.web_label('https://paraugveikals.lv') == 'rimi'
+    assert names.web_label('https://shop.paraugveikals.com.lv') is None or names.web_label('https://paraugveikals.lv') == 'paraugveikals'
     assert names.web_label('not a url') is None
 
 

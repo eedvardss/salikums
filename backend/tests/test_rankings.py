@@ -254,7 +254,7 @@ def test_each_metric_offers_only_years_it_can_rank(fake, monkeypatch):
 
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local snapshot')
 def test_real_shares_never_exceed_the_cohort_and_profit_years_have_values():
-    # 54103900001 reported a negative 2020 turnover in NACE 6499.
+    # NACE 6499 has a company that reported a negative 2020 turnover; shares must still stay within 1.
     result = rankings.rank('turnover', 2020, '6499', '', 'active', 100)
     assert sum(i['share'] or 0 for i in result['items']) <= 1
     profit_years = next(m['years'] for m in rankings.options()['metrics'] if m['key'] == 'profit_after_tax')

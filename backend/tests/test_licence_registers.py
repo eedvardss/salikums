@@ -67,7 +67,7 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
         responsible_person='Iveta Atbildīgā',
     )  # fmt: skip
     records, diagnostics = zva_licences.parse_register(zva_csv([zva_row(), contract, own]))
-    pharmacy, elpis, astra = records
+    pharmacy, contracted, warehouse = records
     assert pharmacy['id'] == 'zva:pharmacy:A00003/324' and pharmacy['source_row'] == 2
     assert pharmacy['family'] == 'pharmacy' and pharmacy['kind'] == 'licence'
     assert pharmacy['holder_identifier'] == '40003900016' and pharmacy['holder_country'] == 'LV'
@@ -79,12 +79,12 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
     assert {'label': 'Licences numurs', 'value': 'A00003', 'type': 'number'} in pharmacy['details']
     assert pharmacy['scope'] == 'Psihotropo zāļu izplatīšana'
     # Two licences share one warehouse (stable premises ID 40360): separate records, same premises key.
-    assert elpis['id'] == 'zva:wholesale:L00020/40360' and astra['id'] == 'zva:wholesale:L00051/40360'
-    assert elpis['premises_address'] == astra['premises_address']
-    assert elpis['holder_name'] != astra['holder_name']
-    assert elpis['scope'] == 'iegāde; glabāšana; no cilvēka asinīm iegūtās zāles'  # outline numbers removed
-    assert any(d['label'] == 'Darbības vietu apsaimnieko' and '40003900041' in d['value'] for d in elpis['details'])
-    assert not any(d['label'] == 'Darbības vietu apsaimnieko' for d in astra['details'])
+    assert contracted['id'] == 'zva:wholesale:L00020/40360' and warehouse['id'] == 'zva:wholesale:L00051/40360'
+    assert contracted['premises_address'] == warehouse['premises_address']
+    assert contracted['holder_name'] != warehouse['holder_name']
+    assert contracted['scope'] == 'iegāde; glabāšana; no cilvēka asinīm iegūtās zāles'  # outline numbers removed
+    assert any(d['label'] == 'Darbības vietu apsaimnieko' and '40003900041' in d['value'] for d in contracted['details'])
+    assert not any(d['label'] == 'Darbības vietu apsaimnieko' for d in warehouse['details'])
     # Natural persons and contact details are never stored.
     blob = json.dumps(records, default=str, ensure_ascii=False)
     for private in ('Anna Vadītāja', 'Iveta Atbildīgā', '20377470', 'x@example.lv'):
@@ -210,7 +210,7 @@ def pvd_row(**values):
     row = dict.fromkeys(pvd_licences.COLUMNS, '')
     row.update(
         Nosaukums='SIA Piens', UznemumaRegistracijasNr='40003900029', ObjektaNosaukums='ražošanas uzņēmums (atz.Nr.LV 999 P)',
-        ObjektaPvdNr='011720', ObjektaAdrese='Testa iela 7, Tukums', DarbibasVeidaNosaukums='Piena pārstrādes uzņēmums',
+        ObjektaPvdNr='099720', ObjektaAdrese='Testa iela 7, Tukums', DarbibasVeidaNosaukums='Piena pārstrādes uzņēmums',
         DarbibasVeidaKods='07.', DarbibasVeidaAtzisanasVertiba='-', DarbibasVeidaPedejasPlanveidaParbaudesVertejums='B',
     )  # fmt: skip
     row.update(values)
@@ -241,7 +241,7 @@ def test_pvd_one_record_per_establishment_with_approval_and_no_persons():
     ]  # fmt: skip
     records, diagnostics = pvd_licences.parse_register(pvd_text(rows))
     dairy, vet, conditional = records
-    assert dairy['id'] == 'pvd:establishments:011720' and dairy['kind'] == 'registration'
+    assert dairy['id'] == 'pvd:establishments:099720' and dairy['kind'] == 'registration'
     assert dairy['holder_identifier'] == '40003900029' and dairy['holder_country'] == 'LV'
     assert dairy['premises_address'] == 'Testa iela 7, Tukums' and dairy['holder_address'] is None
     assert dairy['status'] == 'approved' and dairy['status_label'] == 'Atzīts'
@@ -262,14 +262,14 @@ def test_pvd_one_record_per_establishment_with_approval_and_no_persons():
 
 
 def test_pvd_holder_number_formatting_and_six_prefix_are_kept():
-    # Published as '40003900039,' (SIA "FN-PARAUGS") and 69203900001 (SIA "TPC PARAUGS"), both active.
-    rows = [pvd_row(ObjektaPvdNr='108286', UznemumaRegistracijasNr='40003900039,'),
-            pvd_row(ObjektaPvdNr='004423', UznemumaRegistracijasNr='69203900001'),
+    # A number published with a trailing comma ('40003900039,') and a 6-prefixed number are both legal entities.
+    rows = [pvd_row(ObjektaPvdNr='908286', UznemumaRegistracijasNr='40003900039,'),
+            pvd_row(ObjektaPvdNr='904423', UznemumaRegistracijasNr='69203900001'),
             pvd_row(ObjektaPvdNr='5', UznemumaRegistracijasNr='01017012345')]  # fmt: skip
     records, diagnostics = pvd_licences.parse_register(pvd_text(rows))
     assert [(r['record_number'], r['holder_identifier']) for r in records] == [
-        ('108286', '40003900039'),
-        ('004423', '69203900001'),
+        ('908286', '40003900039'),
+        ('904423', '69203900001'),
     ]
     assert diagnostics['rows_without_latvian_legal_entity'] == 1
 

@@ -8,12 +8,12 @@ import {
   serializeRecentCompanies,
 } from "../lib/recent-companies.ts";
 
-const tet = { id: "40003900011", name: 'SIA "Testtel"' };
+const sample = { id: "40003900011", name: 'SIA "Testtel"' };
 
 test("a view moves the company to the top with a fresh time", () => {
-  let items = addRecentCompany([], tet, 1000);
+  let items = addRecentCompany([], sample, 1000);
   items = addRecentCompany(items, { id: "40003900008", name: "AS X" }, 2000);
-  items = addRecentCompany(items, tet, 3000);
+  items = addRecentCompany(items, sample, 3000);
   assert.deepEqual(
     items.map(({ id, viewedAt }) => [id, viewedAt]),
     [
@@ -46,7 +46,7 @@ test("invalid entries are not recorded", () => {
 });
 
 test("stored data round-trips", () => {
-  const items = addRecentCompany([], tet, 1_700_000_000_000);
+  const items = addRecentCompany([], sample, 1_700_000_000_000);
   assert.deepEqual(
     parseRecentCompanies(serializeRecentCompanies(items)),
     items,

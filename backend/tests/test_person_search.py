@@ -17,6 +17,17 @@ PRIVATE_FIELDS = {'masked_code', 'birth_month', 'birth_date', 'name_keys', 'reso
 ITEM_FIELDS = {'reference', 'name', 'match_method', 'company_count', 'role_count', 'role_kinds', 'companies'}
 
 
+# Synthetic companies the transaction-only fixtures attach evidence to (inserted, then rolled back).
+FIXTURE_COMPANIES = (('40103900008', 'SIA "Paraugfirma"'), ('40008900004', 'Biedrība "Testa Spārni"'))
+
+
+def add_fixture_companies(conn):
+    for number, name in FIXTURE_COMPANIES:
+        conn.execute(text("""INSERT INTO companies (registration_number,name,search_name,status,data)
+            VALUES (:number,:name,lower(:name),'active','{}'::jsonb) ON CONFLICT DO NOTHING"""),
+            {'number': number, 'name': name})
+
+
 def test_empty_and_short_queries_do_not_connect(monkeypatch):
     def no_database():
         pytest.fail('Short person searches must not query PostgreSQL')
@@ -49,17 +60,55 @@ def test_rest_and_mcp_response_models_drop_private_fields(monkeypatch):
     assert 'PRIVATE' not in search_people('example').model_dump_json()
 
 
+def rows(sql, **params):
+    with engine().connect() as conn:
+        return conn.execute(text(sql), params).mappings().all()
+
+
+# People are picked from the snapshot at run time; the tests name no real person.
+# A name-mask person in at least four companies whose two-word name no other group carries.
+UNIQUE_NAMED_PERSON = """
+WITH unique_names AS (SELECT sort_name FROM atlas_private.person_search_names
+                      GROUP BY sort_name HAVING count(DISTINCT resolved_ref)=1),
+groups AS (SELECT resolved_ref FROM atlas_private.person_evidence GROUP BY resolved_ref
+           HAVING count(DISTINCT company_number)>=4 AND bool_and(match_method='name_mask')
+              AND count(DISTINCT table_name)>=2)
+SELECT n.resolved_ref, n.name FROM atlas_private.person_search_names n JOIN groups USING (resolved_ref)
+WHERE n.sort_name IN (SELECT sort_name FROM unique_names) AND n.sort_name ~ '^[a-z]+ [a-z]+$'
+  AND n.search_name=n.sort_name
+ORDER BY n.resolved_ref LIMIT 1"""
+# A two-word name shared by 10-40 people that also occurs, reversed, inside a longer three-word name.
+COMMON_NAME = """
+WITH common AS (SELECT sort_name, count(DISTINCT resolved_ref) AS people FROM atlas_private.person_search_names
+                WHERE sort_name ~ '^[a-z]+ [a-z]+$' GROUP BY sort_name
+                HAVING count(DISTINCT resolved_ref) BETWEEN 10 AND 40),
+longer AS (SELECT DISTINCT split_part(sort_name,' ',2)||' '||split_part(sort_name,' ',1) AS reversed_head,
+                  name AS longer_name
+           FROM atlas_private.person_search_names WHERE sort_name ~ '^[a-z]+ [a-z]+ [a-z]+$')
+SELECT c.sort_name, c.people, min(l.longer_name) AS longer_name,
+       (SELECT min(n.name) FROM atlas_private.person_search_names n WHERE n.sort_name=c.sort_name) AS name
+FROM common c JOIN longer l ON l.reversed_head=c.sort_name
+GROUP BY c.sort_name, c.people ORDER BY c.people DESC, c.sort_name LIMIT 1"""
+
+
 @integration
 def test_real_person_discovery_counts_all_roles_and_opens_same_profile():
+    pick = rows(UNIQUE_NAMED_PERSON)[0]
+    first, last = pick['name'].split()
+    expected = rows("""SELECT count(DISTINCT company_number) AS company_count, count(*) AS role_count,
+        array_agg(DISTINCT table_name ORDER BY table_name) AS role_kinds
+        FROM atlas_private.person_evidence WHERE resolved_ref=:ref""", ref=pick['resolved_ref'])[0]
     results = [client.get('/api/v1/people', params={'q': query}).json()
-               for query in ('Pēteris Testiņš', 'testiņš PĒTERIS', '  Raivo   Pede  ')]
+               for query in (pick['name'], f'{last.lower()} {first.upper()}', f'  {first}   {last}  ')]
     assert results[0] == results[1] == results[2]
-    assert results[0]['total'] == 1
-    item = results[0]['items'][0]
-    assert item['name'] == 'Pēteris Testiņš' and item['match_method'] == 'name_mask'
-    assert item['company_count'] == 7 and item['role_count'] == 13
-    assert item['role_kinds'] == ['beneficial_owners', 'members', 'officers']
-    assert len(item['companies']) == 3
+    assert results[0]['total'] >= 1
+    item = results[0]['items'][0]  # the only group with this exact name ranks first
+    assert item['reference'] == pick['resolved_ref']
+    assert item['name'] == pick['name'] and item['match_method'] == 'name_mask'
+    assert item['company_count'] == expected['company_count'] >= 4
+    assert item['role_count'] == expected['role_count']
+    assert item['role_kinds'] == expected['role_kinds']
+    assert len(item['companies']) == 3  # a bounded sample of the person's companies
     assert len({c['registration_number'] for c in item['companies']}) == 3
     assert set(item) == ITEM_FIELDS
     assert all(set(c) == {'registration_number', 'name'} for c in item['companies'])
@@ -70,22 +119,33 @@ def test_real_person_discovery_counts_all_roles_and_opens_same_profile():
 
 @integration
 def test_namesakes_accents_token_order_and_pagination():
-    first = client.get('/api/v1/people', params={'q': 'Jānis Paraudziņš', 'limit': 50}).json()
-    assert first['total'] >= 79
-    for query in ('janis paraudzins', 'PARAUDZINS JANIS', unicodedata.normalize('NFD', 'Jānis Paraudziņš')):
+    pick = rows(COMMON_NAME)[0]
+    name, folded = pick['name'], pick['sort_name']
+    first = client.get('/api/v1/people', params={'q': name, 'limit': 50}).json()
+    assert first['total'] >= pick['people'] >= 10
+    reversed_upper = ' '.join(reversed(folded.split())).upper()
+    for query in (folded, reversed_upper, unicodedata.normalize('NFD', name)):
         assert client.get('/api/v1/people', params={'q': query, 'limit': 50}).json() == first
-    second = client.get('/api/v1/people', params={'q': 'janis paraudzins', 'limit': 50, 'offset': 50}).json()
-    refs = [item['reference'] for item in first['items'] + second['items']]
-    assert len(refs) == len(set(refs))
-    assert all(item['company_count'] < 151 and item['role_count'] < 290 for item in first['items'])
-    assert second['total'] == first['total']
-    # Exact full names must precede longer containing variants, without filtering
-    # those variants out or merging the many distinct Jānis Paraudziņš records.
-    names = [item['name'] for item in first['items'] + second['items']]
-    assert names[0] == 'Jānis Paraudziņš'
-    assert 'Paraudziņš Jānis Egils' in names
-    assert max(i for i, name in enumerate(names) if name == 'Jānis Paraudziņš') < names.index('Paraudziņš Jānis Egils')
-    empty = client.get('/api/v1/people', params={'q': 'janis paraudzins', 'offset': 10000}).json()
+    pages = [first] + [client.get('/api/v1/people', params={'q': folded, 'limit': 50, 'offset': offset}).json()
+                       for offset in range(50, first['total'], 50)]
+    assert all(page['total'] == first['total'] for page in pages)
+    items = [item for page in pages for item in page['items']]
+    refs = [item['reference'] for item in items]
+    assert len(refs) == len(set(refs)) == first['total']
+    # No group collects every namesake's companies or roles.
+    totals = rows("""SELECT count(DISTINCT company_number) AS companies, count(*) AS roles
+        FROM atlas_private.person_evidence e JOIN atlas_private.person_search_names n USING (resolved_ref)
+        WHERE n.sort_name=:name""", name=folded)[0]
+    exact = [item for item in items if unicodedata.normalize('NFC', item['name']) == name]
+    assert len(exact) >= 2
+    assert all(item['role_count'] < totals['roles'] for item in exact)
+    # Exact full names must precede longer containing variants, without filtering those variants
+    # out or merging the many distinct namesake records.
+    names = [item['name'] for item in items]
+    assert names[0] == name
+    assert pick['longer_name'] in names
+    assert max(i for i, n in enumerate(names) if n == name) < names.index(pick['longer_name'])
+    empty = client.get('/api/v1/people', params={'q': folded, 'offset': 10000}).json()
     assert empty['total'] == first['total'] and empty['items'] == []
 
 
@@ -104,6 +164,7 @@ def test_matched_spelling_does_not_filter_other_evidence_in_group(monkeypatch):
     with engine().connect() as conn:
         transaction = conn.begin()
         try:
+            add_fixture_companies(conn)
             records = [
                 ('test-person-search-a', 'test-person-search-a', 'Testa Ābele', 'officers', '40103900008'),
                 ('test-person-search-b', 'test-person-search-a', 'Testa Othername', 'members', '40008900004'),
@@ -151,6 +212,7 @@ def test_evidence_edits_refresh_search_names_in_the_same_transaction(monkeypatch
     with engine().connect() as conn:
         transaction = conn.begin()
         try:
+            add_fixture_companies(conn)
             for reference, name in (('test-search-names-a', 'Triggertest Ābele'), ('test-search-names-b', 'Triggertest Zzz')):
                 conn.execute(text('''INSERT INTO atlas_private.person_evidence
                     (reference,resolved_ref,display_name,table_name,company_number,source_id,source_name,

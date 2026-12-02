@@ -26,7 +26,7 @@ type DirectoryPerson = PersonSearchItem & {
 };
 type SearchResult = DataPage<DirectoryPerson | ProfessionalSummary>;
 const empty: SearchResult = { items: [], total: 0, limit: 20, offset: 0 };
-const personExamples = ["Jānis Paraudziņš", "Uzvārds Vārds", "Anna Testiņa"];
+const personExamples = ["Vārds Uzvārds", "Uzvārds Vārds"];
 
 export default function PersonSearch() {
   const params = useSearchParams();

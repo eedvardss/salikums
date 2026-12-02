@@ -13,7 +13,7 @@
  * companies with fewer than two individual-report years.
  *
  * The model was calibrated on US firms; it is not validated on Latvian
- * companies (docs/TODO.md, "Validate financial indicators/models").
+ * companies (validating the financial indicators is open work).
  */
 import type { Financial } from "./types";
 import { reportKind } from "./comparison.ts";

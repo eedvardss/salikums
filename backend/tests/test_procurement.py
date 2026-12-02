@@ -153,6 +153,31 @@ class ProcurementProjectionTest(unittest.TestCase):
 
 @unittest.skipUnless(os.getenv("ATLAS_INTEGRATION") == "1", "requires local imported EIS snapshot")
 class ProcurementIntegrationTest(unittest.TestCase):
+    """Data-agnostic: the companies are picked from the imported snapshot at run time."""
+
+    @classmethod
+    def setUpClass(cls):
+        with module.engine().connect() as conn:
+            conn.execute(text("SET TRANSACTION READ ONLY"))
+            counts = conn.execute(text(f"""
+                SELECT r.company_number AS company, count(*) AS total,
+                    count(*) FILTER (WHERE r.data->>'role' = 'Piegādātājs') AS supplier,
+                    count(*) FILTER (WHERE r.data->>'role' = 'Piegādātājs' AND buyer.registration_number IS NOT NULL)
+                        AS supplier_with_buyer
+                {module.FROM} WHERE r.table_name = 'eis_contracts' AND c.registration_number ~ '^[0-9]{{11}}$'
+                    AND {module.ASSOCIATION}
+                GROUP BY 1 ORDER BY 1""")).mappings().all()
+        # Several pages (more than MAX_LIMIT rows), a mid-sized one and one with a single verified supplier row.
+        large = [r for r in counts if 3 * module.MAX_LIMIT < r["total"] <= 600]
+        medium = [r for r in counts if module.MAX_LIMIT < r["total"] <= 3 * module.MAX_LIMIT]
+        single = [r for r in counts if r["total"] == r["supplier_with_buyer"] == 1]
+        if not (large and medium and single):
+            raise unittest.SkipTest("EIS snapshot lacks companies of every size")
+        cls.large = max(large, key=lambda r: (r["total"], r["company"]))["company"]
+        cls.medium = max(medium, key=lambda r: (r["total"], r["company"]))["company"]
+        cls.singles = [r["company"] for r in single]
+        cls.counts = {r["company"]: r["total"] for r in counts}
+
     def setUp(self):
         # Tests exercise the local preview, not public launch approvals.
         self.environment = patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "false"})
@@ -171,11 +196,11 @@ class ProcurementIntegrationTest(unittest.TestCase):
             """ + module.FROM + " WHERE r.table_name='eis_contracts' AND r.company_number=:company AND " + module.ASSOCIATION), {"company": company}).mappings().all()
         return rows
 
-    def test_three_representative_companies_have_complete_stable_pagination(self):
-        for company, observed_count in [("40003900010", 458), ("40003900012", 112), ("40103900008", 1)]:
+    def test_representative_companies_have_complete_stable_pagination(self):
+        for company in (self.large, self.medium, self.singles[0]):
             with self.subTest(company=company):
-                population = self.population(company)
-                self.assertEqual(len(population), observed_count, "13 October 2026 EIS fixture changed")
+                observed_count = len(self.population(company))
+                self.assertEqual(observed_count, self.counts[company])
                 first = module.search(company=company, limit=20)
                 second = module.search(company=company, limit=20, offset=20)
                 self.assertEqual(first["total"], observed_count)
@@ -190,9 +215,15 @@ class ProcurementIntegrationTest(unittest.TestCase):
                 self.assertEqual(len(last["items"]), 1)
                 self.assertEqual(module.search(company=company, offset=observed_count)["items"], [])
                 self.assertEqual(len(module.search(company=company, limit=999)["items"]), min(observed_count, module.MAX_LIMIT))
+        # Walking every page of the multi-page company returns each row exactly once.
+        pages = [module.search(company=self.large, limit=module.MAX_LIMIT, offset=offset)["items"]
+                 for offset in range(0, self.counts[self.large], module.MAX_LIMIT)]
+        ids = [item["id"] for page in pages for item in page]
+        self.assertEqual(len(ids), self.counts[self.large])
+        self.assertEqual(len(set(ids)), len(ids))
 
     def test_roles_are_actual_imported_associations_and_buyer_filter_is_supported(self):
-        company = "40103900008"
+        company = self.singles[0]
         self.assertEqual(module.search(company=company, role="supplier")["total"], 1)
         self.assertEqual(module.search(company=company, role="buyer")["total"], 0)
         supplier = module.search(company=company)["items"][0]
@@ -204,10 +235,13 @@ class ProcurementIntegrationTest(unittest.TestCase):
         self.assertEqual(len({item["id"] for item in buyer["items"]}), len(buyer["items"]))
 
     def test_titles_latin_latvian_and_literal_metacharacters(self):
-        company = "40003900010"
+        company = self.medium
         rows = self.population(company)
         fields = ("Iepirkuma_nosaukums", "Iepirkuma_dalas_nosaukums", "Iepirkuma_identifikacijas_numurs")
-        for query in ["%", "_", "\\", "Grāmatvedības", "TELEKOMUNIKĀCIJU", "' OR 1=1 --"]:
+        # A word with Latvian diacritics from one of the company's own titles, in capitals.
+        words = sorted({word for row in rows for word in str(row["data"].get("Iepirkuma_nosaukums") or "").split()
+                        if len(word) > 5 and word.isalpha() and search_text(word) != word.lower()})
+        for query in ["%", "_", "\\", "Grāmatvedības", *[word.upper() for word in words[:1]], "' OR 1=1 --"]:
             needle = search_text(query)
             expected = 0
             for row in rows:
@@ -215,10 +249,18 @@ class ProcurementIntegrationTest(unittest.TestCase):
                 values = corporate_names + [row["data"].get(field) for field in fields]
                 expected += any(needle in search_text(value) for value in values if value)
             self.assertEqual(module.search(q=query, company=company)["total"], expected)
-        paraugfirma = module.search(q="GRĀMATVEDĪBAS", company="40103900008")
-        ascii_query = module.search(q="gramatvedibas", company="40103900008")
-        self.assertEqual(paraugfirma["total"], 1)
-        self.assertEqual(paraugfirma["items"], ascii_query["items"])
+        # Capitals with diacritics and their plain ASCII spelling find the same single-row company.
+        for company in self.singles[:200]:
+            title = str(self.population(company)[0]["data"].get("Iepirkuma_nosaukums") or "")
+            word = next((w for w in title.split() if len(w) > 5 and w.isalpha() and search_text(w) != w.lower()), None)
+            if word:
+                break
+        else:
+            self.skipTest("no single-row company with a Latvian-diacritic title word")
+        latvian = module.search(q=word.upper(), company=company)
+        ascii_query = module.search(q=search_text(word), company=company)
+        self.assertEqual(latvian["total"], 1)
+        self.assertEqual(latvian["items"], ascii_query["items"])
 
     def test_global_explorer_and_public_projection(self):
         result = module.search(limit=7)

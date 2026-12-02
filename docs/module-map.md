@@ -1,6 +1,6 @@
 # Backend module map
 
-The backend package was reorganised from one flat `backend/atlas/` folder into domain subpackages on 2 December 2026. Dated records under `docs/review/` and `docs/research/` keep the old module names; this table translates them (`python -m atlas.<old>` is now `python -m atlas.<new>`).
+The backend package was reorganised from one flat `backend/atlas/` folder into domain subpackages on 2 December 2026. Older dated notes (kept outside this repository) use the old module names; this table translates them (`python -m atlas.<old>` is now `python -m atlas.<new>`).
 
 Unchanged, at the package top level: `atlas.api`, `atlas.mcp_server`, `atlas.services`, `atlas.models`, `atlas.warmup`, `atlas.refresh`, `atlas.refresh_sources`. New: `atlas.core.paths` (repository root, `.runtime` and bundled `data/` locations shared by every module).
 

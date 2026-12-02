@@ -330,5 +330,28 @@ def test_live_open_tenders_and_company_activity():
     assert activity.tenders(day=first_day["date"], limit=1)["total"] == first_day["total"]
     with pytest.raises(ValueError):
         activity.tenders(due="soon")
-    post = activity.company_activity("40003900011")  # Paraugpasts
-    assert post["available"] and post["competition"] and post["competition"]["lots"] > 0
+    # A register company that buys through procurements, picked at run time.
+    from sqlalchemy import text
+
+    from atlas.core.db import engine
+
+    now = datetime.now(UTC)
+    from_year = now.year - activity.COMPETITION_YEARS + 1
+    with engine().connect() as conn:
+        buyer = conn.execute(
+            text("""SELECT o.buyer_number FROM procurement_lot_offers o
+                JOIN companies c ON c.registration_number = o.buyer_number
+                WHERE o.year >= :from_year GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1"""),
+            {"from_year": from_year},
+        ).scalar_one()  # fmt: skip
+        lots, with_offers = conn.execute(
+            text("""SELECT count(*), count(*) FILTER (WHERE offers > 0) FROM procurement_lot_offers
+                WHERE buyer_number = :reg AND year >= :from_year"""),
+            {"reg": buyer, "from_year": from_year},
+        ).one()  # fmt: skip
+    company = activity.company_activity(buyer, now=now)
+    competition = company["competition"]
+    assert company["available"] and competition and competition["lots"] == lots > 0
+    assert competition["with_offers"] == with_offers
+    assert competition["with_offers"] + competition["no_offers"] == competition["lots"]
+    assert company["open_tenders"]["total"] >= len(company["open_tenders"]["items"])

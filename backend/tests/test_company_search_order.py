@@ -82,7 +82,7 @@ def test_a_typo_falls_back_to_the_most_similar_names_and_says_so(monkeypatch):
         assert services.search_companies("zzzzqqqq") == {**services.search_companies("zzzzqqqq"), "total": 0, "items": []}
         # Numbers and very short queries are never fuzzed.
         assert services.search_companies("10000000019")["match"] == "exact"
-        assert services.search_companies("lat")["match"] == "exact"
+        assert services.search_companies("par")["match"] == "exact"
 
 
 def test_only_a_digits_query_adds_the_number_prefix_branch():

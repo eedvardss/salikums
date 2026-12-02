@@ -43,7 +43,10 @@ test("source-backed 2025 example distinguishes after-tax profit from annual resu
     profit_after_tax: 137826,
     profit: 137826,
   });
-  const facts = financialInsights(subject("PARAUGFIRMA", a), subject("Testelota", b));
+  const facts = financialInsights(
+    subject("PARAUGFIRMA", a),
+    subject("Testelota", b),
+  );
   assert.equal(facts.length, 3);
   assert.match(text(facts), /8,1%/);
   assert.match(text(facts), /17,6%/);

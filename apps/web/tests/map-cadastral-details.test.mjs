@@ -72,7 +72,12 @@ test("the header summarises owner types without names or numbers", () => {
     kind: "parcel",
     ownership: {
       properties: [
-        { reference: "01", kind: "Zemes un būvju īpašums", division: "", owners: [["Īpašnieks", "fiziska persona"]] },
+        {
+          reference: "01",
+          kind: "Zemes un būvju īpašums",
+          division: "",
+          owners: [["Īpašnieks", "fiziska persona"]],
+        },
       ],
       flats: [],
       building: [],
@@ -84,7 +89,15 @@ test("the header summarises owner types without names or numbers", () => {
       ...base,
       ownership: {
         properties: [],
-        flats: [{ kind: "Dzīvokļa īpašums", count: 8, persons: { "fiziska persona": 8 }, mixed: 0, unknown: 0 }],
+        flats: [
+          {
+            kind: "Dzīvokļa īpašums",
+            count: 8,
+            persons: { "fiziska persona": 8 },
+            mixed: 0,
+            unknown: 0,
+          },
+        ],
         building: [],
       },
     }),

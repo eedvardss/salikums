@@ -157,7 +157,7 @@ def test_invalid_pagination_or_company_id_stops_before_database(monkeypatch, reg
 
 
 def test_nine_digit_company_numbers_reach_the_address_lookup_and_other_digits_do_not(monkeypatch):
-    """000900046 is an active newspaper with a registered address (invariant audit REG-8, REG-12)."""
+    """An older 9-digit register number such as 000900046 is a valid lookup (invariant audit REG-8, REG-12)."""
     reached = []
 
     def engine():

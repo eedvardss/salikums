@@ -635,8 +635,8 @@ def _registrable_label(host):
 
 def host_name_score(host, name):
     """How plainly the domain carries the company's own name: 3 for exactly the name
-    ("parotests.lv" for NEO), 2 for the name inside a longer domain ("testex.lv" for
-    Testex, "parotestsmajas.lv" for NEO), 1 for one distinctive word, 0 for a brand it
+    ("parotests.lv" for PAROTESTS), 2 for the name inside a longer domain ("testex.lv" for
+    Testex, "parotestsmajas.lv" for PAROTESTS), 1 for one distinctive word, 0 for a brand it
     sells. Only the registered domain counts, so "fonds.testvieta.lv" does not match "fonds"."""
     label = _registrable_label(host)
     words = [t for t in base.tokens(name) if len(t) >= 4]

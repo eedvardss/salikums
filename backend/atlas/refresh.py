@@ -6,8 +6,8 @@
     python -m atlas.refresh status               # exit 1 when an approved source failed or went stale
     python -m atlas.refresh approve NAME ...     # owner approval for scheduled fetching (revoke undoes)
 
-Nothing is fetched on a schedule until the owner approves that source (docs/TODO.md, "Refresh schedule
-for owner approval"); ``due`` only ever runs approved sources. Each source still runs its own importer,
+Nothing is fetched on a schedule until the owner approves that source; ``due`` only ever runs
+approved sources. Each source still runs its own importer,
 which keeps its own validation, drop guard and last-good publication; this module adds the order,
 a timeout, a log per run, a before/after size check, an append-only run log and alerts.
 

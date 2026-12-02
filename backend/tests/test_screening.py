@@ -42,7 +42,7 @@ def test_registration_numbers_are_normalised(raw, number):
     assert entry['kind'] == 'number' and entry['number'] == number
 
 
-@pytest.mark.parametrize(('raw', 'reason'), [('12345', 'registration_number'), ('LV400030329491', 'registration_number'),
+@pytest.mark.parametrize(('raw', 'reason'), [('12345', 'registration_number'), ('LV400039000081', 'registration_number'),
                                               ('AB', 'short_name'), ('SIA "X1"', 'short_name'), ('x' * 201, 'too_long')])  # fmt: skip
 def test_unusable_entries_are_invalid_with_a_reason(raw, reason):
     assert parse_entry(raw)['kind'] == 'invalid' and parse_entry(raw)['reason'] == reason
@@ -168,7 +168,7 @@ class Connection:
                     'old': [candidate('40000000010', 'Old', 'inactive')],
                     # Rows come ordered as MATCHES_SQL orders them: the whole-name match first.
                     'paraugkalni': [candidate('42401900001', 'PARAUGKALNI', 'inactive'),
-                                  candidate('40008900007', 'PARAUGKALNI'), candidate('44103900001', 'PARAUGKALNI')],
+                                    candidate('40008900007', 'PARAUGKALNI'), candidate('44103900001', 'PARAUGKALNI')],
                 }.get(core, [])
                 full = 1 if core == 'paraugkalni' else 0
                 rows += [{**m, 'position': position, 'total': len(matches), 'form_total': len(matches),

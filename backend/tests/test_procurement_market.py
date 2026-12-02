@@ -41,6 +41,6 @@ def test_live_parts_count_once_and_suppliers_get_their_own_award_value():
     assert result["total_parts"] == parts and result["total_amount"] == round(
         float(once or 0), 2
     )
-    # 45403900001 won 93 789.81 in a part whose largest contract is 20 572 992.
+    # A supplier is credited with its own award in a part, not with the part's largest contract.
     for supplier in result["suppliers"]:
         assert supplier["amount"] == round(own[supplier["registration_number"]], 2)

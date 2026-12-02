@@ -64,13 +64,31 @@ def test_depth_validation_does_not_run_an_unbounded_query():
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local source snapshot')
 def test_corporate_chain_expands_without_duplicate_reverse_edges():
+    from sqlalchemy import text
+
+    from atlas.core.db import engine
+    # Picked at run time (no real company is named): a company owned by a company that is itself owned
+    # by a third company the first one has no direct record of.
+    with engine().connect() as conn:
+        root, grandparent = conn.execute(text("""
+            SELECT a.company_number, b.data->>'legal_entity_registration_number'
+            FROM source_records a
+            JOIN companies parent ON parent.registration_number=a.data->>'legal_entity_registration_number'
+            JOIN source_records b ON b.company_number=parent.registration_number AND b.table_name='members'
+                 AND b.data->>'entity_type'='LEGAL_ENTITY'
+            JOIN companies top ON top.registration_number=b.data->>'legal_entity_registration_number'
+            WHERE a.table_name='members' AND a.data->>'entity_type'='LEGAL_ENTITY'
+              AND top.registration_number<>a.company_number
+              AND NOT EXISTS (SELECT 1 FROM source_records d WHERE d.company_number=a.company_number
+                              AND d.data->>'legal_entity_registration_number'=top.registration_number)
+            ORDER BY 1, 2 LIMIT 1""")).one()
     client=TestClient(app)
-    one=client.get('/api/v1/companies/40003900027/relationships').json()
-    two=client.get('/api/v1/companies/40003900027/relationships?depth=2').json()
+    one=client.get(f'/api/v1/companies/{root}/relationships').json()
+    two=client.get(f'/api/v1/companies/{root}/relationships?depth=2').json()
     assert one['depth']==1 and one['can_expand']
     assert len(two['nodes'])>len(one['nodes'])
     assert {n['id'] for n in one['nodes']} <= {n['id'] for n in two['nodes']}
-    assert any(n['label']=='PARAUGVEIKALS Baltic AB' for n in two['nodes'])
+    assert f'company:{grandparent}' in {n['id'] for n in two['nodes']} - {n['id'] for n in one['nodes']}
     assert len(two['nodes'])==len({n['id'] for n in two['nodes']})
     assert len(two['edges'])==len({e['id'] for e in two['edges']})
     ids={n['id'] for n in two['nodes']}

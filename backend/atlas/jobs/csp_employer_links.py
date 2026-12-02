@@ -3,7 +3,7 @@
 CSP links an ad to a company by registration number (method 1) or exact registered name (method 2). This module
 adds what those two cannot see, as a one-off, re-runnable backfill (no scheduler):
 
-* method 3, **alias**: the employer string of an unlinked ad ("SEB", "Testel2 SIA", "Rīgas satiksme" with other quoting)
+* method 3, **alias**: the employer string of an unlinked ad ("TSTB", "Testel2 SIA", "Testa satiksme" with other quoting)
   is resolved deterministically against registered, former, website and trade-mark names, ``employer_names``;
   the answer is kept per distinct string in ``csp_employer_aliases``;
 * method 4, **text**: an ad posted by a staffing or recruitment agency names its client in the text; the client is

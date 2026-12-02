@@ -21,7 +21,7 @@ def test_access_log_lines_lose_their_query_string(caplog):
         '127.0.0.1:5000 - "GET /api/v1/people HTTP/1.1" 200',
         '127.0.0.1:5000 - "GET /api/v1/health HTTP/1.1" 200',
     ]
-    assert "Testiņa" not in caplog.text
+    assert "Testi" not in caplog.text
 
 
 def test_filter_is_installed_once_and_ignores_other_records():

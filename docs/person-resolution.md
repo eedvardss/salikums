@@ -70,10 +70,11 @@ remain intact; corrections rebuild links rather than deleting history.
 ## Validation on the current snapshot
 
 - 670,024 named natural-person occurrences belonging to imported companies.
-- Pēteris Testiņš: 7 companies / 13 roles; PARAUGFIRMA: one person node / three role edges.
-- Jānis Paraudziņš: 290 name-matching roles / 151 companies are partitioned into 89
-  source/evidence groups (not a certified count of real people). The largest supported
-  group has 17 companies / 22 roles, with 10 separate insufficient-evidence candidates.
+- A person found by one masked code across several companies resolves to one person
+  node, with one role edge per source role.
+- The most common full name (hundreds of name-matching roles across more than a hundred
+  companies) is partitioned into dozens of source/evidence groups (not a certified count
+  of real people), with separate insufficient-evidence candidates.
 - Tests cover collisions, missing-data bridges, conflicting birth months, ambiguous
   name order, multipart names, diacritics, invalid evidence, reversible overrides,
   pagination, public redaction, shared graph grouping and failed-backfill rollback.

@@ -151,7 +151,7 @@ def test_personal_code_shaped_employer_numbers_are_not_published(value):
 
 def test_incomplete_schema_invalid_dates_and_missing_feeds_fail_closed():
     with pytest.raises(ValueError, match='schema changed'):
-        importer.parse_csv('inspectors', b'Vards,Uzvards\nAnna,Berzina\n')
+        importer.parse_csv('inspectors', b'Vards,Uzvards\nAnna,Paraudzina\n')
     with pytest.raises(ValueError, match='seven'):
         importer.normalize_feeds({})
     feeds = sample_feeds(); feeds['inspectors']['rows'][0]['Registrets'] = 'not-a-date'

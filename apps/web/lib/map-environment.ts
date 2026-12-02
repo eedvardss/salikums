@@ -78,7 +78,7 @@ function snapshot(
   };
 }
 
-/** Sources and positive spatial probes are recorded in map-environment-2026-10-01.md. */
+/** Sources and positive spatial probes were checked on 2026-10-01 (internal review notes). */
 export const MAP_ENVIRONMENT = {
   floodSea: wms(
     "floodSea",

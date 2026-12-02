@@ -6,6 +6,7 @@ from decimal import Decimal
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from atlas import api
 from atlas.companies import competitors
@@ -213,9 +214,39 @@ def test_endpoint_forwards_parameters_and_maps_unknown_company(monkeypatch, clie
     assert client.get('/api/v1/companies/40003900012/industry-ratios?year=2024').status_code == 404
 
 
+# Run-time pick: the largest-turnover active company of the first NACE class whose same-year cohort
+# (active, with a report) has a size in the range and whose division also has other classes.
+COHORT_PICK = text('''WITH peers AS (
+        SELECT replace(c.industry,'.','') AS industry, count(*) AS peers
+        FROM discovery_companies c
+        JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
+        JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
+        WHERE c.status='active' AND replace(c.industry,'.','') ~ '^[0-9]{4}$'
+        GROUP BY 1
+    ), cohort AS (
+        SELECT industry, peers, sum(peers) OVER (PARTITION BY left(industry,2)) AS division_peers FROM peers
+    )
+    SELECT c.registration_number FROM cohort k
+    JOIN discovery_companies c ON replace(c.industry,'.','')=k.industry AND c.status='active'
+    JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year AND f.turnover>0
+    JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
+    WHERE k.peers BETWEEN :low AND :high AND k.division_peers>k.peers
+    ORDER BY k.industry,f.turnover DESC,c.registration_number LIMIT 1''')
+
+
+def pick_company(engine, year, low, high):
+    with engine().connect() as conn:
+        conn.execute(text('SET TRANSACTION READ ONLY'))
+        reg = conn.execute(COHORT_PICK, {'year': year, 'low': low, 'high': high}).scalar()
+    if reg is None:
+        pytest.skip(f'no {year} NACE class with {low}-{high} reporting peers in the snapshot')
+    return reg
+
+
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local snapshot')
-@pytest.mark.parametrize('reg,year', [('40003900010', 2024), ('40103900008', 2024), ('40003900012', 2024)])
-def test_real_cohort_matches_the_industry_comparison(reg, year):
+@pytest.mark.parametrize('year,low,high', [(2024, 100, 200), (2024, 800, 1200), (2024, 2000, 3000)])
+def test_real_cohort_matches_the_industry_comparison(year, low, high):
+    reg = pick_company(competitors.engine, year, low, high)
     for scope, similar in [('class', False), ('division', False), ('class', True)]:
         ratios = module.load(reg, year, scope, similar)
         comparison = competitors.load(reg, year, scope, similar=similar)

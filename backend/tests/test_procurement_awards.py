@@ -256,10 +256,35 @@ def test_validation_precedes_database():
 @pytest.mark.skipif(
     os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported IUB awards"
 )
-def test_live_latvijas_pasts_award_outside_eis_is_listed_once():
-    post = award_activity.company_awards("40003900011", "buyer", limit=50)
-    airbaltic = [i for i in post["items"] if "Avio" in i["title"]]
-    assert len(airbaltic) == 1 and airbaltic[0]["amount"] == pytest.approx(1234567.89)
-    assert airbaltic[0]["source"] == "iub" and airbaltic[0]["iub_url"]
-    supplier = award_activity.company_awards("40003900024", "supplier")
-    assert supplier["summary"]["supplier"]["tender_sum"] >= 1234567.89
+def test_live_award_outside_eis_is_listed_once_for_buyer_and_supplier():
+    """A tender award that EIS does not hold appears once in the buyer's list and in the supplier's sum."""
+    from sqlalchemy import text
+
+    from atlas.core.db import engine
+
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        # Buyers in the company register with only a few awards, so one page holds all of them.
+        candidates = conn.execute(
+            text("""SELECT a.id, a.buyer_number, a.supplier_number, a.amount
+                FROM procurement_awards a JOIN companies c ON c.registration_number = a.buyer_number
+                WHERE a.amount_kind = 'tender' AND NOT a.framework AND a.amount > 0 AND a.eis_procurement_id IS NULL
+                  AND (SELECT count(*) FROM procurement_awards b WHERE b.buyer_number = a.buyer_number) <= 20
+                ORDER BY a.id LIMIT 50"""),
+        ).mappings().all()  # fmt: skip
+    assert candidates, "no IUB tender awards outside EIS in the snapshot"
+    for award in candidates:
+        buyer = award_activity.company_awards(award["buyer_number"], "buyer", limit=50)
+        if buyer["total"] > len(buyer["items"]):
+            continue
+        listed = [i for i in buyer["items"] if i["id"] == award["id"]]
+        if listed:
+            break
+    else:
+        pytest.fail("no candidate award was listed for its buyer")
+    assert len(listed) == 1 and listed[0]["amount"] == pytest.approx(float(award["amount"]))
+    assert listed[0]["source"] == "iub" and listed[0]["iub_url"] and listed[0]["role"] == "buyer"
+    assert len({i["id"] for i in buyer["items"]}) == len(buyer["items"]) == buyer["total"]
+    assert buyer["summary"]["buyer"]["awards"] == buyer["total"]
+    supplier = award_activity.company_awards(award["supplier_number"], "supplier")
+    assert supplier["summary"]["supplier"]["tender_sum"] >= float(award["amount"]) - 0.01

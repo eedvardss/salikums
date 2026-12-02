@@ -69,6 +69,37 @@ class SortingTest(unittest.TestCase):
         self.assertEqual(others, [])
         self.assertEqual(total, 0)
 
+# A company is picked from the snapshot at run time: the largest-turnover active company of the first
+# NACE class whose same-year peer cohort (active, with a report) has a size in the range, in a division
+# that also has other classes. Small, medium and large cohorts cover the paging and sorting paths.
+COHORT_PICK = module.text('''WITH peers AS (
+        SELECT replace(c.industry,'.','') AS industry, count(*) AS peers
+        FROM discovery_companies c
+        JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
+        JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
+        WHERE c.status='active' AND replace(c.industry,'.','') ~ '^[0-9]{4}$'
+        GROUP BY 1
+    ), cohort AS (
+        SELECT industry, peers, sum(peers) OVER (PARTITION BY left(industry,2)) AS division_peers FROM peers
+    )
+    SELECT c.registration_number FROM cohort k
+    JOIN discovery_companies c ON replace(c.industry,'.','')=k.industry AND c.status='active'
+    JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year AND f.turnover>0
+    JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
+    WHERE k.peers BETWEEN :low AND :high AND k.division_peers>k.peers
+    ORDER BY k.industry,f.turnover DESC,c.registration_number LIMIT 1''')
+COHORTS = ((2025, 100, 200), (2024, 800, 1200), (2025, 2000, 3000))
+
+
+def pick_company(year, low, high):
+    with module.engine().connect() as conn:
+        conn.execute(module.text('SET TRANSACTION READ ONLY'))
+        reg = conn.execute(COHORT_PICK, {'year': year, 'low': low, 'high': high}).scalar()
+    if reg is None:
+        raise unittest.SkipTest(f'no {year} NACE class with {low}-{high} reporting peers in the snapshot')
+    return reg
+
+
 @unittest.skipUnless(os.getenv('ATLAS_INTEGRATION') == '1', 'requires local snapshot')
 class IndustryTest(unittest.TestCase):
     def population(self, reg, year, industry):
@@ -88,7 +119,8 @@ class IndustryTest(unittest.TestCase):
             return [module.present(r) for r in raw]
 
     def test_global_column_sorting_pagination_and_exact_scope(self):
-        for reg,year in [('40003900010',2025),('40103900008',2024),('40003900012',2025)]:
+        for year,low,high in COHORTS:
+            reg=pick_company(year,low,high)
             initial=module.load(reg,year)
             population=self.population(reg,year,initial['industry'])
             self.assertGreater(len(population),10)
@@ -115,11 +147,12 @@ class IndustryTest(unittest.TestCase):
             self.assertFalse(last['has_more'])
 
     def test_broader_scope_size_filter_and_missing_year(self):
-        reg='40003900010'
+        reg=pick_company(*COHORTS[0])
         exact=module.load(reg,2025)
         broad=module.load(reg,2025,'division')
         self.assertGreater(broad['total'],exact['total'])
-        self.assertTrue(all(r['industry'].startswith('61') for r in broad['items']))
+        self.assertEqual(broad['industry'],exact['industry'][:2])
+        self.assertTrue(all(r['industry'].replace('.','').startswith(broad['industry']) for r in broad['items']))
         similar=module.load(reg,2025,similar=True)
         population=self.population(reg,2025,exact['industry'])
         revenue=exact['company']['turnover']

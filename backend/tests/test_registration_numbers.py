@@ -13,13 +13,13 @@ from atlas.registers.licences import lv_identifier
 
 @pytest.mark.parametrize('number', ['40003900008', '50003900001', '90000010008', '62402900001', '69203900001'])
 def test_every_legal_entity_prefix_in_the_register_is_accepted(number):
-    # 62402900001 (SIA "TESTTRANSPORTS") and 69203900001 (SIA "TPC PARAUGS") are active companies.
+    # The register also has 6-prefixed legal-entity numbers (624…, 692…), not only 4-, 5- and 9-prefixed ones.
     assert legal_entity_number(number) == number
     assert lv_identifier(number) == number
 
 
 @pytest.mark.parametrize(
-    'value', ['01017012345', '31129912345', '32123456789', '010170-12345', '4000390000', '400030329490', ''],
+    'value', ['01017012345', '31129912345', '32123456789', '010170-12345', '4000390000', '400039000080', ''],
 )
 def test_personal_codes_and_wrong_lengths_are_never_companies(value):
     assert legal_entity_number_from(value) is None

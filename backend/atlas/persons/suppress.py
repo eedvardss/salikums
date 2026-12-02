@@ -3,7 +3,7 @@
 Run:  python -m atlas.persons.suppress add --name "Anna Testiņa" --code '010190-*****' --request-ref 2026-014
       python -m atlas.persons.suppress add --reference officers:40003900010:123 --request-ref 2026-014
       python -m atlas.persons.suppress remove ID | list | apply
-See docs/legal/rights-requests.md.
+The request-handling procedure itself is kept in the operator's internal notes.
 
 A rule is a name plus context, kept in ``atlas_private.person_suppressions``:
 the masked personal code UR publishes (the identifier the person resolver uses),

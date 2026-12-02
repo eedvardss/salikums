@@ -10,15 +10,13 @@ Raw income, balance and cash-flow fields are retained, as are report types, peri
 
 ## Development and verification
 
-See the [day-by-day development notes](docs/DEVELOPMENT_NOTES.md) for project history, decisions, validation and open follow-ups. Pending work stays in [TODO](docs/TODO.md).
-
 ```bash
 (cd backend && .venv/bin/pytest)
 (cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)
 (cd apps/web && npm run build)
 ```
 
-See [backend/README.md](backend/README.md), [architecture](docs/architecture.md) and [API contract](docs/api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `apps/web/package-lock.json`.
+See [backend/README.md](../backend/README.md), [architecture](architecture.md) and [API contract](api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `apps/web/package-lock.json`.
 
 ## MCP
 
@@ -40,7 +38,7 @@ The 23 September 2026 import contains 29,730 source profiles, 33,637 qualificati
 
 UR person overviews show professional **candidates** only where the accent-preserving full name and an explicit Latvian company registration number agree. These are unconfirmed and excluded from confirmed company counts and graphs. Name-only matches do not qualify. Public profiles exclude personal identity codes, birth dates and private contact details, and remain `noindex` pending launch review.
 
-Further register research: [sources](docs/research/person-sources-expansion.md) and [linkage evidence](docs/research/person-linkage-evidence.md). Discovery or a public directory does not establish bulk-reuse permission or production legal clearance.
+Discovery or a public directory does not establish bulk-reuse permission or production legal clearance.
 
 ### Remaining scope
 
@@ -48,7 +46,7 @@ First slice is company search and detailed company research. Full cross-register
 
 ## Additional professional sources
 
-The shared person directory also contains 375 LMB surveyor profiles, 585 certificates with expiry dates and 426 published corporate affiliations. A bounded VID company lookup adapter imports the responsible accountant role; PARAUGFIRMA is the first verified lookup (one profile). This is **not** a nationwide accountant directory. Normal searches use the local snapshot and make no external register requests.
+The shared person directory also contains 375 LMB surveyor profiles, 585 certificates with expiry dates and 426 published corporate affiliations. A bounded VID company lookup adapter imports the responsible accountant role; one company has been verified so far (one profile). This is **not** a nationwide accountant directory. Normal searches use the local snapshot and make no external register requests.
 
 ```bash
 (cd backend && .venv/bin/python -m atlas.persons.import_professional_sources lmb)
@@ -58,7 +56,7 @@ The shared person directory also contains 375 LMB surveyor profiles, 585 certifi
 
 Refreshes replace only their own namespace/company; BIS refreshes preserve these sources. Failed, challenged or empty VID lookups preserve the previous snapshot and return an explicit status. A verified removal/correction needs deliberate review; an unavailable source is never treated as proof a role ended. Provider licences are parsed separately and are not published as personal qualifications.
 
-Auditor ingestion remains unavailable because LZRA explicitly excludes register crawling. VI presents Turnstile and no permitted public bulk interface was verified. These sources were not imported or fabricated. See [access details](docs/research/regulated-professional-access.md). The LMB register and VID lookup do not provide an open-data licence; local evaluation is not public-launch legal clearance. Source dates and links remain visible.
+Auditor ingestion remains unavailable because LZRA explicitly excludes register crawling. VI presents Turnstile and no permitted public bulk interface was verified. These sources were not imported or fabricated. The LMB register and VID lookup do not provide an open-data licence; local evaluation is not public-launch legal clearance. Source dates and links remain visible.
 
 The LAD CC0 livestock-specialist feed is also imported: 884 source profiles and 1,344 certificate activities in the evaluated snapshot. Its latest published workbook is dated 11 March 2025; that date is visible in search/profile views and must not be mistaken for today's verification of licence status. The adapter discovers resources through CKAN and validates schema/licence before replacing its own namespace. No company affiliations are inferred from names.
 
@@ -72,7 +70,7 @@ UR person/company roles now distinguish effective dates from registration dates.
 (cd backend && .venv/bin/python -m atlas.maps.georiga.import_layers)          # all layers; --list, --refresh, --allow-drop
 ```
 
-Each layer is validated (publisher, licence, tables, columns, CRS) and activated only when complete; the previous snapshot is kept. Until it has run the layers report "nav importēti" and the property panel omits the Rīga sections. Inventory and decisions: [research](docs/research/georiga-open-data-2026-10-09.md), [review](docs/review/georiga-layers-2026-10-09.md).
+Each layer is validated (publisher, licence, tables, columns, CRS) and activated only when complete; the previous snapshot is kept. Until it has run the layers report "nav importēti" and the property panel omits the Rīga sections.
 
 ## Licences and registrations
 
@@ -89,7 +87,7 @@ The adapter resolves the current CSV through CKAN `package_show` (the file names
 
 Every refreshable source and its proposed cadence is in [refresh.md](refresh.md) (`python -m atlas.refresh`); nothing is fetched on a schedule until the owner approves it.
 
-Use the [source inventory](docs/research/source-inventory.md) for implemented sources, pending registers and the broader funding/property/service backlog. Refresh its official catalogue metadata with `python3 scripts/catalogue_sources.py`; the output is research metadata, not imported application facts.
+The source inventory and research notes are kept outside this repository. `python3 scripts/catalogue_sources.py --research-dir DIR` refreshes the official catalogue metadata of the datasets they cite (default: a sibling `../salikums-internal/docs/research` checkout); the output is research metadata, not imported application facts.
 
 No person/company facts or special-case identity overrides may be hardcoded. Facts must be imported or reproducibly derived with provenance. Source/schema configuration and test fixtures are separate from live records. Authenticated UR API integration is deferred.
 
@@ -101,19 +99,19 @@ Earlier design prototypes were removed from the tree; they remain available in g
 
 Company address context resolves the exact UR address code through licensed VZD records, and displays other organisations registered at that exact code. A premises record follows its explicit building parent for a map point; the map action opens an external site only when selected. This is registration/location context, not ownership. Address unavailability is distinct from a valid empty co-location result.
 
-Research and release decisions: [competitor comparison](docs/research/competitor-landscape-2026-09-30.md), [data/feature roadmap](docs/research/data-feature-roadmap-2026-09-30.md), [legal review](docs/research/legal-launch-requirements-2026-09-30.md), [public-release configuration](docs/public-release.md). Draft legal pages are available at `/privacy`, `/terms`, `/cookies` and `/data-corrections`; `/sources` shows source-copy coverage and dates. Actual operator/contact details and legal operational review remain required before public release.
+Draft legal pages are available at `/privacy`, `/terms`, `/cookies` and `/data-corrections`; `/sources` shows source-copy coverage and dates. Actual operator/contact details and legal operational review remain required before public release.
 
 `/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details. Search finds candidate rows through three indexes (folded title/lot/ID text, buyer and supplier numbers) before applying the full condition; every snapshot import builds them, and `python -m atlas.persons.index` adds them to an existing database.
 
-`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.procurement.import_notices`; see the [review](docs/review/procurement-tenders-and-bidding-2026-10-09.md).
+`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.procurement.import_notices`.
 
-The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes shipped changes from the researched next slices. Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
+Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
 
 ## Company discovery and funding
 
 `/companies` provides shareable filters for name/registration number, legal address or VID territory, NACE code, turnover, employees, status and reporting year. Sorting and pagination operate on a derived index. Finance filters use the latest individual EUR filing for an exact calendar year; missing values stay unknown. VID industry codes are retained verbatim because the extract does not state their classification revision. No company facts are embedded in the UI.
 
-`/top` ranks companies by turnover, profit after tax, employees, assets or equity for one reporting year, optionally within a NACE prefix and a municipality. Municipality cohorts use the ATVK code VID publishes for the legal address rather than address text; ties share a rank (standard competition ranking) and the page states how many companies lack a comparable report, a NACE code or an ATVK code. See [API contract](docs/api-contract.md#top-rankings).
+`/top` ranks companies by turnover, profit after tax, employees, assets or equity for one reporting year, optionally within a NACE prefix and a municipality. Municipality cohorts use the ATVK code VID publishes for the legal address rather than address text; ties share a rank (standard competition ranking) and the page states how many companies lack a comparable report, a NACE code or an ATVK code. See [API contract](api-contract.md#top-rankings).
 
 `/funding` lists imported CFLA projects for the 2014–2020, 2021–2027 and Recovery Fund programmes. Project pages separate awarded EU funding, total costs, published payments and procurement contract records. Company profiles include a lazy-loaded **Finansējums** section and role filters. Existing EIS public-contract sections remain separate. Joins use explicit registration and project numbers. Exact registration-number searches show the matched company's role; involvement as a contractor does not attribute the full project grant to that contractor.
 
@@ -130,7 +128,7 @@ backend/.venv/bin/python -m atlas.funding.projects .runtime/ur-source
 
 Loading keeps the published text. A column is stored as a number only when every value is a plain decimal without a leading zero and its name does not mark an identifier, so registration numbers and codes stay text. Two corrections are applied:
 
-- **Unit flags.** A few annual reports state euros where the figures are in thousands, or the reverse. A report's flag is switched when its turnover sits at least 200 times away from both neighbouring years of the same report type and the other unit brings it within 5 times. A report at either end of its series also needs a same-year report of another type to agree. On the 2026-09-20 files this corrects three reports (40003900001 2025, 40003900017 2018, 40103900004 2018).
+- **Unit flags.** A few annual reports state euros where the figures are in thousands, or the reverse. A report's flag is switched when its turnover sits at least 200 times away from both neighbouring years of the same report type and the other unit brings it within 5 times. A report at either end of its series also needs a same-year report of another type to agree. On the 2026-09-20 files this corrects three reports.
 - **Quarterly VID tax totals.** VID publishes only the latest quarter. Earlier quarters are copied from the previous `ur_data.db` in DIR (or `--history-from PATH`), so the history grows with every build. A fresh install starts with one quarter.
 
 The base snapshot importer rebuilds the discovery index before committing. Funding publication is atomic and requires all four files (projects, partners, payments, contracts) for all three programmes. Schema errors, invalid amounts, orphan payment/contract references and unexpected coverage drops retain the previous published tables. Funding is a separate import and must be rerun after a company snapshot refresh to refresh its company joins/names. These commands do not download new source files or configure scheduled updates.

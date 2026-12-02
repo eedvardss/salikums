@@ -103,13 +103,32 @@ def test_reference_validation_and_publication_gate_run_before_database():
 
 
 @pytest.mark.skipif(os.getenv("ATLAS_INTEGRATION") != "1", reason="requires local imported EIS snapshot")
-def test_live_verified_tet_lineage_preserves_original_occurrences():
-    history = module.history("40003900010:eis_e_iepirkumi_rezultati_2023:43228")
-    assert history["document_count"] == 3
-    assert history["state_count"] == 3
-    assert history["source_occurrence_count"] == 6
-    assert len({row["id"] for event in history["events"] for row in event["source_occurrences"]}) == 6
-    assert not history["warnings"]
+def test_live_verified_amendment_lineage_preserves_original_occurrences():
+    """An amendment found at run time: its chain spans documents and keeps every buyer/supplier copy."""
+    from sqlalchemy import text
+
+    field = module.documents.source_field
+    with module.engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        references = conn.execute(text(f"""
+            SELECT r.company_number || ':' || r.source_id {module.documents.FROM}
+            WHERE r.table_name = 'eis_contracts' AND r.data->>'role' = 'Piegādātājs' AND {module.documents.ASSOCIATION}
+              AND buyer.registration_number IS NOT NULL AND supplier.registration_number IS NOT NULL
+              AND {field("Liguma_dok_veids")} = 'Līguma grozījumi'
+              AND coalesce({field("Saistita_liguma_ID")}, '') NOT IN ('', {field("Noslegta_liguma_dok_ID")})
+            ORDER BY r.source_id, r.company_number LIMIT 60""")).scalars().all()
+    assert references, "no verified amendments in the EIS snapshot"
+    for reference in references:
+        history = module.history(reference)
+        roles = {occurrence["role"] for event in history["events"] for occurrence in event["source_occurrences"]}
+        if not history["warnings"] and history["document_count"] >= 2 and roles == {"buyer", "supplier"}:
+            break
+    else:
+        pytest.fail("no warning-free amendment chain with buyer and supplier copies")
+    assert history["state_count"] == history["document_count"]
+    occurrences = [row["id"] for event in history["events"] for row in event["source_occurrences"]]
+    assert len(set(occurrences)) == len(occurrences) == history["source_occurrence_count"] > history["document_count"]
+    assert history["anchor"]["related_document_id"] in {event["document_id"] for event in history["events"]}
     assert history["anchor"]["buyer"] and history["anchor"]["supplier"]
     assert all(event["source_url"].startswith("https://www.eis.gov.lv/") for event in history["events"])
     with pytest.raises(HTTPException) as error:

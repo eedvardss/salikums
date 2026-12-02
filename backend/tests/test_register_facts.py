@@ -136,7 +136,7 @@ def test_excise_permits_group_sites_and_withhold_personal_codes():
 
 
 def test_excise_permits_of_six_prefixed_companies_are_kept():
-    # SIA "TESTTRANSPORTS" (62402900001, active) holds two valid VID permits.
+    # SIA "TESTTRANSPORTS" (62402900001, a 6-prefixed number) holds two valid VID permits.
     body = csv_bytes(EXCISE_HEADER, [
         excise_row('MT 00000000405', '62402900001', 'Raiņa iela 2A, Kārsava'),
         excise_row('TM 00000000567', '62402900001', 'Raiņa iela 2A, Kārsava'),
@@ -250,7 +250,7 @@ def test_interest_representatives_keep_legal_entities_only():
     ], ';')  # fmt: skip
     (fact,), diagnostics = ur_interest_representatives.parse(body)
     assert fact['company_number'] == '40203900009' and fact['start_on'] == date(2026, 10, 7)
-    assert diagnostics['natural_person'] == 1 and '191091' not in json.dumps(fact, default=str)
+    assert diagnostics['natural_person'] == 1 and '010101-00000' not in json.dumps(fact, default=str)
 
 
 # --- IUB ----------------------------------------------------------------------

@@ -203,9 +203,9 @@ def test_municipal_mineral_numbers_repeat_across_issuers_and_extra_sites_are_chi
     twin = {**base, "Atradnes_objekta_nosaukums": "Liepnieki II", "Derigo_izraktenu_veids": "Smilts-grants"}
     parents, items, _ = vvd_permits.parse_family("minerals", table("minerals", base, twin, other))
     assert len(parents) == 2 and len({p["id"] for p in parents}) == 2
-    kite = next(p for p in parents if p["operator_identifier"] == "50003900003")
-    assert kite["issuer"] == "Ventspils novada pašvaldība" and kite["valid_until"] == date(2034, 1, 25)
-    assert sorted((i["kind"], i["label"]) for i in items if i["permit_id"] == kite["id"]) == [
+    quarry = next(p for p in parents if p["operator_identifier"] == "50003900003")
+    assert quarry["issuer"] == "Ventspils novada pašvaldība" and quarry["valid_until"] == date(2034, 1, 25)
+    assert sorted((i["kind"], i["label"]) for i in items if i["permit_id"] == quarry["id"]) == [
         ("mineral", "Smilts"),
         ("mineral", "Smilts-grants"),
         ("site", "Liepnieki II"),
@@ -677,6 +677,7 @@ def test_eprtr_waste_transfers_are_tonnes_by_classification_and_treatment():
         ("Sabiedrība ar ierobežotu atbildību TESTA 1", ("sia", "testa1")),
         ("Testwerk Latvija SIA", ("sia", "testwerklatvija")),
         ("TestaAvio Corporation", (None, "testaaviocorporation")),
+        ('SIA "Pārbaudes Ēka"', ("sia", "parbaudeseka")),
     ],
 )
 def test_company_names_are_compared_without_case_accents_quotes_or_legal_form(text, expected):

@@ -214,7 +214,17 @@ def test_endpoints_reject_malformed_identifiers_without_the_database():
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires imported local PostgreSQL snapshot')
 def test_real_company_and_person_chronology():
-    response = client.get('/api/v1/companies/40002900001/chronology')
+    from sqlalchemy import text
+
+    from atlas.core.db import engine
+    # Picked at run time (no real company is named): one that absorbed another company and has people.
+    with engine().connect() as conn:
+        reg = conn.execute(text("""SELECT r.company_number FROM source_records r
+            WHERE r.table_name='reorganizations' AND r.data->>'final_entity_regcode'=r.company_number
+              AND coalesce(r.data->>'source_entity_regcode','') NOT IN ('', r.company_number)
+              AND EXISTS (SELECT 1 FROM atlas_private.person_evidence e WHERE e.company_number=r.company_number)
+            ORDER BY r.company_number LIMIT 1""")).scalar_one()
+    response = client.get(f'/api/v1/companies/{reg}/chronology')
     assert response.status_code == 200
     data = response.json()
     dates = [e['date'] for e in data['items']]
@@ -222,6 +232,7 @@ def test_real_company_and_person_chronology():
     assert any(e['type'] == 'reorganization' for e in data['items'])
     assert sum(y['count'] for y in data['years']) == data['total']
     assert client.get('/api/v1/companies/00000000000/chronology').status_code == 404
-    reference = client.get('/api/v1/companies/40002900001').json()['people']['groups'][0]['person_ref']
+    groups = client.get(f'/api/v1/companies/{reg}').json()['people']['groups']
+    reference = next(group['person_ref'] for group in groups if group['person_ref'])
     person = client.get(f'/api/v1/people/{reference}/chronology').json()
     assert person['total'] >= 1 and all(e['party']['kind'] == 'company' for e in person['items'])

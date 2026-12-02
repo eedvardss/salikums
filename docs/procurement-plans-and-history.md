@@ -40,7 +40,7 @@ The optional expression index accelerates exact source-procurement-ID lookup. Pu
 
 ## Checks
 
-The focused checks cover changed schemas, source/licence/hash rejection before database access, repeated plan-row preservation, future-date boundaries, disjoint pages, literal searches, route bounds, title/lot/party separation, explicit chains, conflicting parents, role-copy preservation, zero/unknown amounts and unavailable records. Opt-in integration checks use the imported official snapshot, including a real Testtel chain containing three document IDs and six source-role occurrences.
+The focused checks cover changed schemas, source/licence/hash rejection before database access, repeated plan-row preservation, future-date boundaries, disjoint pages, literal searches, route bounds, title/lot/party separation, explicit chains, conflicting parents, role-copy preservation, zero/unknown amounts and unavailable records. Opt-in integration checks use the imported official snapshot, including a real amendment chain picked at run time whose document and source-role occurrence counts are checked.
 
 ```sh
 cd backend

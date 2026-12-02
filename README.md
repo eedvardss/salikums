@@ -27,7 +27,7 @@ A business check in Latvia usually means several paid sites and a few official l
 - **Sourced.** Every value keeps its source, date and licence.
 - **Explained.** Calculations show their formula and inputs ("Kā aprēķināts").
 - **Factual.** The app labels signals and estimates as such and draws no conclusions about a company.
-- **Legal first.** Only official open data whose licence allows reuse. Sources that need an account, a key or permission stay out, and [blocked sources](docs/research/blocked-data-sources.md) lists them.
+- **Legal first.** Only official open data whose licence allows reuse. Sources that need an account, a key or permission stay out.
 
 ## Features
 
@@ -123,7 +123,7 @@ Each run gets a time limit, its own log and a line in `.runtime/refresh/runs.jso
 
 Every importer can also be run on its own, for example `.venv/bin/python -m atlas.registers.import_licences ptac` or `.venv/bin/python -m atlas.maps.georiga.import_layers`.
 
-[Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md) describe every importer, its checks and its limits.
+[Data sources and imports](docs/data-and-imports.md) describes every importer, its checks and its limits.
 
 ## How it works
 
@@ -154,7 +154,7 @@ backend/atlas/       FastAPI app (api.py), MCP server, refresh tool, and one pac
   maps/              context, vector, realestate, mobility, georiga, warm (tile warm-up)
 backend/tests/       pytest suite (ATLAS_INTEGRATION=1 for database tests)
 scripts/             start-db.sh, dev.sh / dev.py and data-maintenance scripts
-docs/                architecture, API contract, decisions, research and reviews
+docs/                architecture, API contract, data sources, runbooks and images
 .runtime/            local database, caches, tiles, refresh logs (git-ignored)
 ```
 
@@ -192,10 +192,6 @@ Conventions the code follows:
 | [Refresh runbook](docs/refresh.md) | The refresh tool, alerts, and the per-source approval list |
 | [Module map](docs/module-map.md) | Backend packages, and where each module used to live |
 | [Person resolution](docs/person-resolution.md) | How person records are grouped, and the privacy rules |
-| [UI decisions](docs/ui-decisions.md) | Agreed designs, colour tokens, the company header |
-| [Public release](docs/public-release.md) | What has to be in place before going public |
-| [TODO](docs/TODO.md) | Open work, deferred features and the refresh-schedule review |
-| [Development notes](docs/DEVELOPMENT_NOTES.md) | Day-by-day history and decisions |
 
 ## Status
 

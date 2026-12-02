@@ -278,9 +278,22 @@ def test_live_cases_and_builder_register():
         and by_building["active"] >= 1
         and by_building["items"][0]["active"]
     )
-    builder = construction_activity.company_construction(REG)
-    assert builder["register"]["status"] == "Aktīvs" and builder["specialists"] > 0
+    # An active registered builder with reported revenue and current specialists, picked at run time.
+    with engine().connect() as conn:
+        number, specialists = conn.execute(
+            text("""SELECT b.registration_number, count(DISTINCT a.profile_reference)
+                FROM bis_builders b
+                JOIN professional_affiliations a ON a.employer_registration_number = b.registration_number AND a.ended_on IS NULL
+                JOIN professional_profiles p ON p.reference = a.profile_reference AND p.kind = 'construction_specialist'
+                WHERE b.status = 'Aktīvs' AND EXISTS (SELECT 1 FROM bis_builder_activity y
+                    WHERE y.registration_number = b.registration_number AND y.revenue > 0)
+                GROUP BY 1 ORDER BY 1 LIMIT 1""")
+        ).one()  # fmt: skip
+    builder = construction_activity.company_construction(number)
+    assert builder["register"]["status"] == "Aktīvs" and builder["specialists"] == specialists > 0
     assert any(year["revenue"] for year in builder["years"])
+    years = [year["year"] for year in builder["years"]]
+    assert years == sorted(years, reverse=True) and len(years) <= 10
 
 
 def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_path, monkeypatch):

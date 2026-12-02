@@ -14,6 +14,8 @@ from atlas.persons.professional_models import ProfessionalMatches, ProfessionalO
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local imported snapshot')
+# Synthetic companies the transaction-only fixture attaches records to (inserted, then rolled back).
+FIXTURE_COMPANIES = (('40103900008', 'SIA "Paraugfirma"'), ('40008900004', 'Biedrība "Testa Spārni"'))
 
 
 def test_short_search_and_bounds(monkeypatch):
@@ -32,6 +34,10 @@ def isolated_professionals(monkeypatch):
         transaction = conn.begin()
         now = datetime.now(UTC)
         try:
+            for number, name in FIXTURE_COMPANIES:
+                conn.execute(text('''INSERT INTO companies (registration_number,name,search_name,status,data)
+                    VALUES (:number,:name,lower(:name),'active','{}'::jsonb) ON CONFLICT DO NOTHING'''),
+                    {'number': number, 'name': name})
             for suffix, name, keys, company in (
                 ('match', 'Testpersona Ābele', ['testpersona ābele', 'ābele testpersona'], '40103900008'),
                 ('name-only', 'Testpersona Ābele', ['testpersona ābele', 'ābele testpersona'], '40008900004'),

@@ -272,19 +272,39 @@ def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
     from atlas import services
     from atlas.companies import discovery
     from atlas.core.db import engine
-    examples=[('40003900010',2746.02,2165.10),('40003900012',1151.24,1094.30),('40103900008',2009.01,1925.10)]
-    for reg,current,previous in examples:
+    # Picked at run time: active companies with at least 50 employees in 2024 whose latest VID estimate is
+    # in the discovery wage index and whose profile also has the directly preceding quarter.
+    with engine().connect() as conn:
+        conn.execute(text('SET TRANSACTION READ ONLY'))
+        candidates=conn.execute(text('''SELECT w.company_number,w.monthly_gross FROM discovery_wages w
+            JOIN discovery_companies c ON c.registration_number=w.company_number AND c.status='active'
+            JOIN discovery_financials f ON f.company_number=w.company_number AND f.year=2024 AND f.employees>=50
+            WHERE w.monthly_gross>0 ORDER BY w.company_number LIMIT 40''')).all()
+    examples=[]
+    for reg,indexed in candidates:
         profile=services.get_company(reg)
+        point=profile['wages']['latest']
+        if point and point['change_amount_eur'] is not None and point['period_kind']=='quarter':
+            examples.append((reg,float(indexed),profile))
+        if len(examples)==3:
+            break
+    assert len(examples)==3
+    # One current VID period for every company, the one the discovery wage index was built for.
+    assert len({profile['wages']['latest']['period'] for _,_,profile in examples})==1
+    for reg,indexed,profile in examples:
         points={p['period']:p for p in profile['wages']['history']}
         point=profile['wages']['latest']
-        assert point['period']=='2026-Q2'
-        assert point['estimated_monthly_gross_eur']==current
-        assert points['2026-Q1']['estimated_monthly_gross_eur']==previous
-        assert point['change_from']=='2026-Q1'
+        current=point['estimated_monthly_gross_eur']
+        assert current==indexed
+        year,quarter=map(int,point['period'].split('-Q'))
+        expected_previous=f'{year}-Q{quarter-1}' if quarter>1 else f'{year-1}-Q4'
+        assert point['change_from']==expected_previous
+        previous=points[expected_previous]['estimated_monthly_gross_eur']
         assert point['change_amount_eur']==round(current-previous,2)
         # Selecting a UR financial year does not relabel newer VID wage data.
         result=discovery.discover(q=reg,year=2024,limit=10)
         assert result['year']==2024
+        assert result['items'][0]['registration_number']==reg
         assert result['items'][0]['wage_estimate']==point
     with engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))

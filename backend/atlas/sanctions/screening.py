@@ -552,7 +552,7 @@ def _exact_count(entry, rows):
     form_total = rows[0]['form_total'] if rows else 0
     exact = form_total if entry['types'] else total
     if exact > 1 and not entry['types'] and rows[0]['full_total'] == 1:
-        # The whole written register name (e.g. 'Rēzeknes rajona … zemnieku saimniecība "PARAUGKALNI"')
+        # The whole written register name (e.g. 'Paraugu rajona Testa pagasta zemnieku saimniecība "PARAUGKALNI"')
         # names one company although its quoted core is shared; that company is the exact match.
         return 1
     return exact

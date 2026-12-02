@@ -8,7 +8,7 @@ python -m atlas.registers.import_licences pvd              # PVD food, feed and 
 python -m atlas.registers.import_licences sprk             # SPRK regulated energy, water, waste, post, e-communications
 
 Latvijas Banka, IAUI/VID gambling and ATD licence lists have no open reuse licence
-(see docs/review/licence-registers-2026-10-10.md) and are not importable.
+(reviewed 2026-10-10) and are not importable.
 
 Every source of the register is downloaded and validated before a database
 transaction opens. A failure, or a source losing more than half of its

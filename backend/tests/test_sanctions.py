@@ -49,7 +49,7 @@ from atlas.sanctions.store import SanctionsSnapshotError, publish_source, valida
         ("Sergejs", "Sergey", "Sergei", "Sergej"),
         ("Aleksejs", "Alexey", "Aleksei"),
         ("Mihails", "Mikhail"),
-        ("Ivanovs", "Ivanov"),
+        ("Testovs", "Testov"),
         ("Jevgēņijs", "Yevgeniy"),
         ("Žukovs", "Zhukov"),
     ],
@@ -94,9 +94,9 @@ EU_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
     <subjectType code="person" classificationCode="P"/>
     <nameAlias wholeName="&#1055;&#1105;&#1090;&#1088; &#1058;&#1077;&#1089;&#1090;&#1086;&#1074;" strong="true"/>
     <nameAlias wholeName="Petr Olegovich TESTOV" strong="true"/>
-    <nameAlias wholeName="P. A." strong="false"/>
+    <nameAlias wholeName="P. T." strong="false"/>
     <citizenship countryDescription="RUSSIAN FEDERATION"/>
-    <birthdate birthdate="1957-05-14" year="1955"/>
+    <birthdate birthdate="1957-05-14" year="1957"/>
     <address countryDescription="LATVIA"/>
   </sanctionEntity>
   <sanctionEntity euReferenceNumber="EU.2.2" logicalId="2">
@@ -129,7 +129,7 @@ def test_eu_parser_prefers_latin_names_keeps_weak_aliases_apart_and_org_identifi
     assert version.startswith("2026-09-22")
     person, company = entries
     assert person["id"] == "eu_fsf:EU.1.1" and person["name"] == "Petr Olegovich TESTOV"
-    assert person["weak_aliases"] == ["P. A."] and person["birth_dates"] == [
+    assert person["weak_aliases"] == ["P. T."] and person["birth_dates"] == [
         "1957-05-14"
     ]
     assert (
@@ -144,7 +144,7 @@ def test_eu_parser_prefers_latin_names_keeps_weak_aliases_apart_and_org_identifi
         {"type": "Registration Number", "number": "40103900020", "country": "LV"}
     ]
     assert ("identifier", "r:40103900020", None) in entry_keys(company)
-    assert not any(key == "p:a p" for _, key, _ in entry_keys(person))
+    assert not any(key == "p:p t" for _, key, _ in entry_keys(person))
 
 
 UN_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -153,7 +153,7 @@ UN_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
   <UN_LIST_TYPE>DRC</UN_LIST_TYPE><REFERENCE_NUMBER>CDi.901</REFERENCE_NUMBER><LISTED_ON>2012-12-31</LISTED_ON>
   <NATIONALITY><VALUE>Democratic Republic of the Congo</VALUE></NATIONALITY>
   <INDIVIDUAL_ALIAS><QUALITY>Low</QUALITY><ALIAS_NAME>Paraugs</ALIAS_NAME></INDIVIDUAL_ALIAS>
-  <INDIVIDUAL_DATE_OF_BIRTH><TYPE_OF_DATE>EXACT</TYPE_OF_DATE><YEAR>1971</YEAR></INDIVIDUAL_DATE_OF_BIRTH>
+  <INDIVIDUAL_DATE_OF_BIRTH><TYPE_OF_DATE>EXACT</TYPE_OF_DATE><YEAR>1972</YEAR></INDIVIDUAL_DATE_OF_BIRTH>
 </INDIVIDUAL></INDIVIDUALS><ENTITIES><ENTITY><DATAID>2</DATAID><FIRST_NAME>PDF</FIRST_NAME>
   <UN_LIST_TYPE>DRC</UN_LIST_TYPE><REFERENCE_NUMBER>CDe.901</REFERENCE_NUMBER>
   <ENTITY_ALIAS><QUALITY>Good</QUALITY><ALIAS_NAME>Paraugu Democratic Forces</ALIAS_NAME></ENTITY_ALIAS>
@@ -170,7 +170,7 @@ def test_un_parser_reads_individuals_and_entities():
         and person["name"] == "ERIK PARAUGS"
         and person["weak_aliases"] == ["Paraugs"]
     )
-    assert person["birth_dates"] == ["1971"] and person["listed_on"] == "2012-12-31"
+    assert person["birth_dates"] == ["1972"] and person["listed_on"] == "2012-12-31"
     assert organisation["aliases"] == ["Paraugu Democratic Forces"] and organisation[
         "details"
     ]["countries"] == ["Uganda"]
@@ -225,7 +225,7 @@ UK_XML = b"""<?xml version="1.0" encoding="utf-8"?>
 def test_uk_parser_reads_day_first_dates_and_regime():
     (person,), version = parse_uk(UK_XML)
     assert version == "2026-10-08" and person["id"] == "uk_fcdo:GAC0901"
-    assert person["name"] == "Andris TESTBERGS" and person["weak_aliases"] == ["A L"]
+    assert person["name"] == "Andris TESTBERGS" and person["weak_aliases"] == ["A T"]
     assert (
         person["birth_dates"] == ["1961-04-12"] and person["listed_on"] == "2024-11-21"
     )
@@ -241,7 +241,7 @@ UR_CSV = '''id;registered_on;entity_type;name;birth_date;latvian_identity_number
 def test_ur_rows_keep_the_link_and_birth_date_but_never_the_masked_code():
     (person, company), _ = parse_ur(UR_CSV)
     assert person["details"]["related_registration_number"] == "41203900001"
-    assert person["birth_dates"] == ["1961-04-12"] and "260953" not in json.dumps(
+    assert person["birth_dates"] == ["1961-04-12"] and "120461" not in json.dumps(
         person
     )
     assert person["details"]["position"] == "Patiesais labuma guvējs" and person[
@@ -518,7 +518,7 @@ def test_screen_shows_confirmed_and_corroborated_matches_once_and_counts_the_res
         'role': 'officers', 'role_label': 'Amatpersona', 'type': 'person', 'name': 'Testbergs Andris',
         'registration_number': None,
     }  # fmt: skip
-    assert "260953" not in json.dumps(shown)
+    assert "120461" not in json.dumps(shown)
 
 
 def test_company_only_mode_withholds_list_entries_about_natural_persons(monkeypatch):
@@ -535,7 +535,7 @@ def test_company_only_mode_withholds_list_entries_about_natural_persons(monkeypa
     result = service.screen_companies(Connection(rows), ['40000000001'])['40000000001']
     assert [m['entry']['id'] for m in result['matches']] == ['ofac_sdn:7']
     assert result['counts']['withheld'] == 1 and result['counts']['register_link'] == 0
-    assert 'Testbergs' not in json.dumps(result) and '1953' not in json.dumps(result)
+    assert 'Testbergs' not in json.dumps(result) and '1961' not in json.dumps(result)
     monkeypatch.setenv('ATLAS_PERSON_PUBLICATION_APPROVED', 'true')
     approved = service.screen_companies(Connection(rows), ['40000000001'])['40000000001']
     assert {m['entry']['id'] for m in approved['matches']} == {'ofac_sdn:7', 'lv_ur:1'}

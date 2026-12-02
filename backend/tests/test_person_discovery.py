@@ -15,6 +15,8 @@ from atlas.persons import discovery
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local PostgreSQL snapshot')
+# Synthetic companies the transaction-only fixtures attach evidence to (inserted, then rolled back).
+FIXTURE_COMPANIES = (('40103900008', 'SIA "Paraugfirma"'), ('40008900004', 'Biedrība "Testa Spārni"'))
 
 
 def test_empty_short_and_invalid_requests_never_connect(monkeypatch):
@@ -49,6 +51,10 @@ def directory_records(monkeypatch):
     with engine().execution_options(isolation_level="REPEATABLE READ").connect() as conn:
         transaction = conn.begin()
         try:
+            for number, name in FIXTURE_COMPANIES:
+                conn.execute(text("""INSERT INTO companies (registration_number,name,search_name,status,data)
+                    VALUES (:number,:name,lower(:name),'active','{}'::jsonb) ON CONFLICT DO NOTHING"""),
+                    {'number': number, 'name': name})
             ur = [
                 ('a', 'a', 'Directorytest Ābele', 'officers', '40103900008'),
                 ('b', 'a', 'Directorytest Ābele', 'members', '40008900004'),
@@ -134,14 +140,37 @@ def test_ur_only_directory_when_professional_tables_are_missing(directory_record
 
 @integration
 def test_real_directory_groups_a_uniquely_linked_professional_under_its_person():
-    raivo = discovery.search_person_directory('Pēteris Testiņš')
-    ur = next(item for item in raivo['items'] if 'kind' not in item)
-    assert ur['company_count'] == 7 and ur['role_count'] == 13
-    assert raivo['total'] == 1
-    assert ur['professional_match_count'] == 1
-    assert ur['professional_match_kinds'] == ['responsible_accountant']
-    result = discovery.search_person_directory('Jānis Paraudziņš', 50)
-    assert result['total'] >= services.search_people('Jānis Paraudziņš')['total']
+    # Picked at run time (no real person is named): a professional whose affiliated company and name
+    # point to exactly one resolved UR person, whose two-word name no other person carries.
+    with engine().connect() as conn:
+        pick = conn.execute(text("""SELECT p.reference, p.kind, link.ref, n.name FROM professional_profiles p
+            CROSS JOIN LATERAL (
+                SELECT min(e.resolved_ref) AS ref FROM professional_affiliations a
+                JOIN atlas_private.person_evidence e
+                  ON e.company_number=a.company_registration_number AND p.name_keys && e.name_keys
+                WHERE a.profile_reference=p.reference
+                HAVING count(DISTINCT e.resolved_ref)=1 AND NOT bool_or(e.invalid_evidence)) link
+            JOIN atlas_private.person_search_names n ON n.resolved_ref=link.ref AND n.search_name=n.sort_name
+                 AND n.sort_name ~ '^[a-z]+ [a-z]+$'
+            WHERE (SELECT count(DISTINCT resolved_ref) FROM atlas_private.person_search_names o
+                   WHERE o.sort_name=n.sort_name)=1
+            ORDER BY p.reference LIMIT 1""")).mappings().one()
+        expected = conn.execute(text("""SELECT count(DISTINCT company_number) AS companies, count(*) AS roles
+            FROM atlas_private.person_evidence WHERE resolved_ref=:ref"""), {'ref': pick['ref']}).mappings().one()
+    found = discovery.search_person_directory(pick['name'], 50)
+    ur = next(item for item in found['items'] if 'kind' not in item and item['reference'] == pick['ref'])
+    assert ur['company_count'] == expected['companies'] and ur['role_count'] == expected['roles']
+    assert ur['professional_match_count'] >= 1
+    assert pick['kind'] in ur['professional_match_kinds']
+    # The grouped professional is shown with its person, not again as a separate result.
+    assert pick['reference'] not in {item['reference'] for item in found['items']}
+    # A name shared by many people: the directory holds at least every UR namesake, each once.
+    with engine().connect() as conn:
+        name = conn.execute(text("""SELECT min(name) FROM atlas_private.person_search_names
+            WHERE sort_name ~ '^[a-z]+ [a-z]+$' GROUP BY sort_name HAVING count(DISTINCT resolved_ref)>=10
+            ORDER BY sort_name LIMIT 1""")).scalar_one()
+    result = discovery.search_person_directory(name, 50)
+    assert result['total'] >= services.search_people(name)['total'] >= 10
     assert len({item['reference'] for item in result['items']}) == len(result['items'])
 
 

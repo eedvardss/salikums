@@ -61,7 +61,7 @@ def test_only_legal_entity_owners_in_latvia_are_kept_and_no_person_is_stored(tmp
     assert str(right['registered_on']) == '1994-03-10' and str(right['expires_on']) == '2033-01-05'
     # No natural-person or representative name survives anywhere in the record.
     dump = json.dumps(right, default=str)
-    for name in ('PARAUDZIŅŠ', 'AGENTE', 'Testa patentu aģentūra', 'Jānis'):
+    for name in ('PARAUDZIŅŠ', 'TESTAGENTE', 'Testa patentu aģentūra', 'Jānis'):
         assert name not in dump
 
 
