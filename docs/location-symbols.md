@@ -1,6 +1,6 @@
 # Location symbols
 
-> **Display is switched off (December 2026).** Most coats of arms need the municipality's permission or are unreviewed, so the app shows a map pin for every place. The images and `apps/web/lib/location-symbols.json` stay in the repo; set `COATS_OF_ARMS_ENABLED` in `apps/web/components/location-picker.tsx` to turn them back on once their use is cleared.
+> **Display is switched off (December 2026).** Most coats of arms need the municipality's permission or are unreviewed, so the app shows a map pin for every place. The images are not redistributed in this repository (`scripts/update_location_symbols.py` downloads them into the git-ignored `apps/web/public/location-symbols/`; a private copy is kept in the internal repo); `apps/web/lib/location-symbols.json` stays. Set `COATS_OF_ARMS_ENABLED` in `apps/web/components/location-picker.tsx` to turn them back on once their use is cleared.
 
 The location picker shows small, unmodified sourced artwork beside source-derived place labels. Unknown or ambiguous locations keep a neutral map pin. The current import covers 83 of the 100 discovery options with 78 distinct location symbols (Rīga's six districts share its city crest). Six options are cleared for production; 77 have verified artwork available only in the development preview, including the explicitly documented historical Cenu parish reference.
 

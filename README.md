@@ -86,4 +86,4 @@ Ruff enforces small, single-purpose functions; modules never use each other's pr
 
 Runs locally today; a public website is planned for the near future, followed by a read-only public API with bulk downloads, watchlists with change alerts, and the Estonian and Lithuanian registers.
 
-Code: proprietary, all rights reserved (see [LICENSE](LICENSE)). Data belongs to its publishers; the app shows each source's licence (mostly CC0 and CC BY 4.0) next to its data.
+Code: source-available, all rights reserved — you may read it, not reuse it (see [LICENSE](LICENSE)). Data belongs to its publishers; the app shows each source's licence (mostly CC0 and CC BY 4.0) next to its data.
