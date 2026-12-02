@@ -154,25 +154,23 @@ def _split_form(key):
     return key, ''
 
 
-def parse_entry(raw):
-    """One pasted entry -> a lookup description, or None for a blank entry."""
-    value = ' '.join(str(raw).split())
-    if not value:
-        return None
-    if len(value) > MAX_ENTRY_LENGTH:
-        return {'kind': 'invalid', 'reason': 'too_long', 'key': ('invalid', value.casefold())}
-    normalized = unicodedata.normalize('NFKC', value)
+def _number_entry(normalized):
+    """A registration-number entry when the value is (or holds exactly one) registration number, else None."""
     compact = re.fullmatch(REGISTRATION, re.sub(r'[\s.\-]', '', normalized))
     if compact is None:
         # "Paraugenergo 40003900008": a single standalone registration number decides.
         embedded = EMBEDDED_REGISTRATION.findall(normalized)
         if len(embedded) == 1:
             return {'kind': 'number', 'number': embedded[0], 'key': ('number', embedded[0])}
-    else:
-        digits = compact.group(1)
-        if len(digits) in REGISTRATION_LENGTHS:
-            return {'kind': 'number', 'number': digits, 'key': ('number', digits)}
-        return {'kind': 'invalid', 'reason': 'registration_number', 'key': ('invalid', digits)}
+        return None
+    digits = compact.group(1)
+    if len(digits) in REGISTRATION_LENGTHS:
+        return {'kind': 'number', 'number': digits, 'key': ('number', digits)}
+    return {'kind': 'invalid', 'reason': 'registration_number', 'key': ('invalid', digits)}
+
+
+def _name_entry(value):
+    """A company-name entry: core name, full name and the legal-form types it was written with."""
     folded = search_text(value).translate(QUOTE_MAP)
     full = name_key(folded)
     quoted = re.search(QUOTED_PATTERN, folded)
@@ -185,6 +183,16 @@ def parse_entry(raw):
     if not core or max(len(token) for token in core.split()) < MIN_TOKEN_LENGTH:
         return {'kind': 'invalid', 'reason': 'short_name', 'key': ('invalid', full or value.casefold())}
     return {'kind': 'name', 'core': core, 'full': full, 'types': types, 'key': ('name', core, types)}
+
+
+def parse_entry(raw):
+    """One pasted entry -> a lookup description, or None for a blank entry."""
+    value = ' '.join(str(raw).split())
+    if not value:
+        return None
+    if len(value) > MAX_ENTRY_LENGTH:
+        return {'kind': 'invalid', 'reason': 'too_long', 'key': ('invalid', value.casefold())}
+    return _number_entry(unicodedata.normalize('NFKC', value)) or _name_entry(value)
 
 
 def prepare(entries, choices=None):
@@ -510,11 +518,8 @@ def company_row(row, records, year, facts=None, listed=None, aid=None):
     }
 
 
-def _resolve_names(conn, entries):
-    """Exact-name matches for name entries, then suggestions where nothing matched exactly."""
-    names = [entry for entry in entries if entry['kind'] == 'name']
-    if not names:
-        return
+def _exact_matches(conn, names):
+    """MATCHES_SQL rows per name entry index."""
     params = {
         **_key_params(),
         'patterns': [like_pattern(entry['core']) for entry in names],
@@ -526,34 +531,45 @@ def _resolve_names(conn, entries):
     matches = defaultdict(list)
     for row in conn.execute(text(MATCHES_SQL), params).mappings():
         matches[row['position'] - 1].append(row)
-    unmatched, inactive_exact = [], []
-    for index, entry in enumerate(names):
-        rows = matches[index]
-        total = rows[0]['total'] if rows else 0
-        form_total = rows[0]['form_total'] if rows else 0
-        exact = form_total if entry['types'] else total
-        if exact > 1 and not entry['types'] and rows[0]['full_total'] == 1:
-            # The whole written register name (e.g. 'Rēzeknes rajona … zemnieku saimniecība "PARAUGKALNI"')
-            # names one company although its quoted core is shared; that company is the exact match.
-            exact = 1
-        if exact == 1 and rows[0]['status'] != 'active':
-            # A lone exact match to an inactive company is not auto-picked while
-            # active companies carry a similar name; the user chooses.
-            inactive_exact.append((entry, rows[0]))
-        elif exact == 1:
-            entry.update(resolution='name', number=rows[0]['registration_number'])
-        elif rows:
-            entry.update(
-                resolution='ambiguous',
-                candidates=[_candidate(row) for row in rows[:CANDIDATE_LIMIT]],
-                candidate_total=exact or total,
-                form_mismatch=exact == 0,
-            )
-        else:
-            unmatched.append(entry)
-    lookups = unmatched + [entry for entry, _ in inactive_exact]
-    if not lookups:
-        return
+    return matches
+
+
+def _exact_count(entry, rows):
+    """How many companies the entry names exactly (within its written legal form, if any)."""
+    total = rows[0]['total'] if rows else 0
+    form_total = rows[0]['form_total'] if rows else 0
+    exact = form_total if entry['types'] else total
+    if exact > 1 and not entry['types'] and rows[0]['full_total'] == 1:
+        # The whole written register name (e.g. 'Rēzeknes rajona … zemnieku saimniecība "PARAUGKALNI"')
+        # names one company although its quoted core is shared; that company is the exact match.
+        return 1
+    return exact
+
+
+def _apply_matches(entry, rows):
+    """Resolve the entry from its exact-match rows; returns 'unmatched' or 'inactive_exact' when undecided."""
+    exact = _exact_count(entry, rows)
+    if exact == 1 and rows[0]['status'] != 'active':
+        # A lone exact match to an inactive company is not auto-picked while
+        # active companies carry a similar name; the user chooses.
+        return 'inactive_exact'
+    if exact == 1:
+        entry.update(resolution='name', number=rows[0]['registration_number'])
+    elif rows:
+        total = rows[0]['total']
+        entry.update(
+            resolution='ambiguous',
+            candidates=[_candidate(row) for row in rows[:CANDIDATE_LIMIT]],
+            candidate_total=exact or total,
+            form_mismatch=exact == 0,
+        )
+    else:
+        return 'unmatched'
+    return None
+
+
+def _suggestions(conn, lookups):
+    """SUGGESTIONS_SQL candidates per lookup entry index."""
     rows = conn.execute(
         text(SUGGESTIONS_SQL),
         {
@@ -565,25 +581,50 @@ def _resolve_names(conn, entries):
     suggestions = defaultdict(list)
     for row in rows:
         suggestions[row['position'] - 1].append(_candidate(row))
+    return suggestions
+
+
+def _resolve_inactive_exact(entry, match, suggestions):
+    """Pick the lone inactive exact match unless active similar names exist; then the user chooses."""
+    exact = _candidate(match)
+    active = [
+        candidate
+        for candidate in suggestions
+        if candidate['status'] == 'active' and candidate['registration_number'] != exact['registration_number']
+    ]
+    if not active:
+        entry.update(resolution='name', number=exact['registration_number'])
+        return
+    entry.update(
+        resolution='ambiguous',
+        candidates=[exact, *active][:CANDIDATE_LIMIT],
+        candidate_total=1 + len(active),
+        form_mismatch=False,
+        inactive_exact=True,
+    )
+
+
+def _resolve_names(conn, entries):
+    """Exact-name matches for name entries, then suggestions where nothing matched exactly."""
+    names = [entry for entry in entries if entry['kind'] == 'name']
+    if not names:
+        return
+    matches = _exact_matches(conn, names)
+    unmatched, inactive_exact = [], []
+    for index, entry in enumerate(names):
+        outcome = _apply_matches(entry, matches[index])
+        if outcome == 'unmatched':
+            unmatched.append(entry)
+        elif outcome == 'inactive_exact':
+            inactive_exact.append((entry, matches[index][0]))
+    lookups = unmatched + [entry for entry, _ in inactive_exact]
+    if not lookups:
+        return
+    suggestions = _suggestions(conn, lookups)
     for index, entry in enumerate(unmatched):
         entry.update(resolution='not_found', candidates=suggestions[index])
     for offset, (entry, match) in enumerate(inactive_exact, start=len(unmatched)):
-        exact = _candidate(match)
-        active = [
-            candidate
-            for candidate in suggestions[offset]
-            if candidate['status'] == 'active' and candidate['registration_number'] != exact['registration_number']
-        ]
-        if not active:
-            entry.update(resolution='name', number=exact['registration_number'])
-            continue
-        entry.update(
-            resolution='ambiguous',
-            candidates=[exact, *active][:CANDIDATE_LIMIT],
-            candidate_total=1 + len(active),
-            form_mismatch=False,
-            inactive_exact=True,
-        )
+        _resolve_inactive_exact(entry, match, suggestions[offset])
 
 
 def _item(position, entry, company, first_line):
@@ -602,35 +643,39 @@ def _item(position, entry, company, first_line):
     }
 
 
-def screen(entries, year=None, choices=None):
-    """Resolve and describe a batch; raises ScreeningError (422) for an over-long batch."""
-    prepared = prepare(entries, choices)
-    if year is None:
-        year = discovery_options()['default_year']
-    with engine().connect() as conn:
-        conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
-        at = ready(conn)
-        provenance = snapshot(conn)
-        for entry in prepared:
-            if entry['kind'] == 'invalid':
-                entry['resolution'] = 'invalid'
-            elif entry['kind'] in ('number', 'choice'):
-                entry['resolution'] = 'registration_number' if entry['kind'] == 'number' else 'choice'
-        _resolve_names(conn, prepared)
-        numbers = list(dict.fromkeys(entry['number'] for entry in prepared if entry.get('number')))
-        rows, records = {}, defaultdict(lambda: defaultdict(list))
-        if numbers:
-            for row in conn.execute(text(ROWS_SQL), {'numbers': numbers, 'year': year}).mappings():
-                rows.setdefault(row['registration_number'], row)
-            statement = text(RECORDS_SQL).bindparams(bindparam('tables', expanding=True))
-            for row in conn.execute(statement, {'numbers': numbers, 'tables': list(RECORD_TABLES)}).mappings():
-                records[row['company_number']][row['table_name']].append(row['data'])
-        facts_available = register_facts.tables_available(conn)
-        facts = register_facts.batch_facts(conn, numbers, OFFICIAL_FAMILIES) if facts_available else {}
-        fact_sources = {s['key']: s for s in register_facts.sources(conn)} if facts_available else {}
-        aid, aid_source = state_aid_summary(conn, numbers)
-        listed = screen_companies(conn, numbers) if numbers else None
-        lists = checked_sources(conn) if listed is not None else []
+DIRECT_RESOLUTIONS = {'invalid': 'invalid', 'number': 'registration_number', 'choice': 'choice'}
+
+
+def _resolve_direct(entries):
+    """Invalid entries, registration numbers and user choices need no name lookup."""
+    for entry in entries:
+        if entry['kind'] in DIRECT_RESOLUTIONS:
+            entry['resolution'] = DIRECT_RESOLUTIONS[entry['kind']]
+
+
+def _company_data(conn, numbers, year):
+    """Company rows and register records (by table) for the resolved numbers."""
+    rows, records = {}, defaultdict(lambda: defaultdict(list))
+    if not numbers:
+        return rows, records
+    for row in conn.execute(text(ROWS_SQL), {'numbers': numbers, 'year': year}).mappings():
+        rows.setdefault(row['registration_number'], row)
+    statement = text(RECORDS_SQL).bindparams(bindparam('tables', expanding=True))
+    for row in conn.execute(statement, {'numbers': numbers, 'tables': list(RECORD_TABLES)}).mappings():
+        records[row['company_number']][row['table_name']].append(row['data'])
+    return rows, records
+
+
+def _official_facts(conn, numbers):
+    """(available, facts by number, sources by key) from the official register-facts tables."""
+    if not register_facts.tables_available(conn):
+        return False, {}, {}
+    facts = register_facts.batch_facts(conn, numbers, OFFICIAL_FAMILIES)
+    return True, facts, {s['key']: s for s in register_facts.sources(conn)}
+
+
+def _items(prepared, rows, records, year, facts, listed, aid):
+    """One result item per prepared entry; repeated companies point at their first line."""
     items, first_line = [], {}
     for position, entry in enumerate(prepared, start=1):
         company = None
@@ -645,9 +690,50 @@ def screen(entries, year=None, choices=None):
         if company and repeated is None:
             first_line[number] = position
         items.append(_item(position, entry, company, repeated))
+    return items
+
+
+def _counts(items):
     counts = defaultdict(int)
     for item in items:
         counts['resolved' if item['company'] else item['resolution']] += 1
+    return {key: counts[key] for key in ('resolved', 'ambiguous', 'not_found', 'invalid')}
+
+
+def _official_sources(fact_sources):
+    return {
+        key: {k: source[k] for k in ('title', 'publisher', 'dataset_url', 'source_modified_at', 'acquired_at')}
+        for key, source in fact_sources.items()
+        if key.split(':')[1] in OFFICIAL_FAMILIES
+    }
+
+
+def _aid_source(aid_source):
+    return aid_source and {
+        k: aid_source[k]
+        for k in ('title', 'publisher', 'dataset_url', 'licence_id', 'source_modified_at', 'acquired_at',
+                  'window_start', 'latest_assigned_on')
+    }  # fmt: skip
+
+
+def screen(entries, year=None, choices=None):
+    """Resolve and describe a batch; raises ScreeningError (422) for an over-long batch."""
+    prepared = prepare(entries, choices)
+    if year is None:
+        year = discovery_options()['default_year']
+    with engine().connect() as conn:
+        conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
+        at = ready(conn)
+        provenance = snapshot(conn)
+        _resolve_direct(prepared)
+        _resolve_names(conn, prepared)
+        numbers = list(dict.fromkeys(entry['number'] for entry in prepared if entry.get('number')))
+        rows, records = _company_data(conn, numbers, year)
+        facts_available, facts, fact_sources = _official_facts(conn, numbers)
+        aid, aid_source = state_aid_summary(conn, numbers)
+        listed = screen_companies(conn, numbers) if numbers else None
+        lists = checked_sources(conn) if listed is not None else []
+    items = _items(prepared, rows, records, year, facts, listed, aid)
     sources = {s['name']: s for s in provenance['sources'] if s['name'] in SOURCE_TABLES}
     return {
         'year': year,
@@ -673,19 +759,11 @@ def screen(entries, year=None, choices=None):
             # Finance Ministry de minimis register (aid granted in the last three fiscal years).
             'state_aid': aid_source is not None,
         },
-        'official_sources': {
-            key: {k: source[k] for k in ('title', 'publisher', 'dataset_url', 'source_modified_at', 'acquired_at')}
-            for key, source in fact_sources.items()
-            if key.split(':')[1] in OFFICIAL_FAMILIES
-        },
-        'state_aid_source': aid_source and {
-            k: aid_source[k]
-            for k in ('title', 'publisher', 'dataset_url', 'licence_id', 'source_modified_at', 'acquired_at',
-                      'window_start', 'latest_assigned_on')
-        },
+        'official_sources': _official_sources(fact_sources),
+        'state_aid_source': _aid_source(aid_source),
         'sources': sources,
         'sanctions_lists': lists,
-        'counts': {key: counts[key] for key in ('resolved', 'ambiguous', 'not_found', 'invalid')},
+        'counts': _counts(items),
         'items': items,
     }
 

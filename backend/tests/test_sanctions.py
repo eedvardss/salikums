@@ -1,3 +1,4 @@
+import contextlib
 import copy
 import io
 import json
@@ -21,6 +22,8 @@ from atlas.sanctions import (
     screen,
     validate,
 )
+from atlas.sanctions_download import check_url
+from atlas.sanctions_entries import iso
 from atlas.sanctions_lists import (
     entry,
     fetch_source,
@@ -31,6 +34,7 @@ from atlas.sanctions_lists import (
     parse_un,
     parse_ur,
 )
+from atlas.sanctions_matching import entry_view
 
 # --- Normalisation ------------------------------------------------------------------
 
@@ -285,7 +289,7 @@ def test_fid_subjects_identify_latvian_companies_and_people_by_birth_date():
     ]
     assert cypriot["identifiers"] == [] and cypriot["subject_type"] == "entity"
     assert not sanctions.latvian(
-        sanctions._entry_view({**cypriot, "source_key": "lv_fid", "listed_on": None})
+        entry_view({**cypriot, "source_key": "lv_fid", "listed_on": None})
     )
 
 
@@ -305,7 +309,7 @@ def test_fid_schema_change_fails_closed():
 
 def test_downloads_only_from_the_lists_own_hosts(tmp_path):
     def read(url, hosts):
-        sanctions_lists._check_url(url, hosts)
+        check_url(url, hosts)
         return OFAC_XML, "Fri, 09 Oct 2026 14:01:32 GMT"
 
     snapshot = fetch_source(
@@ -321,11 +325,11 @@ def test_downloads_only_from_the_lists_own_hosts(tmp_path):
     assert snapshot["source"]["licence"].startswith("ASV valdības darbs")
     assert len(list((tmp_path / "ofac_sdn").iterdir())) == 1
     with pytest.raises(ValueError, match="Unexpected sanctions source host"):
-        sanctions_lists._check_url(
+        check_url(
             "https://example.com/SDN.XML", sanctions_lists.SOURCES["ofac_sdn"]["hosts"]
         )
     with pytest.raises(ValueError, match="Unexpected sanctions source host"):
-        sanctions_lists._check_url(
+        check_url(
             "http://sanctionslistservice.ofac.treas.gov/x",
             ("sanctionslistservice.ofac.treas.gov",),
         )
@@ -352,7 +356,7 @@ def test_data_gov_lv_lists_require_publisher_and_cc0(tmp_path):
 
 
 def view(item, **changes):
-    return sanctions._entry_view({**item, "listed_on": None, **changes})
+    return entry_view({**item, "listed_on": None, **changes})
 
 
 def person_subject(name, masked=None, nationality=None):
@@ -564,6 +568,43 @@ def test_validation_refuses_duplicates_foreign_namespaces_and_count_mismatches()
     broken["source"]["entry_count"] = 3
     with pytest.raises(SanctionsSnapshotError, match="count"):
         validate(broken)
+
+
+def test_import_validates_a_snapshot_once(monkeypatch):
+    from atlas import import_sanctions
+
+    snapshot = snapshot_of(entry("ofac_sdn", "1", "entity", "X"))
+    calls = []
+    monkeypatch.setattr(import_sanctions, "fetch_source", lambda key: snapshot)
+    monkeypatch.setattr(import_sanctions, "validate", lambda s: calls.append("validate"))
+    monkeypatch.setattr(import_sanctions.psycopg, "connect", lambda url: contextlib.nullcontext())
+    monkeypatch.setattr(import_sanctions, "publish_source", lambda conn, s, allow_drop: calls.append("publish"))
+    assert import_sanctions.import_list("ofac_sdn", dry_run=True)["status"] == "validated"
+    assert calls == ["validate"]
+    calls.clear()
+    # publish_source is the safety boundary and validates the snapshot itself.
+    assert import_sanctions.import_list("ofac_sdn")["status"] == "imported"
+    assert calls == ["publish"]
+
+
+def test_dates_are_read_only_in_the_formats_a_list_states():
+    assert iso("03/04/2024", ("%d/%m/%Y",)) == "2024-04-03"
+    assert iso("03/04/2024", ("%m/%d/%Y",)) == "2024-03-04"
+    assert iso("2024-04-03 00:00:00", ("%Y-%m-%d",)) == "2024-04-03"
+    assert iso("03/04/2024", ("%Y-%m-%d",)) is None
+    with pytest.raises(ValueError, match="Ambiguous"):
+        iso("03/04/2024", ("%d/%m/%Y", "%m/%d/%Y"))
+    with pytest.raises(TypeError):
+        iso("2024-04-03")  # Every caller states its formats.
+
+
+def test_ur_csv_without_nationality_fails_closed():
+    header, *rows = UR_CSV.decode().splitlines()
+    columns = header.split(";")
+    index = columns.index("nationality")
+    stripped = [";".join(c for i, c in enumerate(line.split(";")) if i != index) for line in (header, *rows)]
+    with pytest.raises(ValueError, match="nationality"):
+        parse_ur("\n".join(stripped).encode())
 
 
 @pytest.fixture

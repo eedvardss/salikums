@@ -36,6 +36,21 @@ def describe(snapshot):
     }
 
 
+def import_list(key, *, dry_run=False, allow_drop=False):
+    """Fetch one list and publish it (or, on a dry run, only validate it); returns its report.
+
+    The snapshot is validated exactly once: by ``validate`` on a dry run, otherwise by
+    ``publish_source``, which refuses an invalid snapshot before touching the database.
+    """
+    snapshot = fetch_source(key)
+    if dry_run:
+        validate(snapshot)
+        return {"status": "validated", **describe(snapshot)}
+    with psycopg.connect(psycopg_url()) as conn:
+        publication = publish_source(conn, snapshot, allow_drop=allow_drop)
+    return {"status": "imported", **describe(snapshot), "publication": publication}
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -60,15 +75,7 @@ def main(argv=None):
     results, failed = {}, False
     for key in args.sources or SOURCES:
         try:
-            snapshot = fetch_source(key)
-            validate(snapshot)
-            results[key] = {"status": "validated", **describe(snapshot)}
-            if not args.dry_run:
-                with psycopg.connect(psycopg_url()) as conn:
-                    results[key]["publication"] = publish_source(
-                        conn, snapshot, allow_drop=args.allow_drop
-                    )
-                results[key]["status"] = "imported"
+            results[key] = import_list(key, dry_run=args.dry_run, allow_drop=args.allow_drop)
         except (SanctionsSnapshotError, ValueError, OSError) as error:
             # The previously published version of this list is untouched.
             results[key] = {"status": "failed", "error": str(error)}
