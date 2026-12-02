@@ -8,12 +8,20 @@ import { foldText, useOptionHighlight } from "./use-option-highlight";
 type PlaceSymbol = { label: string; symbol: string; public_use: boolean };
 const places: Record<string, PlaceSymbol> = symbols.places;
 const placeLabel = (name: string) => places[name]?.label || name;
+/**
+ * Municipal coats of arms are switched off until their use is cleared (most need the
+ * municipality's permission or are unreviewed); every place shows the map pin instead.
+ * The images and their manifest stay in the repo so this can simply be turned back on.
+ */
+const COATS_OF_ARMS_ENABLED = false;
 
 export function LocationSymbol({ name }: { name: string }) {
   const place = places[name];
   const [failed, setFailed] = useState(false);
   const showCrest =
-    place && (place.public_use || process.env.NODE_ENV === "development");
+    COATS_OF_ARMS_ENABLED &&
+    place &&
+    (place.public_use || process.env.NODE_ENV === "development");
   return (
     <span className="location-symbol" aria-hidden="true">
       {showCrest && !failed ? (
