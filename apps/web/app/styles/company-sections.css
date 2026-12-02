@@ -46,6 +46,11 @@
   text-decoration: none;
   cursor: help;
 }
+.tax-table td.withheld {
+  color: var(--secondary);
+  font-style: italic;
+  cursor: help;
+}
 .statement-info p {
   max-width: 760px;
   margin: 8px 0;

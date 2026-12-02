@@ -77,16 +77,48 @@ def test_minimum_headcount_is_a_config_switch_with_default_three(monkeypatch,thr
     assert (point['status'],point['minimum_employees'])==(status,threshold)
 
 
+@pytest.mark.parametrize('raw,minimum', [('5',5),('5.0',5),(' 7 ',7),('4.5',5),('0',1),('-3',1),
+    ('abc',3),('nan',3),('inf',3),('',3)])
+def test_minimum_headcount_never_silently_weakens(monkeypatch,raw,minimum):
+    from atlas.publication import wage_min_employees
+    monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES',raw)
+    assert wage_min_employees()==minimum
+
+
 @pytest.mark.parametrize('contributions,status', [(None,'missing_contributions'),('','missing_contributions'),
     ('NaN','missing_contributions'),('Infinity','missing_contributions'),('-0.01','negative_contributions'),
-    ('0','estimated')])
+    ('0','zero_contributions'),('0.00','zero_contributions')])
 def test_contributions_unknown_negative_and_published_zero(contributions,status):
     point=history(quarter_rows=[quarter(contributions=contributions)])['latest']
     assert point['status']==status
-    if contributions=='0':
-        assert point['estimated_monthly_gross_eur']==0
-    else:
-        assert point['estimated_monthly_gross_eur'] is None
+    # Zero paid contributions with staff is not a 0 EUR wage: no estimate, but the published zero stays.
+    assert point['estimated_monthly_gross_eur'] is None
+    assert point['estimated_monthly_net_eur'] is None
+    if status=='zero_contributions':
+        assert point['social_insurance_paid_eur']==0
+    WageHistory.model_validate(history(quarter_rows=[quarter(contributions=contributions)]))
+
+
+@pytest.mark.parametrize('contributions,status', [('0.01','imprecise_contributions'),('0.49','imprecise_contributions'),
+    ('0.5','estimated'),('0.50','estimated')])
+def test_sums_within_vid_rounding_noise_get_no_estimate(contributions,status):
+    # VID publishes thousands with two decimals: 0.01 is EUR 5-15, so 10 staff would show EUR 0.98 +-50%.
+    point=history(quarter_rows=[quarter(contributions=contributions)])['latest']
+    assert point['status']==status
+    assert (point['estimated_monthly_gross_eur'] is None)==(status!='estimated')
+    WageHistory.model_validate(history(quarter_rows=[quarter(contributions=contributions)]))
+
+
+def test_small_group_point_does_not_carry_the_inputs_of_the_hidden_estimate():
+    data=history([annual(employees=1,contributions='4.2')],[quarter(employees=2,contributions='1.43'),quarter(q=1)])
+    for point in data['history']:
+        if point['status']=='small_group':
+            assert point['estimated_monthly_gross_eur'] is None
+            # contributions / rate / employees / months would rebuild the hidden wage
+            assert point['social_insurance_paid_eur'] is None
+    assert {p['period'] for p in data['history'] if p['status']=='small_group'}=={'2024','2026-Q2'}
+    estimated=next(p for p in data['history'] if p['period']=='2026-Q1')
+    assert estimated['social_insurance_paid_eur']==10227
 
 
 def test_unsupported_year_never_uses_todays_rate():
@@ -127,10 +159,10 @@ def test_only_adjacent_same_kind_periods_get_deltas():
     assert gap['change_percent'] is None
 
 
-def test_zero_baseline_preserves_amount_change_without_infinite_percentage():
+def test_zero_contribution_baseline_has_no_estimate_so_no_change():
     point=history(quarter_rows=[quarter(q=1,contributions='0'),quarter(q=2)])['latest']
     assert point['change_from']=='2026-Q1'
-    assert point['change_amount_eur']==1000
+    assert point['change_amount_eur'] is None
     assert point['change_percent'] is None
 
 
@@ -226,8 +258,8 @@ def test_net_follows_the_minimum_headcount_switch(monkeypatch):
     monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES', '5')
     point = history(quarter_rows=[quarter(employees=4)])['latest']
     assert (point['status'], point['estimated_monthly_net_eur']) == ('small_group', None)
-    point = history(quarter_rows=[quarter(employees=5, contributions='0')])['latest']
-    assert point['estimated_monthly_net_eur'] == 0
+    point = history(quarter_rows=[quarter(employees=5, contributions='5.1135')])['latest']
+    assert point['estimated_monthly_net_eur'] == wages.net_from_gross(1000, 2026)
 
 
 def test_unsupported_year_has_no_net_or_rules():
@@ -268,3 +300,49 @@ def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
         assert len(statements)==1
         assert set(batch)==set(rows)
         assert any(value is None for value in batch.values())
+
+
+def test_profile_reads_the_annual_tax_row_discovery_reads():
+    """Same year twice: the last source occurrence wins in both; an unknown year sorts last."""
+    first = {'Taksacijas_gads': 2024, 'Pamatdarbibas_NACE_kods': '6201'}
+    second = {'Taksacijas_gads': 2024, 'Pamatdarbibas_NACE_kods': '6202'}
+    older = {'Taksacijas_gads': 2023, 'Pamatdarbibas_NACE_kods': '0111'}
+    unknown = {'Taksacijas_gads': None, 'Pamatdarbibas_NACE_kods': '9999'}
+    # Rows arrive in source_id order, as get_company reads them.
+    ordered = wages.annual_tax_newest_first([older, unknown, first, second])
+    assert ordered == [second, first, older, unknown]
+
+
+@pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION')!='1',reason='requires local database')
+def test_annual_tax_order_matches_discovery_latest_tax_sql():
+    import json
+
+    from atlas.db import engine
+    from atlas.discovery import LATEST_TAX
+    rows = [('1', {'Taksacijas_gads': 2023}), ('2', {'Taksacijas_gads': None}), ('3', {'Taksacijas_gads': 2024, 'n': 'a'}),
+            ('4', {'Taksacijas_gads': 2024, 'n': 'b'})]
+    values = ','.join(f"('X','{wages.ANNUAL_TAX}','{sid}','{json.dumps(d)}'::jsonb)" for sid, d in rows)
+    sql = LATEST_TAX.replace('FROM source_records', f'FROM (VALUES {values}) AS v(company_number,table_name,source_id,data)')
+    with engine().connect() as conn:
+        picked = conn.execute(text(sql)).mappings().one()['data']
+    assert picked == wages.annual_tax_newest_first([d for _, d in rows])[0] == rows[3][1]
+
+
+@pytest.mark.parametrize('employees,withheld', [('1',True),('2',True),('0',True),('',True),('3',False),('26',False)])
+def test_small_staff_pay_taxes_are_withheld_from_raw_tax_rows(employees,withheld):
+    row={'Taksacijas_gads_ceturksnis':'2026. gada 2. ceturksnis','Videjais_nodarbinato_personu_skaits_cilv':employees,
+        'Samaksato_VID_administreto_nodoklu_kopsumma_tukst_EUR':'1.20','Taja_skaita_IIN_summa':'0.18',
+        'Taja_skaita_VSAOI_summa':'0.41','Taja_skaita_PVN_iemaksa':'0.30'}
+    out=wages.withhold_small_group_pay_taxes(row)
+    assert ('Taja_skaita_VSAOI_summa' in out and 'Taja_skaita_IIN_summa' in out)==(not withheld)
+    assert out.get('pay_taxes_withheld',False)==withheld
+    # Total tax, VAT and the headcount stay; the source row itself is never changed.
+    assert out['Samaksato_VID_administreto_nodoklu_kopsumma_tukst_EUR']=='1.20' and out['Taja_skaita_PVN_iemaksa']=='0.30'
+    assert row['Taja_skaita_VSAOI_summa']=='0.41'
+
+
+def test_withheld_annual_row_still_reports_small_group_not_missing_contributions():
+    rows=[wages.withhold_small_group_pay_taxes({'Taksacijas_gads':'2024','Videjais_nodarbinato_personu_skaits_cilv':'1',
+        'Taja_skaita_VSAOI':'4.2','Taja_skaita_IIN':'1.1'})]
+    point=history(annual_rows=rows)['latest']
+    assert point['status']=='small_group' and point['social_insurance_paid_eur'] is None

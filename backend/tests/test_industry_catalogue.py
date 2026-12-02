@@ -21,3 +21,13 @@ def test_identical_single_child_category_is_not_repeated():
     rows=industry_options([{'industry':'6920','count':3}])
     assert '6920' in {r['industry'] for r in rows}
     assert '692' not in {r['industry'] for r in rows}
+
+
+def test_placeholder_nace_codes_are_unknown_not_an_industry():
+    # VID publishes "?" for 2 046 companies; it is no code and must not become a picker option.
+    from atlas.industry_catalogue import nace_code
+    assert [nace_code(v) for v in ['9531  ', '62.01', '2732.', 6201]] == ['9531', '62.01', '2732.', '6201']
+    assert [nace_code(v) for v in ['?', '', '  ', None, '1', 'A1']] == [None] * 6
+    rows = industry_options([{'industry': '?', 'count': 1535}, {'industry': '6210', 'count': 3}])
+    assert '?' not in {r['industry'] for r in rows}
+    assert rows and all(r['industry'].isdigit() for r in rows)

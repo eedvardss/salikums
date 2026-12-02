@@ -25,10 +25,51 @@ def test_latest_unavailable_salary_does_not_sort_on_an_older_available_value(lat
     assert wage_index.sortable_estimate([record('2025-Q4'), latest]) is None
 
 
-def test_conflicts_are_not_ranked_but_a_published_zero_is():
+def test_conflicts_and_zero_contributions_are_not_ranked():
     assert wage_index.sortable_estimate([record('2026-Q1'), record('2026-Q1', employees=11)]) is None
-    assert wage_index.sortable_estimate([record('2026-Q1', contributions=0)]) == 0
+    # Zero paid contributions with staff is not a wage of 0 EUR.
+    assert wage_index.sortable_estimate([record('2026-Q1', contributions=0)]) is None
     assert wage_index.sortable_estimate([]) is None
+
+
+def test_sort_compares_one_period_only():
+    """An older latest quarter or an annual figure is not ranked against the newest quarter."""
+    assert wage_index.newest_period([2023, 2024], ['2025. gada 4. ceturksnis', '2026. gada 2. ceturksnis',
+                                                  '2026. gada 1. ceturksnis']) == '2026-Q2'
+    # A quarter wins the shared end date of its year.
+    assert wage_index.newest_period(['2024'], ['2024-Q4', '2024-Q3']) == '2024-Q4'
+    assert wage_index.newest_period(['2024'], []) == '2024'
+    assert wage_index.newest_period([], ['garbage']) is None
+    stale = [record('2026-Q1')]
+    assert wage_index.sortable_estimate(stale) == 1000
+    assert wage_index.sortable_estimate(stale, '2026-Q2') is None
+    assert wage_index.sortable_estimate([record('2026-Q1'), record('2026-Q2')], '2026-Q2') == 1000
+
+
+class _StateConn:
+    def __init__(self, applied):
+        self.applied = applied
+
+    def execute(self, statement, *args):
+        sql = str(statement)
+        result = type('Result', (), {})()
+        result.scalar = lambda: 'discovery_wage_state'
+        result.first = lambda: None if self.applied is False else (self.applied,)
+        assert 'to_regclass' in sql or 'min_employees' in sql
+        return result
+
+
+@pytest.mark.parametrize('applied,minimum,ok', [('3', '3', True), ('3', '5', False), (None, '3', False),
+                                                (False, '3', False), ('5', '5', True)])
+def test_sort_index_is_ready_only_for_the_current_headcount_minimum(monkeypatch, applied, minimum, ok):
+    from fastapi import HTTPException
+    monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES', minimum)
+    if ok:
+        wage_index.ready(_StateConn(applied))
+    else:
+        with pytest.raises(HTTPException) as error:
+            wage_index.ready(_StateConn(applied))
+        assert error.value.status_code == 503
 
 
 def test_salary_sort_route_preserves_pagination_and_filters(monkeypatch):

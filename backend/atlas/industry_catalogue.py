@@ -17,6 +17,15 @@ SOURCE_URL = 'https://data.gov.lv/dati/dataset/nace21'
 CLASSIFICATION = 'NACE 2.1'
 PREVIOUS = 'NACE 2'
 FIRST_NACE21_YEAR = 2024
+# VID writes "?" where a company has no NACE code. Only a numeric code (dots allowed,
+# e.g. "62.01" or "2732.") is an industry; anything else is unknown, never a class.
+NACE_CODE_PATTERN = '^[0-9]{2}[.0-9]*$'
+
+
+def nace_code(value):
+    """The VID NACE code as published (trimmed), or None when it is not a numeric code."""
+    value = (value if isinstance(value, str) else str(value) if value is not None else '').strip()
+    return value if re.fullmatch(NACE_CODE_PATTERN.strip('^$'), value) else None
 
 
 def _load(name):
@@ -89,6 +98,8 @@ def industry_options(counts):
     known = catalogue()
     totals = {}
     for row in counts:
+        if not nace_code(row['industry']):
+            continue
         code = row['industry'].replace('.', '')
         totals[code] = totals.get(code, 0) + row['count']
     options = []

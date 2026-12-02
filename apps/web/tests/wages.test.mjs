@@ -98,6 +98,8 @@ test("unavailable periods never reveal an estimate even if a value is present", 
     "invalid_employees",
     "missing_contributions",
     "negative_contributions",
+    "zero_contributions",
+    "imprecise_contributions",
     "unsupported_year",
     "conflicting_records",
   ]) {

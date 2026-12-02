@@ -18,7 +18,12 @@ from .discovery_signals import (
     sql_number,
 )
 from .domain import contains_pattern, search_text
-from .industry_catalogue import CLASSIFICATION, SOURCE_URL, industry_options
+from .industry_catalogue import (
+    CLASSIFICATION,
+    NACE_CODE_PATTERN,
+    SOURCE_URL,
+    industry_options,
+)
 from .wages import ANNUAL_TAX, latest_for_companies
 
 TABLES = ('discovery_companies', 'discovery_financials', 'discovery_state')
@@ -34,10 +39,12 @@ ORDERING = {
 # One entry: (snapshot imported_at, calendar year) -> aggregate filter options.
 _options_cache = {}
 # Each company's newest VID annual tax record: the source of its NACE code and of
-# its legal address territory (ATVK code and name). Rankings read the same row.
+# its legal address territory (ATVK code and name). Rankings read the same row, and
+# the profile picks it by the same order (wages.annual_tax_newest_first): numeric
+# tax year, newest first and unknown last, then the last source occurrence.
 LATEST_TAX = f'''SELECT DISTINCT ON (company_number) company_number, data
         FROM source_records WHERE table_name='{ANNUAL_TAX}'
-        ORDER BY company_number, (data->>'Taksacijas_gads') DESC, source_id DESC'''
+        ORDER BY company_number, {sql_number("data->>'Taksacijas_gads'")} DESC NULLS LAST, source_id DESC'''
 
 
 def rebuild(conn):
@@ -48,7 +55,8 @@ def rebuild(conn):
       WITH tax AS ({LATEST_TAX})
       SELECT c.registration_number, coalesce(nullif(c.data->>'name_in_quotes',''), c.name) AS name,
         c.search_name,c.status,c.address, c.registered_on,
-        nullif(trim(tax.data->>'Pamatdarbibas_NACE_kods'),'') AS industry,
+        CASE WHEN trim(tax.data->>'Pamatdarbibas_NACE_kods') ~ '{NACE_CODE_PATTERN}'
+          THEN trim(tax.data->>'Pamatdarbibas_NACE_kods') END AS industry,
         tax.data->>'Taksacijas_gads' AS industry_year,
         nullif(trim(tax.data->>'Juridiska_adrese_ATVK_nosaukums'),'') AS municipality,
         nullif(trim(tax.data->>'Juridiska_adrese_ATVK_kods'),'') AS municipality_code

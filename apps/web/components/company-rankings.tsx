@@ -173,7 +173,7 @@ export default function CompanyRankings() {
               filters.year ||
               String(result?.year ?? options?.default_year ?? "")
             }
-            options={(options?.years ?? []).map((year) => ({
+            options={(metric?.years ?? options?.years ?? []).map((year) => ({
               value: String(year),
               label: String(year),
             }))}

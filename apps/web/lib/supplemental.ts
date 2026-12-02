@@ -34,6 +34,7 @@ export function quarterlyTaxes(rows: Row[]) {
         ),
         personal_income_tax: amount(r, "Taja_skaita_IIN_summa"),
         social_insurance: amount(r, "Taja_skaita_VSAOI_summa"),
+        pay_taxes_withheld: r.pay_taxes_withheld === true,
         vat_paid: amount(r, "Taja_skaita_PVN_iemaksa"),
         vat_refunded: amount(r, "Taja_skaita_PVN_atmaksa"),
         employees: numeric(r.Videjais_nodarbinato_personu_skaits_cilv),

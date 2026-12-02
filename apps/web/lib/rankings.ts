@@ -29,8 +29,10 @@ export type RankingMetric = {
   key: MetricKey;
   label: string;
   unit: "EUR" | "persons";
-  /** A cohort share is meaningful (non-negative, additive values). */
+  /** A cohort share is meaningful (additive values; the total sums the non-negative ones). */
   share: boolean;
+  /** Reporting years with at least one rankable value of this metric, newest first. */
+  years?: number[];
 };
 export type Municipality = {
   code: string;

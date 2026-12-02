@@ -148,6 +148,8 @@ class Tax(PublicModel):
     total_paid: float | None
     personal_income_tax: float | None
     social_insurance: float | None
+    # IIN and VSAOI withheld: average staff under the wage minimum (or unknown).
+    pay_taxes_withheld: bool = False
     employees: float | None
     industry: str | None
     raw: dict[str, Any]
@@ -171,6 +173,8 @@ class WagePoint(BaseModel):
         'invalid_employees',
         'missing_contributions',
         'negative_contributions',
+        'zero_contributions',
+        'imprecise_contributions',
         'unsupported_year',
         'conflicting_records',
     ]

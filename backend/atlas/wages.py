@@ -68,7 +68,6 @@ NET_RULES = {
     2025: NetRules(Decimal('0.105'), Decimal(105300), Decimal(510), _FROM_2025, False),
     2026: NetRules(Decimal('0.105'), Decimal(105300), Decimal(550), _FROM_2025, False),
 }
-NET_METHOD = 'monthly_net_from_gross_standard_minimum'
 NET_SOURCE_URL = 'https://www.vid.gov.lv/lv/media/27931/download'
 NET_ASSUMPTIONS = (
     'Aprēķins no vidējās (nevis mediānas) bruto algas, kas ir aplēse.',
@@ -104,6 +103,9 @@ def net_from_gross(gross_monthly, year):
 
 # The minimum headcount is a product privacy convention, not an asserted legal
 # threshold; publication.wage_min_employees() holds it (default 3).
+# Both VID files publish thousands of EUR with two decimals: a EUR 10 step, so +-5 EUR of rounding.
+# Below EUR 500 that rounding exceeds 1% of the paid sum and the estimate is mostly rounding noise.
+MIN_PRECISE_CONTRIBUTIONS = 500
 SOURCE_URLS = {
     ANNUAL_TAX: 'https://data.gov.lv/dati/dataset/komersantu-ieprieksejos-tris-taksacijas-gados-samaksato-vid-administreto-nodoklu-kopsummas',
     QUARTERLY_TAX: 'https://data.gov.lv/dati/dataset/nodoklu-maksataju-taksacijas-ceturksni-samaksato-vid-administreto-nodoklu-kopsummas',
@@ -121,6 +123,20 @@ def parse_period(value, kind):
             match = re.fullmatch(r'(\d{4})-Q([1-4])', value, re.IGNORECASE)
         year, quarter = (int(match[1]), int(match[2])) if match else (None, None)
     return (year, quarter) if year is not None and 1900 <= year <= 2200 else None
+
+
+def annual_tax_newest_first(rows):
+    """Annual VID rows, newest tax year first; within a year the last source occurrence first.
+
+    ``rows`` arrive in source_id order (as stored); this is the order of
+    ``discovery.LATEST_TAX``, so profile and discovery read the same row.
+    """
+    def key(item):
+        position, row = item
+        year = number(row.get('Taksacijas_gads'))
+        return (year is None, -(year or 0), -position)
+
+    return [row for _, row in sorted(enumerate(rows), key=key)]
 
 
 def rounded(value):
@@ -177,6 +193,13 @@ def _point(row, kind, period, snapshot_at, sources):
         status = 'missing_contributions'
     elif contributions < 0:
         status = 'negative_contributions'
+    elif contributions == 0:
+        # A published zero stays visible below; zero paid contributions with staff
+        # reflect payment timing, not a wage of 0, so no estimate is made from it.
+        status = 'zero_contributions'
+    elif contributions < MIN_PRECISE_CONTRIBUTIONS:
+        # VID rounds to EUR 10, so a small paid sum can be off by up to half its own size.
+        status = 'imprecise_contributions'
     else:
         status = 'estimated'
         estimate = rounded(
@@ -210,6 +233,26 @@ def _point(row, kind, period, snapshot_at, sources):
     }
 
 
+# Paid personal income tax and social contributions of a period; for a few staff they reveal personal pay.
+PAY_TAX_FIELDS = ('Taja_skaita_IIN', 'Taja_skaita_VSAOI', 'Taja_skaita_IIN_summa', 'Taja_skaita_VSAOI_summa')
+PAY_TAXES_WITHHELD = 'pay_taxes_withheld'
+
+
+def withhold_small_group_pay_taxes(row):
+    """A VID tax row without IIN and VSAOI when its headcount is under the wage minimum or unknown.
+
+    The same minimum hides the wage estimate; VSAOI / rate / staff would rebuild it, and IIN tracks pay too.
+    Total tax paid, VAT and the headcount stay. The flag tells a withheld value from an unpublished one.
+    """
+    employees = numeric(row.get('Videjais_nodarbinato_personu_skaits_cilv'))
+    if employees is not None and employees >= wage_min_employees():
+        return row
+    if not any(field in row for field in PAY_TAX_FIELDS):
+        return row
+    kept = {key: value for key, value in row.items() if key not in PAY_TAX_FIELDS}
+    return {**kept, PAY_TAXES_WITHHELD: True}
+
+
 def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
     """Retain published unavailable periods; never bridge gaps or mix series."""
     source_by_name = {source['name']: source for source in sources}
@@ -237,6 +280,9 @@ def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
                 employees=None,
                 social_insurance_paid_eur=None,
             )
+        if point['status'] == 'small_group':
+            # Contributions / rate / employees would rebuild the hidden estimate.
+            point['social_insurance_paid_eur'] = None
         points[key] = point
     for (kind, year, quarter), point in points.items():
         previous_key = (

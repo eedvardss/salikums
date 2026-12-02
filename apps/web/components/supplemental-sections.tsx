@@ -27,6 +27,8 @@ function External({
     <>{children}</>
   );
 }
+const withheldNote =
+  "IIN un VSAOI nav rādīti, ja vidējais darbinieku skaits ir mazāks par algas aplēses minimumu vai nav zināms: tie atklātu atsevišķu cilvēku algu.";
 export function Taxes({
   taxes,
   rating,
@@ -123,14 +125,20 @@ export function Taxes({
                     r.personal_income_tax,
                     r.social_insurance,
                     ...(hasVat ? [r.vat_paid, r.vat_refunded] : []),
-                  ].map((n, j) => (
-                    <td
-                      key={j}
-                      className={n !== null && n < 0 ? "negative" : ""}
-                    >
-                      {money(n)}
-                    </td>
-                  ))}
+                  ].map((n, j) =>
+                    r.pay_taxes_withheld && (j === 1 || j === 2) ? (
+                      <td key={j} className="withheld" title={withheldNote}>
+                        paslēpts
+                      </td>
+                    ) : (
+                      <td
+                        key={j}
+                        className={n !== null && n < 0 ? "negative" : ""}
+                      >
+                        {money(n)}
+                      </td>
+                    ),
+                  )}
                   <td>{number(r.employees, 2)}</td>
                 </tr>
               ))}
@@ -147,7 +155,7 @@ export function Taxes({
         <p>
           Avots: VID. Darbinieki — vidējais nodarbināto skaits periodā; tas var
           atšķirties no gada pārskata. Summas pārrēķinātas no tūkstošiem EUR. —
-          nav datu; 0 — publicēta nulle.
+          nav datu; 0 — publicēta nulle; „paslēpts” — {withheldNote}
         </p>
       </details>
     </div>

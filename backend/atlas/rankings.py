@@ -46,7 +46,8 @@ class Metric:
     sql: str
     # Needs the selected financial_reports row (not only the discovery filing columns).
     report: bool
-    # Values are non-negative quantities whose cohort sum is meaningful (share of cohort).
+    # Quantities whose cohort sum is meaningful (share of cohort). Sources still hold a
+    # few negative values (turnover, assets); the total and shares use non-negative ones.
     additive: bool
 
 
@@ -190,7 +191,29 @@ def _aggregate_catalogue(conn):
     return {
         'municipalities': municipality_catalogue(rows),
         'classification_years': [int(years['first']), int(years['last'])] if years['first'] else [],
+        'metric_years': {key: metric_years(conn, key) for key in METRICS},
     }
+
+
+def metric_years(conn, metric):
+    """Filing years in which at least one company has a rankable value of `metric`, newest first.
+
+    Older UR schemas lack some lines (profit after tax before 2016), so a year with
+    filings is not necessarily a year with values.
+    """
+    report = ''
+    if METRICS[metric].report:
+        report = ''' JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year
+            AND r.source_id=f.source_id'''
+    return [
+        row[0]
+        for row in conn.execute(
+            text(f'''SELECT y.year FROM (SELECT DISTINCT year FROM discovery_financials) y
+                WHERE EXISTS (SELECT 1 FROM discovery_financials f{report}
+                    WHERE f.year=y.year AND {METRICS[metric].sql} IS NOT NULL)
+                ORDER BY y.year DESC''')
+        ).all()
+    ]
 
 
 def _published_catalogue(conn):
@@ -210,8 +233,13 @@ def options():
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at, cached = _published_catalogue(conn)
     base = discovery_options()
+    years = cached.pop('metric_years')
     return {
-        'metrics': [{'key': key, 'label': m.label, 'unit': m.unit, 'share': m.additive} for key, m in METRICS.items()],
+        # Each metric lists only the years it can rank; `years` keeps every filing year.
+        'metrics': [
+            {'key': key, 'label': m.label, 'unit': m.unit, 'share': m.additive, 'years': years[key]}
+            for key, m in METRICS.items()
+        ],
         'years': base['years'],
         'default_year': base['default_year'],
         'industries': base['industries'],
@@ -285,9 +313,11 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
         params['year'] = year
         cohort_join = code_join if municipality else ''
         where = f'({status_condition}) AND ({industry_condition}) AND ({municipality_condition})'
+        # Shares divide by the sum of non-negative values (a negative turnover or assets
+        # figure would shrink the total and push listed shares above 100%).
         stats = conn.execute(
             text(f'''SELECT count(*) AS cohort, count(f.company_number) AS with_report,
-                    count({value}) AS ranked, sum({value}) AS total
+                    count({value}) AS ranked, sum({value}) FILTER (WHERE {value} >= 0) AS total
                 {_joins(metric, False, cohort_join)} WHERE {where}'''),
             params,
         ).mappings().first()
@@ -359,6 +389,7 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
             'period': 'calendar_year',
             'year': year,
             'profit_measure': 'profit_after_tax' if metric == 'profit_after_tax' else None,
+            'cohort_total': 'sum_of_non_negative_values' if definition.additive else None,
             'industry_source': 'vid_annual_tax_nace',
             'municipality_method': 'vid_atvk_code',
             'municipality_code_source': method,

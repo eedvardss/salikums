@@ -120,6 +120,8 @@ export type Profile = {
     total_paid: number | null;
     personal_income_tax: number | null;
     social_insurance: number | null;
+    /** IIN and VSAOI withheld: average staff under the wage minimum (or unknown). */
+    pay_taxes_withheld?: boolean;
     employees: number | null;
     industry: string | null;
     raw?: Record<string, unknown>;

@@ -1,5 +1,6 @@
 """TOP rankings: rank/tie/coverage logic, municipality catalogue and parameter validation."""
 
+import os
 from datetime import UTC, datetime
 from decimal import Decimal
 
@@ -151,6 +152,9 @@ class Connection:
                             'no_municipality_reported': 1}])  # fmt: skip
         if 'LIMIT :fetch' in sql:
             return Result(self.top[: params['fetch']])
+        if 'SELECT y.year' in sql:
+            # Pre-2016 UR schemas have no profit-after-tax line.
+            return Result([(2024,), (2016,)] if 'income_after_income_taxes' in sql else [(2024,), (2016,), (2015,)])
         if 'SELECT count(*)' in sql and ':boundary' in sql:
             return Result(scalar=3)
         return Result()
@@ -225,6 +229,37 @@ def test_unfiltered_fallback_ranking_skips_the_code_join_for_cohort_rows(fake):
     stats_sql = next(sql for sql, _ in conn.statements if 'AS with_report' in sql)
     gaps_sql = next(sql for sql, _ in conn.statements if 'no_industry' in sql)
     assert 'source_records' not in stats_sql and 'source_records' in gaps_sql
+
+
+def test_shares_divide_by_the_non_negative_cohort_sum(fake):
+    """A negative turnover/assets value must not shrink the total and push shares above 100%."""
+    conn = fake(top=top_rows())
+    rankings.rank('turnover', 2024, '', '', 'active', 3)
+    stats_sql = next(sql for sql, _ in conn.statements if 'AS with_report' in sql)
+    assert 'sum(f.turnover) FILTER (WHERE f.turnover >= 0) AS total' in stats_sql
+
+
+def test_each_metric_offers_only_years_it_can_rank(fake, monkeypatch):
+    fake()
+    monkeypatch.setattr(rankings, 'discovery_options', lambda: {
+        'years': [2024, 2016, 2015], 'default_year': 2024, 'industries': [],
+        'industry_classification': 'NACE 2.1', 'industry_source_url': 'https://example.test'})
+    options = rankings.options()
+    years = {m['key']: m['years'] for m in options['metrics']}
+    assert years['profit_after_tax'] == [2024, 2016]
+    assert years['turnover'] == years['assets'] == [2024, 2016, 2015]
+    assert options['years'] == [2024, 2016, 2015] and 'metric_years' not in options
+
+
+@pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local snapshot')
+def test_real_shares_never_exceed_the_cohort_and_profit_years_have_values():
+    # 54103900001 reported a negative 2020 turnover in NACE 6499.
+    result = rankings.rank('turnover', 2020, '6499', '', 'active', 100)
+    assert sum(i['share'] or 0 for i in result['items']) <= 1
+    profit_years = next(m['years'] for m in rankings.options()['metrics'] if m['key'] == 'profit_after_tax')
+    assert 2015 not in profit_years and 2016 in profit_years
+    for year in profit_years:
+        assert rankings.rank('profit_after_tax', year, limit=1)['coverage']['ranked'] > 0
 
 
 def test_unknown_municipality_is_rejected(fake):

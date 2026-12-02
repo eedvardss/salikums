@@ -28,6 +28,21 @@ test("quarterly taxes sort chronologically and preserve scale, missing values, r
   assert.equal(rows[0].vat_refunded, 0);
   assert.equal(rows[0].employees, 26);
   assert.equal(rows[1].total_paid, null);
+  assert.equal(rows[0].pay_taxes_withheld, false);
+});
+test("quarterly taxes carry the API's small-staff withholding flag", () => {
+  const [row] = quarterlyTaxes([
+    {
+      Taksacijas_gads_ceturksnis: "2026. gada 2. ceturksnis",
+      Samaksato_VID_administreto_nodoklu_kopsumma_tukst_EUR: "1.20",
+      Videjais_nodarbinato_personu_skaits_cilv: "1",
+      pay_taxes_withheld: true,
+    },
+  ]);
+  assert.equal(row.pay_taxes_withheld, true);
+  assert.equal(row.personal_income_tax, null);
+  assert.equal(row.social_insurance, null);
+  assert.equal(row.total_paid, 1200);
 });
 test("curated records retain zeroes and Latvian statuses without IDs or untranslated enums", () => {
   assert.deepEqual(

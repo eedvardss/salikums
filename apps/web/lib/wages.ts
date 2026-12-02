@@ -30,6 +30,8 @@ export type WagePoint = {
     | "invalid_employees"
     | "missing_contributions"
     | "negative_contributions"
+    | "zero_contributions"
+    | "imprecise_contributions"
     | "unsupported_year"
     | "conflicting_records";
   employees: number | null;
@@ -161,6 +163,10 @@ export function wageUnavailable(point: WagePoint | null | undefined): string {
     invalid_employees: "Nav derīga VID vidējā darbinieku skaita.",
     missing_contributions: "Nav publicēta sociālo iemaksu summa.",
     negative_contributions: "Negatīvas sociālās iemaksas; aplēse nav pieejama.",
+    zero_contributions:
+      "Periodā samaksātas 0 € sociālās iemaksas; tā nav alga, aplēse nav pieejama.",
+    imprecise_contributions:
+      "VID sociālās iemaksas noapaļo līdz 10 €; tik mazai summai aplēse būtu neprecīza.",
     unsupported_year: "Šim periodam nav pārbaudītas aprēķina likmes.",
     conflicting_records: "Avotā ir savstarpēji atšķirīgi ieraksti.",
   };

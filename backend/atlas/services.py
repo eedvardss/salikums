@@ -17,11 +17,11 @@ from .domain import (
 )
 from .environment import environment_count
 from .identity_store import company_resolutions
-from .industry_catalogue import industry_name
+from .industry_catalogue import industry_name, nace_code
 from .ip_rights import rights_count
 from .lad_support import support_count as rural_support_count
 from .licences import licence_count
-from .people import is_legal_entity_role, present_people
+from .people import is_legal_entity_role, present_people, without_personal_codes
 from .person_discovery import search_person_directory as _search_person_directory
 from .person_enrichment import ownership_percentages, role_dates
 from .person_search import search_people as _search_people
@@ -35,8 +35,16 @@ from .publication import (
     require_publication,
     wage_min_employees,
 )
+from .registration_numbers import company_number_from
 from .sanctions import tables_available as sanctions_available
-from .wages import ANNUAL_TAX, QUARTERLY_TAX, wage_history
+from .wages import (
+    ANNUAL_TAX,
+    PAY_TAXES_WITHHELD,
+    QUARTERLY_TAX,
+    annual_tax_newest_first,
+    wage_history,
+    withhold_small_group_pay_taxes,
+)
 
 VAT = "pdb_pvnmaksataji_odata"
 RATING = "reitings_uznemumi"
@@ -102,6 +110,7 @@ _COVERAGE_NOTES = [
     "VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir atšķirīgi rādītāji.",
     ("Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
     "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
+    "aplēse netiek rādīta. VID iemaksas noapaļo līdz 10 €, tāpēc periodā ar mazāk nekā 500 € iemaksu "
     "aplēse netiek rādīta."),
     ("NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
     "CSP NACE 2 vai NACE 2.1 vārdnīcas tikai tad, ja redakcija ir skaidra (kods ir tikai vienā redakcijā, "
@@ -149,9 +158,10 @@ def search_companies(q, limit=20, offset=0):
     condition = """(registration_number = :exact OR registration_number LIKE :reg_prefix
         OR search_name LIKE :pattern ESCAPE '\\')"""
     params = {
-        "exact": q,
+        # A pasted VAT or formatted number ("LV40003900008", "4000 390 0008") is the exact number.
+        "exact": company_number_from(q) or q,
         "core_exact": q.casefold(),
-        "reg_prefix": q + "%" if q.isdigit() else "__never_registration__",
+        "reg_prefix": q + "%" if q.isascii() and q.isdigit() else "__never_registration__",
         "pattern": pattern,
         "prefix": pattern[1:],
         "limit": limit,
@@ -226,6 +236,7 @@ def _tax_row(r):
         "total_paid": number(r.get("Samaksato_VID_administreto_nodoklu_kopsumma_tukst_EUR"), 1000),
         "personal_income_tax": number(r.get("Taja_skaita_IIN"), 1000),
         "social_insurance": number(r.get("Taja_skaita_VSAOI"), 1000),
+        "pay_taxes_withheld": bool(r.get(PAY_TAXES_WITHHELD)),
         "employees": number(r.get("Videjais_nodarbinato_personu_skaits_cilv")),
         "industry": clean(r.get("Pamatdarbibas_NACE_kods")),
         "raw": r,
@@ -311,7 +322,12 @@ def get_company(registration_number):
             params,
         ).mappings()
         for r in source_rows:
-            records[r["table_name"]].append(r["data"])
+            # Rows imported before the importer withheld every personal-code-shaped party number.
+            data = without_personal_codes(r["data"]) if r["table_name"] == "eis_contracts" else r["data"]
+            records[r["table_name"]].append(data)
+        # Pay-linked VID taxes of very small staff are withheld everywhere the rows appear (taxes, raw, sections).
+        for table in (ANNUAL_TAX, QUARTERLY_TAX):
+            records[table] = [withhold_small_group_pay_taxes(r) for r in records[table]]
         # De minimis aid has its own tables and tab; a leftover register copy is never shown.
         records.pop("deminimis", None)
         reports = [
@@ -342,8 +358,9 @@ def get_company(registration_number):
         procurement_counts = procurement_overview(conn, registration_number)
         construction = construction_activity.overview(conn, registration_number)
     d = row["data"]
-    tax = sorted(records[ANNUAL_TAX], key=lambda r: number(r.get("Taksacijas_gads")) or 0, reverse=True)
-    industry = clean(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
+    # The same row (and code rule) as the discovery index, rankings and comparisons.
+    tax = annual_tax_newest_first(records[ANNUAL_TAX])
+    industry = nace_code(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
     industry_label, industry_classification = industry_name(industry, tax[0].get("Taksacijas_gads") if tax else None)
     company = {
         **company_summary(row),
