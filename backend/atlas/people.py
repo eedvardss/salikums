@@ -6,6 +6,23 @@ from collections import defaultdict
 
 PERSON_TABLES = ('officers', 'members', 'stockholders', 'beneficial_owners')
 REFERENCE = re.compile(r"(officers|members|stockholders|beneficial_owners):(\d{11}):([A-Za-z0-9_-]{1,100})")
+# A Latvian personal code: DDMMYY-NNNNN, or 32NNNN-NNNNN since 2017, with or without the hyphen
+# and with an optional LV prefix (a sole trader's VAT number is LV plus the code). Registration
+# numbers of companies start with 4, 5 or 9, so they never have this shape.
+PERSONAL_CODE = re.compile(r"(?:LV)?(?:(?:[0-2][0-9]|3[01])(?:0[1-9]|1[0-2])[0-9]{2}|32[0-9]{4})-?[0-9]{5}")
+# Source fields that name a contract party by number; a natural person's number is withheld.
+PARTY_NUMBER_FIELDS = ('Uzvaretaja_registracijas_numurs', 'Pasutitaja_registracijas_numurs')
+
+
+def personal_code_shaped(value):
+    """True when ``value`` looks like a natural person's personal code (see ``PERSONAL_CODE``)."""
+    text = "".join(str(value or "").split()).upper()
+    return PERSONAL_CODE.fullmatch(text) is not None
+
+
+def without_personal_codes(record, fields=PARTY_NUMBER_FIELDS):
+    """``record`` without the party-number ``fields`` that hold a personal code."""
+    return {key: value for key, value in record.items() if not (key in fields and personal_code_shaped(value))}
 
 
 # Role holders that are organisations; anything else (and every beneficial owner)

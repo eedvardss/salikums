@@ -107,10 +107,10 @@ def stage_identity(conn, src, source_table='source_records'):
     records = [
         Evidence(*row) for row in conn.execute(f'SELECT {columns} FROM atlas_private.person_evidence_staging')
     ]
-    # Rights requests and the special-category switch apply before anything is resolved or published.
-    dropped = drop_staged(conn, records, 'atlas_private.person_evidence_staging', source_table)
-    records = [r for r in records if r.reference not in dropped]
     separated = [r[0] for r in conn.execute('SELECT reference FROM atlas_private.person_separations')]
+    # Rights requests and the special-category switch apply before anything is resolved or published.
+    dropped = drop_staged(conn, records, 'atlas_private.person_evidence_staging', source_table, separated)
+    records = [r for r in records if r.reference not in dropped]
     resolutions = resolve_records(records, separated)
     conn.execute('''CREATE TEMP TABLE person_resolution_updates
         (reference text, resolved_ref text, display_name text, name_keys text[], match_method text,

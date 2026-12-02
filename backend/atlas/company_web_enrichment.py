@@ -107,6 +107,15 @@ def name_matches(name, text):
     return bool(parts) and sum(p in haystack for p in parts) >= math.ceil(len(parts) * 0.75)
 
 
+def denied_host(url):
+    """Hosts never contacted: state sites and company directories (also not as a redirect hop)."""
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return True
+    return host.endswith(".gov.lv") or any(host == d or host.endswith("." + d) for d in DENIED_HOSTS)
+
+
 def permitted_candidate(url):
     try:
         p = urlsplit(url)
@@ -117,8 +126,7 @@ def permitted_candidate(url):
             and not p.username
             and not p.password
             and p.port in (None, 80, 443)
-            and not host.endswith(".gov.lv")
-            and not any(host == d or host.endswith("." + d) for d in DENIED_HOSTS)
+            and not denied_host(url)
             and not EXCLUDED_PAGE.search(p.path)
             and not re.search(r"\.(pdf|docx?|xlsx?|zip)$", p.path, re.IGNORECASE)
         )
@@ -324,6 +332,8 @@ class SafeFetcher:
             target = urljoin(url, redirect)
             if redirects >= 4:
                 raise FetchError("redirect_limit")
+            if denied_host(target):
+                raise FetchError("denied_host_redirect")
             # Re-check permission at every redirected target, including a different host.
             if not robots_fetch and not self.allowed(target):
                 raise FetchError(self.robots_errors.get(origin(target), "robots_disallowed") + "_redirect")

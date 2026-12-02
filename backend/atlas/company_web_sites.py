@@ -614,10 +614,6 @@ def host_name_score(host, name):
     return int(any(t in label for t in words))
 
 
-def host_names_company(host, name):
-    return host_name_score(host, name) > 0
-
-
 def site_rank(r, number, name, published_host=None):
     """Several sites can show one registration number: an importer's own site and
     the brand sites it distributes (testex.lv vs zimols-paraugs.lv). Prefer, in order: the

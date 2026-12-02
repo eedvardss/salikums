@@ -65,3 +65,31 @@ def test_real_search_detail_graph_and_export():
     assert data['people']['groups'][0]['name'] == 'Pēteris Testiņš'
     assert len(data['people']['groups'][0]['roles']) == 3
     assert all(node['label'] == 'Pēteris Testiņš' for node in graph['nodes'] if node['type'] == 'person')
+
+
+def test_company_subroutes_accept_every_stored_number_form_and_only_ascii_digits(monkeypatch):
+    """9-digit register numbers (e.g. 000900046, the register's older entries) reach every
+    company sub-route; digits of other scripts are refused before any data access (REG-8, REG-12)."""
+    from atlas import (
+        api,
+        deminimis,
+        environment,
+        lad_support,
+        licences,
+        register_facts,
+        vacancies,
+    )
+
+    monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
+    seen = []
+    for module, name in ((licences, 'company_licences'), (lad_support, 'company_support'),
+                         (environment, 'company_environment'), (deminimis, 'company_aid'),
+                         (register_facts, 'company_records'), (vacancies, 'company_vacancies')):  # fmt: skip
+        monkeypatch.setattr(module, name, lambda number, *args: seen.append(number) or {'registration_number': number})
+    monkeypatch.setattr(api, 'get_company_address', lambda number, *args: seen.append(number) or {})
+    paths = ('licences', 'rural-support', 'environment', 'state-aid', 'records', 'vacancies')
+    for path in paths:
+        assert client.get(f'/api/v1/companies/000900046/{path}').status_code == 200, path
+        assert client.get(f'/api/v1/companies/{chr(0x664) * 11}/{path}').status_code == 422, path
+    assert seen == ['000900046'] * len(paths)
+    assert client.get('/api/v1/companies/000900046/address').status_code == 200  # validated in address_context

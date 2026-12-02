@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import os
+import re
 
 import pytest
 
@@ -216,3 +217,32 @@ class TestAgainstImportedData:
         assert not {e["type"] for e in events["items"]} & {"beneficial_owner"}
         everything = chronology.load_company(number, limit=100)
         assert any((e["party"] or {}).get("kind") == "person" for e in everything["items"])
+
+    def test_procurement_sections_never_carry_a_personal_code(self, monkeypatch):
+        """Rows imported before the importer withheld them are redacted on the way out, in both modes."""
+        import json
+
+        from sqlalchemy import text
+
+        from atlas.db import engine
+        code = re.compile(r"(LV)?([0-2][0-9]|3[01])(0[1-9]|1[0-2])[0-9]{2}-?[0-9]{5}|(LV)?32[0-9]{4}-?[0-9]{5}")
+
+        def personal_code_shaped(value):
+            return bool(code.fullmatch(str(value or "")))
+
+        with engine().connect() as conn:
+            companies = conn.execute(
+                text("""SELECT DISTINCT company_number FROM source_records WHERE table_name='eis_contracts'
+                    AND data->>'Uzvaretaja_registracijas_numurs' ~ '^(LV)?[0-3][0-9]{5}-?[0-9]{5}$' LIMIT 5""")
+            ).scalars().all()
+        for publication in ("local", "company-only"):
+            if publication == "company-only":
+                company_only(monkeypatch)
+            for number in companies:
+                profile = services.get_company(number)
+                rows = [row for section in profile["sections"] for row in section["rows"]]
+                assert not [
+                    row for row in rows if isinstance(row, dict)
+                    and any(personal_code_shaped(value) for key, value in row.items() if key.endswith("_numurs"))
+                ]  # fmt: skip
+                assert not any(personal_code_shaped(n) for n in re.findall(r'"([^"]{11,13})"', json.dumps(profile)))

@@ -14,12 +14,19 @@ from sqlalchemy import text
 
 from .db import engine
 from .domain import clean, financial_view, latest_reports
+from .people import without_personal_codes
 from .procurement import SOURCE_URL as PROCUREMENT_SOURCE
 from .procurement import official_url, source_date
 
 REPORT_SOURCE = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati"
 MAX_EVENT_ROWS = 500
 EVENT_MENU_LIMIT = 100
+# The candidate window keeps the newest signed documents: EIS publishes DD.MM.YYYY, so a text
+# sort (of the date or of source_id) would not be chronological. Unparsed dates sort last.
+_SIGNED = "btrim(data->>'Liguma_dok_noslegsanas_datums')"
+SIGNED_ORDER = f"""CASE WHEN {_SIGNED} ~ '^[0-9]{{2}}\\.[0-9]{{2}}\\.[0-9]{{4}}'
+    THEN substr({_SIGNED},7,4)||substr({_SIGNED},4,2)||substr({_SIGNED},1,2)
+    WHEN {_SIGNED} ~ '^[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}' THEN replace(left({_SIGNED},10),'-','') END"""
 METRICS = (
     ("turnover", "Apgrozījums"),
     ("profit_after_tax", "Peļņa pēc nodokļiem"),
@@ -64,7 +71,11 @@ def event_record(kind, identity, title, occurred_on, source_url, snapshot_at, *,
 
 
 def contract_identity(company, source_id, data):
-    """A document ID is not globally unique across procurements/lots/parties."""
+    """A document ID is not globally unique across procurements/lots/parties.
+
+    A natural person's code never feeds the (public) event ID, even as a hash input.
+    """
+    data = without_personal_codes(data)
     fields = [
         clean(data.get(key))
         for key in (
@@ -287,12 +298,12 @@ def load(registration_number, *, event_id="", reference_year=None, report_type="
                         events.append(event)
         documents = (
             conn.execute(
-                text("""
+                text(f"""
             SELECT source_id,data FROM source_records WHERE company_number=:reg AND table_name='eis_contracts'
             AND ((data->>'role'='Pasūtītājs' AND trim(data->>'Pasutitaja_registracijas_numurs')=:reg)
                  OR (data->>'role'='Piegādātājs' AND trim(data->>'Uzvaretaja_registracijas_numurs')=:reg))
             AND nullif(trim(data->>'Liguma_dok_noslegsanas_datums'),'') IS NOT NULL
-            ORDER BY source_id DESC LIMIT :limit
+            ORDER BY {SIGNED_ORDER} DESC NULLS LAST, source_id DESC LIMIT :limit
         """),
                 {"reg": registration_number, "limit": MAX_EVENT_ROWS + 1},
             )

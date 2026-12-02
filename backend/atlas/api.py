@@ -88,6 +88,7 @@ from .professional_models import (
 )
 from .professional_service import ProfessionalNotFound
 from .publication import PublicationUnavailable, require_publication
+from .registration_numbers import COMPANY_NUMBER
 
 # Search text travels in query strings; keep it out of the access log.
 log_privacy.install()
@@ -280,7 +281,7 @@ def industry_comparison(
     offset: Offset = 0,
 ):
     require_publication()
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     result = load_competitors(
         registration_number, year, scope, sort, direction, similar, offset
@@ -298,7 +299,7 @@ def industry_ratios(
     similar: bool = False,
 ):
     require_publication()
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     result = load_industry_ratios(registration_number, year, scope, similar)
     if result is None:
@@ -326,7 +327,7 @@ def company_licences(
     limit: Annotated[int, Query(ge=1, le=licences.MAX_PAGE)] = licences.PAGE,
 ):
     """Licence/register records held under this exact registration number."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return licences.company_licences(registration_number, source, offset, limit)
 
@@ -340,7 +341,7 @@ def company_trademarks(
     offset: Annotated[int, Query(ge=0, le=10000)] = 0,
 ):
     """Trademarks and designs of the Latvian Patent Office linked to this exact company."""
-    if not re.fullmatch(r"\d{9}|\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return ip_rights.company_rights(registration_number, kind, status, limit, offset)
 
@@ -348,7 +349,7 @@ def company_trademarks(
 @app.get("/api/v1/companies/{registration_number}/rural-support")
 def company_rural_support(registration_number: str):
     """LAD rural and fisheries support linked to this exact registration number."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return lad_support.company_support(registration_number)
 
@@ -356,7 +357,7 @@ def company_rural_support(registration_number: str):
 @app.get("/api/v1/companies/{registration_number}/environment")
 def company_environment(registration_number: str):
     """VVD permits plus EU ETS / E-PRTR installations linked to this exact registration number."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return environment.company_environment(registration_number)
 
@@ -364,7 +365,7 @@ def company_environment(registration_number: str):
 @app.get("/api/v1/companies/{registration_number}/state-aid")
 def company_state_aid(registration_number: str):
     """De minimis (state aid) granted to this exact registration number, with source and licence."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return deminimis.company_aid(registration_number)
 
@@ -372,7 +373,7 @@ def company_state_aid(registration_number: str):
 @app.get("/api/v1/companies/{registration_number}/records")
 def company_records(registration_number: str):
     """Official register facts (decisions, lists, complaints, statuses) under this number."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return register_facts.company_records(registration_number)
 
@@ -380,7 +381,7 @@ def company_records(registration_number: str):
 @app.get("/api/v1/companies/{registration_number}/vacancies")
 def company_vacancies(registration_number: str):
     """Open NVA vacancies of this employer and its open-vacancy count per month."""
-    if not re.fullmatch(r"\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return vacancies.company_vacancies(registration_number)
 
@@ -388,7 +389,7 @@ def company_vacancies(registration_number: str):
 @app.get("/api/v1/companies/{registration_number}/sanctions")
 def company_sanctions(registration_number: str):
     """The company and its UR role holders screened against the imported sanctions lists."""
-    if not re.fullmatch(r"\d{9}|\d{11}", registration_number):
+    if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     return sanctions.company_sanctions(registration_number)
 

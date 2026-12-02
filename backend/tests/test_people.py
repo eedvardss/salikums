@@ -67,3 +67,14 @@ def test_unknown_names_and_accent_differences_stay_separate():
 def test_partial_structured_name_is_preserved():
     assert display_name({"forename": "Anna", "surname": None}, {}) == "Anna"
     assert display_name({"forename": None, "surname": "Testiņa"}, {}) == "Testiņa"
+
+
+def test_personal_code_shapes_are_recognised_and_registration_numbers_are_not():
+    from atlas.people import personal_code_shaped, without_personal_codes
+
+    for code in ("010190-12345", "01019012345", "LV01019012345", " 310199-12345 ", "321234-56789", "lv32123456789"):
+        assert personal_code_shaped(code), code
+    for number in ("40003900001", "90000012345", "000799990", "LV40003900001", "", None, "0101901234", "131390-12345"):
+        assert not personal_code_shaped(number), number
+    row = {"Uzvaretaja_registracijas_numurs": "LV01019012345", "Pasutitaja_registracijas_numurs": "90000012345", "x": "010190-12345"}
+    assert without_personal_codes(row) == {"Pasutitaja_registracijas_numurs": "90000012345", "x": "010190-12345"}

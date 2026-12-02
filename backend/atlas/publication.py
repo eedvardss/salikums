@@ -9,6 +9,7 @@ company-only mode: company data stays available, natural persons are not
 published (see ``person_publication_enabled``).
 """
 
+import math
 import os
 
 _OFF = {"", "false", "0", "no", "off"}
@@ -82,11 +83,12 @@ def wage_min_employees() -> int:
     """Smallest average headcount for which a wage estimate is shown.
 
     ``ATLAS_WAGE_MIN_EMPLOYEES`` (default 3). A smaller group hides the estimate,
-    so a raised value is the stricter setting. Invalid values use the default.
+    so a raised value is the stricter setting. A decimal ("5.0", "4.5") rounds up,
+    never down to a weaker minimum; other invalid values use the default.
     """
     try:
-        return max(1, int(os.environ.get("ATLAS_WAGE_MIN_EMPLOYEES", "").strip()))
-    except ValueError:
+        return max(1, math.ceil(float(os.environ.get("ATLAS_WAGE_MIN_EMPLOYEES", "").strip())))
+    except (ValueError, OverflowError):
         return DEFAULT_WAGE_MIN_EMPLOYEES
 
 

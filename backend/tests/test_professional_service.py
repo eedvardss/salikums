@@ -19,6 +19,8 @@ integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason
 def test_short_search_and_bounds(monkeypatch):
     monkeypatch.setattr(service, 'engine', lambda: pytest.fail('Short search must not query database'))
     assert client.get('/api/v1/professionals?q=ab').json()['items'] == []
+    for q in ('a e', 'a a', '. .'):  # three characters but no word that narrows the roster
+        assert service.search_professionals(q) == {'items': [], 'total': 0, 'limit': 20, 'offset': 0}
     for params in ({'limit': 0}, {'limit': 51}, {'offset': -1}, {'q': 'x' * 201}):
         assert client.get('/api/v1/professionals', params=params).status_code == 422
     assert client.get('/api/v1/professionals/not-an-id').status_code == 404

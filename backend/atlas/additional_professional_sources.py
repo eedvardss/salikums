@@ -25,6 +25,7 @@ from .professional_importer import (
     stable_id,
     structured_name_keys,
 )
+from .registration_numbers import legal_entity_number
 
 LMB_URL = 'https://www.lmb.lv/sertificeto-personu-registrs'
 LZRA_URL = 'https://lzra.lv/sakums/revidentu-registri/zverinatu-revidentu-registrs/'
@@ -313,7 +314,7 @@ def normalize_lmb(rows, acquired_at=None):
             continue
         for organization, number in zip(organizations, numbers, strict=True):
             # Strict allowlist: no personal-code-shaped IDs, placeholders or guesses.
-            if not number or not re.fullmatch(r'[459][0-9]{10}', number):
+            if not legal_entity_number(number):
                 dropped += 1
                 continue
             record = {

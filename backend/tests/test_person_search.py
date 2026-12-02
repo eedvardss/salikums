@@ -20,7 +20,8 @@ def test_empty_and_short_queries_do_not_connect(monkeypatch):
     def no_database():
         pytest.fail('Short person searches must not query PostgreSQL')
     monkeypatch.setattr(person_search, 'engine', no_database)
-    for query in ('', ' ', 'a', 'ab', '  ab  '):
+    # 'a a', 'a e', '. .': three characters, yet no word that narrows the roster.
+    for query in ('', ' ', 'a', 'ab', '  ab  ', 'a a', 'a e', '. .', 'ab c', '\u0301\u0301\u0301'):
         assert services.search_people(query) == {'items': [], 'total': 0, 'limit': 20, 'offset': 0}
         response = client.get('/api/v1/people', params={'q': query})
         assert response.status_code == 200 and response.json()['items'] == []

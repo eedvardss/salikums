@@ -106,9 +106,23 @@ def latest_reports(reports):
             selected[key] = report
 
     def order(r):
+        # A total order, independent of database row order: newest year, individual
+        # before consolidated, latest period end, then latest start (the shorter
+        # period), then the highest statement ID.
         m = r["metadata"]
-        end = "".join(c for c in (m.get("year_ended_on") or "") if c.isdigit())
-        return (-int(m.get("year") or 0), report_type(m) == "UKGP", -int(end or 0))
+
+        def date(key):
+            return -int("".join(c for c in (m.get(key) or "") if c.isdigit()) or 0)
+
+        return (
+            -int(m.get("year") or 0),
+            report_type(m) == "UKGP",
+            date("year_ended_on"),
+            date("year_started_on"),
+            report_type(m),
+            m.get("currency") or "",
+            -int(m.get("id") or 0),
+        )
 
     return sorted(selected.values(), key=order)
 

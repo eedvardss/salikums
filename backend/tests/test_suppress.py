@@ -46,6 +46,87 @@ def test_a_rule_matches_name_in_either_order_within_its_context():
     assert not suppress.matches(rule("Anna Paraudzina"), evidence("40000000001", 3, "Anna Paraudziņa"))
 
 
+class StagedConnection:
+    """Records what drop_staged deletes; serves the staged joint-owner rows."""
+
+    def __init__(self, joint_rows=()):
+        self.joint_rows, self.deleted_references, self.deleted_joint = list(joint_rows), [], []
+
+    def execute(self, statement, params=()):
+        class Result(list):
+            def fetchall(self):
+                return list(self)
+
+        if 'members_joint_owners' in str(params) and statement.lstrip().startswith('SELECT'):
+            return Result(self.joint_rows)
+        if 'unnest' in statement:
+            self.deleted_joint += list(zip(*params, strict=True))
+        elif statement.startswith('DELETE') and 'reference = ANY' in statement and 'USING' not in statement:
+            self.deleted_references += params[0]
+        return Result()
+
+
+def test_reimport_removes_every_occurrence_a_live_rule_removed(monkeypatch):
+    """apply_live matches on the group's keys; the import pass must too, or people come back."""
+    code = "010190-*****"
+    structured = evidence("40000000001", 1, "Anna Marija Testiņa Paraudziņa", code, forename="Anna Marija", surname="Testiņa Paraudziņa")
+    surname_first = evidence("40000000002", 2, "Testiņa Paraudziņa Anna Marija", code)  # UR officer spelling
+    records = [structured, surname_first]
+    monkeypatch.setattr(suppress, "load_rules", lambda conn: [rule("Anna Marija Testiņa Paraudziņa", code=code)])
+    conn = StagedConnection()
+    assert suppress.drop_staged(conn, records, "t_staged", "t_source") == {structured.reference, surname_first.reference}
+    assert set(conn.deleted_references) == {structured.reference, surname_first.reference}
+
+
+def test_joint_owner_rows_follow_the_removed_person():
+    removed = [("40000000001", {"sarmīte testaule", "testaule sarmīte"})]
+    rows = [
+        ("40000000001", "members_joint_owners", "512", "Testaule Sarmīte", "NATURAL_PERSON"),
+        ("40000000001", "members_joint_owners", "513", "Juris Kalns", "NATURAL_PERSON"),
+        ("40000000002", "members_joint_owners", "514", "Testaule Sarmīte", "NATURAL_PERSON"),  # other company
+        ("40000000003", "stockholders_joint_owners", "515", "Juris Kalns", "NATURAL_PERSON"),
+        ("40000000004", "members_joint_owners", "516", "SIA Testaule Sarmīte", "LEGAL_ENTITY"),
+    ]
+    named = suppress.Rule(2, suppress.rule_keys("Juris Kalns"), company_number="40000000003")
+    assert suppress.joint_owner_victims(rows, removed, [named], {"40000000004"}) == [
+        ("40000000001", "members_joint_owners", "512"),
+        ("40000000003", "stockholders_joint_owners", "515"),
+    ]
+
+
+def test_import_pass_removes_joint_owner_rows_of_a_suppressed_person(monkeypatch):
+    anna = evidence("40000000001", 1, "Testaule Sarmīte", "010190-*****")
+    monkeypatch.setattr(suppress, "load_rules", lambda conn: [rule("Sarmīte Testaule", code="010190-*****")])
+    conn = StagedConnection([("40000000001", "members_joint_owners", "512", "Testaule Sarmīte", "NATURAL_PERSON")])
+    assert suppress.drop_staged(conn, [anna], "t_staged", "t_source") == {anna.reference}
+    assert conn.deleted_joint == [("40000000001", "members_joint_owners", "512")]
+
+
+def test_cli_waits_for_a_running_import_before_changing_published_data(monkeypatch):
+    statements = []
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def execute(self, statement, params=()):
+            statements.append((statement, params))
+
+    def add_rule(conn, name, **options):
+        statements.append(("add_rule", name))
+        return 1, {"source_records": 1}, []
+
+    monkeypatch.setattr(suppress.psycopg, "connect", lambda url: Connection())
+    monkeypatch.setattr(suppress, "add_rule", add_rule)
+    suppress.main(["add", "--name", "Anna Testiņa", "--code", "010190-*****", "--request-ref", "2026-001"])
+    assert statements[0] == ("SELECT pg_advisory_xact_lock(%s)", (suppress.IMPORT_LOCK,))
+    assert statements[1] == ("add_rule", "Anna Testiņa")
+    assert suppress.IMPORT_LOCK == 621913  # the importer's lock
+
+
 @pytest.mark.parametrize(
     "arguments,message",
     [

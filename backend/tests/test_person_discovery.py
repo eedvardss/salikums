@@ -19,7 +19,7 @@ integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason
 
 def test_empty_short_and_invalid_requests_never_connect(monkeypatch):
     monkeypatch.setattr(discovery, 'engine', lambda: pytest.fail('Must not query empty/short discovery'))
-    for q in ('', ' ', 'ab', '  ab  '):
+    for q in ('', ' ', 'ab', '  ab  ', 'a a', 'a e', '. .'):
         assert services.search_person_directory(q) == {'items': [], 'total': 0, 'limit': 20, 'offset': 0}
         assert client.get('/api/v1/person-directory', params={'q': q}).status_code == 200
     for params in ({'q': 'x' * 201}, {'limit': 0}, {'limit': 51}, {'offset': -1}, {'offset': 10001}):

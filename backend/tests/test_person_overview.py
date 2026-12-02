@@ -95,7 +95,7 @@ def test_common_name_does_not_collect_every_namesake_and_candidates_are_separate
         ref = conn.execute(text("""SELECT resolved_ref FROM atlas_private.person_evidence
             WHERE name_keys && ARRAY['jānis paraudziņš','paraudziņš jānis'] AND match_method='name_mask'
             GROUP BY resolved_ref ORDER BY count(DISTINCT company_number) DESC,resolved_ref LIMIT 1""")).scalar_one()
-    assert stats['roles'] == 290 and stats['companies'] == 151 and stats['discriminators'] == 79
+    assert stats['roles'] == 291 and stats['companies'] == 152 and stats['discriminators'] == 80
     assert stats['groups'] >= 79
     response = client.get(f'/api/v1/people/{ref}')
     assert response.status_code == 200

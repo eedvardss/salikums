@@ -113,3 +113,36 @@ def test_reused_document_ids_in_different_lots_remain_separate():
     other_lot = contract_identity('00000000002','file:2',{**row,'Iepirkuma_dalas_nr':'2'})
     assert first != other_lot
     assert contract_identity('00000000002','file:1',{}) != contract_identity('00000000002','file:2',{})
+
+
+def test_a_natural_persons_code_never_feeds_the_event_identity():
+    row = {'Iepirkuma_ID':'procurement','Iepirkuma_dalas_nr':'1',
+           'Pasutitaja_registracijas_numurs':'90000012345','Uzvaretaja_registracijas_numurs':'010190-12345',
+           'Noslegta_liguma_dok_ID':'doc'}
+    identity = contract_identity('90000012345','file:7',row)
+    assert '010190' not in identity
+    assert identity == contract_identity('90000012345','file:7',{**row,'Uzvaretaja_registracijas_numurs':'020202-54321'})
+
+
+@pytest.mark.skipif(not __import__('os').environ.get('ATLAS_INTEGRATION'), reason='Requires local PostgreSQL')
+def test_event_menu_draws_on_the_newest_signed_documents():
+    """Read-only: a buyer with thousands of documents still shows its newest signing dates."""
+    from sqlalchemy import text
+
+    from atlas import company_events
+    from atlas.db import engine
+    from atlas.procurement import source_date
+
+    with engine().connect() as conn:
+        reg = conn.execute(text("""SELECT company_number FROM source_records
+            WHERE table_name='eis_contracts' AND data->>'role'='Pasūtītājs'
+            GROUP BY 1 ORDER BY count(*) DESC LIMIT 1""")).scalar_one()
+        signed = conn.execute(text("""SELECT data->>'Liguma_dok_noslegsanas_datums' FROM source_records
+            WHERE company_number=:reg AND table_name='eis_contracts' AND data->>'role'='Pasūtītājs'
+              AND trim(data->>'Pasutitaja_registracijas_numurs')=:reg"""), {'reg': reg}).scalars().all()
+    result = company_events.load(reg)
+    assert result['candidate_limit_reached']
+    shown = {e['date'] for e in result['events'] if e['kind'] == 'contract_document_signed'}
+    newest = {d for d in map(source_date, signed) if d and d <= result['snapshot_at'][:10]}
+    # Every signing date newer than the oldest one shown is in the menu: the window is chronological.
+    assert {d for d in newest if d > min(shown)} <= shown

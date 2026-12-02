@@ -20,6 +20,7 @@ from sqlalchemy import text
 
 from .crawler import USER_AGENT
 from .db import engine
+from .registration_numbers import COMPANY_NUMBER
 
 DATASET_ID = "6b06a7e8-dedf-4705-a47b-2a7c51177473"
 BUILDING_RESOURCE = "a510737a-18ce-400f-ad4b-04fce5228272"
@@ -277,7 +278,8 @@ def _cached_address(code):
 
 
 def get_company_address(registration_number, limit=10, offset=0):
-    if not re.fullmatch(r"[0-9]{11}", str(registration_number)):
+    # Older register entries (e.g. mass media) keep 9-digit numbers and have addresses too.
+    if not re.fullmatch(COMPANY_NUMBER, str(registration_number)):
         raise HTTPException(422, "Nederīgs uzņēmuma reģistrācijas numurs.")
     registration_number = str(registration_number)
     if (

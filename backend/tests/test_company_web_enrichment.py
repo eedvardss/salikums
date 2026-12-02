@@ -170,3 +170,34 @@ def test_malformed_links_do_not_discard_page_text():
     assert '40000000001' in page.text
     assert page.links==[('https://example.lv/contacts','Contacts')]
     assert page.icons==[]
+
+
+def test_a_redirect_through_a_denied_host_is_never_followed(monkeypatch):
+    """example.lv -> lursoft.lv -> example.lv: the directory host gets no request (invariant audit REG-10)."""
+    from atlas import company_web_enrichment as module
+    routes = {
+        ('example.lv', '/robots.txt'): (404, None), ('lursoft.lv', '/robots.txt'): (404, None),
+        ('example.lv', '/'): (302, 'https://lursoft.lv/track?u=1'),
+        ('lursoft.lv', '/track'): (302, 'https://example.lv/home'), ('example.lv', '/home'): (200, None),
+    }  # fmt: skip
+    hosts = []
+    class Response:
+        def __init__(self, status, location): self.status, self.location = status, location
+        def getheader(self, name, default=None):
+            return {'Location': self.location, 'Content-Type': 'text/html'}.get(name, default)
+        def read(self, limit): return b'<html><title>Example</title></html>'
+    class Connection:
+        def __init__(self, host, *args, **kwargs): self.host = host
+        def request(self, method, path, headers): self.path = path.split('?')[0]; hosts.append(self.host)
+        def getresponse(self): return Response(*routes[(self.host, self.path)])
+        def close(self): pass
+    class Context:
+        def wrap_socket(self, sock, server_hostname): return sock
+    monkeypatch.setattr(socket, 'getaddrinfo', lambda *a, **k: [(2, 1, 6, '', ('93.184.216.34', 443))])
+    monkeypatch.setattr(socket, 'create_connection', lambda *a, **k: object())
+    monkeypatch.setattr(module.ssl, 'create_default_context', lambda: Context())
+    monkeypatch.setattr(module.http.client, 'HTTPConnection', Connection)
+    monkeypatch.setattr(module.time, 'sleep', lambda *_: None)
+    with pytest.raises(FetchError, match='denied_host_redirect'):
+        SafeFetcher().page('https://example.lv/')
+    assert 'lursoft.lv' not in hosts

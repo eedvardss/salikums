@@ -35,3 +35,22 @@ def test_active_companies_precede_inactive_exact_matches_across_pages(monkeypatc
         assert [row for page in pages for row in page["items"]] == result["items"]
         exact = services.search_companies("10000000002")
         assert [row["registration_number"] for row in exact["items"]] == ["10000000002"]
+
+
+def test_formatted_and_vat_numbers_search_the_exact_registration_number(monkeypatch):
+    """'LV40003900008' or '4000 390 0008' is the number screening also accepts (invariant audit REG-7)."""
+    seen = []
+
+    class Conn:
+        def execute(self, statement, params):
+            seen.append(params)
+            return SimpleNamespace(scalar_one=lambda: 0, mappings=list)
+
+    monkeypatch.delenv("ATLAS_PUBLIC_MODE", raising=False)
+    monkeypatch.setattr(services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(Conn())))
+    for query in ("LV40003900008", "lv 4000 390 0008", "4000-390-0008", "４０００３９００００８"):
+        seen.clear()
+        services.search_companies(query)
+        assert seen[0]["exact"] == "40003900008"
+    services.search_companies("٤" * 11)  # non-ASCII digits never become a registration-number prefix
+    assert seen[-1]["reg_prefix"] == "__never_registration__"

@@ -25,6 +25,7 @@ from zoneinfo import ZoneInfo
 from .crawler import USER_AGENT
 from .people import name_key
 from .professional_importer import COLUMNS, clean, profile_record, stable_id
+from .registration_numbers import legal_entity_number
 
 VID_URL = 'https://www6.vid.gov.lv/LAGR'
 VI_URL = 'https://registri.vi.gov.lv/apd'
@@ -50,7 +51,7 @@ class HumanVerificationRequired(SourceUnavailable):
 
 def corporate_number(value):
     # Reject personal-code-shaped identifiers; caller must use a known company.
-    if not isinstance(value, str) or not re.fullmatch(r'[459][0-9]{10}', value):
+    if not legal_entity_number(value):
         raise ValueError('A Latvian corporate registration number is required')
     return value
 

@@ -12,6 +12,7 @@ from .person_search import (
     name_orders,
     person_query_words,
     person_summaries,
+    searchable,
 )
 from .professional_service import PROFILE_COLUMNS
 from .professional_service import available as professional_available
@@ -26,7 +27,7 @@ def search_person_directory(q, limit=20, offset=0):
         raise ValueError('Invalid person directory query or pagination')
     q = unicodedata.normalize('NFC', q or '').strip()
     result = {'items': [], 'total': 0, 'limit': limit, 'offset': offset}
-    if len(q) < 3:
+    if len(q) < 3 or not searchable(q):
         return result
     ur_words = person_query_words(q)
     professional_words = search_text(q).split()

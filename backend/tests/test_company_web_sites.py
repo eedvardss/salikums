@@ -71,9 +71,9 @@ def test_importer_site_beats_a_brand_site_showing_its_number():
     brand = {'host': 'zimols-paraugs.lv', 'owners': owners, 'job': {'host': 'zimols-paraugs.lv', 'source': 'seed'}}
     rank = lambda r: sites.site_rank(r, '40003900020', '"Testex" SIA')
     assert rank(own) > rank(brand)
-    assert sites.host_names_company('www.testi.lv', 'Akciju sabiedrība "TESTI-A"')
-    assert sites.host_names_company('testex.lv', '"Testex" SIA')
-    assert not sites.host_names_company('zimols-paraugs.lv', '"Testex" SIA')
+    assert sites.host_name_score('www.testi.lv', 'Akciju sabiedrība "TESTI-A"') > 0
+    assert sites.host_name_score('testex.lv', '"Testex" SIA') > 0
+    assert sites.host_name_score('zimols-paraugs.lv', '"Testex" SIA') == 0
 
 
 def test_previously_verified_site_wins_when_no_domain_names_the_company():

@@ -7,6 +7,7 @@ from sqlalchemy import text
 from .db import engine
 from .domain import all_like, search_text
 from .people import PersonNotFound, parse_reference
+from .person_search import searchable
 
 
 class ProfessionalNotFound(Exception):
@@ -58,7 +59,7 @@ def search_professionals(q, limit=20, offset=0):
         raise ValueError('Search query too long')
     result = {'items': [], 'total': 0, 'limit': limit, 'offset': offset}
     q = search_text(q).strip()
-    if len(q) < 3:
+    if len(q) < 3 or not searchable(q):
         return result
     words = q.split()
     params = {'limit': limit, 'offset': offset, 'exact': [' '.join(words), ' '.join(reversed(words))]}

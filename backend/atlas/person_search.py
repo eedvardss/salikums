@@ -1,5 +1,6 @@
 """Public-safe discovery over resolved people; search never changes identity groups."""
 
+import re
 import unicodedata
 
 from sqlalchemy import text
@@ -17,6 +18,18 @@ GROUP_SUMMARY = '''resolved_ref AS reference, min(display_name) AS name, min(mat
     array_agg(DISTINCT table_name ORDER BY table_name) AS role_kinds'''
 # Folded display name, matching PERSON_SEARCH_SQL, for ranking grouped rows.
 FOLDED_GROUP_NAME = PERSON_SEARCH_SQL.replace('display_name', 'min(e.display_name)')
+
+
+MIN_QUERY_WORD = 3
+
+
+def searchable(q):
+    """Whether a name query can narrow the roster: one word of at least three letters or digits.
+
+    'a a', 'a e' or '. .' pass a three-character length check yet match nearly every name, so a
+    roster could be paged through with them.
+    """
+    return any(len(word) >= MIN_QUERY_WORD for word in re.findall(r'[^\W_]+', q or ''))
 
 
 def person_query_words(q):
@@ -37,7 +50,7 @@ def search_people(q, limit=20, offset=0):
     if len(q) > 200 or not 1 <= limit <= 50 or not 0 <= offset <= 10000:
         raise ValueError('Invalid person search query or pagination')
     result = {'items': [], 'total': 0, 'limit': limit, 'offset': offset}
-    if len(q) < 3:
+    if len(q) < 3 or not searchable(q):
         return result
     words = person_query_words(q)
     params = {'limit': limit, 'offset': offset, 'exact_names': name_orders(words)}

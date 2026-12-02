@@ -9,7 +9,8 @@ A rule is a name plus context, kept in ``atlas_private.person_suppressions``:
 the masked personal code UR publishes (the identifier the person resolver uses),
 or one company number. A bare name needs ``--all-namesakes``. Matching person
 records are deleted from ``source_records`` and ``atlas_private.person_evidence``,
-so every query, MCP tool and graph stops returning them. ``stage_identity``
+so every query, MCP tool and graph stops returning them; joint-owner rows naming them
+at the same company go too. ``add`` and ``apply`` wait for a running import. ``stage_identity``
 (the UR importer) and ``publish_source_snapshot`` (professional registers) apply
 the list again before each publication, so a re-import cannot bring them back.
 Official sanctions lists are not suppressed: that data is published to meet a legal duty.
@@ -21,12 +22,14 @@ organisations when ``ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES=true``.
 import argparse
 import re
 import sys
+from collections import defaultdict
 
 import psycopg
 from psycopg import sql
 
 from .db import psycopg_url
-from .people import name_key
+from .people import LEGAL_ENTITY_TYPES, name_key
+from .person_identity import resolve_records
 from .publication import special_category_roles_excluded
 
 RULES = 'atlas_private.person_suppressions'
@@ -38,6 +41,10 @@ IDENTIFIER = re.compile(r'[a-z_]+(?:\.[a-z_]+)?')
 MATCH = '''e.name_keys && r.name_keys AND (r.masked_code IS NULL OR e.masked_code = r.masked_code)
     AND (r.company_number IS NULL OR e.company_number = r.company_number)'''
 CHILD_TABLES = ('professional_status_history', 'professional_affiliations', 'professional_credentials')
+# Joint-owner rows name people but carry no evidence of their own; they follow the removed roles.
+JOINT_OWNER_TABLES = ('members_joint_owners', 'stockholders_joint_owners')
+# The snapshot importer's advisory lock (atlas.importer, atlas.identity_store).
+IMPORT_LOCK = 621913
 
 
 class Rule:
@@ -52,11 +59,22 @@ def rule_keys(name):
     return sorted({' '.join(tokens), ' '.join(tokens[1:] + tokens[:1]), ' '.join(tokens[-1:] + tokens[:-1])})
 
 
-def matches(rule, record):
-    """Python twin of ``MATCH`` for a staged ``person_identity.Evidence`` before keys are resolved."""
+def own_keys(record):
+    """The name keys a staged ``person_identity.Evidence`` carries on its own."""
     keys = {name_key(record.source_name)}
     if record.forename and record.surname:
         keys |= {name_key(f'{record.forename} {record.surname}'), name_key(f'{record.surname} {record.forename}')}
+    return keys
+
+
+def matches(rule, record, group_keys=()):
+    """Python twin of ``MATCH`` for a staged ``person_identity.Evidence``.
+
+    ``MATCH`` compares the keys of the record's resolved group, so pass them as ``group_keys``
+    (``resolve_records(...)[reference]['name_keys']``). Without them only the record's own
+    spellings count, and a surname-first spelling of a longer name slips past the rule.
+    """
+    keys = own_keys(record) | set(group_keys)
     return (
         bool(keys & rule.name_keys)
         and (rule.masked_code is None or record.masked_code == rule.masked_code)
@@ -85,11 +103,56 @@ def load_rules(conn):
     ]
 
 
-def drop_staged(conn, records, evidence, source_table):
+def joint_owner_victims(rows, suppressed, rules, special):
+    """Joint-owner rows naming a removed person, as (company, table, source_id).
+
+    A natural-person joint owner goes when its name is a key of a role removed at the same
+    company, when a rule without a masked code (a name, optionally one company) names it, or
+    when the company is special-category. ``rows`` are (company, table, source_id, name,
+    entity_type); ``suppressed`` are (company, name keys) of the removed role occurrences.
+    """
+    removed = defaultdict(set)
+    for company, keys in suppressed:
+        removed[company].update(keys)
+    victims = []
+    for company, table, source_id, name, entity in rows:
+        if entity in LEGAL_ENTITY_TYPES:
+            continue
+        key = name_key(name)
+        if company in special or key in removed[company] or any(
+            rule.masked_code is None and rule.company_number in (None, company) and key in rule.name_keys
+            for rule in rules
+        ):
+            victims.append((company, table, source_id))
+    return victims
+
+
+def drop_joint_owners(conn, records, suppressed, rules, special):
+    """Delete the ``joint_owner_victims`` from ``records``; returns them."""
+    rows = conn.execute(
+        f"""SELECT company_number,table_name,source_id,data->>'name',data->>'entity_type'
+            FROM {records} WHERE table_name = ANY(%s)""",
+        (list(JOINT_OWNER_TABLES),),
+    ).fetchall()
+    victims = joint_owner_victims(rows, suppressed, rules, special)
+    if victims:
+        companies, tables, source_ids = (list(column) for column in zip(*victims, strict=True))
+        conn.execute(
+            f"""DELETE FROM {records} WHERE (company_number,table_name,source_id) IN
+                (SELECT * FROM unnest(%s::text[],%s::text[],%s::text[]))""",
+            (companies, tables, source_ids),
+        )
+    return victims
+
+
+def drop_staged(conn, records, evidence, source_table, separated=()):
     """Delete suppressed (and, if switched on, special-category) people from a staged import.
 
-    Runs before identities are resolved, so removed records cannot shape anyone's
-    group. Returns the references removed from ``evidence`` and ``source_table``.
+    Rules match on the keys each record's group would carry, the keys ``apply_live`` matches
+    on published evidence, so a re-import removes exactly what a live rule removed. The caller
+    resolves identities only afterwards, so removed records cannot shape anyone's group.
+    Joint-owner rows naming the removed people leave ``source_table`` too. Returns the
+    references removed from ``evidence`` and ``source_table``.
     """
     rules = load_rules(conn)
     special = set()
@@ -101,7 +164,14 @@ def drop_staged(conn, records, evidence, source_table):
                 (list(SPECIAL_CATEGORY_TABLES),),
             )
         }
-    dropped = [r.reference for r in records if r.company_number in special or any(matches(x, r) for x in rules)]
+    group_keys = {}
+    if rules:
+        group_keys = {reference: r['name_keys'] for reference, r in resolve_records(records, separated).items()}
+    removed = [
+        r for r in records
+        if r.company_number in special or any(matches(x, r, group_keys.get(r.reference, ())) for x in rules)
+    ]  # fmt: skip
+    dropped = [r.reference for r in removed]
     if dropped:
         conn.execute(
             f'''DELETE FROM {source_table} s USING {evidence} e WHERE e.reference = ANY(%s)
@@ -109,6 +179,8 @@ def drop_staged(conn, records, evidence, source_table):
             (dropped,),
         )
         conn.execute(f'DELETE FROM {evidence} WHERE reference = ANY(%s)', (dropped,))
+    suppressed = [(r.company_number, own_keys(r) | set(group_keys.get(r.reference, ()))) for r in removed]
+    drop_joint_owners(conn, source_table, suppressed, rules, special)
     return set(dropped)
 
 
@@ -117,21 +189,30 @@ def apply_live(conn, evidence=EVIDENCE, records='source_records'):
     if not all(IDENTIFIER.fullmatch(name) for name in (evidence, records)):
         raise ValueError('Invalid table name')
     ensure_table(conn)
-    special = ''
+    special, special_companies = '', set()
     if special_category_roles_excluded():
-        special = f'''UNION SELECT e.company_number,e.table_name,e.source_id FROM {evidence} e
+        special = f'''UNION SELECT e.company_number,e.table_name,e.source_id,e.name_keys FROM {evidence} e
             WHERE e.company_number IN (SELECT company_number FROM {records} WHERE table_name IN
                 ({','.join(repr(t) for t in SPECIAL_CATEGORY_TABLES)}))'''
+        special_companies = {
+            row[0]
+            for row in conn.execute(
+                f'SELECT DISTINCT company_number FROM {records} WHERE table_name = ANY(%s)',
+                (list(SPECIAL_CATEGORY_TABLES),),
+            )
+        }
     conn.execute(f'''CREATE TEMP TABLE suppressed_occurrences ON COMMIT DROP AS
-        SELECT e.company_number,e.table_name,e.source_id FROM {evidence} e JOIN {RULES} r ON {MATCH} {special}''')
-    companies = sorted(
-        row[0] for row in conn.execute('SELECT DISTINCT company_number FROM suppressed_occurrences')
-    )
+        SELECT e.company_number,e.table_name,e.source_id,e.name_keys FROM {evidence} e JOIN {RULES} r ON {MATCH}
+        {special}''')
+    suppressed = conn.execute('SELECT company_number,name_keys FROM suppressed_occurrences').fetchall()
+    joint = drop_joint_owners(conn, records, suppressed, load_rules(conn), special_companies)
+    companies = sorted({row[0] for row in suppressed} | {victim[0] for victim in joint})
     join = 'x.company_number=v.company_number AND x.table_name=v.table_name AND x.source_id=v.source_id'
     result = {
         'source_records': conn.execute(
             f'DELETE FROM {records} x USING suppressed_occurrences v WHERE {join}'
-        ).rowcount,
+        ).rowcount
+        + len(joint),
         'person_evidence': conn.execute(
             f'DELETE FROM {evidence} x USING suppressed_occurrences v WHERE {join}'
         ).rowcount,
@@ -218,6 +299,9 @@ def main(argv=None):
     commands.add_parser('apply', help='re-apply all rules and ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES to published data')
     args = parser.parse_args(argv)
     with psycopg.connect(psycopg_url()) as conn:
+        if args.command in ('add', 'apply'):
+            # Wait for a running import; otherwise its publish would bring back what this removes.
+            conn.execute('SELECT pg_advisory_xact_lock(%s)', (IMPORT_LOCK,))
         if args.command == 'add':
             if not (args.name or args.reference):
                 parser.error('--name or --reference is required')

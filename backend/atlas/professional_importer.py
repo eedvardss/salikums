@@ -24,6 +24,7 @@ from .crawler import USER_AGENT
 from .db import psycopg_url
 from .domain import search_text
 from .people import name_key
+from .registration_numbers import legal_entity_number
 from .suppress import apply_professionals
 
 # Resource IDs pin the active publication, excluding archived snapshots.
@@ -314,7 +315,7 @@ def _affiliation(row, family, reference, provenance):
             else 'Buvkomersanta_registracijas_numurs_mitnes_valsti'
         ),
     )
-    company = reg if country == 'LV' and reg and re.fullmatch(r'[459][0-9]{10}', reg) else None
+    company = legal_entity_number(reg) if country == 'LV' else None
     record = {
         'profile_reference': reference,
         'employer_name': row.get('Iestades_nosaukums' if inspector else 'Buvkomersanta_nosaukums'),
@@ -507,7 +508,7 @@ def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
     # Each independently complete feed is published in its own transaction.
     # A partial multi-source payload must never erase an absent namespace.
     if len(prefixes) != 1 or any(
-        p not in allowed and not re.fullmatch(r'vid:accountant:[459][0-9]{10}:', p) for p in prefixes
+        p not in allowed and not re.fullmatch(r'vid:accountant:[4-9][0-9]{10}:', p) for p in prefixes
     ):
         raise ValueError('Invalid professional namespace')
     profiles = snapshot['professional_profiles']

@@ -18,6 +18,7 @@ from .contract_history import PROCUREMENT_CONTEXT_INDEX
 from .db import create_indexes, psycopg_url, rename_staged_indexes
 from .domain import clean, public_record, search_text
 from .identity_store import stage_identity
+from .people import without_personal_codes
 from .procurement import SEARCH_INDEXES as PROCUREMENT_SEARCH_INDEXES
 
 # Only source-shaped tables. Legacy synthesized specialty tables are excluded.
@@ -70,6 +71,20 @@ REQUIRED_TABLES = (
     "cash_flow_statements",
 )
 PUBLISHED_TABLES = ("companies", "financial_reports", "source_records", "snapshots")
+# Register tables counted per source_records table name (EIS/EU counts are keyed by file name).
+REGISTER_RECORD_TABLES = (*COMPANY_KEYS, "members_joint_owners", "stockholders_joint_owners", "reorganizations")
+# A snapshot that would empty one of these previously filled tables is refused without --allow-large-drop.
+ESSENTIAL_TABLES = (
+    "officers",
+    "members",
+    "stockholders",
+    "beneficial_owners",
+    "equity_capitals",
+    "register_name_history",
+    "area_of_activity",
+    "pdb_nm_komersantu_samaksato_nodoklu_kopsumas_odata",
+    "pdb_pvnmaksataji_odata",
+)
 STAGING = "_staging"
 SCHEMA = {
     "companies": """registration_number text PRIMARY KEY, name text NOT NULL, search_name text NOT NULL,
@@ -205,7 +220,8 @@ def csv_rows(path):
 def write_procurement_contracts(cp, raw, known):
     n = 0
     for row in csv_rows(raw):
-        d = public_record(row)
+        # A natural person's code is withheld whatever the number-type field says.
+        d = without_personal_codes(public_record(row))
         winner = clean(row.get("Uzvaretaja_registracijas_numurs"))
         if winner not in known and "Personas kods" in (
             row.get("Uzvaretaja_registracijas_numura_veids") or ""
@@ -308,6 +324,20 @@ def verify_counts(conn, src, counts, allow_large_drop):
             raise ValueError(
                 f"{key} dropped by more than 10%; verify source and explicitly use --allow-large-drop"
             )
+    for table in ESSENTIAL_TABLES:
+        if previous.get(table) and not counts.get(table):
+            raise ValueError(
+                f"{table} would be published empty (previously {previous[table]:,} rows); "
+                "verify source and explicitly use --allow-large-drop"
+            )
+
+
+def recount_staged_records(conn, counts):
+    """Count register rows as published: rights requests remove rows after they were copied."""
+    staged = dict(conn.execute("SELECT table_name,count(*) FROM source_records_staging GROUP BY 1").fetchall())
+    for table in REGISTER_RECORD_TABLES:
+        if table in counts:
+            counts[table] = staged.get(table, 0)
 
 
 def import_snapshot(source_path, allow_large_drop=False):
@@ -332,15 +362,16 @@ def import_snapshot(source_path, allow_large_drop=False):
         copy_financial_reports(conn, src, counts)
         extra_sources = copy_source_records(conn, src, tables, known, path.parent.parent, counts)
         sources = register_sources(path, tables, observed) + extra_sources
-        conn.execute(
-            "INSERT INTO snapshots_staging VALUES (1,now(),%s,%s,%s,%s)",
-            (observed, str(path), Jsonb(counts), Jsonb(sources)),
-        )
         print("Building indexes…", flush=True)
         create_indexes(conn, INDEXES, STAGING)
         verify_counts(conn, src, counts, allow_large_drop)
         print("Resolving private person evidence…", flush=True)
         stage_identity(conn, src, "source_records_staging")
+        recount_staged_records(conn, counts)
+        conn.execute(
+            "INSERT INTO snapshots_staging VALUES (1,now(),%s,%s,%s,%s)",
+            (observed, str(path), Jsonb(counts), Jsonb(sources)),
+        )
         for name in PUBLISHED_TABLES:
             conn.execute(f"DROP TABLE IF EXISTS {name}")
             conn.execute(f"ALTER TABLE {name}{STAGING} RENAME TO {name}")

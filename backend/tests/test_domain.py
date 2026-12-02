@@ -1,3 +1,5 @@
+import itertools
+
 from atlas.domain import (
     financial_view,
     latest_reports,
@@ -73,3 +75,19 @@ def test_profit_measures_are_separate_scaled_and_missing_is_not_zero():
     assert financial_view(row)['extraordinary_dividends'] == 0
     row['metadata']['rounded_to_nearest']='UNKNOWN'
     assert financial_view(row)['extraordinary_dividends'] is None
+
+
+def test_report_order_is_total_and_independent_of_database_row_order():
+    # 40003900035, 2023: a full year and a 2023-11-10..2023-12-31 period share year and end date.
+    full, short = report('1935155', year=2023), report('1782802', year=2023)
+    eur, lvl = report('30', year=2013), report('31', year=2013)
+    full['metadata'].update(year_started_on='2023-01-01', year_ended_on='2023-12-31')
+    short['metadata'].update(year_started_on='2023-11-10', year_ended_on='2023-12-31')
+    for r in (eur, lvl):
+        r['metadata'].update(year_started_on='2013-01-01', year_ended_on='2013-12-31')
+    lvl['metadata']['currency'] = 'LVL'
+    rows = [full, short, eur, lvl]
+    expected = [r['metadata']['id'] for r in latest_reports(rows)]
+    assert expected[:2] == ['1782802', '1935155']
+    for permutation in itertools.permutations(rows):
+        assert [r['metadata']['id'] for r in latest_reports(list(permutation))] == expected

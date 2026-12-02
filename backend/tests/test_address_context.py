@@ -154,3 +154,19 @@ def test_invalid_pagination_or_company_id_stops_before_database(monkeypatch, reg
     with pytest.raises(addresses.HTTPException) as error:
         addresses.get_company_address(reg, limit, offset)
     assert error.value.status_code == 422
+
+
+def test_nine_digit_company_numbers_reach_the_address_lookup_and_other_digits_do_not(monkeypatch):
+    """000900046 is an active newspaper with a registered address (invariant audit REG-8, REG-12)."""
+    reached = []
+
+    def engine():
+        reached.append(True)
+        raise LookupError("stop after validation")
+
+    monkeypatch.setattr(addresses, "engine", engine)
+    with pytest.raises(LookupError):
+        addresses.get_company_address("000900046", 10, 0)
+    with pytest.raises(addresses.HTTPException) as error:
+        addresses.get_company_address("\u0664" * 11, 10, 0)
+    assert error.value.status_code == 422 and reached == [True]

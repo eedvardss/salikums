@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from warcio.archiveiterator import ArchiveIterator
 from warcio.exceptions import ArchiveLoadFailed
@@ -26,6 +26,21 @@ DATA = 'https://data.commoncrawl.org/'
 MAX_RECORD = 8_000_000
 _ARCHIVE_RESUME = 0.0
 _ARCHIVE_LOCK = threading.Lock()
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    """A redirect would leave the fixed archive host; it fails as an HTTP error instead."""
+
+    def redirect_request(self, *args, **kwargs):
+        return None
+
+
+_ARCHIVE = build_opener(_NoRedirect)
+
+
+def urlopen(request, timeout):
+    """Open an archive request without following redirects."""
+    return _ARCHIVE.open(request, timeout=timeout)
 
 
 def download(path, destination, offset=None, length=None):

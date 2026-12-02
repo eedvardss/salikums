@@ -58,11 +58,18 @@ EU_FUND_FILES = {
     "maksajumi": "es_fondu_projektu_veiktie_maksajumi.csv",
 }
 
-IDENTIFIER = re.compile(r"(^id$|_id$|regcode|registracijas|reg_?nr|regno|numurs|^atvk$|(number|identifier|code)$)", re.IGNORECASE)
+# Address-register, postal and municipality codes (addressid, index, region, city), Latvian "kods"
+# columns and URIs are identifiers too, even while every published value happens to be a plain number.
+IDENTIFIER = re.compile(
+    r"(^id$|_id$|regcode|registracijas|reg_?nr|regno|numurs|^atvk$|(number|identifier|code|kods)$"
+    r"|^(addressid|index|region|city|uri)$)",
+    re.IGNORECASE,
+)
 DECIMAL = re.compile(r"-?(0|[1-9]\d*)(\.\d+)?")
 # Quarterly VID totals: stored as published text, older quarters kept between builds.
 QUARTERLY_TAX = "pdb_samaksato_nodoklu_kopsummas_cet"
 QUARTER = "Taksacijas_gads_ceturksnis"
+QUARTER_LABEL = re.compile(r"[0-9]{4}\. gada [1-4]\. ceturksnis")
 UNIT = {"ONES": 1, "THOUSANDS": 1000}
 
 
@@ -119,6 +126,8 @@ def plan_downloads():
     years = sorted(name for name in offered if EIS_FILE.fullmatch(name))
     if not years:
         raise ValueError("No EIS procurement result files in the catalogue")
+    if twice := [name for name in years if len(offered[name]) != 1]:
+        raise ValueError(f"{', '.join(twice)} published more than once in the EIS catalogue, expected once")
     plan.update({name: source(*offered[name][0]) for name in years})
     for period, (_, dataset) in PROGRAMS.items():
         package = ckan("package_show", id=dataset)
@@ -219,6 +228,11 @@ def keep_quarter_history(db, previous):
         columns = [row[1] for row in db.execute(f"PRAGMA main.table_info({table})")]
         if columns != [row[1] for row in db.execute(f"PRAGMA previous.table_info({table})")]:
             raise ValueError(f"{QUARTERLY_TAX} columns changed; refusing to merge the previous quarters")
+        # A blank or reworded quarter label would drop (NOT IN with a NULL) or double-count quarters.
+        for schema in ("main", "previous"):
+            labels = [row[0] for row in db.execute(f"SELECT DISTINCT {quote(QUARTER)} FROM {schema}.{table}")]
+            if bad := [label for label in labels if label is None or not QUARTER_LABEL.fullmatch(label)]:
+                raise ValueError(f"{QUARTERLY_TAX} ({schema}) has unrecognised quarters {bad[:3]}; refusing to merge")
         listed = ",".join(quote(c) for c in columns)
         db.execute(f"ALTER TABLE {table} RENAME TO latest_quarter")
         db.execute(f"CREATE TABLE {table} ({', '.join(f'{quote(c)} TEXT' for c in columns)})")
@@ -243,7 +257,10 @@ def fix_unit_flags(db, tolerance=5, jump=200):
     years. The flag is switched when the published unit puts it at least ``jump`` times
     away from every neighbour and the other unit brings it within ``tolerance`` times of
     each. A report at either end of its series needs a second witness: a report of another
-    type for the same year that the other unit also matches. Returns
+    type for the same year that the other unit also matches. A neighbour or witness is
+    evidence only while it is not itself a candidate for switching: every report is judged
+    against the published flags, so two adjacent suspects would otherwise flip each other
+    (and a correct report between two wrong ones would be switched). Returns
     [(report id, old flag, new flag)].
     """
     rows = db.execute(
@@ -269,21 +286,30 @@ def fix_unit_flags(db, tolerance=5, jump=200):
     def far(value, others):
         return all(max(value / o, o / value) >= jump for o in others)
 
-    changes = []
+    candidates = {}  # report: (old flag, new flag, neighbour reports, witness reports or None)
     for (company, kind), entries in series.items():
         for year, report, flag, euros, raw in entries:
             other = "ONES" if flag == "THOUSANDS" else "THOUSANDS"
             alternative = raw * UNIT[other]
-            before = [e[3] for e in entries if e[0] < year][-1:]
-            after = [e[3] for e in entries if e[0] > year][:1]
-            neighbours = before + after
-            if not neighbours or not far(euros, neighbours) or not matches(alternative, neighbours):
+            neighbours = [e for e in entries if e[0] < year][-1:] + [e for e in entries if e[0] > year][:1]
+            values = [e[3] for e in neighbours]
+            if not neighbours or not far(euros, values) or not matches(alternative, values):
                 continue
+            witnesses = None
             if len(neighbours) == 1:
-                witnesses = [e[3] for k, e in by_year[(company, year)] if k != kind]
-                if not any(far(euros, [w]) and matches(alternative, [w]) for w in witnesses):
+                witnesses = [
+                    e[1] for k, e in by_year[(company, year)]
+                    if k != kind and far(euros, [e[3]]) and matches(alternative, [e[3]])
+                ]  # fmt: skip
+                if not witnesses:
                     continue
-            changes.append((report, flag, other))
+            candidates[report] = (flag, other, [e[1] for e in neighbours], witnesses)
+    changes = [
+        (report, flag, other)
+        for report, (flag, other, neighbours, witnesses) in candidates.items()
+        if not any(n in candidates for n in neighbours)
+        and (witnesses is None or any(w not in candidates for w in witnesses))
+    ]
     db.executemany(
         "UPDATE financial_statements SET rounded_to_nearest = ? WHERE id = ?", [(new, r) for r, _, new in changes]
     )

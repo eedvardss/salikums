@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import open_data
+from .registration_numbers import LEGAL_ENTITY_IN_TEXT as _REG
 
 KINDS = ('name', 'quoted', 'former', 'web', 'trademark')  # strongest first
 CONFIDENCE = {'name': 0.97, 'quoted': 0.93, 'former': 0.9, 'web': 0.9, 'trademark': 0.8}
@@ -52,7 +53,6 @@ _PHRASE_RE = re.compile(r'(?<![a-z0-9])(' + '|'.join(re.escape(p) for p in _LEGA
 _AGENCY_NAME = re.compile(r'recruit|staffing|\bstaff|talent|workforce|employment|\bhr\b|personal|\bjobs\b')
 _PAREN = re.compile(r'\([^)]*\)')
 _NON_WORD = re.compile(r'[^a-z0-9]+')
-_REG = re.compile(r'(?<!\d)([459]\d{10})(?!\d)')
 
 
 def fold(value):
