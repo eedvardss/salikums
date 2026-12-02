@@ -5,7 +5,10 @@ import {
   companyPeople,
   CARD_WIDTH,
   CARD_HEIGHT,
+  EXPANDED_CARD_MAX_HEIGHT,
   expandedCardHeight,
+  layoutDirection,
+  layoutFitsWidth,
 } from "../lib/network-layout.ts";
 const company = (id) => ({
   id,
@@ -192,4 +195,52 @@ test("long links route around intermediate cards, including expanded details", a
         );
       }
   }
+});
+
+test("a two-card layout records its direction and needs redoing across the narrow width", async () => {
+  const pair = graph(
+    [company("owner"), company("root")],
+    [edge("owner", "root")],
+  );
+  const narrow = await ownershipLayout(pair, "root", 354);
+  const wide = await ownershipLayout(pair, "root", 1200);
+  assert.equal(narrow.direction, "DOWN");
+  assert.equal(wide.direction, "RIGHT");
+  assert.equal(layoutFitsWidth(narrow, 500), true);
+  assert.equal(layoutFitsWidth(narrow, 900), false);
+  assert.equal(layoutFitsWidth(wide, 900), true);
+  assert.equal(layoutFitsWidth(wide, 500), false);
+});
+
+test("only two-card graphs depend on the canvas width", () => {
+  assert.equal(layoutDirection(300, 2), "DOWN");
+  assert.equal(layoutDirection(600, 2), "RIGHT");
+  assert.equal(layoutDirection(300, 3), "RIGHT");
+  assert.equal(layoutDirection(Infinity, 2), "RIGHT");
+});
+
+test("an edge to a node the response lacks is left out of the layout", async () => {
+  const layout = await ownershipLayout(
+    graph(
+      [company("root"), company("owner"), person("p")],
+      [edge("owner", "root"), edge("p", "ghost", "MEMBER_OF_BOARD")],
+    ),
+    "root",
+    1200,
+    null,
+    true,
+  );
+  assert.deepEqual(
+    layout.paths.map((path) => path.key),
+    ["owner|root"],
+  );
+});
+
+test("expanded cards are capped at the shared maximum height", () => {
+  const people = Array.from({ length: 30 }, (_, i) => person(`p${i}`));
+  const data = graph(
+    [company("root"), ...people],
+    people.map((p) => edge(p.id, "root", "MEMBER_OF_BOARD")),
+  );
+  assert.equal(expandedCardHeight(data, "root"), EXPANDED_CARD_MAX_HEIGHT);
 });

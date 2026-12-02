@@ -5,6 +5,32 @@ type Node = Network["nodes"][number];
 type Edge = Network["edges"][number];
 export const CARD_WIDTH = 224;
 export const CARD_HEIGHT = 88;
+/** Tallest an expanded card can be. */
+export const EXPANDED_CARD_MAX_HEIGHT = 340;
+/** Canvas width below which a two-card graph is laid out top to bottom. */
+const NARROW_CANVAS_WIDTH = 600;
+
+type LayoutDirection = "DOWN" | "RIGHT";
+
+/** ELK direction for `cards` cards in a canvas `availableWidth` wide. */
+export function layoutDirection(
+  availableWidth: number,
+  cards: number,
+): LayoutDirection {
+  return availableWidth < NARROW_CANVAS_WIDTH && cards === 2 ? "DOWN" : "RIGHT";
+}
+
+/** Whether a layout still suits a canvas `availableWidth` wide; when the canvas
+ * crosses the narrow width the graph has to be laid out again. */
+export function layoutFitsWidth(
+  layout: { direction: LayoutDirection; companies: unknown[] },
+  availableWidth: number,
+) {
+  return (
+    layout.direction ===
+    layoutDirection(availableWidth, layout.companies.length)
+  );
+}
 
 export function companyLabel(node: Node) {
   return node.label.match(/[“"]([^”"]+)[”"]/)?.[1] || node.label;
@@ -27,7 +53,10 @@ export function expandedCardHeight(network: Network, id: string) {
         .filter((e) => e.source === id || e.target === id)
         .map((e) => (e.source === id ? e.target : e.source)),
     );
-    return Math.min(340, CARD_HEIGHT + 58 + companies.size * 52);
+    return Math.min(
+      EXPANDED_CARD_MAX_HEIGHT,
+      CARD_HEIGHT + 58 + companies.size * 52,
+    );
   }
   const people = companyPeople(network, id).length;
   const nodes = new Map(network.nodes.map((n) => [n.id, n]));
@@ -35,7 +64,7 @@ export function expandedCardHeight(network: Network, id: string) {
     (e) => (e.source === id || e.target === id) && isOwnership(e, nodes),
   ).length;
   return Math.min(
-    340,
+    EXPANDED_CARD_MAX_HEIGHT,
     CARD_HEIGHT +
       (nodes.get(id)?.registration_number ? 42 : 10) +
       relations * 52 +
@@ -60,11 +89,14 @@ export async function ownershipLayout(
   const companies = network.nodes
     .filter((n) => showPeople || n.type === "company")
     .sort((a, b) => a.id.localeCompare(b.id));
+  const direction = layoutDirection(availableWidth, companies.length);
   const pairs = new Map<string, Edge[]>();
   const adjacent = new Map(companies.map((n) => [n.id, new Set<string>()]));
   for (const edge of [...network.edges].sort((a, b) =>
     a.id.localeCompare(b.id),
   )) {
+    // An edge to a node the response does not include cannot be drawn.
+    if (!adjacent.has(edge.source) || !adjacent.has(edge.target)) continue;
     if (
       !isOwnership(edge, nodes) &&
       !(
@@ -153,7 +185,15 @@ export async function ownershipLayout(
         d: points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" "),
       };
     });
-    return { coords, paths, sections: [], width: left, height, companies };
+    return {
+      coords,
+      paths,
+      sections: [],
+      width: left,
+      height,
+      companies,
+      direction,
+    };
   }
   const remaining = new Set(companies.map((n) => n.id));
   const components: string[][] = [];
@@ -190,8 +230,7 @@ export async function ownershipLayout(
       id: "ownership",
       layoutOptions: {
         "elk.algorithm": "layered",
-        "elk.direction":
-          availableWidth < 600 && companies.length === 2 ? "DOWN" : "RIGHT",
+        "elk.direction": direction,
         "elk.edgeRouting": "ORTHOGONAL",
         "elk.padding": "[top=28,left=28,bottom=28,right=28]",
         "elk.spacing.nodeNode": "32",
@@ -243,6 +282,7 @@ export async function ownershipLayout(
     width,
     height: Math.max(180, top),
     companies,
+    direction,
   };
 }
 

@@ -518,26 +518,19 @@ export async function exitMapFullscreen(
       ?.click();
 }
 
-/** Map controls, with fullscreen covering the whole page rather than the canvas. */
-export function installMapControls(
-  map: maplibregl.Map,
-  root: HTMLElement,
-  setHeaderHeight: (height: number | undefined) => void,
-) {
+/**
+ * Map controls, with fullscreen covering the whole page rather than the canvas.
+ * The page's header offset follows fullscreen in `useMapHeaderOffset`.
+ */
+export function installMapControls(map: maplibregl.Map, root: HTMLElement) {
   map.addControl(
     new maplibregl.NavigationControl({ showCompass: true }),
     "bottom-right",
   );
-  const fullscreen = new maplibregl.FullscreenControl({ container: root });
-  fullscreen.on("fullscreenstart", () => setHeaderHeight(0));
-  fullscreen.on("fullscreenend", () =>
-    setHeaderHeight(
-      document
-        .querySelector<HTMLElement>(".site-header")
-        ?.getBoundingClientRect().height,
-    ),
+  map.addControl(
+    new maplibregl.FullscreenControl({ container: root }),
+    "bottom-right",
   );
-  map.addControl(fullscreen, "bottom-right");
   const exitOnEscape = (event: KeyboardEvent) => {
     const fallback =
       root.classList.contains("maplibregl-pseudo-fullscreen") &&
