@@ -12,6 +12,8 @@ export type SearchItem = {
   label?: string;
   description?: string;
   href?: string;
+  /** A company found only by name similarity (a typo in the query). */
+  similar?: boolean;
 };
 
 const MIN_QUERY = 3;
@@ -181,7 +183,13 @@ export function MapSearchResults({
             onClick={() => onChoose(item)}
           >
             <span>{item.label || item.title}</span>
-            {item.description && <small>{item.description}</small>}
+            {(item.description || item.similar) && (
+              <small>
+                {[item.similar && "Līdzīgs nosaukums", item.description]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </small>
+            )}
           </button>
         ))
       )}

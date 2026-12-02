@@ -112,7 +112,13 @@ function Hit({
         <span className="fl-meta" title={hit.description}>
           {hit.description}
         </span>
-        {status && <span className="fl-status">{status}</span>}
+        {(status || hit.similar) && (
+          <span className="fl-status">
+            {[hit.similar && "Līdzīgs nosaukums", status]
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        )}
       </Link>
     </li>
   );

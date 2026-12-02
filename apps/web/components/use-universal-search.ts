@@ -24,6 +24,8 @@ export type SearchHit = {
   description: string;
   href: string;
   status?: string;
+  /** Found only by name similarity: nothing contained the query (a typo). */
+  similar?: boolean;
 };
 type SearchResults = {
   items: SearchHit[];

@@ -221,8 +221,13 @@ def search(q, kind="all", offset=0):
     for current in kinds:
         try:
             found = loaders[current](q, limit, offset)
+            # Companies found only by name similarity (a typo) say so on every hit.
+            similar = found.get("match") == "similar"
             groups.append(
-                [{**result(current, row), "kind": current} for row in found["items"]]
+                [
+                    {**result(current, row), "kind": current, **({"similar": True} if similar else {})}
+                    for row in found["items"]
+                ]
             )
             counts[current] = found["total"]
         except (PublicationUnavailable, SQLAlchemyError, HTTPException) as exc:

@@ -12,7 +12,7 @@ def test_query_validation():
     assert client.get('/api/v1/companies?q='+('a'*201)).status_code==422
 
 def test_empty_search_does_not_require_database():
-    assert client.get('/api/v1/companies?q=').json()=={"items":[],"total":0,"limit":20,"offset":0}
+    assert client.get('/api/v1/companies?q=').json()=={"items":[],"total":0,"limit":20,"offset":0,"match":"exact"}
 
 def test_industry_and_address_routes_validate_before_data_access():
     assert client.get('/api/v1/companies/40003900010/competitors?year=2025&scope=anything').status_code == 422

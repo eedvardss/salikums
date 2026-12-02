@@ -51,6 +51,7 @@ export default function SiteSearch() {
   }, [open]);
   const {
     items,
+    similar,
     loading: busy,
     failed,
   } = useCompanySuggestions(query, 12, open);
@@ -201,6 +202,7 @@ export default function SiteSearch() {
                     <span>
                       {company.registration_number} ·{" "}
                       {statusLabel(company.status)}
+                      {similar && " · līdzīgs nosaukums"}
                     </span>
                   </button>
                 ))}

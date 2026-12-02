@@ -52,5 +52,41 @@ def test_formatted_and_vat_numbers_search_the_exact_registration_number(monkeypa
         seen.clear()
         services.search_companies(query)
         assert seen[0]["exact"] == "40003900008"
-    services.search_companies("٤" * 11)  # non-ASCII digits never become a registration-number prefix
-    assert seen[-1]["reg_prefix"] == "__never_registration__"
+    # Non-ASCII digits never become a registration-number prefix (and are never fuzzed as a name).
+    assert "reg_prefix" not in services._exact_condition("٤" * 11)
+    assert not services._may_be_a_typo("٤" * 11)
+
+
+@pytest.mark.skipif(not os.environ.get("ATLAS_INTEGRATION"), reason="Requires local PostgreSQL")
+def test_a_typo_falls_back_to_the_most_similar_names_and_says_so(monkeypatch):
+    with engine().begin() as conn:
+        # Repeated statements would be server-prepared against the temp table and break the next
+        # test that reuses this pooled connection on the real one.
+        monkeypatch.setattr(conn.connection.dbapi_connection, "prepare_threshold", None)
+        conn.execute(text("""CREATE TEMP TABLE companies (
+            registration_number text, name text, status text, address text,
+            registered_on date, search_name text, data jsonb
+        ) ON COMMIT DROP"""))
+        conn.execute(text("""INSERT INTO companies
+            (registration_number, name, status, search_name, data) VALUES
+            ('10000000011', 'Akciju sabiedrība "Paraugenergo"', 'active', 'akciju sabiedriba "paraugenergo"', '{}'),
+            ('10000000012', 'Paraugenergo sporta klubs', 'inactive', 'paraugenergo sporta klubs', '{}'),
+            ('10000000013', 'Zvejnieku kooperatīvs', 'active', 'zvejnieku kooperativs', '{}')
+        """))
+        monkeypatch.setattr(services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(conn)))
+        exact = services.search_companies("paraugenergo")
+        assert exact["match"] == "exact" and exact["total"] == 2
+        typo = services.search_companies("paraugenergp")
+        assert typo["match"] == "similar"
+        assert [row["registration_number"] for row in typo["items"]] == ["10000000011", "10000000012"]
+        assert services.search_companies("zzzzqqqq") == {**services.search_companies("zzzzqqqq"), "total": 0, "items": []}
+        # Numbers and very short queries are never fuzzed.
+        assert services.search_companies("10000000019")["match"] == "exact"
+        assert services.search_companies("lat")["match"] == "exact"
+
+
+def test_only_a_digits_query_adds_the_number_prefix_branch():
+    assert "reg_prefix" in services._exact_condition("4000390")
+    assert "reg_prefix" not in services._exact_condition("paraugenergo")
+    assert not services._may_be_a_typo("LV40003900008") and not services._may_be_a_typo("400 030")
+    assert services._may_be_a_typo("paraugbnk") and not services._may_be_a_typo("abc")

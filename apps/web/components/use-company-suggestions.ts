@@ -8,12 +8,15 @@ export function useCompanySuggestions(
   enabled = true,
 ) {
   const [items, setItems] = useState<Company[]>([]);
+  // True when nothing contained the query and these are the most similar names (a typo).
+  const [similar, setSimilar] = useState(false);
   const [loading, setLoading] = useState(false);
   const [failed, setFailed] = useState(false);
   const [finished, setFinished] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     setItems([]);
+    setSimilar(false);
     setFailed(false);
     setFinished(false);
     const q = query.trim();
@@ -30,9 +33,11 @@ export function useCompanySuggestions(
           { signal: controller.signal },
         );
         if (!response.ok) throw new Error();
-        const data: { items: Company[] } = await response.json();
+        const data: { items: Company[]; match?: "exact" | "similar" } =
+          await response.json();
         if (!controller.signal.aborted) {
           setItems(data.items);
+          setSimilar(data.match === "similar");
           setFinished(true);
         }
       } catch {
@@ -48,6 +53,7 @@ export function useCompanySuggestions(
   }, [query, limit, enabled, attempt]);
   return {
     items,
+    similar,
     loading,
     failed,
     /** A lookup completed (possibly with no matches). */

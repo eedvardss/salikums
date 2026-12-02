@@ -157,6 +157,9 @@ export default function UniversalSearch() {
                         </strong>
                         <span>{item.description}</span>
                       </div>
+                      {item.similar && (
+                        <span className={styles.type}>Līdzīgs nosaukums</span>
+                      )}
                       {item.status === "inactive" && (
                         <span className={styles.type}>Neaktīvs uzņēmums</span>
                       )}

@@ -34,6 +34,8 @@ class SearchResult(BaseModel):
     total: int
     limit: int
     offset: int
+    # "similar": nothing contained the query, so these are the most similar names (typo tolerance).
+    match: Literal["exact", "similar"] = "exact"
 
 
 class PersonSearchCompany(BaseModel):
