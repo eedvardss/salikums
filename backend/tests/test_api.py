@@ -55,7 +55,11 @@ def test_real_search_detail_graph_and_export():
     assert 'birth_date' not in body and 'latvian_identity_number' not in body
     graph=client.get('/api/v1/companies/40103900008/relationships').json()
     assert graph['edges'] and graph['nodes']
-    assert client.get('/api/v1/companies/40103900008/financials.csv').status_code==200
+    export=client.get('/api/v1/companies/40103900008/financials.csv')
+    assert export.status_code==200 and 'filename="40103900008-financials.csv"' in export.headers['content-disposition']
+    assert export.text.count('\n')==1+len(data['financials'])  # the CSV loader returns the profile's reports
+    assert client.get('/api/v1/companies/00000000000/financials.csv').status_code==404
+    assert client.get('/api/v1/companies/40103900008',headers={'Accept-Encoding':'gzip'}).headers['content-encoding']=='gzip'
     assert client.get('/api/v1/companies/00000000000').status_code==404
     wildcard=client.get('/api/v1/companies?q=%25').json()
     assert all('%' in item['name'] for item in wildcard['items'])

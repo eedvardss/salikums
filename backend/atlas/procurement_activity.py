@@ -144,9 +144,7 @@ def _due_sql(window):
     return f"{days} >= {low}" + (f" AND {days} <= {high}" if high is not None else "")
 
 
-def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value="", now=None):
-    require_publication()
-    q = (q or "").strip()[:200]
+def _check_tender_filters(cpv, buyer, due, day, value):
     if cpv and not re.fullmatch(r"[0-9]{2,8}", cpv):
         raise ValueError("CPV filter must be 2–8 leading digits of a CPV code")
     if buyer and not re.fullmatch(r"[0-9]{11}", buyer):
@@ -162,11 +160,13 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
             raise ValueError("Deadline day must be a calendar date") from exc
     if value and value not in VALUE_FILTERS:
         raise ValueError("Value filter must be one of: " + ", ".join(VALUE_FILTERS))
-    limit, offset = max(1, min(int(limit), MAX_LIMIT)), max(0, min(int(offset), MAX_OFFSET))
-    now = now or datetime.now(RIGA)
-    today = now.astimezone(RIGA).date()
-    params = {"now": now, "today": today, "limit": limit, "offset": offset}
-    # Each filter is kept apart so a facet can be counted without its own filter.
+
+
+def _tender_filters(q, cpv, buyer, due, day, value):
+    """SQL conditions by facet, plus their parameters.
+
+    Each facet is kept apart so it can be counted without its own filter."""
+    params = {}
     filters = {"base": ["t.deadline_at > :now"]}
     if buyer:
         filters["base"].append("t.buyer_number = :buyer")
@@ -187,11 +187,65 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
         filters["due"] = [_due_sql(due)]
     if value:
         filters["value"] = [VALUE_FILTERS[value]]
+    return filters, params
 
-    def where(*without):
-        parts = [c for key, conds in filters.items() if key not in without for c in conds]
-        return " WHERE " + " AND ".join(parts)
 
+def _where(filters, *without):
+    return " WHERE " + " AND ".join(c for key, conds in filters.items() if key not in without for c in conds)
+
+
+def _due_counts(days, today):
+    """Open tenders per deadline window, from the per-day calendar."""
+    counts = {}
+    for window, (low, high) in DUE_WINDOWS.items():
+        counts[window] = sum(
+            d["total"] for d in days
+            if (left := (date.fromisoformat(d["date"]) - today).days) >= low and (high is None or left <= high)
+        )  # fmt: skip
+    return counts
+
+
+def _tender_facets(conn, filters, params, today):
+    """Counts for each filter control, each computed without that control's own filter."""
+    # Divisions among the open tenders matching every filter except the CPV one.
+    options = conn.execute(
+        text(f"""SELECT d.division, count(*) AS total, l.label
+            FROM (SELECT left(t.cpv_code, 2) AS division FROM procurement_tenders t
+                  {_where(filters, "cpv")} AND t.cpv_code IS NOT NULL) d
+            LEFT JOIN procurement_cpv_labels l ON l.code LIKE d.division || '000000-_'
+            GROUP BY d.division, l.label ORDER BY d.division"""),
+        params,
+    ).mappings()
+    calendar = conn.execute(
+        text(f"""SELECT (t.deadline_at AT TIME ZONE 'Europe/Riga')::date AS day, count(*) AS total
+            FROM procurement_tenders t{_where(filters, "due")} GROUP BY 1 ORDER BY 1"""),
+        params,
+    ).mappings()
+    days = [{"date": r["day"].isoformat(), "total": r["total"]} for r in calendar]
+    value_counts = conn.execute(
+        text(f"""SELECT count(*) FILTER (WHERE {VALUE_FILTERS["published"]}) AS published,
+                count(*) FILTER (WHERE {VALUE_FILTERS["1m"]}) AS "1m"
+            FROM procurement_tenders t{_where(filters, "value")}"""),
+        params,
+    ).mappings().one()  # fmt: skip
+    return {
+        "cpv_options": [{"value": r["division"], "label": r["label"], "total": r["total"]} for r in options],
+        "days": days,
+        "due_counts": _due_counts(days, today),
+        "value_counts": dict(value_counts),
+    }
+
+
+def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value="", now=None):
+    require_publication()
+    q = (q or "").strip()[:200]
+    _check_tender_filters(cpv, buyer, due, day, value)
+    limit, offset = max(1, min(int(limit), MAX_LIMIT)), max(0, min(int(offset), MAX_OFFSET))
+    now = now or datetime.now(RIGA)
+    today = now.astimezone(RIGA).date()
+    filters, params = _tender_filters(q, cpv, buyer, due, day, value)
+    params |= {"now": now, "today": today, "limit": limit, "offset": offset}
+    where = _where(filters)
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='8s'"))
@@ -202,51 +256,21 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
             text(f"""SELECT count(*) AS total,
                     count(*) FILTER (WHERE t.value_kind IN ('estimated', 'lots_sum')) AS priced,
                     coalesce(sum(t.value) FILTER (WHERE t.value_kind IN ('estimated', 'lots_sum')), 0) AS amount
-                FROM procurement_tenders t{where()}"""),
+                FROM procurement_tenders t{where}"""),
             params,
-        ).mappings().one()
-        total = summary["total"]
+        ).mappings().one()  # fmt: skip
         rows = conn.execute(
-            text(f"{_TENDER_SELECT}{where()} ORDER BY t.deadline_at, t.id LIMIT :limit OFFSET :offset"), params
+            text(f"{_TENDER_SELECT}{where} ORDER BY t.deadline_at, t.id LIMIT :limit OFFSET :offset"), params
         ).mappings()
         items = [present_tender(row, today) for row in rows]
-        # Divisions among the open tenders matching every filter except the CPV one.
-        options = conn.execute(
-            text(f"""SELECT d.division, count(*) AS total, l.label
-                FROM (SELECT left(t.cpv_code, 2) AS division FROM procurement_tenders t
-                      {where("cpv")} AND t.cpv_code IS NOT NULL) d
-                LEFT JOIN procurement_cpv_labels l ON l.code LIKE d.division || '000000-_'
-                GROUP BY d.division, l.label ORDER BY d.division"""),
-            params,
-        ).mappings()
-        cpv_options = [{"value": r["division"], "label": r["label"], "total": r["total"]} for r in options]
-        calendar = conn.execute(
-            text(f"""SELECT (t.deadline_at AT TIME ZONE 'Europe/Riga')::date AS day, count(*) AS total
-                FROM procurement_tenders t{where("due")} GROUP BY 1 ORDER BY 1"""),
-            params,
-        ).mappings()
-        days = [{"date": r["day"].isoformat(), "total": r["total"]} for r in calendar]
-        due_counts = {}
-        for window, (low, high) in DUE_WINDOWS.items():
-            due_counts[window] = sum(
-                d["total"] for d in days
-                if (left := (datetime.fromisoformat(d["date"]).date() - today).days) >= low
-                and (high is None or left <= high)
-            )  # fmt: skip
-        value_counts = dict(
-            conn.execute(
-                text(f"""SELECT count(*) FILTER (WHERE {VALUE_FILTERS["published"]}) AS published,
-                        count(*) FILTER (WHERE {VALUE_FILTERS["1m"]}) AS "1m"
-                    FROM procurement_tenders t{where("value")}"""),
-                params,
-            ).mappings().one()
-        )
+        facets = _tender_facets(conn, filters, params, today)
         buyer_name = None
         if buyer:
             buyer_name = conn.execute(
                 text(f"SELECT {public_name_sql()} FROM companies WHERE registration_number=:buyer"), params
             ).scalar_one_or_none()
         sources = source_list(conn)
+    total = summary["total"]
     return {
         "available": True,
         "items": items,
@@ -259,10 +283,7 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
         "as_of": now.astimezone(RIGA).isoformat(),
         "today": today.isoformat(),
         "buyer": _company(buyer, buyer_name) if buyer else None,
-        "cpv_options": cpv_options,
-        "days": days,
-        "due_counts": due_counts,
-        "value_counts": value_counts,
+        **facets,
         "sources": sources,
         "coverage_note": TENDER_NOTE,
     }
@@ -287,17 +308,25 @@ _WON = f"""SELECT DISTINCT {source_field("Iepirkuma_ID", "r")} AS procurement_id
     FROM source_records r
     WHERE r.company_number = :reg AND r.table_name = 'eis_contracts' AND r.data->>'role' = 'Piegādātājs'
       AND {source_field("Uzvaretaja_registracijas_numurs", "r")} = :reg"""
+# The won lots, fetched once and passed back as arrays: the planner cannot estimate the jsonb
+# filters above, and joined inline they were re-scanned per bid (0.8 s for the largest bidders).
+_WON_LOTS = "SELECT * FROM unnest(CAST(:won_ids AS text[]), CAST(:won_lots AS text[])) AS w(procurement_id, lot)"
 
 
 def _buyer(number, published, names):
     return {"registration_number": number, "name": names.get(number) or published, "linked": number in names}
 
 
+def _won_lots(conn, reg):
+    won = conn.execute(text(_WON), {"reg": reg}).all()
+    return {"won_ids": [w.procurement_id for w in won], "won_lots": [w.lot for w in won]}
+
+
 def _bidding(conn, reg):
-    params = {"reg": reg}
+    params = {"reg": reg, **_won_lots(conn, reg)}
     summary = conn.execute(
         text(f"""WITH mine AS (SELECT * FROM procurement_bids WHERE bidder_number = :reg),
-            won AS ({_WON})
+            won AS ({_WON_LOTS})
             SELECT count(DISTINCT m.procurement_id) AS procurements, count(*) AS lots,
                 count(DISTINCT m.procurement_id) FILTER (WHERE w.procurement_id IS NOT NULL) AS won_procurements,
                 count(*) FILTER (WHERE w.procurement_id IS NOT NULL) AS won_lots,
@@ -322,7 +351,7 @@ def _bidding(conn, reg):
     ).mappings()  # fmt: skip
     buyers = conn.execute(
         text(f"""WITH mine AS (SELECT * FROM procurement_bids WHERE bidder_number = :reg),
-            won AS ({_WON}),
+            won AS ({_WON_LOTS}),
             buyers AS (
                 SELECT m.buyer_number, max(m.buyer_name) AS buyer_name,
                     count(DISTINCT m.procurement_id) AS procurements,
@@ -337,7 +366,7 @@ def _bidding(conn, reg):
     ).mappings()  # fmt: skip
     recent = conn.execute(
         text(f"""WITH mine AS (SELECT * FROM procurement_bids WHERE bidder_number = :reg),
-            won AS ({_WON})
+            won AS ({_WON_LOTS})
             SELECT m.procurement_id, max(m.title) AS title, max(m.reference) AS reference,
                 max(m.buyer_number) AS buyer_number, max(m.buyer_name) AS buyer_name,
                 max(m.opened_on) AS opened_on, max(m.year) AS year,

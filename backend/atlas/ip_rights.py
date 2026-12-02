@@ -383,9 +383,11 @@ def company_rights(registration_number, kind=None, status_group=None, limit=30, 
         selected = sum(c[field] for k, c in counts.items() if kind not in FEEDS or k == kind)
         rows = conn.execute(
             text(
-                f"""SELECT r.*, o.owner_name, o.match_method FROM ip_rights r
-                JOIN LATERAL (SELECT owner_name, match_method FROM ip_owners
-                    WHERE right_id=r.id AND company_number=:reg ORDER BY position LIMIT 1) o ON true
+                # Start from the company's owner rows (indexed), not from every right.
+                f"""SELECT r.*, o.owner_name, o.match_method
+                FROM (SELECT DISTINCT ON (right_id) right_id, owner_name, match_method FROM ip_owners
+                    WHERE company_number=:reg ORDER BY right_id, position) o
+                JOIN ip_rights r ON r.id=o.right_id
                 WHERE true{filters}
                 ORDER BY {GROUP_ORDER}, r.registered_on DESC NULLS LAST, r.applied_on DESC NULLS LAST, r.id
                 LIMIT :limit OFFSET :offset"""

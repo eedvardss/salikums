@@ -296,73 +296,84 @@ def _legal_entities_only(people):
     }
 
 
-def get_company(registration_number):
-    # Without person approval the response omits natural persons (role groups
-    # and supplemental registry rows alike) but stays available.
-    require_publication()
-    persons = person_publication_enabled()
-    params = {"reg": registration_number}
-    with engine().connect() as conn:
-        row = (
-            conn.execute(
-                text(
-                    f"SELECT {','.join(SUMMARY_COLUMNS)},data FROM companies WHERE registration_number=:reg"
-                ),
-                params,
-            )
-            .mappings()
-            .first()
+def _company_row(conn, registration_number):
+    row = (
+        conn.execute(
+            text(f"SELECT {','.join(SUMMARY_COLUMNS)},data FROM companies WHERE registration_number=:reg"),
+            {"reg": registration_number},
         )
-        if row is None:
-            raise CompanyNotFound(registration_number)
-        records = defaultdict(list)
-        source_rows = conn.execute(
-            text("""SELECT table_name,data FROM source_records WHERE company_number=:reg
-                ORDER BY table_name,source_id"""),
-            params,
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise CompanyNotFound(registration_number)
+    return row
+
+
+def _source_records(conn, registration_number):
+    """Register and supplemental rows of one company by table, cleaned for publication."""
+    records = defaultdict(list)
+    rows = conn.execute(
+        text("""SELECT table_name,data FROM source_records WHERE company_number=:reg
+            ORDER BY table_name,source_id"""),
+        {"reg": registration_number},
+    ).mappings()
+    for r in rows:
+        # Rows imported before the importer withheld every personal-code-shaped party number.
+        data = without_personal_codes(r["data"]) if r["table_name"] == "eis_contracts" else r["data"]
+        records[r["table_name"]].append(data)
+    # Pay-linked VID taxes of very small staff are withheld everywhere the rows appear (taxes, raw, sections).
+    for table in (ANNUAL_TAX, QUARTERLY_TAX):
+        records[table] = [withhold_small_group_pay_taxes(r) for r in records[table]]
+    # De minimis aid has its own tables and tab; a leftover register copy is never shown.
+    records.pop("deminimis", None)
+    return records
+
+
+def _financial_reports(conn, registration_number):
+    return [
+        dict(r)
+        for r in conn.execute(
+            text("""SELECT metadata,income,balance,cash_flow FROM financial_reports
+                WHERE company_number=:reg ORDER BY year DESC"""),
+            {"reg": registration_number},
         ).mappings()
-        for r in source_rows:
-            # Rows imported before the importer withheld every personal-code-shaped party number.
-            data = without_personal_codes(r["data"]) if r["table_name"] == "eis_contracts" else r["data"]
-            records[r["table_name"]].append(data)
-        # Pay-linked VID taxes of very small staff are withheld everywhere the rows appear (taxes, raw, sections).
-        for table in (ANNUAL_TAX, QUARTERLY_TAX):
-            records[table] = [withhold_small_group_pay_taxes(r) for r in records[table]]
-        # De minimis aid has its own tables and tab; a leftover register copy is never shown.
-        records.pop("deminimis", None)
-        reports = [
-            dict(r)
-            for r in conn.execute(
-                text("""SELECT metadata,income,balance,cash_flow FROM financial_reports
-                    WHERE company_number=:reg ORDER BY year DESC"""),
-                params,
-            ).mappings()
-        ]
-        provenance = snapshot(conn)
-        resolutions = company_resolutions(conn, registration_number) if persons else {}
-        funding_count = None
-        if conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
-            funding_count = conn.execute(
-                text("SELECT count(DISTINCT project_id) FROM funding_participants WHERE company_number=:reg"),
-                params,
-            ).scalar_one()
-        licences_held = licence_count(conn, registration_number)
-        ip_rights_held = rights_count(conn, registration_number)
-        rural_support = rural_support_count(conn, registration_number)
-        environment_records = environment_count(conn, registration_number)
-        state_aid = aid_count(conn, registration_number)
-        official_records = register_facts.overview(conn, registration_number)
-        open_vacancies = vacancies.open_count(conn, registration_number)
-        vacancy_history = vacancies.ever_listed(conn, registration_number)
-        sanctions_lists = sanctions_available(conn)
-        procurement_counts = procurement_overview(conn, registration_number)
-        construction = construction_activity.overview(conn, registration_number)
+    ]
+
+
+def _funding_count(conn, registration_number):
+    if not conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
+        return None
+    return conn.execute(
+        text("SELECT count(DISTINCT project_id) FROM funding_participants WHERE company_number=:reg"),
+        {"reg": registration_number},
+    ).scalar_one()
+
+
+def _related_counts(conn, reg):
+    """How much each other source holds about the company; the page shows a tab only when there is something."""
+    return {
+        "funding_count": _funding_count(conn, reg),
+        "licence_count": licence_count(conn, reg),
+        "ip_rights_count": rights_count(conn, reg),
+        "rural_support_count": rural_support_count(conn, reg),
+        "environment_count": environment_count(conn, reg),
+        "state_aid_count": aid_count(conn, reg),
+        "register_facts": register_facts.overview(conn, reg),
+        "vacancy_count": vacancies.open_count(conn, reg),
+        "vacancy_history": vacancies.ever_listed(conn, reg),
+        "sanctions_lists": sanctions_available(conn),
+        "procurement_activity": procurement_overview(conn, reg),
+        "construction_register": construction_activity.overview(conn, reg),
+    }
+
+
+def _company_view(row, tax):
     d = row["data"]
     # The same row (and code rule) as the discovery index, rankings and comparisons.
-    tax = annual_tax_newest_first(records[ANNUAL_TAX])
     industry = nace_code(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
     industry_label, industry_classification = industry_name(industry, tax[0].get("Taksacijas_gads") if tax else None)
-    company = {
+    return {
         **company_summary(row),
         "industry_label": industry_label,
         "industry_classification": industry_classification,
@@ -374,6 +385,10 @@ def get_company(registration_number):
         "industry": industry,
         "raw": d,
     }
+
+
+def _published_people(records, resolutions, persons):
+    """Role groups, plus the records left once natural persons are withheld (company-only mode)."""
     people = _people(records)
     if not persons:
         # After _people: ownership percentages need every holder to reconcile.
@@ -381,29 +396,38 @@ def get_company(registration_number):
         records = defaultdict(list, {t: rows for t, rows in records.items() if t not in PERSON_SECTIONS})
     people["groups"] = present_people(people, resolutions)
     people["withheld"] = not persons
-    financials = [financial_view(r) for r in latest_reports(reports)]
-    # Sources consulted for the dedicated fields are listed even when they hold no rows.
+    return people, records
+
+
+def _relevant_sources(records, has_reports, persons):
+    """Sources consulted for the response; dedicated fields are listed even when they hold no rows."""
     relevant = {"register", *records, *DEDICATED_TABLES} - (PERSON_SECTIONS if not persons else set())
-    if reports:
-        relevant.update(
-            ("financial_statements", "income_statements", "balance_sheets", "cash_flow_statements")
-        )
+    if has_reports:
+        relevant.update(("financial_statements", "income_statements", "balance_sheets", "cash_flow_statements"))
+    return relevant
+
+
+def get_company(registration_number):
+    # Without person approval the response omits natural persons (role groups
+    # and supplemental registry rows alike) but stays available.
+    require_publication()
+    persons = person_publication_enabled()
+    with engine().connect() as conn:
+        row = _company_row(conn, registration_number)
+        records = _source_records(conn, registration_number)
+        reports = _financial_reports(conn, registration_number)
+        provenance = snapshot(conn)
+        resolutions = company_resolutions(conn, registration_number) if persons else {}
+        counts = _related_counts(conn, registration_number)
+    tax = annual_tax_newest_first(records[ANNUAL_TAX])
+    people, records = _published_people(records, resolutions, persons)
+    financials = [financial_view(r) for r in latest_reports(reports)]
     observed_at = provenance["observed_at"].isoformat()
     sources = provenance["sources"]
+    relevant = _relevant_sources(records, bool(reports), persons)
     return {
-        "funding_count": funding_count,
-        "licence_count": licences_held,
-        "ip_rights_count": ip_rights_held,
-        "rural_support_count": rural_support,
-        "environment_count": environment_records,
-        "state_aid_count": state_aid,
-        "register_facts": official_records,
-        "vacancy_count": open_vacancies,
-        "vacancy_history": vacancy_history,
-        "sanctions_lists": sanctions_lists,
-        "procurement_activity": procurement_counts,
-        "construction_register": construction,
-        "company": company,
+        **counts,
+        "company": _company_view(row, tax),
         "financials": financials,
         "people": people,
         "taxes": [_tax_row(r) for r in tax],
@@ -418,6 +442,15 @@ def get_company(registration_number):
             "notes": coverage_notes(persons),
         },
     }
+
+
+def get_financials(registration_number):
+    """The company's published financial reports alone (the CSV export), without the rest of the profile."""
+    require_publication()
+    with engine().connect() as conn:
+        _company_row(conn, registration_number)
+        reports = _financial_reports(conn, registration_number)
+    return [financial_view(r) for r in latest_reports(reports)]
 
 
 def get_relationships(registration_number, depth=1):

@@ -22,10 +22,14 @@ MAX_LIMIT = 50
 SOURCE_KEYS = ("iub_awards",)
 UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 # EIS already holds the contract: same procurement ID, or same IUB notice for this company.
-NOT_IN_EIS = f"""NOT EXISTS (SELECT 1 FROM source_records r WHERE r.table_name = 'eis_contracts'
-        AND a.eis_procurement_id IS NOT NULL AND {source_field("Iepirkuma_ID", "r")} = a.eis_procurement_id)
-    AND NOT (a.notice_ids && coalesce((SELECT array_agg(DISTINCT substring(r.data->>'Hipersaite_uz_IUB_publikaciju' FROM '{UUID}'))
-        FROM source_records r WHERE r.table_name = 'eis_contracts' AND r.company_number = :reg), ARRAY[]::text[]))"""
+# The OR keeps the ID check a per-award probe of the expression index; as a plain NOT EXISTS
+# the planner hashed every EIS row (1.5 s for the largest suppliers instead of 50 ms).
+NOT_IN_EIS = f"""(a.eis_procurement_id IS NULL OR NOT EXISTS (SELECT 1 FROM source_records r
+        WHERE r.table_name = 'eis_contracts' AND {source_field("Iepirkuma_ID", "r")} = a.eis_procurement_id))
+    AND NOT (a.notice_ids && CAST(:eis_notices AS text[]))"""
+# IUB notice IDs linked from the company's EIS contracts; fetched once per request, not per query.
+EIS_NOTICES = f"""SELECT DISTINCT substring(r.data->>'Hipersaite_uz_IUB_publikaciju' FROM '{UUID}') AS notice
+    FROM source_records r WHERE r.table_name = 'eis_contracts' AND r.company_number = :reg"""
 NOTE = (
     "IUB rezultātu paziņojumi par līgumiem, kas nav atrodami EIS līgumu datos pēc iepirkuma ID vai "
     "paziņojuma. Summa ir uzvarējušā piedāvājuma vērtība, nevis maksājums; ietvara līgumam avots "
@@ -38,6 +42,12 @@ def table_ready(conn):
     return bool(conn.execute(text("SELECT to_regclass('procurement_awards')")).scalar())
 
 
+def not_in_eis_params(conn, registration_number):
+    """Bind parameters for NOT_IN_EIS."""
+    notices = conn.execute(text(EIS_NOTICES), {"reg": registration_number}).scalars()
+    return {"reg": registration_number, "eis_notices": [n for n in notices if n]}
+
+
 def counts(conn, registration_number):
     """Awards outside EIS where the company is supplier or buyer; None when not imported."""
     if not table_ready(conn):
@@ -45,7 +55,7 @@ def counts(conn, registration_number):
     return conn.execute(
         text(f"""SELECT count(*) AS awards FROM procurement_awards a
             WHERE (a.supplier_number = :reg OR a.buyer_number = :reg) AND {NOT_IN_EIS}"""),
-        {"reg": registration_number},
+        not_in_eis_params(conn, registration_number),
     ).scalar_one()
 
 
@@ -107,6 +117,7 @@ def company_awards(registration_number, role="all", limit=10, offset=0):
                 "items": [],
                 "total": 0,
             }
+        params |= not_in_eis_params(conn, registration_number)
         summary = {
             r["role"]: {k: r[k] for k in ("awards", "tender_awards", "framework_awards", "first_year", "last_year")}
             | {"tender_sum": float(r["tender_sum"] or 0)}

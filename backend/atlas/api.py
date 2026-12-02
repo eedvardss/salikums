@@ -2,9 +2,11 @@ import csv
 import io
 import logging
 import re
+from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.background import BackgroundTask
@@ -67,6 +69,7 @@ from . import (
     services,
     universal_search,
     vacancies,
+    warmup,
 )
 from .address_context import get_company_address
 from .competitors import load as load_competitors
@@ -93,11 +96,21 @@ from .registration_numbers import COMPANY_NUMBER
 # Search text travels in query strings; keep it out of the access log.
 log_privacy.install()
 
+@asynccontextmanager
+async def lifespan(_app):
+    warmup.start()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Company Atlas API",
     version="0.1.0",
     description="Public-source Latvian company research. Source-aware figures; missing values remain null.",
 )
+# JSON and CSV shrink ~20x; level 6 is within 5% of level 9 at half the CPU. Starlette leaves
+# images, archives, streams and already-encoded bodies alone.
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 
 # Registration order is route-matching order; the explicit company routes below
 # sit between these routers and the vector-tile routers, as they always have.
@@ -252,13 +265,13 @@ def relationships(
 
 @app.get("/api/v1/companies/{registration_number}/financials.csv")
 def financial_export(registration_number: str):
-    detail = services.get_company(registration_number)
+    financials = services.get_financials(registration_number)
     output = io.StringIO()
     writer = csv.DictWriter(output, FINANCIAL_CSV_FIELDS, extrasaction="ignore")
     writer.writeheader()
-    writer.writerows(detail["financials"])
-    # Known company registration number from storage, not an arbitrary header value.
-    filename = detail["company"]["registration_number"]
+    writer.writerows(financials)
+    # get_financials matched the number exactly against storage, so it is not an arbitrary header value.
+    filename = registration_number
     if not filename.isalnum():
         filename = "company"
     return Response(
