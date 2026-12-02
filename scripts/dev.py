@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Start only this checkout's services; logs and PID records stay in .runtime."""
 
+import http.client
 import json
 import os
 import socket
@@ -18,7 +19,7 @@ def ready(url):
     try:
         with urllib.request.urlopen(url, timeout=3) as response:
             return response.status == 200
-    except Exception:
+    except (OSError, http.client.HTTPException):  # not up yet: refused, reset, half-started
         return False
 
 

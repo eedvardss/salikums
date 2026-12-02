@@ -22,6 +22,8 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = "https://gerboni.kulturaskarte.lv"
 SUPPLEMENT_FILE = ROOT / "scripts/location-symbol-sources.json"
+ASSETS = ROOT / "apps/web/public/location-symbols"
+MANIFEST = ROOT / "apps/web/lib/location-symbols.json"
 
 
 def fetch(url):
@@ -116,9 +118,8 @@ def match_record(name, records, ambiguous):
 
 
 def ambiguous_locations():
+    from atlas.core.db import engine
     from sqlalchemy import text
-
-    from atlas.db import engine
 
     with engine().connect() as connection:
         rows = connection.execute(
@@ -219,7 +220,7 @@ def cached_districts(source, cached, names, symbol):
     return districts
 
 
-def main():
+def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalogue-cache", type=Path, help="Previously retrieved official catalogue JSON")
     parser.add_argument(
@@ -233,37 +234,78 @@ def main():
         help="Additional verified artwork metadata; referenced hashed files must exist in the local asset folder",
     )
     parser.add_argument("--api", default="http://127.0.0.1:8100")
-    args = parser.parse_args()
-    records = json.loads(args.catalogue_cache.read_text()) if args.catalogue_cache else load_catalogue()
-    options = json.loads(fetch(args.api.rstrip("/") + "/api/v1/discovery/options"))
-    names = [place["municipality"] for place in options["places"]]
-    ambiguous = ambiguous_locations()
-    supplements = json.loads(SUPPLEMENT_FILE.read_text())
+    return parser.parse_args()
+
+
+def load_records(catalogue_cache):
+    """Official catalogue cards from a saved snapshot, else from the live catalogue."""
+    return json.loads(catalogue_cache.read_text()) if catalogue_cache else load_catalogue()
+
+
+def option_names(api):
+    """Location names the running API currently offers."""
+    options = json.loads(fetch(api.rstrip("/") + "/api/v1/discovery/options"))
+    return [place["municipality"] for place in options["places"]]
+
+
+def select_sources(supplements, names, records, ambiguous):
+    """Enabled supplements, then exact catalogue matches for the remaining names."""
     selected = {source["name"]: source for source in supplements if source.get("import_enabled", True)}
-    pending = [source for source in supplements if not source.get("import_enabled", True)]
     for name in names:
         if name not in selected and (record := match_record(name, records, ambiguous)):
             selected[name] = {**record, "name": name, "public_use": False, "usage_status": "unreviewed"}
     # Ambiguous source geography always wins over presentation metadata.
-    selected = {name: source for name, source in selected.items() if name not in ambiguous}
-    assets = ROOT / "apps/web/public/location-symbols"
-    manifest = ROOT / "apps/web/lib/location-symbols.json"
-    cached = json.loads(manifest.read_text()) if args.reuse_existing_assets and manifest.exists() else {}
+    return {name: source for name, source in selected.items() if name not in ambiguous}
+
+
+def load_cached_manifest(reuse_existing_assets):
+    return json.loads(MANIFEST.read_text()) if reuse_existing_assets and MANIFEST.exists() else {}
+
+
+def cached_artwork_sources(cached, artwork_cache):
+    """Verified artwork metadata by place: the reused manifest, overridden by the additional cache."""
     cached_sources = {source["name"]: source for source in cached.get("sources", [])}
-    if args.artwork_cache:
-        additional = json.loads(args.artwork_cache.read_text())
+    if artwork_cache:
+        additional = json.loads(artwork_cache.read_text())
         for source in additional["sources"]:
             if not source.get("artwork_retrieved_at"):
                 raise ValueError("Additional artwork cache requires its original retrieval timestamp")
             cached_sources[source["name"]] = source
-    places, sources, files = {}, [], {}
+    return cached_sources
+
+
+def download_all(selected, cached_sources, cached_at):
+    """(payload, retrieved_at) for every selected source, in selection order."""
     with ThreadPoolExecutor(max_workers=4) as pool:
-        payloads = list(
+        return list(
             pool.map(
-                lambda source: download_artwork(source, cached_sources, assets, cached.get("retrieved_at")),
+                lambda source: download_artwork(source, cached_sources, ASSETS, cached_at),
                 selected.values(),
             )
         )
+
+
+def fetch_districts(source):
+    """The six administrative districts the official city page lists, as (name, label)."""
+    content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
+    match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.DOTALL)
+    if not match:
+        raise ValueError("District list changed; inspect the official source")
+    labels = [name.strip() for name in match[1].split(",")]
+    if len(labels) != 6:
+        raise ValueError("Unexpected district count")
+    return [(district, f'{source["name"]} · {district}') for district in labels]
+
+
+def source_districts(source, cached, names, symbol, reuse_existing_assets):
+    """Districts sharing the city's symbol: the verified cache when reused, else the official page."""
+    districts = cached_districts(source, cached, names, symbol) if reuse_existing_assets else None
+    return fetch_districts(source) if districts is None else districts
+
+
+def import_sources(selected, payloads, cached, names, reuse_existing_assets):
+    """Places, source metadata and asset files for the downloaded artwork."""
+    places, sources, files = {}, [], {}
     for source, (payload, artwork_retrieved_at) in zip(selected.values(), payloads, strict=True):
         digest = hashlib.sha256(payload).hexdigest()
         filename = digest[:16] + "." + image_extension(payload)
@@ -274,26 +316,58 @@ def main():
         }
         places[source["name"]] = entry
         if source.get("districts_source"):
-            districts = (
-                cached_districts(source, cached, names, entry["symbol"])
-                if args.reuse_existing_assets
-                else None
-            )
-            if districts is None:
-                content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
-                match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.S)
-                if not match:
-                    raise ValueError("District list changed; inspect the official source")
-                labels = [name.strip() for name in match[1].split(",")]
-                if len(labels) != 6:
-                    raise ValueError("Unexpected district count")
-                districts = [(district, f'{source["name"]} · {district}') for district in labels]
-            for district, label in districts:
+            for district, label in source_districts(source, cached, names, entry["symbol"], reuse_existing_assets):
                 places[district] = {**entry, "label": label}
         files[filename] = payload
         sources.append(
             {**source, "file": filename, "sha256": digest, "artwork_retrieved_at": artwork_retrieved_at}
         )
+    return places, sources, files
+
+
+def coverage(names, places, ambiguous):
+    return {
+        "options": len(names),
+        "matched": sum(name in places for name in names),
+        "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
+        "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
+        "unmatched": [name for name in names if name not in places],
+        "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names},
+    }
+
+
+def write_outputs(files, result):
+    # Stage all network reads and validation before replacing the manifest.
+    ASSETS.mkdir(parents=True, exist_ok=True)
+    for filename, payload in files.items():
+        (ASSETS / filename).write_bytes(payload)
+    staged = MANIFEST.with_suffix(".json.tmp")
+    staged.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+    staged.replace(MANIFEST)
+
+
+def print_summary(result, names):
+    print(
+        f'Imported {len(result["sources"])} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered'
+    )
+    print(
+        f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}'
+    )
+    print("Unmatched: " + ", ".join(result["coverage"]["unmatched"]))
+
+
+def main():
+    args = parse_args()
+    records = load_records(args.catalogue_cache)
+    names = option_names(args.api)
+    ambiguous = ambiguous_locations()
+    supplements = json.loads(SUPPLEMENT_FILE.read_text())
+    selected = select_sources(supplements, names, records, ambiguous)
+    pending = [source for source in supplements if not source.get("import_enabled", True)]
+    cached = load_cached_manifest(args.reuse_existing_assets)
+    cached_sources = cached_artwork_sources(cached, args.artwork_cache)
+    payloads = download_all(selected, cached_sources, cached.get("retrieved_at"))
+    places, sources, files = import_sources(selected, payloads, cached, names, args.reuse_existing_assets)
     result = {
         "generated_at": datetime.now(UTC).isoformat(),
         "catalogue_input": "cached_snapshot" if args.catalogue_cache else "remote",
@@ -301,29 +375,10 @@ def main():
         "sources": sources,
         "places": places,
         "pending_sources": pending,
-        "coverage": {
-            "options": len(names),
-            "matched": sum(name in places for name in names),
-            "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
-            "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
-            "unmatched": [name for name in names if name not in places],
-            "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names},
-        },
+        "coverage": coverage(names, places, ambiguous),
     }
-    # Stage all network reads and validation before replacing the manifest.
-    assets.mkdir(parents=True, exist_ok=True)
-    for filename, payload in files.items():
-        (assets / filename).write_bytes(payload)
-    staged = manifest.with_suffix(".json.tmp")
-    staged.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n")
-    staged.replace(manifest)
-    print(
-        f'Imported {len(sources)} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered'
-    )
-    print(
-        f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}'
-    )
-    print("Unmatched: " + ", ".join(result["coverage"]["unmatched"]))
+    write_outputs(files, result)
+    print_summary(result, names)
 
 
 if __name__ == "__main__":

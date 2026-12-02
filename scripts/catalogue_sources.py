@@ -75,7 +75,7 @@ def main():
                     for row in data.get('resources', [])
                 ],
             }
-        except Exception as error:
+        except Exception as error:  # noqa: BLE001 - one bad catalogue entry is recorded, the run goes on
             errors.append(
                 {
                     'dataset': dataset,

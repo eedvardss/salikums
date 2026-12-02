@@ -196,6 +196,26 @@ class PlaceAndNameTest(unittest.TestCase):
         named = record(title="Daugava", geographic_name=["Daugava, upe"])
         self.assertEqual(self.place(named), ("Daugava", "named"))
 
+    def test_place_precedence_and_fallbacks(self):
+        # Several regions name no single place: the title decides.
+        regions = record(title="Plan der Stadt Riga", group=["Vidzeme", "Latgale"])
+        self.assertEqual(self.place(regions), ("Rīga", "named"))
+        # A country-scale map mostly outside Latvia without a wide-area group is still Latvija.
+        self.assertEqual(self.place(record(), covers_latvia=0.6, inside_latvia=0.1), ("Latvija", "named"))
+        # Country scale wins over a title naming a town.
+        self.assertEqual(self.place(regions, covers_latvia=0.5, inside_latvia=0.5), ("Latvija", "named"))
+        # Geographic names skip empty qualifiers; the title wins over them.
+        geo = record(title="Karte", geographic_name=["(upe)", "Gauja (upe)"])
+        self.assertEqual(self.place(geo), ("Gauja", "named"))
+        self.assertEqual(self.place({**geo, "title": "Jelgavas plāns"}), ("Jelgava", "named"))
+        # Vicinity needs a small footprint, a centre and a town within reach.
+        unnamed = record(title="Karte")
+        close = {"area_km2": 5000, "centre": (620000, 412000)}
+        self.assertEqual(self.place(unnamed, **close), ("Valka un Valga", "vicinity"))
+        self.assertEqual(self.place(unnamed, **{**close, "area_km2": 5001}), ("Latvija", "part"))
+        self.assertEqual(self.place(unnamed, area_km2=10), ("Latvija", "part"))
+        self.assertEqual(self.place(unnamed, area_km2=10, centre=(500000, 300000)), ("Latvija", "part"))
+
     def test_genitive(self):
         cases = {
             "Rīga": "Rīgas",

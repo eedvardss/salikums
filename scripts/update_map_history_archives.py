@@ -382,41 +382,64 @@ def nearest_town(centre, town_centres: dict) -> tuple[str, float] | None:
     return best
 
 
-def derive_place(record: dict, facts: dict, known_places: list[str], town_centres: dict) -> tuple[str, str]:
-    """(place, how). The town or region LNB groups the record under; country-scale
-    maps are "Latvija" (or the wider area they mostly show); then the place the
-    title names and LNB's geographic name. A remaining local map is labelled as
-    the vicinity of the nearest town with its own map; anything else is a part
-    of Latvia."""
-    towns, regions = place_groups(record)
-    if towns:
-        return towns[0], "named"
-    if len(regions) == 1:
-        return regions[0], "named"
+def country_place(record: dict, facts: dict) -> str | None:
+    """Country-scale maps are "Latvija", or the wider area LNB groups them under
+    when they mostly show land outside Latvia; None for smaller maps."""
     groups = " ".join(record.get("group") or [])
-    if facts["covers_latvia"] >= COUNTRY_SHARE:
-        if facts["inside_latvia"] >= 0.5:
-            return "Latvija", "named"
-        for needle, label in WIDE_GROUPS:
-            if needle in groups:
-                return label, "named"
-        return "Latvija", "named"
-    named = title_place(record.get("title") or "", known_places)
-    if named:
-        return named, "named"
+    if facts["covers_latvia"] < COUNTRY_SHARE:
+        return None
+    if facts["inside_latvia"] >= 0.5:
+        return "Latvija"
+    return next((label for needle, label in WIDE_GROUPS if needle in groups), "Latvija")
+
+
+def geographic_place(record: dict) -> str | None:
+    """LNB's first geographic name without its qualifiers ("Daugava, upe" -> "Daugava")."""
     for name in record.get("geographic_name") or []:
         clean = re.sub(r"\s*\(.*?\)|,.*$", "", name).strip()
         if clean:
-            return clean, "named"
+            return clean
+    return None
+
+
+def named_place(record: dict, facts: dict, known_places: list[str]) -> str | None:
+    """The place the record names: an LNB town group, its single region group, the
+    country (or wider area) for country-scale maps, the title, LNB's geographic name."""
+    towns, regions = place_groups(record)
+    if towns:
+        return towns[0]
+    if len(regions) == 1:
+        return regions[0]
+    country = country_place(record, facts)
+    if country is not None:
+        return country
+    return title_place(record.get("title") or "", known_places) or geographic_place(record)
+
+
+def vicinity_place(facts: dict, town_centres: dict) -> str | None:
+    """The nearest town with its own map, for a local map close enough to it."""
     if facts["area_km2"] <= LOCAL_KM2 and facts.get("centre"):
         near = nearest_town(facts["centre"], town_centres)
         if near and near[1] <= NEAR_KM:
-            return near[0], "vicinity"
+            return near[0]
+    return None
+
+
+def derive_place(record: dict, facts: dict, known_places: list[str], town_centres: dict) -> tuple[str, str]:
+    """(place, how). The place the record names ("named"); else a local map is the
+    vicinity of the nearest town with its own map ("vicinity"); anything else is a
+    part of Latvia ("part")."""
+    place = named_place(record, facts, known_places)
+    if place is not None:
+        return place, "named"
+    town = vicinity_place(facts, town_centres)
+    if town is not None:
+        return town, "vicinity"
     return "Latvija", "part"
 
 
 def genitive_word(word: str) -> str:
-    if word.endswith("pils") or word.endswith("us") or not word:
+    if word.endswith(("pils", "us")) or not word:
         return word
     if word.endswith(("is", "as", "es")):
         return word[:-2] + "u"
@@ -556,7 +579,7 @@ def blank_image(data: bytes) -> bool | None:
     try:
         image = Image.open(BytesIO(data))
         image.load()
-    except Exception:
+    except Exception:  # noqa: BLE001 - Pillow raises many types for undecodable scans; skip the scan
         return None
     rgba = image.convert("RGBA")
     if rgba.getchannel("A").getextrema()[1] == 0:
@@ -641,84 +664,119 @@ def build_entry(record: dict, facts: dict, geometry, curated: dict | None, verif
     return entry
 
 
-def main(argv=None):
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--cache", type=Path, help="cache catalogue pages and scan sizes here")
     parser.add_argument("--output", type=Path, default=OUTPUT)
     parser.add_argument("--concurrency", type=int, default=3)
     parser.add_argument("--verified-at", default=date.today().isoformat())
     parser.add_argument("--dry-run", action="store_true")
-    args = parser.parse_args(argv)
-    workers = max(1, min(4, args.concurrency))
+    return parser.parse_args(argv)
 
-    fetcher = Fetcher(args.cache)
-    previous = {e["id"]: e for e in json.loads(args.output.read_text())} if args.output.exists() else {}
 
-    print("Reading the LNB catalogue…")
-    records, skipped = catalogue_records(fetcher.get)
-    print(f"  {len(records)} objects, {sum(1 for r in records if r.get('wms_url'))} with a WMS")
+def load_previous(output: Path) -> dict:
+    """Entries of the existing catalogue by id (curated names and places are kept)."""
+    return {e["id"]: e for e in json.loads(output.read_text())} if output.exists() else {}
 
+
+def screen_record(record: dict):
+    """((record, geometry, facts), None) for a usable map; else (None, reason), with
+    reason None for objects without a WMS, which are not reported."""
+    ok, reason = qualifies(record)
+    if not ok:
+        return None, reason if record.get("wms_url") else None
+    try:
+        geometry = parse_geometry(record["the_geom"])
+    except Exception as error:  # noqa: BLE001 - any unreadable geometry excludes the record with its reason
+        return None, f"ģeometriju neizdevās nolasīt: {error}"
+    facts = footprint_facts(geometry)
+    ok, reason = usable_footprint(facts)
+    if not ok:
+        return None, reason
+    return (record, geometry, facts), None
+
+
+def select_candidates(records: list[dict]) -> tuple[list[tuple], list[tuple]]:
+    """Maps that qualify and have a usable footprint, and (id, title, reason) for the rest."""
     candidates, excluded = [], []
     for record in records:
         rid = str(record["id"])
-        ok, reason = qualifies(record)
-        if not ok:
-            if record.get("wms_url"):
-                excluded.append((rid, record.get("title"), reason))
-            continue
-        try:
-            geometry = parse_geometry(record["the_geom"])
-        except Exception as error:
-            excluded.append((rid, record.get("title"), f"ģeometriju neizdevās nolasīt: {error}"))
-            continue
-        facts = footprint_facts(geometry)
-        ok, reason = usable_footprint(facts)
-        if not ok:
+        candidate, reason = screen_record(record)
+        if candidate:
+            candidates.append(candidate)
+        elif reason is not None:
             excluded.append((rid, record.get("title"), reason))
-            continue
-        candidates.append((record, geometry, facts))
+    return candidates, excluded
 
-    # Places named by LNB groups, for matching titles and nearby town maps.
-    known = sorted({p for r, _, _ in candidates for p in place_groups(r)[0] + place_groups(r)[1]} | {"Latvija"})
-    town_centres: dict[str, list] = {}
+
+def known_places(candidates: list[tuple]) -> list[str]:
+    """Places named by LNB groups, for matching titles."""
+    return sorted({p for r, _, _ in candidates for p in place_groups(r)[0] + place_groups(r)[1]} | {"Latvija"})
+
+
+def town_centres(candidates: list[tuple]) -> dict[str, list]:
+    """Store each footprint's centre in its facts; collect those of local town maps by town."""
+    centres: dict[str, list] = {}
     for record, geometry, facts in candidates:
         centre = geometry.representative_point()
         facts["centre"] = (centre.x, centre.y)
         towns, _ = place_groups(record)
         if towns and facts["area_km2"] <= LOCAL_KM2:
-            town_centres.setdefault(towns[0], []).append(facts["centre"])
+            centres.setdefault(towns[0], []).append(facts["centre"])
+    return centres
+
+
+def name_candidates(candidates: list[tuple]) -> None:
+    """Derive each candidate's place and name into its facts."""
+    known = known_places(candidates)
+    centres = town_centres(candidates)
     for record, _, facts in candidates:
-        facts["place"], how = derive_place(record, facts, known, town_centres)
+        facts["place"], how = derive_place(record, facts, known, centres)
         facts["name"] = derive_name(record, facts["place"], how)
 
-    print(f"Reading scan sizes and checking {len(candidates)} WMS services…")
 
-    def inspect(item):
-        record, geometry, facts = item
-        sizes = []
-        for scan in record.get("access_files") or []:
-            if scan.get("tile_type") != "image" or not scan.get("tile_map_resource"):
-                continue
-            try:
-                body, _ = fetcher.get(scan["tile_map_resource"], timeout=30)
-                sizes.append(tms_size(body.decode("utf-8", "replace")))
-            except (HTTPError, URLError, TimeoutError):
-                sizes.append(None)
-        facts["resolution"] = scan_resolution(geometry.area, sizes)
-        return verify_wms(fetcher.get, str(record["id"]), record["wms_url"], geometry)
+def scan_sizes(fetcher: Fetcher, record: dict) -> list[tuple[int, int] | None]:
+    """Pixel size of each scanned sheet (None where LNB's description fails)."""
+    sizes = []
+    for scan in record.get("access_files") or []:
+        if scan.get("tile_type") != "image" or not scan.get("tile_map_resource"):
+            continue
+        try:
+            body, _ = fetcher.get(scan["tile_map_resource"], timeout=30)
+            sizes.append(tms_size(body.decode("utf-8", "replace")))
+        except (HTTPError, URLError, TimeoutError):
+            sizes.append(None)
+    return sizes
 
+
+def inspect_candidate(fetcher: Fetcher, item: tuple) -> dict:
+    """Store the scan resolution in the candidate's facts and check its WMS."""
+    record, geometry, facts = item
+    facts["resolution"] = scan_resolution(geometry.area, scan_sizes(fetcher, record))
+    return verify_wms(fetcher.get, str(record["id"]), record["wms_url"], geometry)
+
+
+def inspect_candidates(fetcher: Fetcher, candidates: list[tuple], workers: int) -> list[dict]:
     with ThreadPoolExecutor(workers) as pool:
-        checks = list(pool.map(inspect, candidates))
+        return list(pool.map(functools.partial(inspect_candidate, fetcher), candidates))
 
-    entries = []
+
+def build_entries(candidates, checks, previous: dict, verified_at: str) -> tuple[list[dict], list[tuple]]:
+    """Catalogue entries for maps whose WMS check passed, oldest first, and
+    (id, title, reason) for those whose check failed."""
+    entries, failed = [], []
     for (record, geometry, facts), check in zip(candidates, checks, strict=True):
         rid = str(record["id"])
         if not check["ok"]:
-            excluded.append((rid, record.get("title"), check["reason"]))
+            failed.append((rid, record.get("title"), check["reason"]))
             continue
-        entries.append(build_entry(record, facts, geometry, previous.get(rid), check, args.verified_at))
+        entries.append(build_entry(record, facts, geometry, previous.get(rid), check, verified_at))
     entries.sort(key=lambda e: (sort_year(e["date"]) or 9999, int(e["id"])))
+    return entries, failed
 
+
+def print_changes(entries: list[dict], previous: dict, excluded: list[tuple]) -> None:
+    """Kept, new and dropped counts, and why each previous map was dropped."""
     dropped = sorted(set(previous) - {e["id"] for e in entries})
     print(
         f"\n{len(entries)} maps ({len(set(previous) & {e['id'] for e in entries})} kept, "
@@ -727,23 +785,57 @@ def main(argv=None):
     for rid in dropped:
         reason = next((r for i, _, r in excluded if i == rid), "vairs nav katalogā")
         print(f"  DROPPED {rid} {previous[rid]['name']}: {reason}")
+
+
+def print_exclusions(excluded: list[tuple], skipped: list[int]) -> None:
     print(f"\nExcluded ({len(excluded)}):")
     for rid, title, reason in sorted(excluded, key=lambda x: x[2]):
         print(f"  {rid:>8}  {reason}  ·  {(title or '')[:70]}")
     if skipped:
         print(f"\nCatalogue offsets LNB could not return: {', '.join(map(str, skipped))}")
-    if args.dry_run:
-        for e in entries:
-            print(
-                f"  {e['id']:>8}  {e['date']!s:<14} {e['place']:<20} {e['name']}  [{e['scale'] or '—'}; "
-                f"{e['scanMetresPerPixel'] or '—'} m/px]"
-            )
-        return 0
-    args.output.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
+
+
+def print_entries(entries: list[dict]) -> None:
+    for e in entries:
+        print(
+            f"  {e['id']:>8}  {e['date']!s:<14} {e['place']:<20} {e['name']}  [{e['scale'] or '—'}; "
+            f"{e['scanMetresPerPixel'] or '—'} m/px]"
+        )
+
+
+def write_output(entries: list[dict], output: Path) -> None:
+    output.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
     prettier = ROOT / "apps/web/node_modules/.bin/prettier"
     if prettier.exists():  # Match the repository's formatting when the web deps are installed.
-        subprocess.run([str(prettier), "--write", str(args.output)], check=False, capture_output=True)
-    print(f"\nWrote {args.output.relative_to(ROOT) if args.output.is_relative_to(ROOT) else args.output}")
+        subprocess.run([str(prettier), "--write", str(output)], check=False, capture_output=True)
+    print(f"\nWrote {output.relative_to(ROOT) if output.is_relative_to(ROOT) else output}")
+
+
+def main(argv=None):
+    args = parse_args(argv)
+    workers = max(1, min(4, args.concurrency))
+
+    fetcher = Fetcher(args.cache)
+    previous = load_previous(args.output)
+
+    print("Reading the LNB catalogue…")
+    records, skipped = catalogue_records(fetcher.get)
+    print(f"  {len(records)} objects, {sum(1 for r in records if r.get('wms_url'))} with a WMS")
+
+    candidates, excluded = select_candidates(records)
+    name_candidates(candidates)
+
+    print(f"Reading scan sizes and checking {len(candidates)} WMS services…")
+    checks = inspect_candidates(fetcher, candidates, workers)
+    entries, failed = build_entries(candidates, checks, previous, args.verified_at)
+    excluded += failed
+
+    print_changes(entries, previous, excluded)
+    print_exclusions(excluded, skipped)
+    if args.dry_run:
+        print_entries(entries)
+        return 0
+    write_output(entries, args.output)
     return 0
 
 
