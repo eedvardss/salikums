@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from atlas import refresh
-from atlas.refresh import Source
+from atlas.refresh_sources import Source
 
 
 @pytest.fixture

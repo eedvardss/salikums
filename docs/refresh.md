@@ -2,7 +2,7 @@
 
 `python -m atlas.refresh` (run from `backend/`, or with `PYTHONPATH=backend` from the root) is the one updater for every refreshable source. It runs each source's own importer, which keeps its validation, drop guard and last-good publication, and adds:
 
-- **Order:** sources run in registry order; a source that runs after another is skipped when that one failed in the same run.
+- **Order:** sources run in registry order (`backend/atlas/refresh_sources.py`); a source that runs after another is skipped when that one failed in the same run.
 - **A timeout** per source (2 h by default, longer for the national map imports).
 - **A log per run** in `.runtime/refresh/logs/` and an append-only run log, `.runtime/refresh/runs.jsonl`.
 - **A shrink check:** a run that exits 0 but leaves under 80% of the rows (or bytes) measured before it is reported as `shrunk`.
