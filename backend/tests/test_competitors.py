@@ -2,7 +2,7 @@
 import os
 import unittest
 
-from atlas import competitors as module
+from atlas.companies import competitors as module
 
 
 class SortingTest(unittest.TestCase):

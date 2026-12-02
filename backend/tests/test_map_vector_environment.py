@@ -3,9 +3,9 @@ import gzip
 import mapbox_vector_tile
 from shapely.geometry import box
 
-from atlas import map_environment as source
-from atlas.map_vector_environment import import_snapshots
-from atlas.map_vector_store import VectorStore, prepared_manifest, tile_bounds
+from atlas.maps.context import environment as source
+from atlas.maps.vector.environment import import_snapshots
+from atlas.maps.vector.store import VectorStore, prepared_manifest, tile_bounds
 
 
 def test_environment_vectors_preserve_holes_category_and_source_period(tmp_path, monkeypatch):
@@ -16,7 +16,7 @@ def test_environment_vectors_preserve_holes_category_and_source_period(tmp_path,
         "pollutionHistorical": (source.Record("p", "Site", "Piesārņota vieta", ((bounds[0] + 30, bounds[1] + 30),), (), bounds),),
         "degradedBuildings": (source.Record("b", "Building", "A", tuple(outer.exterior.coords), (), bounds, (tuple(hole.exterior.coords),)),),
     }
-    monkeypatch.setattr(source, "_read_snapshot", lambda kind: (0, snapshots[kind]))
+    monkeypatch.setattr(source, "read_snapshot", lambda kind: (0, snapshots[kind]))
     monkeypatch.setattr(source, "_FETCHED", {kind: 1700000000 for kind in snapshots})
     path = tmp_path / "environment.sqlite"
     imported = import_snapshots(path)
@@ -34,7 +34,7 @@ def test_environment_vectors_preserve_holes_category_and_source_period(tmp_path,
 
 
 def test_missing_source_does_not_publish_half_snapshot(tmp_path, monkeypatch):
-    monkeypatch.setattr(source, "_read_snapshot", lambda kind: None)
+    monkeypatch.setattr(source, "read_snapshot", lambda kind: None)
     import pytest
     with pytest.raises(ValueError, match="Missing validated"):
         import_snapshots(tmp_path / "environment.sqlite")

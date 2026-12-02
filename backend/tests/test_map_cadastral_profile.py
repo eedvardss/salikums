@@ -7,7 +7,7 @@ import zlib
 
 import pytest
 
-from atlas import map_cadastral_profile as profile
+from atlas.maps.realestate import cadastral_profile as profile
 
 N = profile.NS
 
@@ -72,7 +72,7 @@ def test_stream_packet_checks_region_crc_namespace_and_part_count():
 def test_unavailable_valuation_does_not_invent_zero(monkeypatch):
     from contextlib import contextmanager
 
-    from atlas import map_vector_cadastre
+    from atlas.maps.vector import cadastre
     @contextmanager
     def connect():
         connection = sqlite3.connect(':memory:')
@@ -80,11 +80,11 @@ def test_unavailable_valuation_does_not_invent_zero(monkeypatch):
         connection.execute("INSERT INTO features VALUES('parcels','12345678901','0034000')")
         yield connection
         connection.close()
-    monkeypatch.setattr(map_vector_cadastre, 'connect', connect)
+    monkeypatch.setattr(cadastre, 'connect', connect)
     def load(resource, region, kind, ref):
         if resource == 'valuation': raise ValueError('offline')
         return {'areaM2': 900}, {'preparedAt': '2026-09-26'}
-    monkeypatch.setattr(profile, '_load', load)
+    monkeypatch.setattr(profile, 'load_facts', load)
     result = profile.profile('parcel', '12345678901')
     assert result['values'] == [] and result['unavailable'] == ['valuation']
     assert result['facts']['areaM2'] == 900
@@ -189,7 +189,7 @@ def test_child_rows_use_exact_prefix_range(tmp_path, monkeypatch):
     connection.commit()
     connection.close()
     monkeypatch.setattr(profile, '_index', lambda resource, region: path)
-    rows, source = profile._children('premisegroup', '0034000', 'premisegroup', '12345678901001')
+    rows, source = profile.child_facts('premisegroup', '0034000', 'premisegroup', '12345678901001')
     assert [r for r, _ in rows] == ['12345678901001001', '12345678901001002']
     assert 'etag' not in source
 

@@ -33,7 +33,7 @@ The **Personas** navigation opens `/people`: indexed person-name search with com
 **Personas** searches company-role and professional records together in one ranked, paginated result list. The professional sources include seven official BIS feeds: construction specialists and inspectors, energy experts, their published qualifications, employment and status history. Import or refresh them atomically:
 
 ```bash
-(cd backend && .venv/bin/python -m atlas.professional_importer)
+(cd backend && .venv/bin/python -m atlas.persons.professional_importer)
 ```
 
 The 23 September 2026 import contains 29,730 source profiles, 33,637 qualifications, 94,956 employment records and 63,526 status events. These are source-record counts, not unique-person counts. Separate certificates remain separate; reused certificate numbers with different structured names are split. Source timestamps and links remain attached to each record.
@@ -51,9 +51,9 @@ First slice is company search and detailed company research. Full cross-register
 The shared person directory also contains 375 LMB surveyor profiles, 585 certificates with expiry dates and 426 published corporate affiliations. A bounded VID company lookup adapter imports the responsible accountant role; PARAUGFIRMA is the first verified lookup (one profile). This is **not** a nationwide accountant directory. Normal searches use the local snapshot and make no external register requests.
 
 ```bash
-(cd backend && .venv/bin/python -m atlas.import_professional_sources lmb)
-(cd backend && .venv/bin/python -m atlas.import_professional_sources lad)
-(cd backend && .venv/bin/python -m atlas.import_professional_sources vid --company 40103900008)
+(cd backend && .venv/bin/python -m atlas.persons.import_professional_sources lmb)
+(cd backend && .venv/bin/python -m atlas.persons.import_professional_sources lad)
+(cd backend && .venv/bin/python -m atlas.persons.import_professional_sources vid --company 40103900008)
 ```
 
 Refreshes replace only their own namespace/company; BIS refreshes preserve these sources. Failed, challenged or empty VID lookups preserve the previous snapshot and return an explicit status. A verified removal/correction needs deliberate review; an unavailable source is never treated as proof a role ended. Provider licences are parsed separately and are not published as personal qualifications.
@@ -69,7 +69,7 @@ UR person/company roles now distinguish effective dates from registration dates.
 38 Rīga map layers from the municipality's open data (apkaimes, municipal land, buildings and contracts, plans and red lines, buildings, heating efficiency, noise and more; © GEO RĪGA, CC BY 4.0) are imported into local vector snapshots and served without upstream requests:
 
 ```bash
-(cd backend && .venv/bin/python -m atlas.import_georiga)          # all layers; --list, --refresh, --allow-drop
+(cd backend && .venv/bin/python -m atlas.maps.georiga.import_layers)          # all layers; --list, --refresh, --allow-drop
 ```
 
 Each layer is validated (publisher, licence, tables, columns, CRS) and activated only when complete; the previous snapshot is kept. Until it has run the layers report "nav importēti" and the property panel omits the Rīga sections. Inventory and decisions: [research](docs/research/georiga-open-data-2026-10-09.md), [review](docs/review/georiga-layers-2026-10-09.md).
@@ -79,8 +79,8 @@ Each layer is validated (publisher, licence, tables, columns, CRS) and activated
 Company profiles show a **Licences** tab when an imported official register lists the company's exact registration number. The first register is PTAC (Patērētāju tiesību aizsardzības centrs): consumer credit providers, debt recovery providers, mortgage credit intermediaries and tourism service providers, all CC0 feeds on data.gov.lv. Import or refresh them atomically:
 
 ```bash
-(cd backend && .venv/bin/python -m atlas.import_licences ptac)            # download, validate, publish
-(cd backend && .venv/bin/python -m atlas.import_licences ptac --dry-run)  # validate only
+(cd backend && .venv/bin/python -m atlas.registers.import_licences ptac)            # download, validate, publish
+(cd backend && .venv/bin/python -m atlas.registers.import_licences ptac --dry-run)  # validate only
 ```
 
 The adapter resolves the current CSV through CKAN `package_show` (the file names carry the export date), checks the PTAC publisher and CC0 licence, requires every expected column and status label, and keeps the raw files, content-addressed by SHA-256, under the ignored `.runtime/licence-sources/ptac/`. All four sources publish together into the shared `licences` / `licence_sources` tables through a transaction-local staging table; a validation error, or a source losing more than half of its published rows (override: `--allow-drop`), keeps the previous snapshot. Every publication is appended to `licence_source_snapshots` (source dates, hashes, row counts). Telephone numbers, e-mail addresses, websites, free-text licence notes and suspension/cancellation reasons are not imported; holders published without a registration number keep their name only. Holders link to companies by exact Latvian registration number only; foreign and unnumbered holders stay stored, unlinked. Status labels and dates are shown as published. A licence is not evidence of misconduct or creditworthiness. Until the import has run, the API reports `available: false` and the tab stays hidden. The command does not schedule refreshes.
@@ -103,9 +103,9 @@ Company address context resolves the exact UR address code through licensed VZD 
 
 Research and release decisions: [competitor comparison](docs/research/competitor-landscape-2026-09-30.md), [data/feature roadmap](docs/research/data-feature-roadmap-2026-09-30.md), [legal review](docs/research/legal-launch-requirements-2026-09-30.md), [public-release configuration](docs/public-release.md). Draft legal pages are available at `/privacy`, `/terms`, `/cookies` and `/data-corrections`; `/sources` shows source-copy coverage and dates. Actual operator/contact details and legal operational review remain required before public release.
 
-`/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details. Search finds candidate rows through three indexes (folded title/lot/ID text, buyer and supplier numbers) before applying the full condition; every snapshot import builds them, and `python -m atlas.person_index` adds them to an existing database.
+`/procurement` searches the existing EIS snapshot by literal Latvian title, procurement identifier or verified company. Filters apply automatically, stale requests are aborted, buyer/supplier roles are explicit, and pages show twenty occurrences. The evaluated snapshot has 399,851 company/document-role occurrences: these are not unique awards, open calls or actual payments. Amendments retain their document lineage. Counterparties absent from the UR company copy stay unverified, amounts and currencies are not guessed, and direct EIS/IUB links use official-host allowlists. Company contract sections link to a filtered explorer while retaining their original source details. Search finds candidate rows through three indexes (folded title/lot/ID text, buyer and supplier numbers) before applying the full condition; every snapshot import builds them, and `python -m atlas.persons.index` adds them to an existing database.
 
-`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.import_procurement_notices`; see the [review](docs/review/procurement-tenders-and-bidding-2026-10-09.md).
+`/procurement/tenders` lists currently open EIS and IUB procedures (deadline in Latvian time with a day countdown, CPV, buyer, planned value only when published), and the company **Iepirkumi** tab adds the buyer's open tenders, offers received per lot and EIS bidding (participations, contracts won, co-bidders, buyers). Refresh with `python -m atlas.procurement.import_notices`; see the [review](docs/review/procurement-tenders-and-bidding-2026-10-09.md).
 
 The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes shipped changes from the researched next slices. Local exploration remains usable; public-mode REST/MCP publication requires separate launch/person/professional approvals. `python3 scripts/check_public_release.py` checks recorded release prerequisites without deploying or granting legal clearance.
 
@@ -120,13 +120,13 @@ The [upgrade overview](docs/research/atlas-upgrade-2026-09-30.md) distinguishes 
 Backfill/refresh from the downloaded snapshot, from the project root:
 
 ```bash
-backend/.venv/bin/python -m atlas.discovery
-backend/.venv/bin/python -m atlas.funding .runtime/ur-source
+backend/.venv/bin/python -m atlas.companies.discovery
+backend/.venv/bin/python -m atlas.funding.projects .runtime/ur-source
 ```
 
-### Base snapshot (`atlas.build_ur_snapshot`)
+### Base snapshot (`atlas.companies.build_ur_snapshot`)
 
-`python -m atlas.build_ur_snapshot [DIR]` (run from `backend/`, default DIR `.runtime/ur-source`) builds the `ur_data.db` file that `atlas-import` publishes. It lists the datasets of four data.gov.lv publishers (UR, VID, VDAA for EIS, CFLA), picks the files the importer reads by their published names, and stops if a file is missing, published twice or not CC0/CC BY. Download URLs, licences and SHA-256 hashes go to `DIR/sources.json`, which the importer uses for its source list. `--skip-download` rebuilds from the CSVs already in DIR.
+`python -m atlas.companies.build_ur_snapshot [DIR]` (run from `backend/`, default DIR `.runtime/ur-source`) builds the `ur_data.db` file that `atlas-import` publishes. It lists the datasets of four data.gov.lv publishers (UR, VID, VDAA for EIS, CFLA), picks the files the importer reads by their published names, and stops if a file is missing, published twice or not CC0/CC BY. Download URLs, licences and SHA-256 hashes go to `DIR/sources.json`, which the importer uses for its source list. `--skip-download` rebuilds from the CSVs already in DIR.
 
 Loading keeps the published text. A column is stored as a number only when every value is a plain decimal without a leading zero and its name does not mark an identifier, so registration numbers and codes stay text. Two corrections are applied:
 

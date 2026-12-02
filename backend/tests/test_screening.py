@@ -10,8 +10,9 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import api, screening
-from atlas.screening import (
+from atlas import api
+from atlas.sanctions import screening
+from atlas.sanctions.screening import (
     COLUMNS,
     full_name_variants,
     name_key,

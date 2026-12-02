@@ -22,13 +22,13 @@ def commoncrawl(monkeypatch):
             stub.ArchiveIterator, stub.ArchiveLoadFailed = object, Exception
             monkeypatch.setitem(sys.modules, name, stub)
         # Imported against the stubs only for this test; later imports load the real module again.
-        sys.modules.pop('atlas.company_web_commoncrawl', None)
+        sys.modules.pop('atlas.webpresence.commoncrawl', None)
         try:
-            yield importlib.import_module('atlas.company_web_commoncrawl')
+            yield importlib.import_module('atlas.webpresence.commoncrawl')
         finally:
-            sys.modules.pop('atlas.company_web_commoncrawl', None)
+            sys.modules.pop('atlas.webpresence.commoncrawl', None)
         return
-    yield importlib.import_module('atlas.company_web_commoncrawl')
+    yield importlib.import_module('atlas.webpresence.commoncrawl')
 
 
 def serve(handler):

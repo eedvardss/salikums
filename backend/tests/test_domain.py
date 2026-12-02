@@ -1,6 +1,6 @@
 import itertools
 
-from atlas.domain import (
+from atlas.core.domain import (
     financial_view,
     latest_reports,
     number,

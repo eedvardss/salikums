@@ -7,11 +7,11 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import person_discovery as discovery
 from atlas import services
 from atlas.api import app
-from atlas.db import engine
+from atlas.core.db import engine
 from atlas.models import PersonDirectoryResult
+from atlas.persons import discovery
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local PostgreSQL snapshot')

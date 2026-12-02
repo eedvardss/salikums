@@ -6,9 +6,8 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from shapely.geometry import Point, Polygon
 
-from atlas import georiga_catalog as catalog
-from atlas import import_georiga as importer
-from atlas import map_georiga
+from atlas.maps.georiga import catalog, layers
+from atlas.maps.georiga import import_layers as importer
 
 
 def gpkg(path, table, rows, srid=3059, geometry_type="POINT"):
@@ -166,12 +165,12 @@ def test_import_publishes_versioned_snapshot_and_serves_records(tmp_path, trees)
     assert result["status"] == "published" and result["featureCount"] == 2
     state = importer.active("rigaTrees", root)
     assert state and (state["directory"] / "layer.sqlite").is_file()
-    manifest = map_georiga.layer_manifest("rigaTrees", root)
+    manifest = layers.layer_manifest("rigaTrees", root)
     assert manifest["available"] is True
     assert manifest["tiles"][0].startswith("/api/v1/map/georiga/vector/rigaTrees/")
     assert manifest["sources"][0]["sha256"] and manifest["licence"] == "CC-BY-4.0"
     lng, lat = importer.Transformer.from_crs(3059, 4326, always_xy=True).transform(506000, 311000)
-    found = map_georiga.inspect("rigaTrees", lng, lat, 16, root)
+    found = layers.inspect("rigaTrees", lng, lat, 16, root)
     assert [item["title"] for item in found["items"]] == ["Ozols parastais"]
     assert {"label": "Informatīvā zīme", "value": "Ir"} in found["items"][0]["facts"]
     # A second run with unchanged bytes keeps the snapshot and needs no download.
@@ -229,24 +228,24 @@ def test_property_facts_match_exact_designation_only(tmp_path):
     fetcher = Fetcher({"rigas-pasvaldibas-zemes": ckan("rigas-pasvaldibas-zemes", list(files))}, files)
     root = tmp_path / "out"
     importer.import_layer("rigaMunicipalLand", tmp_path / "cache", root, fetcher=fetcher)
-    found = map_georiga.property_facts("01000190022", root)
+    found = layers.property_facts("01000190022", root)
     assert found["available"] is True
     [group] = found["groups"]
     assert group["label"] == "Rīgas pašvaldības zeme"
     assert [item["title"] for item in group["items"]] == ["01000190022"]
-    assert map_georiga.property_facts("01000190023", root)["groups"] == []
-    with pytest.raises(map_georiga.HTTPException):
-        map_georiga.property_facts("0100019002", root)
+    assert layers.property_facts("01000190023", root)["groups"] == []
+    with pytest.raises(layers.HTTPException):
+        layers.property_facts("0100019002", root)
 
 
 def test_missing_snapshot_degrades_to_unavailable(tmp_path):
-    assert map_georiga.layer_manifest("rigaTrees", tmp_path)["available"] is False
-    assert map_georiga.inspect("rigaTrees", 24.1, 56.95, 15, tmp_path) == {
+    assert layers.layer_manifest("rigaTrees", tmp_path)["available"] is False
+    assert layers.inspect("rigaTrees", 24.1, 56.95, 15, tmp_path) == {
         "items": [],
         "limited": False,
         "available": False,
     }
-    assert map_georiga.property_facts("01000190022", tmp_path) == {
+    assert layers.property_facts("01000190022", tmp_path) == {
         "designation": "01000190022",
         "available": False,
         "groups": [],

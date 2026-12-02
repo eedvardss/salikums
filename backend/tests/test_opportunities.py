@@ -10,10 +10,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import opportunities as module
-from atlas.funding import project_key
-from atlas.opportunity_api import router
-from atlas.publication import PublicationUnavailable
+from atlas.core.publication import PublicationUnavailable
+from atlas.funding.projects import project_key
+from atlas.procurement import opportunities as module
+from atlas.procurement.api import router
 
 
 def payload(rows):

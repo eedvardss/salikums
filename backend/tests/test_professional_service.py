@@ -7,10 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import professional_service as service
 from atlas.api import app
-from atlas.db import engine
-from atlas.professional_models import ProfessionalMatches, ProfessionalOverview
+from atlas.core.db import engine
+from atlas.persons import professional_service as service
+from atlas.persons.professional_models import ProfessionalMatches, ProfessionalOverview
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires local imported snapshot')

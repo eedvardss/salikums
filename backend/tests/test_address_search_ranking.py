@@ -9,11 +9,11 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from sqlalchemy import text
 
-from atlas import address_context as addresses
-from atlas import address_search_index as search_index
-from atlas import map_service as maps
-from atlas import universal_search
-from atlas.db import engine
+from atlas.addresses import context as addresses
+from atlas.addresses import search_index
+from atlas.addresses import service as maps
+from atlas.companies import universal_search
+from atlas.core.db import engine
 
 LABELS = [
     "Krišjāņa Valdemāra iela 3/5, Valdemārpils, Talsu nov., LV-3260",

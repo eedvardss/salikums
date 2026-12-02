@@ -67,9 +67,9 @@ backend/.venv/bin/pip install --no-deps -e './backend[test,mcp]'
 (cd apps/web && npm ci)
 
 # 4. Download the company register (about 1.1 GB) and import it, then run everything
-(cd backend && .venv/bin/python -m atlas.build_ur_snapshot)
+(cd backend && .venv/bin/python -m atlas.companies.build_ur_snapshot)
 backend/.venv/bin/atlas-import .runtime/ur-source/SQLite/ur_data.db
-backend/.venv/bin/python -m atlas.funding .runtime/ur-source
+backend/.venv/bin/python -m atlas.funding.projects .runtime/ur-source
 ./scripts/dev.sh
 ```
 
@@ -109,11 +109,11 @@ Each source has its own importer. It checks the publisher, licence and schema, a
 Typical refresh commands (run from `backend/`):
 
 ```bash
-.venv/bin/python -m atlas.import_licences ptac
-.venv/bin/python -m atlas.import_georiga
-.venv/bin/python -m atlas.import_procurement_notices
-.venv/bin/python -m atlas.build_ur_snapshot && .venv/bin/atlas-import ../.runtime/ur-source/SQLite/ur_data.db
-.venv/bin/python -m atlas.funding ../.runtime/ur-source
+.venv/bin/python -m atlas.registers.import_licences ptac
+.venv/bin/python -m atlas.maps.georiga.import_layers
+.venv/bin/python -m atlas.procurement.import_notices
+.venv/bin/python -m atlas.companies.build_ur_snapshot && .venv/bin/atlas-import ../.runtime/ur-source/SQLite/ur_data.db
+.venv/bin/python -m atlas.funding.projects ../.runtime/ur-source
 ```
 
 [Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md) describe every importer, its checks and its limits.

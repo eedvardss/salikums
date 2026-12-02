@@ -6,9 +6,10 @@ from unittest.mock import patch
 import pytest
 from fastapi import HTTPException
 
-from atlas import bis_construction as bis
-from atlas import construction_activity, map_construction_cases
-from atlas import import_bis_construction as importer
+from atlas.maps.realestate import construction_cases
+from atlas.procurement import bis_construction as bis
+from atlas.procurement import construction_activity
+from atlas.procurement import import_bis_construction as importer
 
 REG = "40003900019"
 
@@ -236,7 +237,7 @@ def test_stage_groups_and_catalogue_checks():
 
 
 def test_map_endpoint_validates_designations_before_the_database():
-    with patch.object(map_construction_cases, "engine") as database:
+    with patch.object(construction_cases, "engine") as database:
         for kind, reference in [
             ("building", "8044004033"),
             ("parcel", "80440040335001"),
@@ -244,7 +245,7 @@ def test_map_endpoint_validates_designations_before_the_database():
             ("street", "80440040335"),
         ]:
             with pytest.raises(HTTPException) as error:
-                map_construction_cases.cases_for(kind, reference)
+                construction_cases.cases_for(kind, reference)
             assert error.value.status_code == 422
         database.assert_not_called()
 
@@ -263,7 +264,7 @@ def test_company_validation_precedes_database():
 def test_live_cases_and_builder_register():
     from sqlalchemy import text
 
-    from atlas.db import engine
+    from atlas.core.db import engine
 
     with engine().connect() as conn:
         building = conn.execute(
@@ -271,7 +272,7 @@ def test_live_cases_and_builder_register():
                 "SELECT b.building FROM bis_case_buildings b JOIN bis_construction_cases c USING (case_number) WHERE c.stage = 'Būvdarbi' LIMIT 1"
             )
         ).scalar_one()
-    by_building = map_construction_cases.cases_for("building", building)
+    by_building = construction_cases.cases_for("building", building)
     assert (
         by_building["available"]
         and by_building["active"] >= 1
@@ -291,8 +292,8 @@ def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_p
     from shapely import to_wkb
     from shapely.geometry import box
 
-    from atlas import map_vector_cadastre as store
-    from atlas.import_cadastre_vectors import SCHEMA
+    from atlas.maps.vector import cadastre as store
+    from atlas.maps.vector.import_cadastre import SCHEMA
 
     path = tmp_path / "cadastre.sqlite"
     monkeypatch.setattr(store, "DB_PATH", path)
@@ -313,8 +314,8 @@ def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_p
             )
             b = geometry.bounds
             db.execute("INSERT INTO spatial VALUES(?,?,?,?,?)", (cursor.lastrowid, b[0], b[2], b[1], b[3]))
-    assert map_construction_cases.parcel_buildings("01000150126") == ["01000150088025"]
-    assert map_construction_cases.parcel_buildings("01000150088") == []
+    assert construction_cases.parcel_buildings("01000150126") == ["01000150088025"]
+    assert construction_cases.parcel_buildings("01000150088") == []
 
     seen = []
 
@@ -334,13 +335,13 @@ def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_p
                 return type("R", (), {"mappings": lambda self: type("M", (), {"all": lambda self: []})()})()
             return None
 
-    monkeypatch.setattr(map_construction_cases, "engine", lambda: type("E", (), {"connect": lambda self: Connection()})())
-    monkeypatch.setattr(map_construction_cases, "source_list", lambda *a: [])
-    map_construction_cases.cases_for("parcel", "01000150126")
+    monkeypatch.setattr(construction_cases, "engine", lambda: type("E", (), {"connect": lambda self: Connection()})())
+    monkeypatch.setattr(construction_cases, "source_list", lambda *a: [])
+    construction_cases.cases_for("parcel", "01000150126")
     assert len(seen) == 1
     sql, params = seen[0]
     assert "parcel" not in sql.split("bis_case_buildings", 1)[1]
     assert params == {"refs": ["01000150088025"]}
     # A parcel without buildings related to it never queries by the code prefix.
-    assert map_construction_cases.cases_for("parcel", "01000150088")["count"] == 0
+    assert construction_cases.cases_for("parcel", "01000150088")["count"] == 0
     assert len(seen) == 1

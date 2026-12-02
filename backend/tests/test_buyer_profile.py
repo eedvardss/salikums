@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from atlas import buyer_profile as bp
+from atlas.procurement import buyer_profile as bp
 
 
 def test_years_sum_eur_only_and_count_other_currencies_apart():
@@ -46,7 +46,7 @@ def test_suppliers_with_different_currencies_never_merge_into_one_eur_amount():
 def test_live_framework_of_many_suppliers_is_shared_and_its_latest_value_is_deterministic():
     from sqlalchemy import text
 
-    from atlas.db import engine
+    from atlas.core.db import engine
 
     with engine().connect() as conn:
         rows = list(conn.execute(text(bp._CONTRACTS), {"reg": "40003900033"}).mappings())

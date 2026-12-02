@@ -42,8 +42,8 @@ directory match and rank groups without aggregating evidence per query. It holds
 codes, birth or country fields. It is built from the staged evidence and swapped in
 the same transaction as `person_evidence`; statement triggers on `person_evidence`
 recompute the touched groups after any later insert, update or delete (rights-request
-suppression, `atlas.person_labels`), so it cannot drift from the evidence.
-`python -m atlas.person_index` rebuilds it (and the triggers) for an existing snapshot.
+suppression, `atlas.persons.labels`), so it cannot drift from the evidence.
+`python -m atlas.persons.index` rebuilds it (and the triggers) for an existing snapshot.
 
 The backfill command in `backend/README.md` locks against other imports, checks exact
 public source payload equality, verifies coverage, builds indexes and publishes in one
@@ -56,7 +56,7 @@ A reversible override can keep a particular source occurrence separate:
 
 ```sh
 cd backend
-.venv/bin/python -m atlas.identity_store PATH/ur_data.db \
+.venv/bin/python -m atlas.persons.identity_store PATH/ur_data.db \
   --separate 'officers:COMPANY_NUMBER:SOURCE_ID' --reason 'Reviewed mistaken linkage'
 ```
 

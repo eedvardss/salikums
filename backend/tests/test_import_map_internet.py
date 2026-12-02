@@ -1,6 +1,6 @@
 import json
 
-from atlas import import_map_internet as internet
+from atlas.maps.context import import_internet as internet
 
 
 def test_unverified_source_is_not_an_empty_coverage_snapshot():

@@ -10,12 +10,12 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas import map_planning as planning
+from atlas.maps.context import planning
 
 
 @pytest.fixture(autouse=True)
 def clear_cache(monkeypatch, tmp_path):
-    monkeypatch.setattr(planning, "_PREPARED_DIR", tmp_path)
+    monkeypatch.setattr(planning, "PREPARED_DIR", tmp_path)
     planning._CACHE.clear()
     planning._FLIGHTS.clear()
     planning._DETAIL_CACHE.clear()
@@ -47,7 +47,7 @@ def test_overview_has_fixed_style_no_scale_suppression_and_correct_filter(kind, 
     planning._tile(kind, *riga(6))
     parsed = urlparse(urls[0]); query = parse_qs(parsed.query)
     assert parsed.netloc == 'geo-dpps.viss.gov.lv'
-    layer, cql, color = planning._LAYERS[kind]
+    layer, cql, color = planning.PLANNING_LAYERS[kind]
     assert query['LAYERS'] == [layer]
     assert '<Name>' + layer + '</Name>' in query['SLD_BODY'][0]
     assert color in query['SLD_BODY'][0]
@@ -115,7 +115,7 @@ def test_response_size_and_redirect_bounds(monkeypatch):
     class Source:
         def open(self, *a, **kw): return BytesIO(b'a' * (planning._MAX_BYTES + 1))
     monkeypatch.setattr(planning, '_HTTP', Source())
-    with pytest.raises(ValueError): planning._download(planning._ENDPOINT)
+    with pytest.raises(ValueError): planning._download(planning.PLANNING_ENDPOINT)
 
 
 def test_prepared_country_tiles_preserve_native_resolution_and_survive_restart(client, monkeypatch):
@@ -149,7 +149,7 @@ def test_prepared_stale_generation_served_while_refreshing(client, monkeypatch):
     import json
     monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
     planning.prepare_overview('localPlans', 4)
-    root = planning._PREPARED_DIR / 'localPlans' / '4'
+    root = planning.PREPARED_DIR / 'localPlans' / '4'
     path = root / 'current.json'
     manifest = json.loads(path.read_text()); manifest['fetched_at'] -= planning._PREPARED_TTL+1
     path.write_text(json.dumps(manifest))
@@ -167,7 +167,7 @@ def test_prepared_stale_generation_served_while_refreshing(client, monkeypatch):
 def test_failed_preparation_keeps_last_complete_generation(monkeypatch):
     monkeypatch.setattr(planning, '_download', lambda *a, **kw: png((512,512)))
     planning.prepare_overview('riskZones', 4)
-    path = planning._PREPARED_DIR / 'riskZones' / '4' / 'current.json'
+    path = planning.PREPARED_DIR / 'riskZones' / '4' / 'current.json'
     before = path.read_bytes()
     monkeypatch.setattr(planning, '_download', lambda *a, **kw: b'upstream failed')
     with pytest.raises(OSError): planning.prepare_overview('riskZones', 4)
@@ -197,7 +197,7 @@ def test_readiness_requires_every_tile_without_network_or_refresh(monkeypatch):
     ready = [item for item in status['sources'] if item['ready']]
     assert len(ready) == 1 and ready[0]['kind'] == 'restrictions' and ready[0]['tiles'] == 4
     import json
-    root = planning._PREPARED_DIR / 'restrictions' / '4'
+    root = planning.PREPARED_DIR / 'restrictions' / '4'
     manifest = json.loads((root / 'current.json').read_text())
     x,y,_,_ = planning._grid(4)
     (root / manifest['generation'] / f'{x}-{y}.png').unlink()
@@ -206,7 +206,7 @@ def test_readiness_requires_every_tile_without_network_or_refresh(monkeypatch):
 
 def test_generation_path_traversal_rejected(monkeypatch):
     import json
-    root = planning._PREPARED_DIR / 'restrictions' / '4'
+    root = planning.PREPARED_DIR / 'restrictions' / '4'
     root.mkdir(parents=True)
     (root / 'current.json').write_text(json.dumps({'version':1,'generation':'../../outside','grid':list(planning._grid(4)), 'fetched_at':time.time()}))
     assert planning._prepared_tile('restrictions',4,8,4) is None
@@ -243,7 +243,7 @@ def test_stale_detail_returns_before_slow_failed_refresh(monkeypatch):
     import os
     import threading
     z,x,y=riga(16);key=('restrictions',z,x,y)
-    path=planning._detail_path(key);path.parent.mkdir(parents=True)
+    path=planning.detail_path(key);path.parent.mkdir(parents=True)
     old=png();path.write_bytes(old)
     past=time.time()-planning._DETAIL_TTL-100;os.utime(path,(past,past))
     started=threading.Event();release=threading.Event();done=threading.Event()
@@ -267,16 +267,16 @@ def test_detail_wrong_resolution_never_persisted(client,monkeypatch):
     response=client.get(f'/api/v1/map/planning/restrictions/{z}/{x}/{y}.png')
     assert response.status_code==502
     assert not planning._DETAIL_CACHE
-    assert not list(planning._PREPARED_DIR.rglob('*.png'))
+    assert not list(planning.PREPARED_DIR.rglob('*.png'))
 
 
 def test_detail_cache_does_not_replace_country_snapshots(monkeypatch):
     monkeypatch.setattr(planning,'_download',lambda *a,**kw:png((512,512)))
     planning.prepare_overview('restrictions',4)
-    manifest=(planning._PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()
+    manifest=(planning.PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()
     monkeypatch.setattr(planning,'_download',lambda _:png())
     planning.planning_tile('restrictions',*riga(16))
-    assert (planning._PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()==manifest
+    assert (planning.PREPARED_DIR/'restrictions'/'4'/'current.json').read_bytes()==manifest
 
 
 def test_detail_outside_latvia_never_fetches(monkeypatch):

@@ -1,4 +1,4 @@
-from atlas.industry_catalogue import industry_name
+from atlas.companies.industry_catalogue import industry_name
 
 
 def test_a_code_in_both_revisions_is_named_after_the_tax_year():

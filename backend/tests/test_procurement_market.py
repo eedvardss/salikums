@@ -2,7 +2,7 @@ import os
 
 import pytest
 
-from atlas import procurement_market as market
+from atlas.procurement import market
 
 
 def test_cpv_prefix_is_two_to_five_digits():
@@ -20,7 +20,7 @@ def test_live_parts_count_once_and_suppliers_get_their_own_award_value():
 
     from sqlalchemy import text
 
-    from atlas.db import engine
+    from atlas.core.db import engine
 
     result = market._overview("45000", date(2026, 12, 1))
     with engine().connect() as conn:

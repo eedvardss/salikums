@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import text
 
 from atlas import services
-from atlas.db import engine
+from atlas.core.db import engine
 
 
 @pytest.mark.skipif(not os.environ.get("ATLAS_INTEGRATION"), reason="Requires local PostgreSQL")

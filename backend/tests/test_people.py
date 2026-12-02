@@ -1,8 +1,8 @@
 from copy import deepcopy
 
-from atlas.people import display_name, name_aliases
-from atlas.people import present_people as _present_people
-from atlas.person_identity import extract_evidence, resolve_records
+from atlas.persons.identity import extract_evidence, resolve_records
+from atlas.persons.presentation import display_name, name_aliases
+from atlas.persons.presentation import present_people as _present_people
 
 
 def present_people(people):
@@ -70,7 +70,7 @@ def test_partial_structured_name_is_preserved():
 
 
 def test_personal_code_shapes_are_recognised_and_registration_numbers_are_not():
-    from atlas.people import personal_code_shaped, without_personal_codes
+    from atlas.persons.presentation import personal_code_shaped, without_personal_codes
 
     for code in ("010190-12345", "01019012345", "LV01019012345", " 310199-12345 ", "321234-56789", "lv32123456789"):
         assert personal_code_shaped(code), code

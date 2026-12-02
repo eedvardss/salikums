@@ -3,7 +3,7 @@ import json
 import pytest
 from fastapi import HTTPException
 
-from atlas import company_web_publication as p
+from atlas.webpresence import publication as p
 
 
 def record(reg='40000000001'):

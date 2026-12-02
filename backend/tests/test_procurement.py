@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 from sqlalchemy import text
 
-from atlas import procurement as module
-from atlas.domain import contains_pattern, search_text
-from atlas.publication import PublicationUnavailable
+from atlas.core.domain import contains_pattern, search_text
+from atlas.core.publication import PublicationUnavailable
+from atlas.procurement import documents as module
 
 
 def verified_row(**updates):

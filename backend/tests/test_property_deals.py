@@ -6,9 +6,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from atlas import import_property_deals as importer
-from atlas import map_property_deals as deals
 from atlas.api import app
+from atlas.maps.realestate import deals
+from atlas.maps.realestate import import_deals as importer
 
 BUILDING = "01000890267001"
 PERSON = {"CuprPersCount": "1", "CuprPersType": "Fiziskā(s) persona(s)", "CuprPersKind": "LR pilsonis",

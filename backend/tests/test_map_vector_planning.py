@@ -7,9 +7,9 @@ import mapbox_vector_tile
 import pytest
 from shapely.geometry import Polygon, mapping
 
-from atlas import import_planning_vectors as importer
-from atlas import map_vector_planning as planning
-from atlas.map_vector_store import publish_snapshot
+from atlas.maps.vector import import_planning as importer
+from atlas.maps.vector import planning
+from atlas.maps.vector.store import publish_snapshot
 
 
 def feature(index=1, kind='riskZones', degenerate=False):

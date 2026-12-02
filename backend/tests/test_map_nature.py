@@ -12,7 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas import map_nature as nature
+from atlas.maps.context import nature
 
 
 @pytest.fixture(autouse=True)

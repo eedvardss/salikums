@@ -1,6 +1,6 @@
 from datetime import date
 
-from atlas import map_market as market
+from atlas.maps.realestate import market
 
 TODAY = date(2026, 10, 2)
 POINT = (24.179, 56.885)
@@ -65,7 +65,7 @@ def test_query_uses_real_date_period_and_exact_official_join():
     assert 'ParCadNrList' in query and '2023-10-02' in query and '2026-10-02' in query
     assert "d.\"PurCode\" = '0601'" in query
     assert 'CuprPers' not in query and 'PrevPers' not in query
-    assert market._start(date(2024, 2, 29)) == date(2021, 2, 28)
+    assert market.window_start(date(2024, 2, 29)) == date(2021, 2, 28)
 
 
 def test_flat_sold_with_another_premises_group_is_a_bundle():

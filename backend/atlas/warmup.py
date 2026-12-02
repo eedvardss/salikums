@@ -9,7 +9,9 @@ the request path computes the value as before.
 import logging
 import threading
 
-from . import discovery, funding_overview, procurement, rankings
+from .companies import discovery, rankings
+from .funding import overview as funding_overview
+from .procurement import documents as procurement_documents
 
 log = logging.getLogger(__name__)
 
@@ -17,7 +19,7 @@ WARMERS = (
     ("rankings", rankings.options),
     ("discovery", discovery.options),
     ("funding", funding_overview.overview),
-    ("procurement", lambda: procurement.search("", "", "all", 20, 0)),
+    ("procurement", lambda: procurement_documents.search("", "", "all", 20, 0)),
 )
 
 

@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import map_utilities as utilities
+from atlas.maps.context import utilities
 
 
 def _tariff_html():

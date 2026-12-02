@@ -10,8 +10,8 @@ import psycopg
 import pytest
 from psycopg import sql
 
-from atlas import professional_importer as importer
-from atlas.db import psycopg_url
+from atlas.core.db import psycopg_url
+from atlas.persons import professional_importer as importer
 
 
 def sample_feeds():

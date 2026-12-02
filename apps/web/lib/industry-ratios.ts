@@ -2,7 +2,7 @@
  * "Rādītāji": where a company sits among its industry peers, per metric.
  *
  * Values and distributions come from `/api/v1/companies/{id}/industry-ratios`
- * (backend/atlas/industry_ratios.py), which computes every metric with one
+ * (backend/atlas/companies/industry_ratios.py), which computes every metric with one
  * definition for the company and its peers from the same filing rule: the
  * last individual EUR report covering exactly the calendar year. This module
  * only explains those numbers (labels, units, formulas with the company's

@@ -6,7 +6,7 @@ import re
 from pathlib import Path
 
 import atlas.api  # noqa: F401  (installs the access-log filter)
-from atlas import crawler, log_privacy
+from atlas.core import crawler, log_privacy
 
 ACCESS_LINE = '%s - "%s %s HTTP/%s" %d'
 
@@ -56,6 +56,6 @@ def test_robots_rules_are_matched_on_the_product_token():
 def test_no_fetcher_sets_its_own_user_agent_string():
     literal = re.compile(r"""['"]User-Agent['"]\s*:\s*['"]""")
     offenders = [
-        path.name for path in Path(crawler.__file__).parent.glob("*.py") if literal.search(path.read_text())
+        path.name for path in Path(crawler.__file__).parents[1].rglob("*.py") if literal.search(path.read_text())
     ]
     assert offenders == []

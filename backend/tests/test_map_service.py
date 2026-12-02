@@ -6,8 +6,8 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import address_context as addresses
-from atlas import map_service as maps
+from atlas.addresses import context as addresses
+from atlas.addresses import service as maps
 from atlas.api import app
 
 BUILDING = {"KODS": 101000001, "TIPS_CD": 108, "STATUSS": "EKS",
@@ -134,7 +134,7 @@ def test_text_search_reader_has_bounded_time_size_and_origin(monkeypatch):
     for url in ("http://data.gov.lv/dati/api/3/action/datastore_search_sql", "https://example.test/", "https://user@data.gov.lv/"):
         with pytest.raises(addresses.AddressSourceUnavailable):
             maps._read_search_json(url)
-    monkeypatch.setattr(addresses, "_read_json", lambda url: {"licence_reader": True})
+    monkeypatch.setattr(addresses, "read_source_json", lambda url: {"licence_reader": True})
     assert maps._read_search_json(addresses.API_URL + "package_show?id=test") == {"licence_reader": True}
     monkeypatch.setattr(Response, "read", lambda self, limit: b"x" * 512_001)
     with pytest.raises(addresses.AddressSourceUnavailable):
@@ -203,9 +203,9 @@ def fake_database(monkeypatch, *, total=3, rows=None):
         def connect(self):
             yield Connection()
     monkeypatch.setattr(maps, "engine", lambda: Database())
-    monkeypatch.setattr(addresses, "_cached_address", lambda code: {
+    monkeypatch.setattr(addresses, "cached_address", lambda code: {
         "status": "unavailable", "address": None, "map_point": None,
-        "source": addresses._source(), "reason": "source_unavailable", "notes": []})
+        "source": addresses.source_reference(), "reason": "source_unavailable", "notes": []})
     return calls
 
 
@@ -260,7 +260,7 @@ def test_invalid_search_input_stops_before_source(query, limit):
 def test_map_routes_validate_and_honor_publication_gate_before_data_access(monkeypatch):
     client = TestClient(app)
     monkeypatch.setattr(maps, "engine", lambda: pytest.fail("No DB access expected"))
-    monkeypatch.setattr(addresses, "_read_json", lambda url: pytest.fail("No source access expected"))
+    monkeypatch.setattr(addresses, "read_source_json", lambda url: pytest.fail("No source access expected"))
     for url in ("/api/v1/map/search?q=ab", "/api/v1/map/search?q=%%%"):
         assert client.get(url).json()["items"] == []
     for url in ("/api/v1/map/search?limit=21", "/api/v1/map/search?q=" + "x" * 121,

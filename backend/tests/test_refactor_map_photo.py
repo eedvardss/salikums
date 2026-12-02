@@ -1,6 +1,6 @@
 import threading
 
-from atlas import map_photo as photo
+from atlas.maps import photo
 
 
 class Reply:

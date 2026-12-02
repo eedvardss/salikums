@@ -8,10 +8,14 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import licences, ptac_licences
 from atlas.api import app
-from atlas.licences import LicenceSnapshotError, publish_register, validate_snapshot
-from atlas.ptac_licences import (
+from atlas.registers import licences, ptac_licences
+from atlas.registers.licences import (
+    LicenceSnapshotError,
+    publish_register,
+    validate_snapshot,
+)
+from atlas.registers.ptac_licences import (
     FEEDS,
     columns,
     fetch_snapshot,

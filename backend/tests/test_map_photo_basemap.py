@@ -4,8 +4,8 @@ import pytest
 from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
-from atlas import map_basemap as base
-from atlas import map_photo as photo
+from atlas.maps import basemap as base
+from atlas.maps import photo
 
 
 def client(*routers):

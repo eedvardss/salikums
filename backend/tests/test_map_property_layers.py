@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import map_property_layers as layer
+from atlas.maps.realestate import layers as layer
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def test_allowed_fields_coordinates_and_truncation(client, monkeypatch):
 
 def test_missing_invalid_outside_coordinates_are_not_invented():
     rows = [record(**{layer._LNG: None}), record(**{layer._LNG: True}), record(**{layer._LAT: float("nan")}), record(**{layer._LNG: 25})]
-    assert layer._collection(rows, (24.1, 56.94, 24.14, 56.97), 500)["features"] == []
+    assert layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500)["features"] == []
 
 
 def test_success_cached_failure_not_cached(client, monkeypatch):
@@ -69,9 +69,9 @@ def test_fetch_byte_bound_and_source_failure(monkeypatch):
     class Reply:
         def __init__(self, payload): self.payload = payload
         def open(self, *args, **kwargs): return BytesIO(self.payload)
-    monkeypatch.setattr(layer, "_HTTP", Reply(b"x" * (layer._MAX_BYTES + 1)))
+    monkeypatch.setattr(layer, "HTTP", Reply(b"x" * (layer._MAX_BYTES + 1)))
     with pytest.raises(ValueError): layer._fetch((24.1, 56.94, 24.14, 56.97), 500)
-    monkeypatch.setattr(layer, "_HTTP", Reply(json.dumps({"success": False}).encode()))
+    monkeypatch.setattr(layer, "HTTP", Reply(json.dumps({"success": False}).encode()))
     with pytest.raises(ValueError): layer._fetch((24.1, 56.94, 24.14, 56.97), 500)
 
 
@@ -119,7 +119,7 @@ def test_transaction_joins_and_numeric_coordinates(kind):
 def test_transactions_source_coordinates_total_amount_scope_no_person_fields():
     rows = [{"_id": 3, "DeaId": 123, "DdE": "24.12", "DdN": "56.95", "Std": "Adrese", "DeaAmount": 100,
              "DeaDate": "2020-01-02T00:00:00", "cadastralDesignation": "01000000001", "CuprPersType": "private"}]
-    result = layer._collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")
+    result = layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")
     props = result["features"][0]["properties"]
     assert props["id"] == "123-3"
     assert props["transactionAmount"] == "100"
@@ -131,7 +131,7 @@ def test_transactions_source_coordinates_total_amount_scope_no_person_fields():
 
 def test_transaction_invalid_coordinates_skipped():
     rows = [{"DdE": "", "DdN": "56.95"}, {"DdE": "nan", "DdN": "56.95"}, {"DdE": "25", "DdN": "56.95"}]
-    assert not layer._collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")["features"]
+    assert not layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")["features"]
 
 
 def energy_csv(rows):
@@ -209,7 +209,7 @@ def test_energy_metadata_rejects_offsite_url(monkeypatch):
     data = {"success": True, "result": {"id": layer._ENERGY_RESOURCE, "package_id": layer._ENERGY_PACKAGE, "url": "https://attacker.example/data.csv"}}
     class Reply:
         def open(self, *args, **kwargs): return BytesIO(json.dumps(data).encode())
-    monkeypatch.setattr(layer, "_HTTP", Reply())
+    monkeypatch.setattr(layer, "HTTP", Reply())
     with pytest.raises(ValueError): layer._energy_download_url()
 
 
@@ -219,7 +219,7 @@ def test_national_overview_exact_counts_and_bounded_payload(client, monkeypatch,
     def fetch(query, limit, timeout=8):
         calls.append(query)
         return [{"x": 96, "y": 379, "count": 1201}, {"x": 97, "y": 380, "count": 77}]
-    monkeypatch.setattr(layer, "_fetch_sql", fetch)
+    monkeypatch.setattr(layer, "fetch_sql", fetch)
     monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("detail query for national view"))
     body = client.get(f"/api/v1/map/property-layers/{kind}", params={"bbox": "19,54,30,60", "zoom": 6}).json()
     assert body["mode"] == "overview" and body["aggregates"] is True
@@ -253,7 +253,7 @@ def test_overview_uses_exact_transaction_identity_and_category():
 
 def test_wide_bounds_auto_overview_and_resolutions_cached_separately(client, monkeypatch):
     queries = []
-    monkeypatch.setattr(layer, "_fetch_sql", lambda query, *a, **kw: queries.append(query) or [])
+    monkeypatch.setattr(layer, "fetch_sql", lambda query, *a, **kw: queries.append(query) or [])
     for zoom in (6, 7, 8, 11, 14):
         result = client.get("/api/v1/map/property-layers/newBuildings", params={"bbox": "20.9,55.6,28.3,58.15", "zoom": zoom})
         assert result.status_code == 200 and result.json()["mode"] == "overview"
@@ -274,7 +274,7 @@ def test_failed_overview_retries_and_releases_singleflight(client, monkeypatch):
         if len(calls) == 1:
             raise TimeoutError
         return []
-    monkeypatch.setattr(layer, "_fetch_sql", fetch)
+    monkeypatch.setattr(layer, "fetch_sql", fetch)
     params = {"bbox": "20.9,55.6,28.3,58.15", "zoom": 6}
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 502
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 200

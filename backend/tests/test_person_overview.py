@@ -4,8 +4,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from atlas.api import app
-from atlas.people import PersonNotFound, parse_reference, person_reference
-from atlas.person_service import public_role
+from atlas.persons.presentation import PersonNotFound, parse_reference, person_reference
+from atlas.persons.service import public_role
 
 client = TestClient(app)
 
@@ -87,7 +87,7 @@ def test_real_person_overview_evidence_matches_pagination_and_graph_links():
 def test_common_name_does_not_collect_every_namesake_and_candidates_are_separate():
     from sqlalchemy import text
 
-    from atlas.db import engine
+    from atlas.core.db import engine
     with engine().connect() as conn:
         stats = conn.execute(text("""SELECT count(*) AS roles,count(DISTINCT company_number) AS companies,
             count(DISTINCT masked_code) AS discriminators,count(DISTINCT resolved_ref) AS groups

@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import map_departures as departures
+from atlas.maps.mobility import departures
 
 RIGA = ZoneInfo("Europe/Riga")
 # 2026-10-09 is a Friday.

@@ -7,9 +7,9 @@ from fastapi.testclient import TestClient
 from shapely import to_wkb
 from shapely.geometry import Polygon, box
 
-from atlas import map_property_context as context
-from atlas import map_vector_cadastre as store
-from atlas.import_cadastre_vectors import SCHEMA
+from atlas.maps.realestate import context
+from atlas.maps.vector import cadastre as store
+from atlas.maps.vector.import_cadastre import SCHEMA
 
 
 @pytest.fixture
@@ -30,7 +30,7 @@ def insert(path,kind,reference,geometry,**properties):
 
 X,Y=context._PROJECT(24,56.9)
 def at(dx,dy):
-    return store._TO_WGS84(X+dx,Y+dy)
+    return store.TO_WGS84(X+dx,Y+dy)
 
 def objects(db):
     insert(db,'parcels','00000000001',box(X,Y,X+100,Y+100),area_m2=3000)

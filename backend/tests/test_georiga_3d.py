@@ -8,11 +8,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import georiga_3d as g
-from atlas import georiga_relief as relief
-from atlas import import_georiga_3d as importer
-from atlas import map_georiga_3d as routes
-from atlas.map_vector_store import VectorStore
+from atlas.maps.georiga import import_3d as importer
+from atlas.maps.georiga import layers_3d as routes
+from atlas.maps.georiga import models_3d as g
+from atlas.maps.georiga import relief
+from atlas.maps.vector.store import VectorStore
 
 E0, N0 = 506010.0, 312010.0  # Vecrīga, LKS-92 TM
 
@@ -260,7 +260,7 @@ def test_lod1_import_keeps_published_heights(store, monkeypatch):
     monkeypatch.setattr(routes, "lod1_store", store_)
     manifest = routes.lod1_manifest()
     assert manifest["available"] and manifest["coverage"] and manifest["buildings"] == 1
-    from atlas.map_tiles import tile_index
+    from atlas.maps.tiles import tile_index
 
     lng, lat = g.TO_WGS.transform(E0 + 5, N0 + 4)
     x, y = tile_index(lng, lat, 16)
@@ -297,7 +297,7 @@ def test_dtm_products_and_elevation_lookup(store, monkeypatch):
     lng, lat = g.TO_WGS.transform(west + 2, north - 2)  # the missing corner
     assert client.get(f"/api/v1/map/georiga-3d/dtm/elevation?lng={lng}&lat={lat}").status_code == 404
 
-    from atlas.map_tiles import tile_index
+    from atlas.maps.tiles import tile_index
 
     lng, lat = g.TO_WGS.transform(west + 125, north - 125)
     x, y = tile_index(lng, lat, 16)

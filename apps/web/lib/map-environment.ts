@@ -25,7 +25,7 @@ const NOISE_BOUNDS: Record<string, [number, number, number, number]> = {
 };
 
 /** Official LVĢMC/ĢEO WMS layer; tiles, legend and point information come
- * through our server (atlas.map_context_tiles, atlas.map_gateway). */
+ * through our server (atlas.maps.context.tiles, atlas.maps.context.gateway). */
 function wms(
   kind: string,
   label: string,

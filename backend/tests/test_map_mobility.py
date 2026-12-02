@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import map_mobility as mobility
+from atlas.maps.mobility import transit as mobility
 
 
 def feed(**overrides):

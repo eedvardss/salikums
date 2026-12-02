@@ -1,6 +1,6 @@
 import restrictionCodes from "./restriction-codes.json" with { type: "json" };
 
-/** Same-origin legend image for an official WMS overlay (see atlas.map_gateway). */
+/** Same-origin legend image for an official WMS overlay (see atlas.maps.context.gateway). */
 export const gatewayLegend = (kind: string) =>
   `/api/v1/map/gateway/${kind}/legend.png`;
 

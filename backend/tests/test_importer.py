@@ -2,7 +2,7 @@ import sqlite3
 
 import pytest
 
-from atlas.importer import import_snapshot
+from atlas.companies.import_ur import import_snapshot
 
 
 def test_incomplete_source_rejected_before_touching_database(tmp_path):
@@ -13,7 +13,7 @@ def test_incomplete_source_rejected_before_touching_database(tmp_path):
 
 
 def test_eis_winner_personal_codes_are_withheld_whatever_the_number_type_says(tmp_path):
-    from atlas.importer import write_procurement_contracts
+    from atlas.companies.import_ur import write_procurement_contracts
 
     raw = tmp_path / 'eis_e_iepirkumi_rezultati_2021.csv'
     header = 'Pasutitaja_registracijas_numurs,Uzvaretaja_nosaukums,Uzvaretaja_registracijas_numurs,Uzvaretaja_registracijas_numura_veids,Uzvaretaja_valsts\n'
@@ -111,23 +111,23 @@ def fixture_snapshot(tmp_path, officers=2):
 
 
 def test_published_counts_are_taken_after_rights_requests_removed_rows(tmp_path, monkeypatch):
-    import atlas.discovery
-    from atlas import importer
+    import atlas.companies.discovery
+    from atlas.companies import import_ur
 
     conn = FakeImportConnection()
-    monkeypatch.setattr(importer.psycopg, 'connect', lambda url: conn)
-    monkeypatch.setattr(atlas.discovery, 'rebuild', lambda conn: None)
+    monkeypatch.setattr(import_ur.psycopg, 'connect', lambda url: conn)
+    monkeypatch.setattr(atlas.companies.discovery, 'rebuild', lambda conn: None)
 
     def stage_identity(conn, src, table):  # a suppression rule removes one officer from the staged copy
         conn.tables['source_records_staging'].pop()
 
-    monkeypatch.setattr(importer, 'stage_identity', stage_identity)
-    importer.import_snapshot(fixture_snapshot(tmp_path))
+    monkeypatch.setattr(import_ur, 'stage_identity', stage_identity)
+    import_ur.import_snapshot(fixture_snapshot(tmp_path))
     assert conn.snapshot['officers'] == 1 == len(conn.tables['source_records_staging'])
 
 
 def test_an_essential_source_table_cannot_silently_become_empty(tmp_path):
-    from atlas.importer import verify_counts
+    from atlas.companies.import_ur import verify_counts
 
     src = sqlite3.connect(fixture_snapshot(tmp_path))
     previous = {'companies': 1, 'financial_reports': 1, 'officers': 282749}

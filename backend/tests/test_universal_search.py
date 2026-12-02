@@ -1,10 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import industry_catalogue
-from atlas import universal_search as search
 from atlas.api import app
-from atlas.publication import PublicationUnavailable
+from atlas.companies import industry_catalogue
+from atlas.companies import universal_search as search
+from atlas.core.publication import PublicationUnavailable
 
 
 @pytest.fixture(autouse=True)
@@ -18,7 +18,7 @@ def stub_sources(monkeypatch):
         calls.append((q, limit, offset))
         return {"items": [], "total": 0}
     for module, name in ((search.services, "search_companies"), (search.services, "search_person_directory"),
-                         (search.funding, "search"), (search.procurement, "search"),
+                         (search.funding_projects, "search"), (search.procurement_documents, "search"),
                          (search, "addresses"), (search, "industries")):
         monkeypatch.setattr(module, name, empty)
     return calls

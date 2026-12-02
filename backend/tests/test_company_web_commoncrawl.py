@@ -8,7 +8,7 @@ pytest.importorskip('warcio', reason='Optional company-web dependency is not ins
 from warcio.statusandheaders import StatusAndHeaders
 from warcio.warcwriter import WARCWriter
 
-from atlas import company_web_commoncrawl as cc
+from atlas.webpresence import commoncrawl as cc
 
 
 def warc(url, html):

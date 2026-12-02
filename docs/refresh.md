@@ -46,52 +46,52 @@ Check: what the shrink check measures. "After": sources that must run first when
 
 | Source | Command (`python -m …`) | Proposed cadence | Publisher | Check | After | Note |
 |---|---|---|---|---|---|---|
-| `ur-snapshot` | `atlas.build_ur_snapshot` | daily | UR, VID (data.gov.lv) | file size |  | Base company register and VID files |
-| `ur-register` | `atlas.importer .runtime/ur-source/SQLite/ur_data.db` | daily | UR, VID | row count | ur-snapshot | Also rebuilds the discovery index |
-| `funding` | `atlas.funding .runtime/ur-source` | weekly | CFLA (data.gov.lv) | row count | ur-snapshot |  |
-| `funding-indicators` | `atlas.funding_indicators .runtime/funding-evidence --download` | weekly | CFLA | row count |  |  |
-| `opportunities` | `atlas.opportunities --folder .runtime/opportunities` | weekly | EIS procurement plans | row count |  |  |
-| `licences-ptac` | `atlas.import_licences ptac` | weekly | PTAC | row count |  |  |
-| `licences-vid` | `atlas.import_licences vid` | weekly | VID | row count |  |  |
-| `licences-zva` | `atlas.import_licences zva` | weekly | ZVA | row count |  |  |
-| `licences-pvd` | `atlas.import_licences pvd` | weekly | PVD | row count |  |  |
-| `licences-sprk` | `atlas.import_licences sprk` | weekly | SPRK | row count |  |  |
-| `register-facts` | `atlas.import_register_facts all` | weekly | PTAC, VID, UR, IUB | row count |  |  |
-| `sanctions` | `atlas.import_sanctions` | daily | EU, UN, OFAC, UK, FID, UR | row count |  |  |
-| `ip-rights` | `atlas.import_ip_rights` | weekly | Patentu valde | row count |  |  |
-| `environment-permits` | `atlas.import_environment permits` | weekly | VVD | row count |  |  |
-| `environment-emissions` | `atlas.import_environment emissions` | monthly | EC, EEA | — |  |  |
-| `vacancies` | `atlas.import_vacancies` | daily | NVA | — |  | Open ads; the count may fall |
-| `csp-vacancies` | `atlas.import_csp_vacancies` | daily | CSP | — |  |  |
-| `csp-employer-links` | `atlas.import_csp_employer_links` | daily | CSP | — | csp-vacancies |  |
-| `bis-professionals` | `atlas.professional_importer` | weekly | BIS | row count |  |  |
-| `professional-lmb` | `atlas.import_professional_sources lmb` | weekly | LMB | — |  |  |
-| `professional-lad` | `atlas.import_professional_sources lad` | weekly | LAD | — |  |  |
-| `procurement-notices` | `atlas.import_procurement_notices` | daily | EIS, IUB | — |  | Open tenders; the count may fall |
-| `procurement-awards` | `atlas.import_procurement_awards` | daily | IUB | row count |  |  |
-| `catalogue-orders` | `atlas.import_catalogue_orders` | weekly | EIS e-catalogue | row count |  |  |
-| `deminimis` | `atlas.import_deminimis` | weekly | VID de minimis | row count |  | Rolling 3 years: drops a year each January |
-| `lad-support` | `atlas.import_lad_support` | monthly | LAD | row count |  | Replaced each financial year |
-| `bis-construction` | `atlas.import_bis_construction` | weekly | BIS | row count |  |  |
-| `cadastre` | `atlas.import_cadastre_vectors --all` | monthly | VZD (data.gov.lv) | file size |  |  |
-| `nature-environment` | `atlas.warm_nature_environment --refresh` | weekly | DAP, VVD | file size |  |  |
-| `nature-vectors` | `atlas.import_nature_vectors` | weekly | DAP | file size | nature-environment |  |
-| `environment-vectors` | `atlas.map_vector_environment` | weekly | VVD | file size | nature-environment |  |
-| `noise` | `atlas.import_context_vectors --refresh` | monthly | Rīga, LDz, Rīgas lidosta | file size |  |  |
-| `noise-partitions` | `atlas.map_vector_noise_partitions` | monthly | derived | — | noise |  |
-| `floods` | `atlas.import_context_floods --refresh` | monthly | LVĢMC | file size |  |  |
-| `forest` | `atlas.import_context_forest --refresh` | monthly | VMD | file size |  | Needs bsdtar (libarchive) for the 7-Zip archives |
-| `forest-stands` | `atlas.import_forest_stands` | monthly | VMD | file size | forest |  |
-| `planning` | `atlas.import_planning_vectors --refresh` | weekly | VARAM TAPIS | file size |  | Host refuses connections from outside Latvia |
-| `property-deals` | `atlas.import_property_deals` | monthly | VZD | file size |  | After VZD's 10th-of-month publication |
-| `property-index` | `atlas.map_property_index` | monthly | VZD | file size | property-deals |  |
-| `map-prices` | `atlas.map_prices` | monthly | VZD | — | property-deals |  |
-| `map-summaries` | `atlas.map_vector_summaries all` | monthly | derived | — | cadastre, nature-vectors, environment-vectors, noise, floods, forest |  |
-| `georiga` | `atlas.import_georiga` | weekly | GEO RĪGA | file size |  |  |
-| `georiga-3d-lod2` | `atlas.import_georiga_3d lod2` | monthly | GEO RĪGA | — |  |  |
-| `georiga-3d-lod1` | `atlas.import_georiga_3d lod1` | monthly | GEO RĪGA | — |  |  |
-| `georiga-3d-dtm` | `atlas.import_georiga_3d dtm` | monthly | GEO RĪGA | — |  |  |
-| `parcel-lockers` | `atlas.import_parcel_lockers` | daily | Omniva, Venipak, SmartPosti, LP | — |  |  |
-| `map-mobility` | `atlas.import_map_mobility` | weekly | Rīgas satiksme, OSM | — |  |  |
-| `map-departures` | `atlas.import_map_departures` | weekly | Rīgas satiksme, ATD, Vivi | — |  |  |
-| `address-register` | `atlas.import_address_register` | monthly | VZD address register | — |  |  |
+| `ur-snapshot` | `atlas.companies.build_ur_snapshot` | daily | UR, VID (data.gov.lv) | file size |  | Base company register and VID files |
+| `ur-register` | `atlas.companies.import_ur .runtime/ur-source/SQLite/ur_data.db` | daily | UR, VID | row count | ur-snapshot | Also rebuilds the discovery index |
+| `funding` | `atlas.funding.projects .runtime/ur-source` | weekly | CFLA (data.gov.lv) | row count | ur-snapshot |  |
+| `funding-indicators` | `atlas.funding.indicators .runtime/funding-evidence --download` | weekly | CFLA | row count |  |  |
+| `opportunities` | `atlas.procurement.opportunities --folder .runtime/opportunities` | weekly | EIS procurement plans | row count |  |  |
+| `licences-ptac` | `atlas.registers.import_licences ptac` | weekly | PTAC | row count |  |  |
+| `licences-vid` | `atlas.registers.import_licences vid` | weekly | VID | row count |  |  |
+| `licences-zva` | `atlas.registers.import_licences zva` | weekly | ZVA | row count |  |  |
+| `licences-pvd` | `atlas.registers.import_licences pvd` | weekly | PVD | row count |  |  |
+| `licences-sprk` | `atlas.registers.import_licences sprk` | weekly | SPRK | row count |  |  |
+| `register-facts` | `atlas.companies.import_register_facts all` | weekly | PTAC, VID, UR, IUB | row count |  |  |
+| `sanctions` | `atlas.sanctions.import_lists` | daily | EU, UN, OFAC, UK, FID, UR | row count |  |  |
+| `ip-rights` | `atlas.registers.import_ip_rights` | weekly | Patentu valde | row count |  |  |
+| `environment-permits` | `atlas.registers.import_environment permits` | weekly | VVD | row count |  |  |
+| `environment-emissions` | `atlas.registers.import_environment emissions` | monthly | EC, EEA | — |  |  |
+| `vacancies` | `atlas.jobs.import_vacancies` | daily | NVA | — |  | Open ads; the count may fall |
+| `csp-vacancies` | `atlas.jobs.import_csp_vacancies` | daily | CSP | — |  |  |
+| `csp-employer-links` | `atlas.jobs.import_csp_employer_links` | daily | CSP | — | csp-vacancies |  |
+| `bis-professionals` | `atlas.persons.professional_importer` | weekly | BIS | row count |  |  |
+| `professional-lmb` | `atlas.persons.import_professional_sources lmb` | weekly | LMB | — |  |  |
+| `professional-lad` | `atlas.persons.import_professional_sources lad` | weekly | LAD | — |  |  |
+| `procurement-notices` | `atlas.procurement.import_notices` | daily | EIS, IUB | — |  | Open tenders; the count may fall |
+| `procurement-awards` | `atlas.procurement.import_awards` | daily | IUB | row count |  |  |
+| `catalogue-orders` | `atlas.procurement.import_catalogue_orders` | weekly | EIS e-catalogue | row count |  |  |
+| `deminimis` | `atlas.funding.import_deminimis` | weekly | VID de minimis | row count |  | Rolling 3 years: drops a year each January |
+| `lad-support` | `atlas.funding.import_lad_support` | monthly | LAD | row count |  | Replaced each financial year |
+| `bis-construction` | `atlas.procurement.import_bis_construction` | weekly | BIS | row count |  |  |
+| `cadastre` | `atlas.maps.vector.import_cadastre --all` | monthly | VZD (data.gov.lv) | file size |  |  |
+| `nature-environment` | `atlas.maps.warm.nature_environment --refresh` | weekly | DAP, VVD | file size |  |  |
+| `nature-vectors` | `atlas.maps.vector.import_nature` | weekly | DAP | file size | nature-environment |  |
+| `environment-vectors` | `atlas.maps.vector.environment` | weekly | VVD | file size | nature-environment |  |
+| `noise` | `atlas.maps.vector.import_noise --refresh` | monthly | Rīga, LDz, Rīgas lidosta | file size |  |  |
+| `noise-partitions` | `atlas.maps.vector.noise_partitions` | monthly | derived | — | noise |  |
+| `floods` | `atlas.maps.vector.import_floods --refresh` | monthly | LVĢMC | file size |  |  |
+| `forest` | `atlas.maps.vector.import_forest --refresh` | monthly | VMD | file size |  | Needs bsdtar (libarchive) for the 7-Zip archives |
+| `forest-stands` | `atlas.maps.realestate.import_forest_stands` | monthly | VMD | file size | forest |  |
+| `planning` | `atlas.maps.vector.import_planning --refresh` | weekly | VARAM TAPIS | file size |  | Host refuses connections from outside Latvia |
+| `property-deals` | `atlas.maps.realestate.import_deals` | monthly | VZD | file size |  | After VZD's 10th-of-month publication |
+| `property-index` | `atlas.maps.realestate.index` | monthly | VZD | file size | property-deals |  |
+| `map-prices` | `atlas.maps.realestate.prices` | monthly | VZD | — | property-deals |  |
+| `map-summaries` | `atlas.maps.vector.summaries all` | monthly | derived | — | cadastre, nature-vectors, environment-vectors, noise, floods, forest |  |
+| `georiga` | `atlas.maps.georiga.import_layers` | weekly | GEO RĪGA | file size |  |  |
+| `georiga-3d-lod2` | `atlas.maps.georiga.import_3d lod2` | monthly | GEO RĪGA | — |  |  |
+| `georiga-3d-lod1` | `atlas.maps.georiga.import_3d lod1` | monthly | GEO RĪGA | — |  |  |
+| `georiga-3d-dtm` | `atlas.maps.georiga.import_3d dtm` | monthly | GEO RĪGA | — |  |  |
+| `parcel-lockers` | `atlas.maps.mobility.import_parcel_lockers` | daily | Omniva, Venipak, SmartPosti, LP | — |  |  |
+| `map-mobility` | `atlas.maps.mobility.import_transit` | weekly | Rīgas satiksme, OSM | — |  |  |
+| `map-departures` | `atlas.maps.mobility.import_departures` | weekly | Rīgas satiksme, ATD, Vivi | — |  |  |
+| `address-register` | `atlas.addresses.import_register` | monthly | VZD address register | — |  |  |

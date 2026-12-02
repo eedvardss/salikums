@@ -15,7 +15,7 @@ test = ["pytest>=8,<10", "httpx>=0.28,<1"]
 mcp = ["mcp>=1.12,<2"]
 
 [project.scripts]
-atlas-import = "atlas.importer:main"
+atlas-import = "atlas.companies.import_ur:main"
 atlas-mcp = "atlas.mcp_server:main"
 
 [tool.setuptools.packages.find]

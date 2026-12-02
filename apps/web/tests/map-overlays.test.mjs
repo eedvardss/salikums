@@ -95,7 +95,7 @@ test("local and detailed plan tiles and inspections use their own layer kinds", 
   });
   for (const kind of ["localPlans", "detailedPlans"]) {
     await inspectOverlay(kind, 24.12, 56.95, new AbortController().signal);
-    // The document-type filter is applied server-side (atlas.map_gateway).
+    // The document-type filter is applied server-side (atlas.maps.context.gateway).
     assert.equal(urls.at(-1).pathname, `/api/v1/map/gateway/${kind}/info`);
     assert.equal(
       MAP_OVERLAYS[kind].tileUrl,

@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from atlas.api import app
-from atlas.relationship_network import expand_network, relation
+from atlas.companies.relationship_network import expand_network, relation
 
 
 def node(id, label=None):

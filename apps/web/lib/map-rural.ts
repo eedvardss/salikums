@@ -4,8 +4,8 @@ import { number } from "./format.ts";
 
 /**
  * Rural layers: melioration cadastre, LAD field blocks and declared fields (all
- * CC0 services of ĢEOLatvija / VRAA, stored tile by tile by atlas.map_context_tiles)
- * and the Latvia-wide LĢIA terrain hillshade (atlas.map_relief).
+ * CC0 services of ĢEOLatvija / VRAA, stored tile by tile by atlas.maps.context.tiles)
+ * and the Latvia-wide LĢIA terrain hillshade (atlas.maps.context.relief).
  */
 const GROUP = "Lauki un reljefs";
 const SERVICE = "ĢEOLatvija / VRAA";
@@ -93,7 +93,7 @@ export const CROP_CODES: [string, string][] = [
   ["720", "Aramzemē sētu zālaugu maisījums"],
 ];
 
-/** Legend of the melioration style (colours repeat atlas.map_rural_layers). */
+/** Legend of the melioration style (colours repeat atlas.maps.context.rural_layers). */
 export const MELIORATION_LEGEND: {
   label: string;
   color: string;

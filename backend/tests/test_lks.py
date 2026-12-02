@@ -1,7 +1,7 @@
 import pytest
 from pyproj import CRS, Transformer
 
-from atlas.lks import latvia_tm
+from atlas.core.lks import latvia_tm
 
 # The .prj VZD ships since November 2026 (ESRI WKT; pyproj's to_epsg() returns None for it).
 VZD_2020 = (

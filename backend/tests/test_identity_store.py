@@ -3,8 +3,8 @@ import sqlite3
 
 import pytest
 
-from atlas.domain import public_record
-from atlas.identity_store import stage_identity
+from atlas.core.domain import public_record
+from atlas.persons.identity_store import stage_identity
 
 
 @pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Requires local PostgreSQL')
@@ -12,7 +12,7 @@ def test_private_store_roundtrip_mismatched_snapshot_rollback_and_public_redacti
     import psycopg
     from psycopg.types.json import Jsonb
 
-    from atlas.db import psycopg_url
+    from atlas.core.db import psycopg_url
     src=sqlite3.connect(':memory:')
     src.row_factory=sqlite3.Row
     src.execute('''CREATE TABLE officers (id integer,at_legal_entity_registration_number text,

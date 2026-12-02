@@ -10,7 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas import map_context_tiles as tiles
+from atlas.maps.context import tiles
 
 
 def png(color=(20, 80, 100, 255), size=(256, 256)):
@@ -63,7 +63,7 @@ def test_disk_cache_survives_memory_eviction(monkeypatch):
 def test_stale_data_returns_immediately_while_refresh_in_progress(monkeypatch):
     key=('floodSea',4,9,4)
     tiles._save(key,png(),time.time()-tiles.TTL-1)
-    path=tiles._path(key);old=time.time()-tiles.TTL-1;os.utime(path,(old,old))
+    path=tiles.tile_path(key);old=time.time()-tiles.TTL-1;os.utime(path,(old,old))
     entered=threading.Event();finish=threading.Event()
     def fetch(*args):
         entered.set();assert finish.wait(3)
@@ -107,7 +107,7 @@ def test_native_grid_atlas_is_one_request_and_lossless(monkeypatch):
     assert calls[0][1]==(a[0],b[1],b[2],a[3])
     assert calls[0][2:]==((maxx-minx+1)*256,(maxy-miny+1)*256)
     for z,x,y in keys:
-        with Image.open(tiles._path(('floodSea',z,x,y))) as image:
+        with Image.open(tiles.tile_path(('floodSea',z,x,y))) as image:
             expected=atlas_data[0].crop(((x-minx)*256,(y-miny)*256,(x-minx+1)*256,(y-miny+1)*256))
             assert image.tobytes()==expected.tobytes()
     assert result['paintedPixels']==calls[0][2]*calls[0][3]
@@ -135,7 +135,7 @@ def test_readiness_offline_and_blank_is_not_invented_visibility(monkeypatch):
     report=tiles.readiness(['forestStands'],4)
     assert report['complete'] and report['missing']==0
     assert report['coverage']['forestStands:z4']['paintedPixels']==0
-    tiles._path(('forestStands',4,9,4)).unlink()
+    tiles.tile_path(('forestStands',4,9,4)).unlink()
     report=tiles.readiness(['forestStands'],4)
     assert not report['complete'] and report['missing']==1
 
@@ -148,8 +148,8 @@ def test_memory_and_disk_resource_bounds(monkeypatch):
     tiles._save(('floodSea',4,9,4),png(),time.time())
     tiles._save(('floodSea',12,2324,1253),png(),time.time())
     tiles._prune()
-    assert tiles._path(('floodSea',4,9,4)).exists()
-    assert not tiles._path(('floodSea',12,2324,1253)).exists()
+    assert tiles.tile_path(('floodSea',4,9,4)).exists()
+    assert not tiles.tile_path(('floodSea',12,2324,1253)).exists()
 
 
 def test_forest_atlas_blocks_keep_native_resolution_and_cover_every_tile(monkeypatch):
@@ -164,7 +164,7 @@ def test_forest_atlas_blocks_keep_native_resolution_and_cover_every_tile(monkeyp
     native_pixel=tiles.HALF*2/2**8/256
     assert all(abs((bounds[2]-bounds[0])/w-native_pixel)<1e-8 for bounds,w,h in calls)
     for key in tiles.national_tiles(8,8):
-        assert tiles._path(('forestStands',*key)).is_file()
+        assert tiles.tile_path(('forestStands',*key)).is_file()
 
 
 def test_closeup_neighbors_share_one_native_metatile(monkeypatch):
@@ -190,7 +190,7 @@ def test_closeup_neighbors_share_one_native_metatile(monkeypatch):
     assert (calls[0][2]-calls[0][0])/512 == pytest.approx((a[2]-a[0])/256)
     for key,result,color in zip(keys,results,colors, strict=False):
         with Image.open(BytesIO(result[0])) as cropped:assert cropped.getpixel((120,120))==color
-        assert tiles._path(key).is_file()
+        assert tiles.tile_path(key).is_file()
     tiles._CACHE.clear()
     monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:pytest.fail('adjacent tile not persisted'))
     assert all(tiles.tile(*key)[0]==result[0] for key,result in zip(keys,results, strict=False))
@@ -203,10 +203,10 @@ def test_metatile_failure_preserves_stale_children_and_never_caches_blank(monkey
     monkeypatch.setattr(tiles,'_fetch_metatile',lambda *a:(_ for _ in ()).throw(TimeoutError()))
     future=tiles._schedule(keys[-1])
     with pytest.raises(TimeoutError):future.result(timeout=2)
-    assert all(tiles._path(key).read_bytes()==old for key in keys)
+    assert all(tiles.tile_path(key).read_bytes()==old for key in keys)
     assert tiles.tile(*keys[1])[0]==old
     with pytest.raises(HTTPException):tiles.tile('floodSea',16,37194,20116)
-    assert not tiles._path(('floodSea',16,37194,20116)).exists()
+    assert not tiles.tile_path(('floodSea',16,37194,20116)).exists()
 
 
 def test_noise_outside_advertised_extent_does_not_fetch_or_write(monkeypatch):
@@ -281,7 +281,7 @@ def test_lad_overview_renders_native_detail_and_keeps_hairlines(monkeypatch):
 
     from PIL import Image, ImageDraw
 
-    from atlas import map_context_tiles as tiles
+    from atlas.maps.context import tiles
 
     requested = {}
 
@@ -304,7 +304,7 @@ def test_lad_overview_renders_native_detail_and_keeps_hairlines(monkeypatch):
 def test_lad_overview_refuses_zooms_beyond_the_pixel_budget():
     import pytest
 
-    from atlas import map_context_tiles as tiles
+    from atlas.maps.context import tiles
 
     with pytest.raises(ValueError):
         tiles._fetch_overview('fieldBlocks', 10, tiles.block_bounds(10, 575, 300, 576, 301))
@@ -314,12 +314,12 @@ def test_stored_tiles_are_keyed_by_the_requested_layer_definition():
     import hashlib
     import json
 
-    from atlas.map_rural_layers import NATIVE_ZOOM
-    from atlas.map_rural_layers import STYLES as RURAL_STYLES
+    from atlas.maps.context.rural_layers import NATIVE_ZOOM
+    from atlas.maps.context.rural_layers import STYLES as RURAL_STYLES
 
     for kind in ('noiseRiga', 'noiseRigaNight', 'melioration', 'fieldBlocks'):
-        definition = [tiles._GATEWAY, *tiles.LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]
+        definition = [tiles.GATEWAY_URL, *tiles.LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]
         digest = hashlib.sha256(json.dumps(definition).encode()).hexdigest()[:12]
-        assert tiles._path((kind, 12, 2324, 1253)) == tiles.ROOT / f'{kind}-{digest}' / '12' / '2324' / '1253.png'
+        assert tiles.tile_path((kind, 12, 2324, 1253)) == tiles.ROOT / f'{kind}-{digest}' / '12' / '2324' / '1253.png'
     # Same endpoint, different source layer id: never the same stored image.
     assert tiles.layer_dir('noiseRiga') != tiles.layer_dir('noiseRigaNight')

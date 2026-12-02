@@ -15,6 +15,9 @@ Read existing public-source SQLite snapshots in read-only mode. Treat this as a 
 
 The specialty tables produced by the legacy builder have weaker transformation provenance than original UR/VID tables. Label imported origin and keep this explicit; replace them with direct, versioned CSV adapters as those source integrations are implemented. Never present import time as source freshness.
 
+## Backend layout
+`backend/atlas/` keeps only the app wiring at its top level (`api.py`, `mcp_server.py`, `services.py`, `models.py`, `warmup.py`, `refresh.py`, `refresh_sources.py`). Everything else lives in one domain subpackage per job: `core` (database, publication gates, identifiers, paths, fetch identity), `companies`, `addresses`, `webpresence`, `persons`, `procurement`, `funding`, `registers`, `jobs`, `sanctions` and `maps` (with `context`, `vector`, `realestate`, `mobility`, `georiga` and `warm`). Modules import each other relatively; filesystem locations come from `atlas.core.paths`. The full old → new module table is in [module-map.md](module-map.md).
+
 ## API and MCP
 Versioned REST endpoints and OpenAPI are the website contract. Read-only MCP tools call the same service functions. Neither transport can accept arbitrary SQL or access local files. Query sizes and graph expansion are bounded. Unknown company IDs return 404; unavailable data is null/empty with context, never a fabricated zero.
 
@@ -39,7 +42,7 @@ are introduced into the import or response.
 
 Read-path indexes (including the private person-search trigram index) are declared
 once in the importer with stable names and created on staging tables. Existing
-installations can run `cd backend && .venv/bin/python -m atlas.person_index` to bring
+installations can run `cd backend && .venv/bin/python -m atlas.persons.index` to bring
 their indexes in line concurrently without reimporting the snapshot; it also rebuilds
 the private person search-name table in one short transaction. The graph and people list use
 `person_ref` to reach the same overview, preferring a structured-name role within

@@ -6,41 +6,42 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import discovery, funding
 from atlas.api import app
-from atlas.db import engine
-from atlas.domain import contains_pattern
+from atlas.companies import discovery
+from atlas.core.db import engine
+from atlas.core.domain import contains_pattern
+from atlas.funding import projects
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Imported snapshot required')
 
 @pytest.mark.parametrize(('raw', 'expected'), [('', None), (None, None), ('0', Decimal(0)), ('1 234,50', Decimal('1234.50')), ('-45.20', Decimal('-45.20'))])
 def test_source_amounts_preserve_zero_missing_and_reversals(raw, expected):
-    assert funding.amount(raw) == expected
+    assert projects.amount(raw) == expected
 
 @pytest.mark.parametrize('raw', ['NaN', 'Infinity', 'unknown'])
 def test_invalid_amounts_stop_import(raw):
-    with pytest.raises(ValueError): funding.amount(raw)
+    with pytest.raises(ValueError): projects.amount(raw)
 
 @pytest.mark.parametrize(('program','total','eu'), [('2127','ProjektaKopejasIzmaksas','ProjektamPieskirtaisESFonduLidzfinansejums'),('1420','KopejaisFinansejums','EsFonduLidzfinansejums'),('af','KopejaisFinansejums','EsFonduLidzfinansejums')])
 def test_project_source_fields_are_allowlisted(program,total,eu):
     row={'ProjektaNumurs':'test/1','ProjektaNosaukums':'Fixture project',total:'100,50',eu:'0', 'PedejasDatuAtjauninasanasDatums':'2024-01-01','contact_email':'private@example.invalid','personal_identifier':'not-public'}
-    data=funding.project_record(program,row,'2024-02-01T00:00:00+00:00')
+    data=projects.project_record(program,row,'2024-02-01T00:00:00+00:00')
     assert data['total_cost']==100.5 and data['eu_funding']==0
     assert data['updated_at']=='2024-01-01'
     assert not {'contact_email','personal_identifier'} & data.keys()
-    assert data['id']==funding.project_key(program,'test/1')
-    assert funding.project_key('af','test/1') != funding.project_key('2127','test/1')
+    assert data['id']==projects.project_key(program,'test/1')
+    assert projects.project_key('af','test/1') != projects.project_key('2127','test/1')
 
 def test_future_source_date_is_preserved_but_not_used_as_freshness():
     row={'ProjektaNumurs':'test/2','ProjektaNosaukums':'Future metadata', 'PedejasDatuAtjauninasanasDatums':'2099-01-01'}
-    data=funding.project_record('af',row,'2024-02-01T00:00:00+00:00')
+    data=projects.project_record('af',row,'2024-02-01T00:00:00+00:00')
     assert data['source_updated_at']=='2099-01-01' and data['updated_at'] is None
     assert data['eu_funding'] is None
 
 def test_changed_source_schema_rejected(tmp_path):
     path=tmp_path/'source.csv';path.write_text('wrong\nvalue\n')
-    with pytest.raises(ValueError,match='Changed schema'): funding.read_rows(path,{'ProjektaNumurs'})
+    with pytest.raises(ValueError,match='Changed schema'): projects.read_rows(path,{'ProjektaNumurs'})
 
 @pytest.mark.parametrize('query', ['year=1800','limit=1000','offset=-1','turnover_min=NaN','industry=abc','status=unknown','sort=sql','employees_min=-1','turnover_min=50&turnover_max=10'])
 def test_discovery_invalid_input(query):
@@ -77,19 +78,19 @@ def test_project_payment_totals_do_not_multiply_with_participants():
           OR (NOT m.complete AND p.data->>'payments_total' IS NOT NULL)''')).scalar_one()
         assert bad==0
         reg=c.execute(text("SELECT company_number FROM funding_participants GROUP BY company_number HAVING count(DISTINCT role)>1 ORDER BY company_number LIMIT 1")).scalar_one()
-    results=funding.search(company=reg,limit=50)
-    assert funding.search(q=reg)['total']==results['total']
-    assert funding.search(q=reg)['matched_company']['registration_number']==reg
+    results=projects.search(company=reg,limit=50)
+    assert projects.search(q=reg)['total']==results['total']
+    assert projects.search(q=reg)['matched_company']['registration_number']==reg
     assert len({r['id'] for r in results['items']})==len(results['items'])
     for role in ('recipient','partner','contractor'):
-        subset=funding.search(company=reg,role=role)
+        subset=projects.search(company=reg,role=role)
         assert all(role in p['roles'] for p in subset['items'])
-    project=funding.detail(results['items'][0]['id'],limit=2)
+    project=projects.detail(results['items'][0]['id'],limit=2)
     assert len(project['payments']['items'])<=2 and len(project['contracts']['items'])<=2
     assert project['payment_count']==project['payments']['total']
 
 
 def test_overview_states_that_it_covers_only_projects_with_an_identified_participant():
-    from atlas import funding_overview
+    from atlas.funding import overview
 
-    assert 'reģistrācijas numur' in funding_overview.NOTE
+    assert 'reģistrācijas numur' in overview.NOTE

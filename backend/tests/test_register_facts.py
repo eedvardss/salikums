@@ -9,19 +9,22 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import (
+from atlas.api import app
+from atlas.companies import (
     chronology,
     discovery_signals,
-    iub_complaints,
-    open_data,
-    ptac_records,
     register_facts,
     ur_interest_representatives,
-    vid_registers,
 )
-from atlas.api import app
-from atlas.db import psycopg_url
-from atlas.register_facts import FactSnapshotError, publish_register, validate_snapshot
+from atlas.companies.register_facts import (
+    FactSnapshotError,
+    publish_register,
+    validate_snapshot,
+)
+from atlas.core import open_data
+from atlas.core.db import psycopg_url
+from atlas.procurement import iub_complaints
+from atlas.registers import ptac_records, vid_registers
 
 NOW = datetime(2026, 10, 9, 12, tzinfo=UTC)
 client = TestClient(app)
@@ -126,7 +129,7 @@ def test_excise_permits_group_sites_and_withhold_personal_codes():
     assert single['premises_address'] == 'Brīvības iela 16, Līvāni' and single['status'] == 'cancelled'
     assert diagnostics['personal_identifier_withheld'] == 1
     assert 'Mājas iela' not in json.dumps(records, default=str)
-    from atlas.licences import validate_snapshot as validate_licences
+    from atlas.registers.licences import validate_snapshot as validate_licences
 
     source = {'source_key': 'vid:excise', 'register': 'vid', 'row_count': 2}
     assert validate_licences('vid', {'sources': [source], 'licences': records}) == {'vid:excise': 2}

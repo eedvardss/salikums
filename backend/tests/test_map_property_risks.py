@@ -1,7 +1,7 @@
 from shapely.geometry import Point, box
 
-from atlas import map_property_risks as risks
-from atlas.map_vector_store import VectorStore, publish_snapshot
+from atlas.maps.realestate import risks
+from atlas.maps.vector.store import VectorStore, publish_snapshot
 
 LNG, LAT = 24.1068, 56.9555
 X, Y = risks._TO_MERCATOR(LNG, LAT)
@@ -258,7 +258,7 @@ def test_missing_layer_is_nodata_never_clear(tmp_path, monkeypatch):
 def test_encumbrance_date_is_the_encumbrance_packets_own(monkeypatch):
     # Real ATVK 0033000 packets: parcel and valuation 2026-10-13, encumbrance 2026-10-12.
     monkeypatch.setattr(
-        risks.map_cadastral_profile,
+        risks.cadastral_profile,
         "profile",
         lambda kind, ref: {
             "encumbrances": [],

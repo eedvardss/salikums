@@ -6,9 +6,8 @@ import mapbox_vector_tile
 import pytest
 from fastapi import HTTPException
 
-from atlas import map_property_index as index
-from atlas import map_property_tiles as tiles
-from atlas.map_vector_store import EXTENT, WORLD, tile_bounds
+from atlas.maps.realestate import index, tiles
+from atlas.maps.vector.store import EXTENT, WORLD, tile_bounds
 
 
 def feature(fid, lng, lat):
@@ -134,10 +133,10 @@ def test_manifest_retains_old_generation_but_signals_pending_refresh(source, mon
 
 
 def test_completed_index_refresh_triggers_point_preparation(source, monkeypatch):
-    from atlas import map_property_layers
+    from atlas.maps.realestate import layers
     calls = []
     monkeypatch.setattr(index, 'refresh', lambda kind, builder: builder(kind))
-    monkeypatch.setattr(map_property_layers, 'build_property_snapshot', lambda kind: calls.append(('index', kind)))
+    monkeypatch.setattr(layers, 'build_property_snapshot', lambda kind: calls.append(('index', kind)))
     monkeypatch.setattr(tiles, 'refresh', lambda kind: calls.append(('points', kind)))
     tiles.refresh_source('landTransactions')
     assert calls == [('index', 'landTransactions'), ('points', 'landTransactions')]

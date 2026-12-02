@@ -10,12 +10,12 @@ from shapely import to_wkb
 from shapely.geometry import box
 from shapely.ops import transform
 
-from atlas.import_map_energy_population import download
-from atlas.map_energy_population import (
+from atlas.maps.context.energy_population import (
     building_energy_collection,
     population_density_collection,
     publish,
 )
+from atlas.maps.context.import_energy_population import download
 
 
 def csv_stream(rows):

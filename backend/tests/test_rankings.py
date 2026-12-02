@@ -7,7 +7,8 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import api, rankings
+from atlas import api
+from atlas.companies import rankings
 
 AT = datetime(2026, 9, 20, 19, 40, tzinfo=UTC)
 

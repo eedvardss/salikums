@@ -1,4 +1,4 @@
-from atlas import tender_matches as tm
+from atlas.procurement import tender_matches as tm
 
 
 def counts(n, won=0):

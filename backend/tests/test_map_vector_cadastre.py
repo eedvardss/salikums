@@ -9,8 +9,8 @@ from fastapi.testclient import TestClient
 from shapely import to_wkb
 from shapely.geometry import box
 
-from atlas import map_vector_cadastre as tiles
-from atlas.import_cadastre_vectors import SCHEMA
+from atlas.maps.vector import cadastre as tiles
+from atlas.maps.vector.import_cadastre import SCHEMA
 
 
 @pytest.fixture
@@ -100,7 +100,7 @@ def test_exact_reference_does_not_match_prefix(fixture_db,client):
 def test_import_rejects_unsafe_zip(tmp_path):
     from zipfile import ZipFile
 
-    from atlas.import_cadastre_vectors import import_archive
+    from atlas.maps.vector.import_cadastre import import_archive
     path=tmp_path/'0001000.zip'
     with ZipFile(path,'w') as archive:
         archive.writestr('../KKParcel.shp',b'bad')
@@ -152,7 +152,7 @@ def test_atomic_replacement_cannot_mix_tile_generations(fixture_db,monkeypatch,t
 def test_failed_refresh_preserves_complete_active_snapshot(fixture_db,monkeypatch,tmp_path):
     from io import StringIO
 
-    from atlas import import_cadastre_vectors as importer
+    from atlas.maps.vector import import_cadastre as importer
     monkeypatch.setattr(importer,'DB_PATH',tiles.DB_PATH)
     monkeypatch.setattr(importer,'ROOT',tmp_path/'archives')
     resource={'name':'Fixture','format':'SHP','url':'https://data.gov.lv/0001000_kk_shp.zip'}
@@ -216,7 +216,7 @@ def test_cached_tile_still_validates_current_generation(fixture_db):
 
 
 def test_occupied_preparation_persists_every_tile_before_ready(fixture_db,monkeypatch):
-    from atlas import warm_cadastre_vectors as warmer
+    from atlas.maps.warm import cadastre_vectors as warmer
     class InlinePool:
         def __init__(self,**kwargs):pass
         def __enter__(self):return self
@@ -234,7 +234,7 @@ def test_occupied_preparation_persists_every_tile_before_ready(fixture_db,monkey
 def test_failed_cadastre_preparation_keeps_previous_marker(fixture_db,monkeypatch):
     from pathlib import Path
 
-    from atlas import warm_cadastre_vectors as warmer
+    from atlas.maps.warm import cadastre_vectors as warmer
     class InlinePool:
         def __init__(self,**kwargs):pass
         def __enter__(self):return self

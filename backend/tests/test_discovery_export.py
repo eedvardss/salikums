@@ -9,8 +9,9 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from atlas import api, discovery, discovery_export
-from atlas.discovery_export import (
+from atlas import api
+from atlas.companies import discovery, discovery_export
+from atlas.companies.discovery_export import (
     COLUMNS,
     csv_date,
     csv_number,

@@ -1,7 +1,7 @@
 import pytest
 
-from atlas import import_professional_sources as command
-from atlas import regulated_professional_sources as vid
+from atlas.persons import import_professional_sources as command
+from atlas.persons import regulated_professional_sources as vid
 
 
 def test_vid_unknown_challenge_and_absence_never_open_database(monkeypatch):

@@ -7,8 +7,9 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import api, competitors
-from atlas import industry_ratios as module
+from atlas import api
+from atlas.companies import competitors
+from atlas.companies import industry_ratios as module
 
 AT = datetime(2026, 10, 1, 12, 0)
 

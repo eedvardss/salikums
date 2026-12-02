@@ -3,9 +3,9 @@ import os
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import discovery, wage_index
 from atlas.api import app
-from atlas.wages import QUARTERLY_TAX
+from atlas.companies import discovery, wage_index
+from atlas.companies.wages import QUARTERLY_TAX
 
 
 def record(period, employees=10, contributions=10.227):
@@ -86,7 +86,7 @@ def test_salary_sort_route_preserves_pagination_and_filters(monkeypatch):
 def test_salary_order_matches_displayed_values_across_pages_and_all_results():
     from sqlalchemy import text
 
-    from atlas.db import engine
+    from atlas.core.db import engine
     first = discovery.discover(year=2025, sort='wage', limit=25)
     second = discovery.discover(year=2025, sort='wage', limit=25, offset=25)
     rows = first['items'] + second['items']

@@ -9,8 +9,10 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import api, chronology, deminimis
-from atlas import import_deminimis as importer
+from atlas import api
+from atlas.companies import chronology
+from atlas.funding import deminimis
+from atlas.funding import import_deminimis as importer
 
 client = TestClient(api.app)
 ALTUM = 'AS "Attīstības finanšu institūcija Altum"'

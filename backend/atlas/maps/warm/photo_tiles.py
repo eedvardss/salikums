@@ -1,0 +1,47 @@
+"""Pre-fetch Foto karte tiles into the persistent local cache.
+
+    PYTHONPATH=backend backend/.venv/bin/python -m atlas.maps.warm.photo_tiles \
+        --bbox 24.0 56.85 24.35 57.05 --minzoom 8 --maxzoom 17
+
+Polite by design: few workers, existing files skipped, resumable.
+"""
+
+import argparse
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
+
+from .. import photo
+from ..tiles import tile_range
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--bbox", nargs=4, type=float, required=True, metavar=("W", "S", "E", "N"))
+    parser.add_argument("--minzoom", type=int, default=8)
+    parser.add_argument("--maxzoom", type=int, default=17)
+    parser.add_argument("--workers", type=int, default=6)
+    args = parser.parse_args(argv)
+    todo = []
+    for z in range(args.minzoom, min(args.maxzoom, photo.MAX_ZOOM) + 1):
+        xs, ys = tile_range(*args.bbox, z, clamp=True)
+        todo += [(z, x, y) for x in xs for y in ys if not photo.tile_path(z, x, y).exists()]
+    print(f"{len(todo)} tiles to fetch", flush=True)
+    done = failed = 0
+    started = time.monotonic()
+    with ThreadPoolExecutor(args.workers) as pool:
+        futures = [pool.submit(photo.fetch_tile, *tile) for tile in todo]
+        for future in as_completed(futures):
+            try:
+                future.result()
+            except Exception:  # noqa: BLE001 - one failing item must not stop the run
+                failed += 1
+            done += 1
+            if done % 500 == 0 or done == len(todo):
+                rate = done / (time.monotonic() - started)
+                print(f"{done}/{len(todo)} failed={failed} {rate:.0f}/s", flush=True)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

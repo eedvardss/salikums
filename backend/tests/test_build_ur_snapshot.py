@@ -3,7 +3,7 @@ import sqlite3
 
 import pytest
 
-from atlas import build_ur_snapshot as snapshot
+from atlas.companies import build_ur_snapshot as snapshot
 
 
 def write(path, text):

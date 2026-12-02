@@ -8,23 +8,11 @@ from datetime import UTC, datetime
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import api, sanctions, sanctions_lists
-from atlas.sanctions import (
-    SanctionsSnapshotError,
-    assess,
-    canonical,
-    company_subjects,
-    entity_key,
-    entry_keys,
-    evidence,
-    person_keys,
-    publish_source,
-    screen,
-    validate,
-)
-from atlas.sanctions_download import check_url
-from atlas.sanctions_entries import iso
-from atlas.sanctions_lists import (
+from atlas import api
+from atlas.sanctions import lists, service
+from atlas.sanctions.download import check_url
+from atlas.sanctions.entries import iso
+from atlas.sanctions.lists import (
     entry,
     fetch_source,
     parse_eu,
@@ -34,7 +22,22 @@ from atlas.sanctions_lists import (
     parse_un,
     parse_ur,
 )
-from atlas.sanctions_matching import entry_view
+from atlas.sanctions.matching import (
+    assess,
+    company_subjects,
+    entry_view,
+    evidence,
+    latvian,
+    screen,
+)
+from atlas.sanctions.names import (
+    canonical,
+    entity_key,
+    entry_keys,
+    fold_tokens,
+    person_keys,
+)
+from atlas.sanctions.store import SanctionsSnapshotError, publish_source, validate
 
 # --- Normalisation ------------------------------------------------------------------
 
@@ -52,8 +55,6 @@ from atlas.sanctions_matching import entry_view
     ],
 )
 def test_latvian_and_english_transliterations_share_one_spelling(variants):
-    from atlas.sanctions import fold_tokens
-
     assert len({canonical(fold_tokens(v)[0]) for v in variants}) == 1
 
 
@@ -288,7 +289,7 @@ def test_fid_subjects_identify_latvian_companies_and_people_by_birth_date():
         "1957-05-14"
     ]
     assert cypriot["identifiers"] == [] and cypriot["subject_type"] == "entity"
-    assert not sanctions.latvian(
+    assert not latvian(
         entry_view({**cypriot, "source_key": "lv_fid", "listed_on": None})
     )
 
@@ -326,7 +327,7 @@ def test_downloads_only_from_the_lists_own_hosts(tmp_path):
     assert len(list((tmp_path / "ofac_sdn").iterdir())) == 1
     with pytest.raises(ValueError, match="Unexpected sanctions source host"):
         check_url(
-            "https://example.com/SDN.XML", sanctions_lists.SOURCES["ofac_sdn"]["hosts"]
+            "https://example.com/SDN.XML", lists.SOURCES["ofac_sdn"]["hosts"]
         )
     with pytest.raises(ValueError, match="Unexpected sanctions source host"):
         check_url(
@@ -526,17 +527,17 @@ def test_company_only_mode_withholds_list_entries_about_natural_persons(monkeypa
                   details={'related_registration_number': '40000000001', 'position': 'Patiesais labuma guvējs'})
     firm = entry('ofac_sdn', '7', 'entity', 'SIA X', identifiers=[{'number': '40000000001', 'country': 'Latvia'}])
     rows = [key_row(lv_ur, 'register_link', 'u:40000000001'), key_row(firm, 'identifier', 'r:40000000001')]
-    monkeypatch.setattr(sanctions, 'tables_available', lambda conn: True)
-    monkeypatch.setattr(sanctions, 'load_inputs', lambda conn, numbers: {'40000000001': (['SIA X'], [], {}, {})})
+    monkeypatch.setattr(service, 'tables_available', lambda conn: True)
+    monkeypatch.setattr(service, 'load_inputs', lambda conn, numbers: {'40000000001': (['SIA X'], [], {}, {})})
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'true')
     monkeypatch.setenv('ATLAS_PUBLIC_LAUNCH_APPROVED', 'true')
     monkeypatch.delenv('ATLAS_PERSON_PUBLICATION_APPROVED', raising=False)
-    result = sanctions.screen_companies(Connection(rows), ['40000000001'])['40000000001']
+    result = service.screen_companies(Connection(rows), ['40000000001'])['40000000001']
     assert [m['entry']['id'] for m in result['matches']] == ['ofac_sdn:7']
     assert result['counts']['withheld'] == 1 and result['counts']['register_link'] == 0
     assert 'Testbergs' not in json.dumps(result) and '1953' not in json.dumps(result)
     monkeypatch.setenv('ATLAS_PERSON_PUBLICATION_APPROVED', 'true')
-    approved = sanctions.screen_companies(Connection(rows), ['40000000001'])['40000000001']
+    approved = service.screen_companies(Connection(rows), ['40000000001'])['40000000001']
     assert {m['entry']['id'] for m in approved['matches']} == {'ofac_sdn:7', 'lv_ur:1'}
     assert approved['counts']['withheld'] == 0
 
@@ -571,19 +572,19 @@ def test_validation_refuses_duplicates_foreign_namespaces_and_count_mismatches()
 
 
 def test_import_validates_a_snapshot_once(monkeypatch):
-    from atlas import import_sanctions
+    from atlas.sanctions import import_lists
 
     snapshot = snapshot_of(entry("ofac_sdn", "1", "entity", "X"))
     calls = []
-    monkeypatch.setattr(import_sanctions, "fetch_source", lambda key: snapshot)
-    monkeypatch.setattr(import_sanctions, "validate", lambda s: calls.append("validate"))
-    monkeypatch.setattr(import_sanctions.psycopg, "connect", lambda url: contextlib.nullcontext())
-    monkeypatch.setattr(import_sanctions, "publish_source", lambda conn, s, allow_drop: calls.append("publish"))
-    assert import_sanctions.import_list("ofac_sdn", dry_run=True)["status"] == "validated"
+    monkeypatch.setattr(import_lists, "fetch_source", lambda key: snapshot)
+    monkeypatch.setattr(import_lists, "validate", lambda s: calls.append("validate"))
+    monkeypatch.setattr(import_lists.psycopg, "connect", lambda url: contextlib.nullcontext())
+    monkeypatch.setattr(import_lists, "publish_source", lambda conn, s, allow_drop: calls.append("publish"))
+    assert import_lists.import_list("ofac_sdn", dry_run=True)["status"] == "validated"
     assert calls == ["validate"]
     calls.clear()
     # publish_source is the safety boundary and validates the snapshot itself.
-    assert import_sanctions.import_list("ofac_sdn")["status"] == "imported"
+    assert import_lists.import_list("ofac_sdn")["status"] == "imported"
     assert calls == ["publish"]
 
 
@@ -638,7 +639,7 @@ def test_company_endpoint_validates_the_number_and_reports_missing_lists(
             return R()
 
     monkeypatch.setattr(
-        sanctions, "engine", lambda: type("E", (), {"connect": lambda self: Conn()})()
+        service, "engine", lambda: type("E", (), {"connect": lambda self: Conn()})()
     )
     body = client.get("/api/v1/companies/40000000001/sanctions").json()
     assert body["available"] is False and body["matches"] == [] and body["notes"]

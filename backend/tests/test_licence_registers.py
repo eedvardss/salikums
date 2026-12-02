@@ -11,9 +11,13 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
-from atlas import licences, pvd_licences, sprk_licences, zva_licences
 from atlas.api import app
-from atlas.licences import LicenceSnapshotError, publish_register, validate_snapshot
+from atlas.registers import licences, pvd_licences, sprk_licences, zva_licences
+from atlas.registers.licences import (
+    LicenceSnapshotError,
+    publish_register,
+    validate_snapshot,
+)
 
 NOW = datetime(2026, 10, 10, 12, tzinfo=UTC)
 EXPORTED = datetime(2026, 10, 10, 11, 52, 3, tzinfo=UTC)
@@ -184,7 +188,7 @@ def test_zva_changed_catalogue_or_foreign_host_stops_before_download(tmp_path, o
 
 
 def test_zva_download_host_is_allowlisted():
-    from atlas import open_data
+    from atlas.core import open_data
 
     with pytest.raises(ValueError, match='host'):
         open_data.read_response('https://dati.zva.gov.lv.evil.example/x.csv', 10, hosts=(zva_licences.HOST,))

@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from atlas.professional_importer import COLUMNS
-from atlas.regulated_professional_sources import (
+from atlas.persons.professional_importer import COLUMNS
+from atlas.persons.regulated_professional_sources import (
     HEADERS,
     HumanVerificationRequired,
     SourceUnavailable,

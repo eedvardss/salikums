@@ -5,8 +5,8 @@ from pathlib import Path
 import pytest
 from shapely.geometry import box
 
-from atlas import warm_map_vectors as warmer
-from atlas.map_vector_store import VectorStore, prepared_manifest, publish_snapshot
+from atlas.maps.vector.store import VectorStore, prepared_manifest, publish_snapshot
+from atlas.maps.warm import vectors as warmer
 
 
 class InlinePool:

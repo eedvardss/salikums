@@ -5,7 +5,7 @@ from statistics import median
 import pytest
 from sqlalchemy import text
 
-from atlas.peer_benchmarks import peer_benchmarks
+from atlas.companies.peer_benchmarks import peer_benchmarks
 
 
 def company(reg, **metrics):
@@ -62,7 +62,7 @@ def test_singleton_and_empty_populations_are_explicit():
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local snapshot')
 @pytest.mark.parametrize('reg,year', [('40003900010', 2025), ('40103900008', 2024), ('40003900012', 2025)])
 def test_real_benchmarks_use_all_peers_not_only_sorted_loaded_page(reg, year):
-    from atlas import competitors
+    from atlas.companies import competitors
     first = competitors.load(reg, year)
     with competitors.engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))

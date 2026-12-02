@@ -8,10 +8,11 @@ import psycopg
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import discovery_signals, nva_vacancies, vacancies
 from atlas.api import app
-from atlas.db import psycopg_url
-from atlas.vacancies import VacancySnapshotError, publish, validate_snapshot
+from atlas.companies import discovery_signals
+from atlas.core.db import psycopg_url
+from atlas.jobs import nva_vacancies, vacancies
+from atlas.jobs.vacancies import VacancySnapshotError, publish, validate_snapshot
 
 NOW = datetime(2026, 10, 10, 6, tzinfo=UTC)
 client = TestClient(app)

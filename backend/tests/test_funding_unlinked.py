@@ -8,7 +8,7 @@ import psycopg
 import pytest
 from sqlalchemy import create_engine
 
-from atlas import funding
+from atlas.funding import projects
 
 COMPANY = '40003000001'
 MUNICIPALITY = '90000000002'
@@ -69,7 +69,7 @@ def fixture_rows(program):
 
 
 def write_sources(folder, override=None):
-    for program in funding.PROGRAMS:
+    for program in projects.PROGRAMS:
         rows = fixture_rows(program)
         if override:
             rows = override(program, rows)
@@ -82,15 +82,15 @@ def write_sources(folder, override=None):
 
 def snapshot(tmp_path):
     write_sources(tmp_path)
-    result = funding._Snapshot({COMPANY: 'Fixture SIA'})
-    for program in funding.PROGRAMS:
+    result = projects._Snapshot({COMPANY: 'Fixture SIA'})
+    for program in projects.PROGRAMS:
         result.add_program(tmp_path, program)
     return result
 
 
 def test_unlinked_organisations_keep_the_exact_published_identifier_and_names(tmp_path):
     result = snapshot(tmp_path)
-    key = {n: funding.project_key('2127', n) for n in ('p/1', 'p/2', 'p/3', 'p/4')}
+    key = {n: projects.project_key('2127', n) for n in ('p/1', 'p/2', 'p/3', 'p/4')}
     assert result.unlinked == {
         (key['p/1'], MUNICIPALITY, 'partner', 'Fixture novada pašvaldība'),
         (key['p/1'], MUNICIPALITY, 'partner', 'FIXTURE NOVADA PAŠVALDĪBA'),
@@ -106,16 +106,16 @@ def test_unlinked_organisations_keep_the_exact_published_identifier_and_names(tm
 
 
 def test_same_name_never_links_a_different_identifier_to_a_company(tmp_path):
-    project = snapshot(tmp_path).projects[funding.project_key('2127', 'p/4')]
+    project = snapshot(tmp_path).projects[projects.project_key('2127', 'p/4')]
     assert project['recipient'] is None
     assert project['recipient_source'] == {'identifier': LOOKALIKE, 'name': 'Fixture SIA'}
 
 
 def test_natural_persons_and_personal_code_shapes_are_not_retained(tmp_path):
     result = snapshot(tmp_path)
-    assert result.projects[funding.project_key('2127', 'p/3')]['recipient_source'] is None
-    assert not {r for r in result.unlinked if r[0] == funding.project_key('2127', 'p/3')}
-    assert all(funding.ORGANISATION_ID.fullmatch(r[1]) for r in result.unlinked)
+    assert result.projects[projects.project_key('2127', 'p/3')]['recipient_source'] is None
+    assert not {r for r in result.unlinked if r[0] == projects.project_key('2127', 'p/3')}
+    assert all(projects.ORGANISATION_ID.fullmatch(r[1]) for r in result.unlinked)
     assert 'Ana Person' not in {r[3] for r in result.unlinked}
 
 
@@ -129,7 +129,7 @@ def test_contract_records_carry_the_unlinked_contractor_without_changing_amounts
     assert contracts['CFLA 3']['contractor'] == {'registration_number': COMPANY, 'name': 'Fixture SIA'}
     assert contracts['CFLA 3']['contractor_source'] is None
     # Project payments still come only from payment rows.
-    assert result.projects[funding.project_key('2127', 'p/1')]['payments_total'] == 100.5
+    assert result.projects[projects.project_key('2127', 'p/1')]['payments_total'] == 100.5
 
 
 def test_identical_contract_rows_collapse_but_the_project_counts_them(tmp_path):
@@ -139,13 +139,13 @@ def test_identical_contract_rows_collapse_but_the_project_counts_them(tmp_path):
         return rows
 
     write_sources(tmp_path, repeat)
-    result = funding._Snapshot({COMPANY: 'Fixture SIA'})
-    for program in funding.PROGRAMS:
+    result = projects._Snapshot({COMPANY: 'Fixture SIA'})
+    for program in projects.PROGRAMS:
         result.add_program(tmp_path, program)
-    key = funding.project_key('2127', 'p/1')
+    key = projects.project_key('2127', 'p/1')
     assert sum(1 for k, _, _ in result.contracts if k == key) == 3
     assert result.projects[key]['contract_rows_collapsed'] == 2
-    assert result.projects[funding.project_key('2127', 'p/2')]['contract_rows_collapsed'] == 0
+    assert result.projects[projects.project_key('2127', 'p/2')]['contract_rows_collapsed'] == 0
 
 
 # A throwaway PostgreSQL (never the shared snapshot) exercises publication and the API.
@@ -159,7 +159,7 @@ def database(monkeypatch):
         pytest.fail('Refusing to use a database that may hold the shared snapshot')
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute('CREATE EXTENSION IF NOT EXISTS pg_trgm')
-        for name in [*funding.TABLES, 'companies']:
+        for name in [*projects.TABLES, 'companies']:
             conn.execute(f'DROP TABLE IF EXISTS {name}')
             conn.execute(f'DROP TABLE IF EXISTS {name}_next')
         conn.execute('CREATE TABLE companies(registration_number text PRIMARY KEY, name text, data jsonb, search_name text)')
@@ -168,8 +168,8 @@ def database(monkeypatch):
             (COMPANY,),
         )
     engine = create_engine(TEST_URL.replace('postgresql://', 'postgresql+psycopg://'))
-    monkeypatch.setattr(funding, 'psycopg_url', lambda: TEST_URL)
-    monkeypatch.setattr(funding, 'engine', lambda: engine)
+    monkeypatch.setattr(projects, 'psycopg_url', lambda: TEST_URL)
+    monkeypatch.setattr(projects, 'engine', lambda: engine)
     yield
     engine.dispose()
 
@@ -177,11 +177,11 @@ def database(monkeypatch):
 @throwaway
 def test_publication_api_and_atomic_failure(tmp_path, database):
     write_sources(tmp_path)
-    counts = funding.import_funding(tmp_path)
+    counts = projects.import_funding(tmp_path)
     assert counts['projects'] == 5 and counts['unlinked_roles'] == 5
-    p1, p2, p3 = (funding.project_key('2127', n) for n in ('p/1', 'p/2', 'p/3'))
+    p1, p2, p3 = (projects.project_key('2127', n) for n in ('p/1', 'p/2', 'p/3'))
 
-    detail = funding.detail(p1)
+    detail = projects.detail(p1)
     assert detail['participants'] == [{'registration_number': COMPANY, 'name': 'Fixture SIA', 'role': 'recipient'}]
     unlinked = detail['unlinked_participants']
     # Partners before contractors; spelling variants are kept exactly (collation decides their order).
@@ -191,11 +191,11 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
     ]
     assert unlinked[2] == {'identifier': SCHOOL, 'name': 'Fixture skola', 'roles': ['contractor']}
     assert detail['unlinked_participants_total'] == 3
-    assert funding.detail(p2)['recipient_source']['identifier'] == MUNICIPALITY
-    with pytest.raises(funding.HTTPException):
-        funding.detail(p3)  # No participant with an exact organisation identifier.
+    assert projects.detail(p2)['recipient_source']['identifier'] == MUNICIPALITY
+    with pytest.raises(projects.HTTPException):
+        projects.detail(p3)  # No participant with an exact organisation identifier.
 
-    found = funding.search(q=MUNICIPALITY)
+    found = projects.search(q=MUNICIPALITY)
     assert {p['id'] for p in found['items']} == {p1, p2}
     assert found['matched_company'] is None and found['unlinked_available'] is True
     assert found['matched_source_entity']['identifier'] == MUNICIPALITY
@@ -204,9 +204,9 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
         'FIXTURE NOVADA PAŠVALDĪBA',
     }
     assert {p['id']: p['roles'] for p in found['items']} == {p1: ['partner'], p2: ['recipient']}
-    assert [p['id'] for p in funding.search(company=MUNICIPALITY, role='recipient')['items']] == [p2]
-    assert {p['id'] for p in funding.search(q='novada pasvaldiba')['items']} == {p1, p2}
-    company = funding.search(company=COMPANY)
+    assert [p['id'] for p in projects.search(company=MUNICIPALITY, role='recipient')['items']] == [p2]
+    assert {p['id'] for p in projects.search(q='novada pasvaldiba')['items']} == {p1, p2}
+    company = projects.search(company=COMPANY)
     assert company['matched_company']['registration_number'] == COMPANY
     assert company['matched_source_entity'] is None
 
@@ -216,20 +216,20 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
 
     write_sources(tmp_path, broken)
     with pytest.raises(ValueError):
-        funding.import_funding(tmp_path)
-    assert funding.detail(p1)['unlinked_participants_total'] == 3
+        projects.import_funding(tmp_path)
+    assert projects.detail(p1)['unlinked_participants_total'] == 3
 
 
 @throwaway
 def test_api_degrades_before_unlinked_rows_are_imported(tmp_path, database):
     write_sources(tmp_path)
-    funding.import_funding(tmp_path)
+    projects.import_funding(tmp_path)
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute('DROP TABLE funding_unlinked_participants')
-    p1 = funding.project_key('2127', 'p/1')
-    detail = funding.detail(p1)
+    p1 = projects.project_key('2127', 'p/1')
+    detail = projects.detail(p1)
     assert detail['unlinked_participants'] is None and detail['unlinked_participants_total'] is None
-    found = funding.search(q=MUNICIPALITY)
+    found = projects.search(q=MUNICIPALITY)
     assert found['total'] == 0 and found['matched_source_entity'] is None
     assert found['unlinked_available'] is False
-    assert funding.search(company=COMPANY)['total'] == 3
+    assert projects.search(company=COMPANY)['total'] == 3

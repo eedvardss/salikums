@@ -7,14 +7,16 @@ import re
 
 import pytest
 
-from atlas import chronology, relationship_network, sanctions, services
-from atlas import universal_search as search
-from atlas.publication import (
+from atlas import services
+from atlas.companies import chronology, relationship_network
+from atlas.companies import universal_search as search
+from atlas.core.publication import (
     PublicationUnavailable,
     person_publication_enabled,
     special_category_roles_excluded,
     wage_min_employees,
 )
+from atlas.sanctions.matching import company_subjects
 
 REAL_DIRECTORY = services.search_person_directory
 FLAGS = (
@@ -107,9 +109,9 @@ def test_sanctions_screening_skips_people_without_approval():
         ],
         "beneficial_owners": [{"id": 3, "forename": "Anna", "surname": "Testiņa"}],
     }
-    everyone = sanctions.company_subjects("40000000001", ["Root SIA"], [], records)
+    everyone = company_subjects("40000000001", ["Root SIA"], [], records)
     assert {s["type"] for s in everyone} == {"entity", "person"}
-    only_companies = sanctions.company_subjects("40000000001", ["Root SIA"], [], records, persons=False)
+    only_companies = company_subjects("40000000001", ["Root SIA"], [], records, persons=False)
     assert [s["name"] for s in only_companies] == ["Root SIA", "Owner SIA"]
 
 
@@ -120,8 +122,8 @@ def stub_sources(monkeypatch):
     for module, name in (
         (search.services, "search_companies"),
         (search.services, "search_person_directory"),
-        (search.funding, "search"),
-        (search.procurement, "search"),
+        (search.funding_projects, "search"),
+        (search.procurement_documents, "search"),
         (search, "addresses"),
         (search, "industries"),
     ):
@@ -182,7 +184,7 @@ class TestAgainstImportedData:
     def number(self):
         from sqlalchemy import text
 
-        from atlas.db import engine
+        from atlas.core.db import engine
 
         with engine().connect() as conn:
             return conn.execute(
@@ -224,7 +226,7 @@ class TestAgainstImportedData:
 
         from sqlalchemy import text
 
-        from atlas.db import engine
+        from atlas.core.db import engine
         code = re.compile(r"(LV)?([0-2][0-9]|3[01])(0[1-9]|1[0-2])[0-9]{2}-?[0-9]{5}|(LV)?32[0-9]{4}-?[0-9]{5}")
 
         def personal_code_shaped(value):

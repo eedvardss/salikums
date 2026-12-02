@@ -74,15 +74,11 @@ def test_real_search_detail_graph_and_export():
 def test_company_subroutes_accept_every_stored_number_form_and_only_ascii_digits(monkeypatch):
     """9-digit register numbers (e.g. 000900046, the register's older entries) reach every
     company sub-route; digits of other scripts are refused before any data access (REG-8, REG-12)."""
-    from atlas import (
-        api,
-        deminimis,
-        environment,
-        lad_support,
-        licences,
-        register_facts,
-        vacancies,
-    )
+    from atlas import api
+    from atlas.companies import register_facts
+    from atlas.funding import deminimis, lad_support
+    from atlas.jobs import vacancies
+    from atlas.registers import environment, licences
 
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
     seen = []

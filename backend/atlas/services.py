@@ -5,39 +5,9 @@ from datetime import datetime
 
 from sqlalchemy import text
 
-from . import construction_activity, register_facts, vacancies
-from .db import engine
-from .deminimis import aid_count
-from .domain import (
-    clean,
-    contains_pattern,
-    financial_view,
-    latest_reports,
-    number,
-)
-from .environment import environment_count
-from .identity_store import company_resolutions
-from .industry_catalogue import industry_name, nace_code
-from .ip_rights import rights_count
-from .lad_support import support_count as rural_support_count
-from .licences import licence_count
-from .people import is_legal_entity_role, present_people, without_personal_codes
-from .person_discovery import search_person_directory as _search_person_directory
-from .person_enrichment import ownership_percentages, role_dates
-from .person_search import search_people as _search_people
-from .person_service import get_person as _get_person
-from .procurement_overview import counts as procurement_overview
-from .professional_service import get_professional as _get_professional
-from .professional_service import get_professional_matches as _get_professional_matches
-from .professional_service import search_professionals as _search_professionals
-from .publication import (
-    person_publication_enabled,
-    require_publication,
-    wage_min_employees,
-)
-from .registration_numbers import company_number_from
-from .sanctions import tables_available as sanctions_available
-from .wages import (
+from .companies import register_facts
+from .companies.industry_catalogue import industry_name, nace_code
+from .companies.wages import (
     ANNUAL_TAX,
     PAY_TAXES_WITHHELD,
     QUARTERLY_TAX,
@@ -45,6 +15,44 @@ from .wages import (
     wage_history,
     withhold_small_group_pay_taxes,
 )
+from .core.db import engine
+from .core.domain import (
+    clean,
+    contains_pattern,
+    financial_view,
+    latest_reports,
+    number,
+)
+from .core.publication import (
+    person_publication_enabled,
+    require_publication,
+    wage_min_employees,
+)
+from .core.registration_numbers import company_number_from
+from .funding.deminimis import aid_count
+from .funding.lad_support import support_count as rural_support_count
+from .jobs import vacancies
+from .persons.discovery import search_person_directory as _search_person_directory
+from .persons.enrichment import ownership_percentages, role_dates
+from .persons.identity_store import company_resolutions
+from .persons.presentation import (
+    is_legal_entity_role,
+    present_people,
+    without_personal_codes,
+)
+from .persons.professional_service import get_professional as _get_professional
+from .persons.professional_service import (
+    get_professional_matches as _get_professional_matches,
+)
+from .persons.professional_service import search_professionals as _search_professionals
+from .persons.search import search_people as _search_people
+from .persons.service import get_person as _get_person
+from .procurement import construction_activity
+from .procurement.overview import counts as procurement_overview
+from .registers.environment import environment_count
+from .registers.ip_rights import rights_count
+from .registers.licences import licence_count
+from .sanctions.service import tables_available as sanctions_available
 
 VAT = "pdb_pvnmaksataji_odata"
 RATING = "reitings_uznemumi"
@@ -243,7 +251,7 @@ def _tax_row(r):
     }
 
 
-def _rating(rows):
+def rating_view(rows):
     if not rows:
         return None
     r = rows[-1]
@@ -254,7 +262,7 @@ def _rating(rows):
     }
 
 
-def _vat(rows):
+def vat_view(rows):
     if not rows:
         return None
 
@@ -432,8 +440,8 @@ def get_company(registration_number):
         "people": people,
         "taxes": [_tax_row(r) for r in tax],
         "wages": wage_history(records[ANNUAL_TAX], records[QUARTERLY_TAX], observed_at, sources),
-        "rating": _rating(records[RATING]),
-        "vat": _vat(records[VAT]),
+        "rating": rating_view(records[RATING]),
+        "vat": vat_view(records[VAT]),
         "sections": _sections(records, sources),
         "sources": [s for s in sources if s["name"] in relevant],
         "coverage": {
@@ -456,7 +464,7 @@ def get_financials(registration_number):
 def get_relationships(registration_number, depth=1):
     require_publication()
     persons = person_publication_enabled()
-    from .relationship_network import NOTES, GraphSource, expand_network
+    from .companies.relationship_network import NOTES, GraphSource, expand_network
 
     with engine().connect() as conn:
         name = conn.execute(

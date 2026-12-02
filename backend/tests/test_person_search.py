@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import person_search, services
+from atlas import services
 from atlas.api import app
-from atlas.db import engine
+from atlas.core.db import engine
+from atlas.persons import search
 
 client = TestClient(app)
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'), reason='Requires imported local PostgreSQL snapshot')
@@ -19,7 +20,7 @@ ITEM_FIELDS = {'reference', 'name', 'match_method', 'company_count', 'role_count
 def test_empty_and_short_queries_do_not_connect(monkeypatch):
     def no_database():
         pytest.fail('Short person searches must not query PostgreSQL')
-    monkeypatch.setattr(person_search, 'engine', no_database)
+    monkeypatch.setattr(search, 'engine', no_database)
     # 'a a', 'a e', '. .': three characters, yet no word that narrows the roster.
     for query in ('', ' ', 'a', 'ab', '  ab  ', 'a a', 'a e', '. .', 'ab c', '\u0301\u0301\u0301'):
         assert services.search_people(query) == {'items': [], 'total': 0, 'limit': 20, 'offset': 0}
@@ -119,7 +120,7 @@ def test_matched_spelling_does_not_filter_other_evidence_in_group(monkeypatch):
                 @contextmanager
                 def connect(self):
                     yield conn
-            monkeypatch.setattr(person_search, 'engine', lambda: ExistingConnection())
+            monkeypatch.setattr(search, 'engine', lambda: ExistingConnection())
             result = services.search_people('Testa Abele')
             assert result['total'] == 2
             groups = {item['reference']: item for item in result['items']}
@@ -135,10 +136,10 @@ def test_matched_spelling_does_not_filter_other_evidence_in_group(monkeypatch):
 @integration
 def test_search_names_match_a_full_rebuild_from_published_evidence():
     # Built with person_evidence and kept in step by triggers: never stale.
-    rebuilt = person_search.search_names_sql('atlas_private.person_evidence')
+    rebuilt = search.search_names_sql('atlas_private.person_evidence')
     with engine().connect() as conn:
-        for left, right in ((person_search.SEARCH_NAMES, f'({rebuilt}) rebuilt'),
-                            (f'({rebuilt}) rebuilt', person_search.SEARCH_NAMES)):
+        for left, right in ((search.SEARCH_NAMES, f'({rebuilt}) rebuilt'),
+                            (f'({rebuilt}) rebuilt', search.SEARCH_NAMES)):
             assert conn.execute(text(f'''SELECT count(*) FROM (
                 SELECT resolved_ref,search_name,name,sort_name FROM {left}
                 EXCEPT ALL SELECT resolved_ref,search_name,name,sort_name FROM {right}) diff''')).scalar_one() == 0
@@ -161,7 +162,7 @@ def test_evidence_edits_refresh_search_names_in_the_same_transaction(monkeypatch
                 @contextmanager
                 def connect(self):
                     yield conn
-            monkeypatch.setattr(person_search, 'engine', lambda: ExistingConnection())
+            monkeypatch.setattr(search, 'engine', lambda: ExistingConnection())
             # Either spelling finds the group, which shows its whole-group name.
             for query in ('Triggertest Abele', 'triggertest zzz'):
                 result = services.search_people(query)

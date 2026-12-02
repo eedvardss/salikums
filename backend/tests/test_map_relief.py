@@ -8,12 +8,12 @@ from fastapi.testclient import TestClient
 from PIL import Image
 from pyproj import Transformer
 
-from atlas import import_map_relief as relief
-from atlas import map_relief
-from atlas.map_tiles import tile_index
+from atlas.maps.context import import_relief as relief
+from atlas.maps.context import relief as context_relief
+from atlas.maps.tiles import tile_index
 
 # A 12.8 km square in Rīga's LKS-92 coordinates with one cone-shaped hill.
-GRID = map_relief.Grid(east0=500016.0, north0=306016.0, cols=640, rows=640, cell=20.0)
+GRID = context_relief.Grid(east0=500016.0, north0=306016.0, cols=640, rows=640, cell=20.0)
 HILL = (506016.0, 312016.0)
 
 
@@ -76,9 +76,9 @@ def test_overview_tiles_average_instead_of_aliasing(heights):
 
 
 def test_api_serves_prepared_tiles_heights_and_blank_fallbacks(tmp_path, monkeypatch, heights):
-    monkeypatch.setattr(map_relief, "ROOT", tmp_path)
+    monkeypatch.setattr(context_relief, "ROOT", tmp_path)
     app = FastAPI()
-    app.include_router(map_relief.router)
+    app.include_router(context_relief.router)
     client = TestClient(app)
     assert client.get("/api/v1/map/relief/12/2300/1200.png").status_code == 503
     metadata = relief.build(None, tmp_path, GRID, [terrain_text()], minzoom=12, maxzoom=12, log=lambda *_: None)
@@ -105,7 +105,7 @@ def test_overviews_shrink_children_into_coarser_tiles(tmp_path):
     import numpy as np
     from PIL import Image
 
-    from atlas import import_map_relief as relief
+    from atlas.maps.context import import_relief as relief
 
     path = tmp_path / "tiles.sqlite"
     db = sqlite3.connect(path)

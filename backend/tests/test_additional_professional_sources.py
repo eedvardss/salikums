@@ -3,8 +3,8 @@ from html import escape
 
 import pytest
 
-from atlas import additional_professional_sources as sources
-from atlas.professional_importer import COLUMNS
+from atlas.persons import additional_professional_sources as sources
+from atlas.persons.professional_importer import COLUMNS
 
 
 def fixture_html(people=None):

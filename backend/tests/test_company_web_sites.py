@@ -1,4 +1,4 @@
-from atlas import company_web_sites as sites
+from atlas.webpresence import sites
 
 REGISTRY = {
     '40003900023': {'registration_number': '40003900023', 'name': 'Akciju sabiedrība "TESTI-A"', 'address': '', 'natural_person': False},
@@ -99,7 +99,7 @@ def test_subdomains_and_partial_names_rank_below_the_main_domain():
 
 def test_address_pattern_matches_street_and_house_number_only():
     p = sites.address_pattern('Rīga, Brīvības iela 40 - 27')
-    from atlas.company_web_enrichment import normalized
+    from atlas.webpresence.enrichment import normalized
     assert p.search(normalized('Mūs atradīsiet Brīvības ielā 40, Rīgā'))
     assert p.search(normalized('Brivibas iela 40-27'))
     assert not p.search(normalized('Brīvības iela 400'))

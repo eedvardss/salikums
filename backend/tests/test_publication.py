@@ -5,7 +5,7 @@ from unittest.mock import Mock
 import pytest
 
 from atlas import services
-from atlas.publication import PublicationUnavailable, require_publication
+from atlas.core.publication import PublicationUnavailable, require_publication
 
 FLAGS = (
     "ATLAS_PUBLIC_MODE",
@@ -46,7 +46,14 @@ ALIASES = (
 def publication_environment(monkeypatch):
     for flag in FLAGS:
         monkeypatch.delenv(flag, raising=False)
-    for name in ("services", "db", "person_service", "person_search", "person_discovery", "professional_service"):
+    for name in (
+        "services",
+        "core.db",
+        "persons.service",
+        "persons.search",
+        "persons.discovery",
+        "persons.professional_service",
+    ):
         module = importlib.import_module("atlas." + name)
         monkeypatch.setattr(module, "engine", lambda: pytest.fail("Publication gate must run before database access"))
 

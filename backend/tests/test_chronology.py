@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from atlas.api import app
-from atlas.chronology import (
+from atlas.companies.chronology import (
     company_events,
     page,
     person_events,

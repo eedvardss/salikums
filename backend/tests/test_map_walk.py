@@ -7,8 +7,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import import_map_walk as importer
-from atlas import map_walk as walk
+from atlas.maps.mobility import import_walk as importer
+from atlas.maps.mobility import walk
 
 
 def edge(ident, u, v, a, b, *, speed=80, direction=0):

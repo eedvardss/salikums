@@ -5,9 +5,9 @@ from datetime import UTC, datetime
 
 import pytest
 
-from atlas import ip_rights, lrpv_ip
-from atlas.ip_rights import IpSnapshotError, publish, validate_snapshot
-from atlas.lrpv_ip import match_owner, owner_key, parse_file
+from atlas.registers import ip_rights, lrpv_ip
+from atlas.registers.ip_rights import IpSnapshotError, publish, validate_snapshot
+from atlas.registers.lrpv_ip import match_owner, owner_key, parse_file
 
 NOW = datetime(2026, 10, 9, 12, tzinfo=UTC)
 

@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 import pytest
 from sqlalchemy import event, text
 
-from atlas import wages
+from atlas.companies import wages
 from atlas.models import WageHistory
 
 SNAPSHOT = '2026-09-20T00:00:00+00:00'
@@ -80,7 +80,7 @@ def test_minimum_headcount_is_a_config_switch_with_default_three(monkeypatch,thr
 @pytest.mark.parametrize('raw,minimum', [('5',5),('5.0',5),(' 7 ',7),('4.5',5),('0',1),('-3',1),
     ('abc',3),('nan',3),('inf',3),('',3)])
 def test_minimum_headcount_never_silently_weakens(monkeypatch,raw,minimum):
-    from atlas.publication import wage_min_employees
+    from atlas.core.publication import wage_min_employees
     monkeypatch.setenv('ATLAS_WAGE_MIN_EMPLOYEES',raw)
     assert wage_min_employees()==minimum
 
@@ -269,8 +269,9 @@ def test_unsupported_year_has_no_net_or_rules():
 
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION')!='1',reason='requires local snapshot')
 def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
-    from atlas import discovery, services
-    from atlas.db import engine
+    from atlas import services
+    from atlas.companies import discovery
+    from atlas.core.db import engine
     examples=[('40003900010',2746.02,2165.10),('40003900012',1151.24,1094.30),('40103900008',2009.01,1925.10)]
     for reg,current,previous in examples:
         profile=services.get_company(reg)
@@ -317,8 +318,8 @@ def test_profile_reads_the_annual_tax_row_discovery_reads():
 def test_annual_tax_order_matches_discovery_latest_tax_sql():
     import json
 
-    from atlas.db import engine
-    from atlas.discovery import LATEST_TAX
+    from atlas.companies.discovery import LATEST_TAX
+    from atlas.core.db import engine
     rows = [('1', {'Taksacijas_gads': 2023}), ('2', {'Taksacijas_gads': None}), ('3', {'Taksacijas_gads': 2024, 'n': 'a'}),
             ('4', {'Taksacijas_gads': 2024, 'n': 'b'})]
     values = ','.join(f"('X','{wages.ANNUAL_TAX}','{sid}','{json.dumps(d)}'::jsonb)" for sid, d in rows)

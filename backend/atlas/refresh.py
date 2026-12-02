@@ -29,9 +29,9 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.request import Request, urlopen
 
+from .core.paths import ROOT
 from .refresh_sources import BY_NAME, SOURCES
 
-ROOT = Path(__file__).resolve().parents[2]
 STATE_DIR = ROOT / '.runtime' / 'refresh'
 SHRINK = 0.8  # a successful run that leaves under 80% of the measured size is reported as shrunk
 CADENCE = {'daily': timedelta(days=1), 'weekly': timedelta(days=7), 'monthly': timedelta(days=30)}
@@ -110,7 +110,7 @@ def measure(spec, root=None):
     from sqlalchemy import text
     from sqlalchemy.exc import SQLAlchemyError
 
-    from .db import engine
+    from .core.db import engine
 
     try:
         with engine().connect() as conn:

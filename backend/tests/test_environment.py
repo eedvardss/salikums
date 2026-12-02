@@ -9,9 +9,13 @@ import pytest
 from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
-from atlas import env_emissions, environment, environment_match, vvd_permits
 from atlas.api import app
-from atlas.environment import EnvironmentSnapshotError, publish_group, validate_snapshot
+from atlas.registers import env_emissions, environment, environment_match, vvd_permits
+from atlas.registers.environment import (
+    EnvironmentSnapshotError,
+    publish_group,
+    validate_snapshot,
+)
 
 NOW = datetime(2026, 10, 10, 12, tzinfo=UTC)
 client = TestClient(app)

@@ -7,14 +7,14 @@ import mapbox_vector_tile
 import pytest
 from shapely.geometry import MultiPoint, Point, Polygon, box
 
-from atlas.map_vector_store import (
+from atlas.maps.vector.store import (
     EXTENT,
     WORLD,
     VectorStore,
     publish_snapshot,
     tile_bounds,
 )
-from atlas.map_vector_summaries import SummaryStore
+from atlas.maps.vector.summaries import SummaryStore
 
 
 class InlinePool:
@@ -112,7 +112,7 @@ def test_multipoint_never_moves_into_space_between_source_points(tmp_path):
 
 
 def test_real_point_layers_use_native_tiles_instead_of_summaries():
-    from atlas.map_vector_summaries import CONFIG
+    from atlas.maps.vector.summaries import CONFIG
     assert 'notableTrees' not in CONFIG
     assert 'pollutionHistorical' not in CONFIG
 
@@ -133,7 +133,7 @@ def test_cadastral_buildings_all_below_twelve_small_only_at_twelve(tmp_path):
 
 
 def test_preparation_invalidates_old_centroids_and_preserves_native_bytes(tmp_path, monkeypatch):
-    from atlas import map_vector_summaries as summaries
+    from atlas.maps.vector import summaries
     monkeypatch.setattr(summaries, 'ProcessPoolExecutor', InlinePool)
     path = tmp_path / 'source.sqlite'
     published = publish_snapshot(path, {'area': {}}, [
@@ -163,7 +163,7 @@ def test_preparation_invalidates_old_centroids_and_preserves_native_bytes(tmp_pa
 def test_failed_prepare_preserves_previous_readiness(tmp_path, monkeypatch):
     from pathlib import Path
 
-    from atlas import map_vector_summaries as summaries
+    from atlas.maps.vector import summaries
     path = tmp_path / 'source.sqlite'
     publish_snapshot(path, {'trees': {}}, [{'kind': 'trees', 'source_id': 'one', 'geometry': Point(2700000, 7700000), 'properties': {}}])
     summary = SummaryStore(path, 'trees', 'points')
@@ -202,7 +202,7 @@ def test_summary_routes_validate_kind_generation_and_zoom(tmp_path, monkeypatch)
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
-    from atlas import map_vector_summaries as summaries
+    from atlas.maps.vector import summaries
     path = tmp_path / 'source.sqlite'
     publish_snapshot(path, {'trees': {}}, [{'kind': 'trees', 'source_id': 'one', 'geometry': Point(2700000, 7700000), 'properties': {}}])
     summary = SummaryStore(path, 'trees', 'points')

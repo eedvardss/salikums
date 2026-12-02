@@ -7,9 +7,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import api, discovery
-from atlas.db import engine
-from atlas.discovery_signals import SIGNALS, growth_predicates
+from atlas import api
+from atlas.companies import discovery
+from atlas.companies.discovery_signals import SIGNALS, growth_predicates
+from atlas.core.db import engine
 
 integration = pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local PostgreSQL')
 
@@ -119,7 +120,7 @@ def test_all_signal_combinations_use_exact_periods_selected_filings_and_and_sema
                                   {'employees_growing': True}, {'margin_falling': True},
                                   {'profitable_3y': True, 'turnover_growing': True, 'employees_growing': True, 'margin_falling': True}])
 def test_snapshot_results_independently_match_source_reports_and_pagination(flags):
-    from atlas.domain import financial_view
+    from atlas.core.domain import financial_view
     first = discovery.discover(year=2025, limit=5, **flags)
     second = discovery.discover(year=2025, limit=5, offset=5, **flags)
     assert first['items'] and second['items']

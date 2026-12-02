@@ -4,8 +4,8 @@ import pytest
 from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
-from atlas import map_gateway as gateway
 from atlas.api import app
+from atlas.maps.context import gateway
 
 
 def query(url):

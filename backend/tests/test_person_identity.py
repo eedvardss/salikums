@@ -1,4 +1,4 @@
-from atlas.person_identity import extract_evidence, resolve_records
+from atlas.persons.identity import extract_evidence, resolve_records
 
 
 def evidence(id, name='Anna Testiņa', mask='010190-*****', birth=None, table='officers', company='40000000001', **extra):

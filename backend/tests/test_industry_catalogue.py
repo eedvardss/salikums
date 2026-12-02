@@ -1,4 +1,4 @@
-from atlas.industry_catalogue import catalogue, industry_options
+from atlas.companies.industry_catalogue import catalogue, industry_options
 
 
 def test_official_catalogue_contains_latvian_names_and_codes():
@@ -25,7 +25,7 @@ def test_identical_single_child_category_is_not_repeated():
 
 def test_placeholder_nace_codes_are_unknown_not_an_industry():
     # VID publishes "?" for 2 046 companies; it is no code and must not become a picker option.
-    from atlas.industry_catalogue import nace_code
+    from atlas.companies.industry_catalogue import nace_code
     assert [nace_code(v) for v in ['9531  ', '62.01', '2732.', 6201]] == ['9531', '62.01', '2732.', '6201']
     assert [nace_code(v) for v in ['?', '', '  ', None, '1', 'A1']] == [None] * 6
     rows = industry_options([{'industry': '?', 'count': 1535}, {'industry': '6210', 'count': 3}])

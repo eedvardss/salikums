@@ -5,8 +5,8 @@ from datetime import date
 import pytest
 from fastapi import HTTPException
 
-from atlas import map_forest_stands as forest
-from atlas.import_forest_stands import SCHEMA
+from atlas.maps.realestate import forest_stands as forest
+from atlas.maps.realestate.import_forest_stands import SCHEMA
 
 TODAY = date(2026, 10, 9)
 

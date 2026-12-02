@@ -3,7 +3,7 @@ from datetime import date, timedelta
 import pytest
 from fastapi import HTTPException
 
-from atlas.company_events import (
+from atlas.companies.events import (
     annual_basis,
     choose_comparison,
     comparable_pair,
@@ -129,9 +129,9 @@ def test_event_menu_draws_on_the_newest_signed_documents():
     """Read-only: a buyer with thousands of documents still shows its newest signing dates."""
     from sqlalchemy import text
 
-    from atlas import company_events
-    from atlas.db import engine
-    from atlas.procurement import source_date
+    from atlas.companies import events
+    from atlas.core.db import engine
+    from atlas.procurement.documents import source_date
 
     with engine().connect() as conn:
         reg = conn.execute(text("""SELECT company_number FROM source_records
@@ -140,7 +140,7 @@ def test_event_menu_draws_on_the_newest_signed_documents():
         signed = conn.execute(text("""SELECT data->>'Liguma_dok_noslegsanas_datums' FROM source_records
             WHERE company_number=:reg AND table_name='eis_contracts' AND data->>'role'='Pasūtītājs'
               AND trim(data->>'Pasutitaja_registracijas_numurs')=:reg"""), {'reg': reg}).scalars().all()
-    result = company_events.load(reg)
+    result = events.load(reg)
     assert result['candidate_limit_reached']
     shown = {e['date'] for e in result['events'] if e['kind'] == 'contract_document_signed'}
     newest = {d for d in map(source_date, signed) if d and d <= result['snapshot_at'][:10]}

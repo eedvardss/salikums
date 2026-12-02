@@ -9,9 +9,10 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from atlas import csp_vacancies as csp
-from atlas import discovery_signals, vacancies
-from atlas.db import database_url, psycopg_url
+from atlas.companies import discovery_signals
+from atlas.core.db import database_url, psycopg_url
+from atlas.jobs import csp_vacancies as csp
+from atlas.jobs import vacancies
 
 AS_OF = {
     'nva.gov.lv': date(2026, 10, 9),

@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from atlas import map_context_tiles as tiles
+from atlas.maps.context import tiles
 
 
 @pytest.mark.parametrize("kind,layer", [

@@ -1,4 +1,4 @@
-from atlas.person_enrichment import ownership_percentages, role_dates
+from atlas.persons.enrichment import ownership_percentages, role_dates
 
 
 def holding(id, shares, nominal=1, currency='EUR', entity='NATURAL_PERSON'):

@@ -1,8 +1,7 @@
 
 import pytest
 
-from atlas import map_property_index as index
-from atlas import map_property_layers as layers
+from atlas.maps.realestate import index, layers
 
 
 @pytest.fixture(autouse=True)
@@ -72,7 +71,7 @@ def test_keyset_paging_does_not_drop_shared_coordinate_identity(monkeypatch):
     def fetch(query, *args, **kwargs):
         queries.append(query)
         return pages.pop(0)
-    monkeypatch.setattr(layers, '_fetch_sql', fetch)
+    monkeypatch.setattr(layers, 'fetch_sql', fetch)
     result = list(layers._snapshot_pages('newBuildings'))
     assert len(result) == 2
     assert sum(map(len, result)) == 2001
@@ -84,7 +83,7 @@ def test_snapshot_endpoint_avoids_remote_fetch_even_on_new_bounds(monkeypatch):
     from fastapi.testclient import TestClient
     index.publish('newBuildings', [[feature(1)]], {'name': 'BIS'})
     monkeypatch.setattr(layers, '_fetch', lambda *a: pytest.fail('network on local indexed viewport'))
-    monkeypatch.setattr(layers, '_fetch_sql', lambda *a, **kw: pytest.fail('network on local indexed overview'))
+    monkeypatch.setattr(layers, 'fetch_sql', lambda *a, **kw: pytest.fail('network on local indexed overview'))
     app = FastAPI()
     app.include_router(layers.router)
     client = TestClient(app)
@@ -195,7 +194,7 @@ def test_country_preparation_keeps_exact_centroids_and_counts():
     assert result['total']==represented(result)==700
     assert result['features'][0]['geometry']['coordinates']==pytest.approx([24.30001,56.88001])
     import sqlite3
-    with sqlite3.connect(index._path('newBuildings')) as db:
+    with sqlite3.connect(index.snapshot_path('newBuildings')) as db:
         assert db.execute('SELECT sum(count) FROM viewport_country').fetchone()[0]==700
 
 
@@ -228,7 +227,7 @@ def test_sqlite_query_deadline_interrupts_unbounded_work(monkeypatch):
     from types import SimpleNamespace
     points=[feature(i,lng=24+(i%100)*.0001,lat=57+(i//100)*.0001) for i in range(4000)]
     index.publish('newBuildings',[points],{})
-    with sqlite3.connect(index._path('newBuildings')) as db:db.execute('DROP TABLE viewport_cells_v1')
+    with sqlite3.connect(index.snapshot_path('newBuildings')) as db:db.execute('DROP TABLE viewport_cells_v1')
     calls=iter([0,5])
     monkeypatch.setattr(index,'time',SimpleNamespace(monotonic=lambda:next(calls,5)))
     with pytest.raises(sqlite3.OperationalError,match='interrupted'):
@@ -311,7 +310,7 @@ def test_regional_hierarchy_preserves_exact_counts_centroids_and_clipped_edges()
     points=[feature(i,lng=23.8+(i%100)*.015,lat=56.8+(i//100)*.007) for i in range(6000)]
     index.publish('landTransactions',[points],{})
     import sqlite3
-    with sqlite3.connect(index._path('landTransactions')) as db:
+    with sqlite3.connect(index.snapshot_path('landTransactions')) as db:
         assert db.execute('SELECT level,sum(count) FROM viewport_cells_v1 GROUP BY level ORDER BY level').fetchall()==[(level,6000) for level in range(11)]
     for offset in (0,.00000001,.013,.029,.057):
         bounds=(23.850255457309686+offset,56.8134639286061+offset,25.173226826924207+offset,57.1827567105918+offset)

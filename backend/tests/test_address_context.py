@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from atlas import address_context as addresses
+from atlas.addresses import context as addresses
 
 BUILDING = {"KODS": 101000001, "TIPS_CD": 108, "STATUSS": "EKS",
             "STD": "Testa iela 1, Rīga", "DD_N": 56.95, "DD_E": 24.1,
@@ -114,12 +114,12 @@ def test_resolution_cache_is_bounded_and_returned_objects_are_independent(monkey
         calls.append(code)
         return {"status": "unresolved", "notes": [], "address": None}
     monkeypatch.setattr(addresses, "resolve_address", resolve)
-    first = addresses._cached_address("101000001")
+    first = addresses.cached_address("101000001")
     first["notes"].append("mutated")
-    assert addresses._cached_address("101000001")["notes"] == []
+    assert addresses.cached_address("101000001")["notes"] == []
     assert calls == ["101000001"]
-    addresses._cached_address("101000002")
-    addresses._cached_address("101000003")
+    addresses.cached_address("101000002")
+    addresses.cached_address("101000003")
     assert len(addresses._cache) == 2
     assert "101000001" not in addresses._cache
 
@@ -134,12 +134,12 @@ def test_cache_refreshes_after_expiry_and_failures_are_not_permanent(monkeypatch
         calls.append(code)
         return {"status": status, "notes": []}
     monkeypatch.setattr(addresses, "resolve_address", resolve)
-    addresses._cached_address("101000001")
+    addresses.cached_address("101000001")
     clock[0] += ttl - 1
-    addresses._cached_address("101000001")
+    addresses.cached_address("101000001")
     assert len(calls) == 1
     clock[0] += 2
-    addresses._cached_address("101000001")
+    addresses.cached_address("101000001")
     assert len(calls) == 2
 
 

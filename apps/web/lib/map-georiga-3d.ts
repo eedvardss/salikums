@@ -1,6 +1,6 @@
 /**
  * GEO RĪGA 3D open data on the map: LOD2/LOD1 building models and the terrain
- * model (DTM), all prepared once by `python -m atlas.import_georiga_3d`.
+ * model (DTM), all prepared once by `python -m atlas.maps.georiga.import_3d`.
  */
 import { number } from "./format.ts";
 

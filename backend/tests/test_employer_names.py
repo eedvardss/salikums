@@ -1,6 +1,6 @@
 import json
 
-from atlas import employer_names as names
+from atlas.jobs import employer_names as names
 
 
 def index():

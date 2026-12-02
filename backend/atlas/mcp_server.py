@@ -8,13 +8,13 @@ from mcp.server.fastmcp import FastMCP
 from pydantic import Field
 
 from . import services
+from .core.publication import person_publication_enabled
 from .models import PeopleSearchResult, PersonDirectoryResult
-from .professional_models import (
+from .persons.professional_models import (
     ProfessionalMatches,
     ProfessionalOverview,
     ProfessionalSearchResult,
 )
-from .publication import person_publication_enabled
 
 mcp = FastMCP("Company Atlas")
 

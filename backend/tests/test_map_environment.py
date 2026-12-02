@@ -6,7 +6,7 @@ import pytest
 from fastapi import HTTPException
 from PIL import Image
 
-from atlas import map_environment as env
+from atlas.maps.context import environment as env
 
 CSV = ('Vietas reģistrācijas numurs;Vietas nosaukums;Pilna adrese;Kategorija;Piesārņotās vietas tips;Koordinātas Zpl;Koordinātas Ag\n'
        '123;Testa vieta;Adrese;Piesārņota vieta;Ražošana;56.96;24.12\n').encode()

@@ -3,9 +3,9 @@ import sqlite3
 
 from shapely.geometry import Polygon, box
 
-from atlas.address_context import BUILDING_RESOURCE, PREMISES_RESOURCE
-from atlas.address_register import build_spatial_index
-from atlas.map_property_companies import address_codes, employee_summary
+from atlas.addresses.context import BUILDING_RESOURCE, PREMISES_RESOURCE
+from atlas.addresses.register import build_spatial_index
+from atlas.maps.realestate.companies import address_codes, employee_summary
 
 
 def test_exact_geometry_and_explicit_parent_exclude_neighbours_and_inactive_premises():
@@ -42,7 +42,7 @@ def test_invalid_property_identity_is_rejected_before_database_access():
     import pytest
     from fastapi import HTTPException
 
-    from atlas.map_property_companies import property_companies
+    from atlas.maps.realestate.companies import property_companies
     with pytest.raises(HTTPException) as error:
         property_companies('buildings','123')
     assert error.value.status_code==422
@@ -51,8 +51,8 @@ def test_invalid_property_identity_is_rejected_before_database_access():
 def test_publication_gate_applies_before_address_lookup(monkeypatch):
     import pytest
 
-    from atlas.map_property_companies import property_companies
-    from atlas.publication import PublicationUnavailable
+    from atlas.core.publication import PublicationUnavailable
+    from atlas.maps.realestate.companies import property_companies
     monkeypatch.setenv('ATLAS_PUBLIC_MODE','true')
     monkeypatch.delenv('ATLAS_PUBLIC_LAUNCH_APPROVED',raising=False)
     with pytest.raises(PublicationUnavailable):

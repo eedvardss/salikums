@@ -68,7 +68,7 @@ test("every period/source selection points inspection and raster at its verified
       const kind = rigaNoiseLayer(source, period);
       const layer = MAP_ENVIRONMENT[kind];
       await inspectEnvironment(kind, 24.1, 56.96, signal);
-      // Layer ids per source/period are fixed server-side (atlas.map_gateway).
+      // Layer ids per source/period are fixed server-side (atlas.maps.context.gateway).
       assert.equal(called.url.pathname, `/api/v1/map/gateway/${kind}/info`);
       assert.equal(layer.legendUrl, `/api/v1/map/gateway/${kind}/legend.png`);
       assert.equal(called.options.signal, signal);

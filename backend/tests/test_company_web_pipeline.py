@@ -3,8 +3,8 @@ import subprocess
 
 import pytest
 
-from atlas import company_web_pipeline as p
-from atlas.company_web_enrichment import Page
+from atlas.webpresence import pipeline as p
+from atlas.webpresence.enrichment import Page
 
 C={'name':'Example Latvia','registration_number':'40000000001'}
 

@@ -11,10 +11,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas import map_cadastre as cad
-from atlas import map_photo as photo
-from atlas import warm_layers
-from atlas.map_cache import DiskBudget, StoredTiles, env_number
+from atlas.maps import photo
+from atlas.maps.cache import DiskBudget, StoredTiles, env_number
+from atlas.maps.realestate import cadastre as cad
+from atlas.maps.warm import layers
 
 
 def png(color=(10, 20, 30, 255)):
@@ -216,8 +216,8 @@ def test_env_number(monkeypatch):
 
 @pytest.fixture
 def cadastre(tmp_path, monkeypatch):
-    monkeypatch.setattr(cad._TILES, 'root', tmp_path)
-    cad._TILES.clear()
+    monkeypatch.setattr(cad.TILES, 'root', tmp_path)
+    cad.TILES.clear()
     app = FastAPI()
     app.include_router(cad.router)
     return TestClient(app)
@@ -229,21 +229,21 @@ def test_cadastre_raster_persists_across_restart_and_refreshes_in_background(cad
     path = '/api/v1/map/cadastre/parcels/15/18578/10047.png'
     assert cadastre.get(path).status_code == 200 and len(calls) == 1
     key = ('parcels', 15, 18578, 10047)
-    age(cad._TILES, key, cad._TILES.refresh_after + 60)
+    age(cad.TILES, key, cad.TILES.refresh_after + 60)
     monkeypatch.setattr(cad, '_download', lambda url, **kw: calls.append(url) or png((1, 2, 3, 255)))
     response = cadastre.get(path)
     assert response.status_code == 200 and response.content == png()  # Stored copy, at once.
     for _ in range(100):
-        if cad._TILES.path(key).read_bytes() == png((1, 2, 3, 255)):
+        if cad.TILES.path(key).read_bytes() == png((1, 2, 3, 255)):
             break
         time.sleep(0.01)
-    assert cad._TILES.path(key).read_bytes() == png((1, 2, 3, 255)) and len(calls) == 2
+    assert cad.TILES.path(key).read_bytes() == png((1, 2, 3, 255)) and len(calls) == 2
 
 
 def test_cadastre_outside_latvia_is_neither_fetched_nor_stored(cadastre, monkeypatch):
     monkeypatch.setattr(cad, '_download', lambda *a, **kw: pytest.fail('no coverage outside Latvia'))
     assert cadastre.get('/api/v1/map/cadastre/parcels/6/0/0.png').status_code == 200
-    assert not list(cad._TILES.root.rglob('*.png'))
+    assert not list(cad.TILES.root.rglob('*.png'))
 
 
 def test_photo_missing_tile_is_remembered_on_disk(monkeypatch, tmp_path):
@@ -275,48 +275,49 @@ def test_city_extents_use_the_city_component_only():
         ('Lāčplēša iela 3, Rīga, LV-1011', 24.15, 56.96),
         (None, 24.0, 57.0),
     ]
-    boxes = warm_layers.city_extents(rows, ('Rīga', 'Cēsis', 'Ogre'), pad=0)
+    boxes = layers.city_extents(rows, ('Rīga', 'Cēsis', 'Ogre'), pad=0)
     assert boxes['Rīga'] == (24.1, 56.95, 24.15, 56.96)
     assert boxes['Ogre'] == (24.6, 56.81, 24.6, 56.81)
     with pytest.raises(ValueError, match='Valmiera'):
-        warm_layers.city_extents(rows, ('Rīga', 'Valmiera'))
+        layers.city_extents(rows, ('Rīga', 'Valmiera'))
 
 
 def test_complete_vectors_reads_each_manifest_shape():
-    assert warm_layers.complete_vectors({'available': True, 'complete': True, 'tiles': ['/x']}) == {'*'}
-    assert warm_layers.complete_vectors({'available': True, 'complete': False}) == set()
+    assert layers.complete_vectors({'available': True, 'complete': True, 'tiles': ['/x']}) == {'*'}
+    assert layers.complete_vectors({'available': True, 'complete': False}) == set()
     listed = {'layers': [{'id': 'noiseRiga', 'complete': True, 'available': True}, {'id': 'floodSea', 'complete': False, 'available': True}]}
-    assert warm_layers.complete_vectors(listed) == {'noiseRiga'}
+    assert layers.complete_vectors(listed) == {'noiseRiga'}
     keyed = {'layers': {'zoning': {'complete': True, 'available': True}, 'riskZones': {'complete': True}}}
-    assert warm_layers.complete_vectors(keyed) == {'zoning'}
+    assert layers.complete_vectors(keyed) == {'zoning'}
 
 
 def test_prefill_plans_only_rasters_the_map_requests(tmp_path, monkeypatch):
-    from atlas import map_context_tiles, map_planning
+    from atlas.maps.context import planning
+    from atlas.maps.context import tiles as context_tiles
 
     vectors = {
         'context': {'floodSea', 'floodSpring', 'floodIce', 'noiseRiga', 'noiseRigaNight', 'noiseRail', 'noiseAirport', 'forestStands'},
-        'planning': set(map_planning._LAYERS),
+        'planning': set(planning.PLANNING_LAYERS),
         'cadastre': {'*'},
     }
-    names = [layer.name for layer in warm_layers.raster_layers(vectors=vectors)]
+    names = [layer.name for layer in layers.raster_layers(vectors=vectors)]
     assert 'noiseRiga' not in names and 'cadastre:parcels' not in names
     assert not any(name.startswith('planning:') for name in names)
     assert 'noiseRigaRoad' in names and 'noiseRigaIndustryNight' in names and names[-1] == 'photo'
-    every = [layer.name for layer in warm_layers.raster_layers(include_fallback=True, vectors=vectors)]
+    every = [layer.name for layer in layers.raster_layers(include_fallback=True, vectors=vectors)]
     assert 'noiseRiga' in every and 'planning:zoning' in every and 'cadastre:buildings' in every
 
-    monkeypatch.setattr(map_context_tiles, 'ROOT', tmp_path)
-    layer = next(item for item in warm_layers.raster_layers(vectors=vectors) if item.name == 'noiseRigaRoad')
+    monkeypatch.setattr(context_tiles, 'ROOT', tmp_path)
+    layer = next(item for item in layers.raster_layers(vectors=vectors) if item.name == 'noiseRigaRoad')
     daugavpils = (26.4354, 55.8337, 26.6229, 55.9512)
     riga = (24.09312, 56.93908, 24.12588, 56.95686)
-    [(_, outside)] = warm_layers.plan_rasters([layer], [daugavpils], 15, 15)
+    [(_, outside)] = layers.plan_rasters([layer], [daugavpils], 15, 15)
     assert outside == []  # Outside the provider's advertised model extent.
-    [(_, tiles)] = warm_layers.plan_rasters([layer], [riga, riga], 15, 15)
+    [(_, tiles)] = layers.plan_rasters([layer], [riga, riga], 15, 15)
     assert len(tiles) == 9 and len(set(tiles)) == 9
-    path = map_context_tiles._path(('noiseRigaRoad', *tiles[0]))
+    path = context_tiles.tile_path(('noiseRigaRoad', *tiles[0]))
     path.parent.mkdir(parents=True)
     path.write_bytes(png())
-    [row] = warm_layers.raster_report([(layer, tiles)])
+    [row] = layers.raster_report([(layer, tiles)])
     assert (row['tiles'], row['stored'], row['fetch'], row['requests']) == (9, 1, 8, 2)
     assert row['estimatedMB'] > 0

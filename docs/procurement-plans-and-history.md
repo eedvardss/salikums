@@ -9,7 +9,7 @@ The official [CFLA 2021–2027 procurement-plan resource](https://data.gov.lv/da
 From the repository root:
 
 ```sh
-backend/.venv/bin/python -m atlas.opportunities --folder .runtime/opportunities
+backend/.venv/bin/python -m atlas.procurement.opportunities --folder .runtime/opportunities
 ```
 
 This refreshes only `procurement_opportunities` and `procurement_plan_source`, retains one prior table, and records the observation time and source modification time. On 2026-09-30 the imported resource contained 2,594 plan occurrences, including 491 whose planned announcement date was on or after that date. Counts will change with future refreshes.
@@ -22,7 +22,7 @@ The date is a **planned announcement date**, not a bid deadline. The feed cannot
 
 ## EIS document history
 
-`procurement.present` adds `history_reference`, equal to the existing occurrence `id`. It is a company number plus source file stem and source row, not a unique contract ID. Links encode this reference for `/procurement/contracts/[reference]` and `GET /api/v1/procurement/contracts/{reference}`.
+`procurement.documents.present` adds `history_reference`, equal to the existing occurrence `id`. It is a company number plus source file stem and source row, not a unique contract ID. Links encode this reference for `/procurement/contracts/[reference]` and `GET /api/v1/procurement/contracts/{reference}`.
 
 Grouping requires a procurement ID, a document ID, the same lot number and both verified UR party registration numbers. Inside that context, only explicit `Noslegta_liguma_dok_ID` → `Saistita_liguma_ID` edges connect documents. A self-link is retained as the original document. Titles never establish a link. Missing verified context, conflicting parent IDs or a truncated candidate context return only the anchor occurrence with an explanation.
 
@@ -33,7 +33,7 @@ History uses the existing EIS snapshot and may omit later changes or current exe
 Optional import preparation, already applied to the local database:
 
 ```sh
-backend/.venv/bin/python -m atlas.contract_history --prepare-index
+backend/.venv/bin/python -m atlas.procurement.contract_history --prepare-index
 ```
 
 The optional expression index accelerates exact source-procurement-ID lookup. Public request handlers remain read-only. Both features retain the existing publication gate before database access and expose allowlisted fields only.

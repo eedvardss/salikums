@@ -4,7 +4,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .professional_models import ProfessionalMatches, ProfessionalSummary
+from .persons.professional_models import ProfessionalMatches, ProfessionalSummary
 
 
 class PublicModel(BaseModel):

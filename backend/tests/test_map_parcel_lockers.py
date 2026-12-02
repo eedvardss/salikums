@@ -4,8 +4,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import import_parcel_lockers as importer
-from atlas import map_parcel_lockers as lockers
+from atlas.maps.mobility import import_parcel_lockers as importer
+from atlas.maps.mobility import parcel_lockers as lockers
 
 # Trimmed copies of real rows (9 October 2026), one shape per carrier feed.
 OMNIVA = [

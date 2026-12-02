@@ -10,7 +10,7 @@ type Node = Network["nodes"][number];
 type Edge = Network["edges"][number];
 
 /** Per-level caps of the relationships API (`MAX_NODES` / `MAX_EDGES` in
- * backend/atlas/relationship_network.py); its response does not carry them. */
+ * backend/atlas/companies/relationship_network.py); its response does not carry them. */
 export const NETWORK_LIMITS = { nodes: 120, edges: 400 };
 
 export const counted = (value: number, one: string, other: string) =>

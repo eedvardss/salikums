@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from atlas import suppress
-from atlas.person_identity import Evidence
+from atlas.persons import suppress
+from atlas.persons.identity import Evidence
 
 FLAGS = ("ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES",)
 
@@ -152,7 +152,7 @@ def conn():
     """A transaction that is always rolled back; the real data is never changed."""
     import psycopg
 
-    from atlas.db import psycopg_url
+    from atlas.core.db import psycopg_url
 
     connection = psycopg.connect(psycopg_url())
     try:
@@ -253,7 +253,7 @@ def test_special_category_roles_follow_the_switch(conn, monkeypatch):
 
 @integration
 def test_professional_profiles_are_removed_only_when_the_rule_says_so(conn):
-    from atlas.professional_importer import ensure_schema
+    from atlas.persons.professional_importer import ensure_schema
 
     schema = 'suppress_test'
     conn.execute(f'CREATE SCHEMA {schema}')

@@ -6,7 +6,7 @@ import mapbox_vector_tile
 import pytest
 from shapely.geometry import Point, Polygon, box
 
-from atlas.map_vector_store import EXTENT, VectorStore, publish_snapshot
+from atlas.maps.vector.store import EXTENT, VectorStore, publish_snapshot
 
 
 def item(geom,identity='1',kind='area'):
@@ -33,7 +33,7 @@ def test_detail_extent_and_lowzoom_subpixel_omission(tmp_path):
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700010,7700010))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
     def decoded(z):
-        from atlas.map_vector_store import WORLD
+        from atlas.maps.vector.store import WORLD
         x=int((2700005+WORLD)/(2*WORLD)*2**z);y=int((WORLD-7700005)/(2*WORLD)*2**z)
         return mapbox_vector_tile.decode(gzip.decompress(store.tile(generation,z,x,y)))['area']
     assert decoded(5)['features']==[]
@@ -49,7 +49,7 @@ def test_allows_point_and_nonempty_polygon_part_after_clip(tmp_path):
         item(GeometryCollection([box(2700000,7700000,2700100,7700100),Point(2700200,7700200)])),
         item(Point(2700030,7700030),kind='tree')])
     store=VectorStore(path,['area','tree'],'/tiles')
-    from atlas.map_vector_store import WORLD
+    from atlas.maps.vector.store import WORLD
     z=16;x=int((2700050+WORLD)/(2*WORLD)*2**z);y=int((WORLD-7700050)/(2*WORLD)*2**z)
     result=mapbox_vector_tile.decode(gzip.decompress(store.tile(store.manifest()['generation'],z,x,y)))
     assert result['area']['features'] and result['tree']['features']
@@ -63,7 +63,7 @@ def test_invalid_source_rejected_without_replacing(tmp_path):
 
 
 def test_native_nature_batch_validation_excludes_truncated_or_wrong_identity():
-    from atlas.import_nature_vectors import validate_batch
+    from atlas.maps.vector.import_nature import validate_batch
     data={'type':'FeatureCollection','features':[{'properties':{'OBJECTID':1},'geometry':{'type':'Point','coordinates':[24,57]}}]}
     assert len(validate_batch(data,[1],'notableTrees'))==1
     with pytest.raises(ValueError):validate_batch(data,[2],'notableTrees')
@@ -73,7 +73,7 @@ def test_native_nature_batch_validation_excludes_truncated_or_wrong_identity():
 def test_detail_survives_restart_without_encoder(tmp_path):
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])
-    from atlas.map_vector_store import WORLD
+    from atlas.maps.vector.store import WORLD
     z=16;x=int((2700050+WORLD)/(2*WORLD)*2**z);y=int((WORLD-7700050)/(2*WORLD)*2**z)
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
     first=store.tile(generation,z,x,y)
@@ -108,7 +108,7 @@ def test_polygon_area_index_first_plan(tmp_path):
 def test_native_esri_rings_preserve_holes_and_all_vertices():
     from shapely.geometry import shape
 
-    from atlas.import_nature_vectors import native_geojson
+    from atlas.maps.vector.import_nature import native_geojson
     exterior=[[24,57],[24,57.02],[24.03,57.02],[24.03,57],[24,57]]
     hole=[[24.01,57.005],[24.02,57.005],[24.02,57.01],[24.01,57.01],[24.01,57.005]]
     native={'features':[{'attributes':{'OBJECTID':1},'geometry':{'rings':[exterior,hole]}}]}
@@ -119,7 +119,7 @@ def test_native_esri_rings_preserve_holes_and_all_vertices():
     assert result['properties']['OBJECTID']==1
 
 def test_occupied_preparation_persists_same_native_detail(tmp_path):
-    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
+    from atlas.maps.warm.occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700010,7700010))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
@@ -135,7 +135,7 @@ def test_occupied_preparation_persists_same_native_detail(tmp_path):
 def test_prepared_disk_hit_bypasses_three_busy_encoders(tmp_path):
     from threading import Event
 
-    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
+    from atlas.maps.warm.occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
@@ -162,7 +162,7 @@ def test_prepared_disk_hit_bypasses_three_busy_encoders(tmp_path):
 def test_prepared_cache_rejects_old_generation_after_atomic_publish(tmp_path):
     from fastapi import HTTPException
 
-    from atlas.warm_occupied_vectors import _prepare, occupied_tiles
+    from atlas.maps.warm.occupied_vectors import _prepare, occupied_tiles
     path=tmp_path/'source.sqlite'
     publish_snapshot(path,{'area':{}},[item(box(2700000,7700000,2700100,7700100))])
     store=VectorStore(path,['area'],'/tiles');generation=store.manifest()['generation']
@@ -174,7 +174,7 @@ def test_prepared_cache_rejects_old_generation_after_atomic_publish(tmp_path):
 
 @pytest.mark.parametrize('z',[8,9])
 def test_spatial_query_preserves_original_area_index_tile_bytes(tmp_path,z):
-    from atlas.map_vector_store import WORLD
+    from atlas.maps.vector.store import WORLD
     path=tmp_path/'source.sqlite'
     features=[item(box(2700000+i*100,7700000,2700000+i*100+size,7700000+size),str(i))
               for i,size in enumerate([400,200,100,300,200,1000])]
@@ -216,7 +216,7 @@ def test_parent_visibility_preserves_subdivided_overview_and_changes_hash(tmp_pa
 
 
 def test_overview_point_cells_never_let_a_buffer_point_hide_a_tile_point(tmp_path):
-    from atlas.map_vector_store import tile_bounds
+    from atlas.maps.vector.store import tile_bounds
 
     z, x, y = 9, 290, 158
     west, south, _, north = tile_bounds(z, x, y)

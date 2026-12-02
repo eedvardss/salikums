@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from pyproj import Transformer
 from shapely.geometry import box
 
-from atlas.map_vector_store import (
+from atlas.maps.vector.store import (
     VectorStore,
     backfill_geographic_bounds,
     publish_snapshot,

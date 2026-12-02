@@ -6,12 +6,12 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
-from atlas import csp_employer_links as links
-from atlas import csp_vacancies as csp
-from atlas import employer_names as names
-from atlas import vacancies
-from atlas.db import database_url, psycopg_url
-from atlas.employer_names import NameIndex
+from atlas.core.db import database_url, psycopg_url
+from atlas.jobs import csp_employer_links as links
+from atlas.jobs import csp_vacancies as csp
+from atlas.jobs import employer_names as names
+from atlas.jobs import vacancies
+from atlas.jobs.employer_names import NameIndex
 from tests.test_csp_vacancies import AS_OF, FIELDS, NOW
 from tests.test_employer_names import index as base_index
 
@@ -284,7 +284,7 @@ def test_a_registered_agency_whose_ads_never_word_an_intermediary_is_a_direct_hi
 
 
 def test_discovery_flag_and_counts_leave_out_intermediated_ads():
-    from atlas import discovery_signals
+    from atlas.companies import discovery_signals
 
     predicate, _ = discovery_signals.register_flag_predicate('open_vacancies')
     assert 'NOT v.intermediated' in predicate

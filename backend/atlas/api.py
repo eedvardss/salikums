@@ -11,70 +11,56 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.background import BackgroundTask
 
-from . import (
-    company_web_publication,
-    deminimis,
+from . import services, warmup
+from .addresses import api as addresses_api
+from .addresses.context import get_company_address
+from .companies import (
     discovery,
     discovery_export,
-    environment,
-    funding,
-    funding_overview,
     insights_api,
-    ip_rights,
-    lad_support,
-    licences,
-    log_privacy,
-    map_api,
-    map_basemap,
-    map_cadastral_details,
-    map_cadastral_profile,
-    map_cadastre,
-    map_community,
-    map_construction_cases,
-    map_context_tiles,
-    map_departures,
-    map_environment,
-    map_forest_stands,
-    map_gateway,
-    map_georiga,
-    map_georiga_3d,
-    map_internet,
-    map_market,
-    map_mobility,
-    map_nature,
-    map_parcel_lockers,
-    map_photo,
-    map_planning,
-    map_prices,
-    map_property_context,
-    map_property_deals,
-    map_property_layers,
-    map_property_risks,
-    map_property_tiles,
-    map_reality,
-    map_relief,
-    map_utilities,
-    map_vector_cadastre,
-    map_vector_context,
-    map_vector_environment,
-    map_vector_nature,
-    map_vector_planning,
-    map_vector_summaries,
-    map_walk,
-    opportunity_api,
-    procurement,
     rankings,
     register_facts,
-    sanctions,
-    services,
     universal_search,
-    vacancies,
-    warmup,
 )
-from .address_context import get_company_address
-from .competitors import load as load_competitors
-from .db import engine
-from .industry_ratios import load as load_industry_ratios
+from .companies.competitors import load as load_competitors
+from .companies.industry_ratios import load as load_industry_ratios
+from .core import log_privacy
+from .core.db import engine
+from .core.publication import PublicationUnavailable, require_publication
+from .core.registration_numbers import COMPANY_NUMBER
+from .funding import deminimis, lad_support
+from .funding import overview as funding_overview
+from .funding import projects as funding_projects
+from .jobs import vacancies
+from .maps import basemap, photo
+from .maps.context import environment as context_environment
+from .maps.context import gateway, internet, relief, utilities
+from .maps.context import nature as context_nature
+from .maps.context import planning as context_planning
+from .maps.context import tiles as context_tiles
+from .maps.georiga import layers as georiga_layers
+from .maps.georiga import layers_3d, reality
+from .maps.mobility import community, departures, parcel_lockers, transit, walk
+from .maps.realestate import (
+    cadastral_details,
+    cadastral_profile,
+    construction_cases,
+    forest_stands,
+    prices,
+)
+from .maps.realestate import cadastre as realestate_cadastre
+from .maps.realestate import context as realestate_context
+from .maps.realestate import deals as realestate_deals
+from .maps.realestate import layers as realestate_layers
+from .maps.realestate import market as realestate_market
+from .maps.realestate import risks as realestate_risks
+from .maps.realestate import tiles as realestate_tiles
+from .maps.vector import cadastre as vector_cadastre
+from .maps.vector import context as vector_context
+from .maps.vector import environment as vector_environment
+from .maps.vector import nature as vector_nature
+from .maps.vector import planning as vector_planning
+from .maps.vector import summaries as vector_summaries
 from .models import (
     CompanyOverview,
     PeopleSearchResult,
@@ -83,15 +69,19 @@ from .models import (
     Relationships,
     SearchResult,
 )
-from .people import PersonNotFound
-from .professional_models import (
+from .persons.presentation import PersonNotFound
+from .persons.professional_models import (
     ProfessionalMatches,
     ProfessionalOverview,
     ProfessionalSearchResult,
 )
-from .professional_service import ProfessionalNotFound
-from .publication import PublicationUnavailable, require_publication
-from .registration_numbers import COMPANY_NUMBER
+from .persons.professional_service import ProfessionalNotFound
+from .procurement import api as procurement_api
+from .procurement import documents as procurement_documents
+from .registers import environment as registers_environment
+from .registers import ip_rights, licences
+from .sanctions import service as sanctions_service
+from .webpresence import publication as webpresence_publication
 
 # Search text travels in query strings; keep it out of the access log.
 log_privacy.install()
@@ -117,38 +107,38 @@ app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 for module in (
     universal_search,
     insights_api,
-    opportunity_api,
-    map_api,
-    map_photo,
-    map_basemap,
-    map_relief,
-    map_reality,
-    map_nature,
-    map_environment,
-    map_property_layers,
-    map_property_tiles,
-    map_cadastre,
-    map_property_context,
-    map_property_deals,
-    map_property_risks,
-    map_forest_stands,
-    map_utilities,
-    map_cadastral_profile,
-    map_cadastral_details,
-    map_market,
-    map_prices,
-    map_mobility,
-    map_parcel_lockers,
-    map_community,
-    map_construction_cases,
-    map_departures,
-    map_walk,
-    map_internet,
-    map_planning,
-    map_gateway,
-    map_georiga,
-    map_georiga_3d,
-    company_web_publication,
+    procurement_api,
+    addresses_api,
+    photo,
+    basemap,
+    relief,
+    reality,
+    context_nature,
+    context_environment,
+    realestate_layers,
+    realestate_tiles,
+    realestate_cadastre,
+    realestate_context,
+    realestate_deals,
+    realestate_risks,
+    forest_stands,
+    utilities,
+    cadastral_profile,
+    cadastral_details,
+    realestate_market,
+    prices,
+    transit,
+    parcel_lockers,
+    community,
+    construction_cases,
+    departures,
+    walk,
+    internet,
+    context_planning,
+    gateway,
+    georiga_layers,
+    layers_3d,
+    webpresence_publication,
 ):
     app.include_router(module.router)
 
@@ -372,7 +362,7 @@ def company_environment(registration_number: str):
     """VVD permits plus EU ETS / E-PRTR installations linked to this exact registration number."""
     if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
-    return environment.company_environment(registration_number)
+    return registers_environment.company_environment(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}/state-aid")
@@ -404,13 +394,13 @@ def company_sanctions(registration_number: str):
     """The company and its UR role holders screened against the imported sanctions lists."""
     if not re.fullmatch(COMPANY_NUMBER, registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
-    return sanctions.company_sanctions(registration_number)
+    return sanctions_service.company_sanctions(registration_number)
 
 
 @app.get("/api/v1/companies/{registration_number}", response_model=CompanyOverview)
 def overview(registration_number: str):
     result = services.get_company(registration_number)
-    result["web_presence"] = company_web_publication.lookup(registration_number)
+    result["web_presence"] = webpresence_publication.lookup(registration_number)
     return result
 
 
@@ -434,7 +424,7 @@ def person_overview(
 @app.get("/api/v1/people/{reference}/sanctions")
 def person_sanctions(reference: str):
     """Only UR-recorded sanctions links of this person's register roles; never name-only matches."""
-    return sanctions.person_page(reference)
+    return sanctions_service.person_page(reference)
 
 
 @app.get("/api/v1/discovery/options")
@@ -553,7 +543,7 @@ def funding_search(
     offset: Offset = 0,
 ):
     require_publication()
-    return funding.search(q, program, company, role, limit, offset)
+    return funding_projects.search(q, program, company, role, limit, offset)
 
 
 @app.get("/api/v1/funding/overview")
@@ -564,7 +554,7 @@ def funding_overview_route():
 @app.get("/api/v1/funding/{reference}")
 def funding_detail(reference: str, limit: Limit = 20, offset: Offset = 0):
     require_publication()
-    return funding.detail(reference, limit=limit, offset=offset)
+    return funding_projects.detail(reference, limit=limit, offset=offset)
 
 
 @app.get("/api/v1/procurement")
@@ -575,16 +565,16 @@ def procurement_search(
     limit: Limit = 20,
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
 ):
-    return procurement.search(q, company, role, limit, offset)
+    return procurement_documents.search(q, company, role, limit, offset)
 
 
 for module in (
-    map_vector_cadastre,
-    map_context_tiles,
-    map_vector_environment,
-    map_vector_planning,
-    map_vector_context,
-    map_vector_nature,
-    map_vector_summaries,
+    vector_cadastre,
+    context_tiles,
+    vector_environment,
+    vector_planning,
+    vector_context,
+    vector_nature,
+    vector_summaries,
 ):
     app.include_router(module.router)

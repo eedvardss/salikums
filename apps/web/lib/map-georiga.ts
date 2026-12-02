@@ -1,6 +1,6 @@
 import type { OverlayInspection } from "./map-overlays.ts";
 
-/** GEO RĪGA open datasets, imported by atlas.import_georiga and served as local vector tiles. */
+/** GEO RĪGA open datasets, imported by atlas.maps.georiga.import_layers and served as local vector tiles. */
 const ATTRIBUTION_TEXT = "© GEO RĪGA · CC BY 4.0";
 export const GEORIGA_MANIFEST = "/api/v1/map/georiga/manifest";
 const PAGE = "https://georiga.eu/atvertie-dati/";

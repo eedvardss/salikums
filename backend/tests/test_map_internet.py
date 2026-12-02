@@ -9,7 +9,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas import map_internet as internet
+from atlas.maps.context import internet
 
 SCHEDULE_DETAIL = internet._schedule_detail
 
@@ -161,18 +161,18 @@ def test_large_grid_tile_subdivides_and_caches_real_pixels(monkeypatch):
         if box == bounds: raise OSError("source render limit")
         return png()
     monkeypatch.setattr(internet,"_request_image",request)
-    data=internet._grid_tile("internetCoverage",z,x,y)
+    data=internet.grid_tile("internetCoverage",z,x,y)
     assert len(calls)==5
     with Image.open(BytesIO(data)) as image:
         assert image.getpixel((128,128)) == (12,123,34,180)
-    assert internet._grid_tile("internetCoverage",z,x,y)==data
+    assert internet.grid_tile("internetCoverage",z,x,y)==data
     assert len(calls)==5
 
 
 def test_failed_child_does_not_publish_partial_overview(monkeypatch):
     monkeypatch.setattr(internet,"_request_image",lambda url: (_ for _ in ()).throw(OSError("unavailable")))
     z,x,y=coordinate()
-    with pytest.raises(OSError): internet._grid_tile("internetCoverage",z,x,y)
+    with pytest.raises(OSError): internet.grid_tile("internetCoverage",z,x,y)
     assert not internet._path(("internetCoverage",z,x,y)).exists()
 
 
@@ -201,7 +201,7 @@ def test_speed_palette_preserves_classes_and_missing_data():
 def test_detailed_zoom_uses_grid_not_administrative_group(monkeypatch):
     monkeypatch.setattr(internet,"overview_ready",lambda kind: True)
     calls=[]
-    monkeypatch.setattr(internet,"_grid_tile",lambda *args:calls.append(args) or png())
+    monkeypatch.setattr(internet,"grid_tile",lambda *args:calls.append(args) or png())
     internet._fetch("internetCoverage",internet.tile_bounds(16,37156,20060))
     assert calls==[("internetCoverage",16,37156,20060)]
 

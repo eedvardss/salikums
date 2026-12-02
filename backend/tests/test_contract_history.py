@@ -5,8 +5,8 @@ from unittest.mock import patch
 import pytest
 from fastapi import HTTPException
 
-from atlas import contract_history as module
-from atlas.publication import PublicationUnavailable
+from atlas.core.publication import PublicationUnavailable
+from atlas.procurement import contract_history as module
 
 
 def occurrence(document, parent=None, *, suffix="1", **updates):

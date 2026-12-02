@@ -6,9 +6,9 @@ import pytest
 from shapely import to_wkb
 from shapely.geometry import Polygon, mapping
 
-from atlas.import_context_floods import SERVICES, validate_page
-from atlas.import_context_forest import stem_code, validate_archive
-from atlas.import_context_vectors import (
+from atlas.maps.vector.import_floods import SERVICES, validate_page
+from atlas.maps.vector.import_forest import stem_code, validate_archive
+from atlas.maps.vector.import_noise import (
     NOISE_COLORS,
     category_properties,
     gpkg_geometry,
@@ -77,7 +77,7 @@ def test_forest_archive_listing_and_extraction_use_bsdtar(tmp_path):
     import subprocess
     if not shutil.which('bsdtar'):
         pytest.skip('bsdtar is not installed')
-    from atlas import import_context_forest as forest
+    from atlas.maps.vector import import_forest as forest
     folder=tmp_path/'austrumu';folder.mkdir()
     for ext in ('.shp','.shx','.dbf','.prj','.cpg'):(folder/('nodala2651'+ext)).write_bytes(b'x'*7)
     archive=tmp_path/'austrumu.7z'
@@ -94,15 +94,15 @@ def test_forest_archive_listing_and_extraction_use_bsdtar(tmp_path):
 
 
 def test_forest_category_keeps_inventory_distinction():
-    from atlas.import_context_forest import LAND_CATEGORIES
+    from atlas.maps.vector.import_forest import LAND_CATEGORIES
     assert LAND_CATEGORIES['10']=='Mežaudze'
     assert LAND_CATEGORIES['14']=='Izcirtums'
     assert LAND_CATEGORIES['21']=='Sūnu purvs'
 
 
 def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
-    from atlas.import_context_forest import combine_snapshots
-    from atlas.map_vector_store import publish_snapshot
+    from atlas.maps.vector.import_forest import combine_snapshots
+    from atlas.maps.vector.store import publish_snapshot
     paths=[]
     geom=Polygon([(2700000,7700000),(2700100,7700000),(2700000,7700100),(2700000,7700000)])
     for n in range(2):
@@ -125,7 +125,7 @@ def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
 def test_native_esri_rings_preserve_holes_and_reject_wrong_crs():
     from shapely.geometry import shape
 
-    from atlas.import_context_floods import native_geojson
+    from atlas.maps.vector.import_floods import native_geojson
     # ESRI outer rings clockwise, holes counterclockwise.
     data={'geometryType':'esriGeometryPolygon','spatialReference':{'wkid':3059},'features':[{'attributes':{'objectid':17},'geometry':{'rings':[
         [[500000,300000],[500000,301000],[501000,301000],[501000,300000],[500000,300000]],
@@ -143,7 +143,7 @@ def test_quantized_flood_delta_coordinates_are_decoded_and_disclosed():
     from pyproj import Transformer
     from shapely.geometry import shape
 
-    from atlas.import_context_floods import native_geojson
+    from atlas.maps.vector.import_floods import native_geojson
     data={'geometryType':'esriGeometryPolygon','spatialReference':{'wkid':3059},
           'transform':{'originPosition':'upperLeft','scale':[.01,.01],'translate':[500000,301000]},
           'features':[{'attributes':{'objectid':1},'geometry':{'rings':[[[0,100000],[0,-100000],[100000,0],[0,100000],[-100000,0]]]}}]}
@@ -158,7 +158,7 @@ def test_quantized_flood_delta_coordinates_are_decoded_and_disclosed():
 def test_exact_subdivision_preserves_area_and_holes():
     from shapely.ops import unary_union
 
-    from atlas.import_context_floods import subdivide_geometry
+    from atlas.maps.vector.import_floods import subdivide_geometry
     geom=Polygon([(0,0),(4000,0),(4000,4000),(0,4000),(0,0)],holes=[[(1500,1500),(2500,1500),(2500,2500),(1500,2500),(1500,1500)]])
     parts=list(subdivide_geometry(geom,max_vertices=4,max_span=1000))
     assert len(parts)>1
@@ -170,7 +170,7 @@ def test_subdivision_repairs_source_self_touch_without_filling_holes():
     from shapely import make_valid
     from shapely.ops import unary_union
 
-    from atlas.import_context_floods import subdivide_geometry
+    from atlas.maps.vector.import_floods import subdivide_geometry
     # Self-touching exterior and a legitimate interior hole.
     geom=Polygon([(0,0),(2000,0),(2000,500),(1500,500),(2000,500),(2000,2000),(0,2000),(0,0)],holes=[[(200,200),(800,200),(800,800),(200,800),(200,200)]])
     expected=make_valid(geom,method='structure',keep_collapsed=False)

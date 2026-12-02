@@ -4,9 +4,10 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
-from atlas import company_events, funding, funding_indicators
 from atlas.api import app
-from atlas.db import engine
+from atlas.companies import events
+from atlas.core.db import engine
+from atlas.funding import indicators, projects
 
 integration = pytest.mark.skipif(not os.environ.get('ATLAS_INTEGRATION'),reason='Imported snapshot required')
 
@@ -15,31 +16,31 @@ def test_indicator_projection_preserves_zero_missing_units_and_source():
     row = {'ProjektaNumurs':'fixture/1','Nosaukums':'Fixture output','PlanotaVertiba':'0',
            'SasniegtaVertiba':'3,5','Mervieniba':'km','RaditajaVeids':'Iznākuma',
            'contact_email':'private@example.invalid','SasniegtaVertibaSievietem':'10'}
-    result = funding_indicators.indicator_record('2127',row,1,'2026-09-30T00:00:00+00:00')
+    result = indicators.indicator_record('2127',row,1,'2026-09-30T00:00:00+00:00')
     assert result['planned'] == 0 and result['achieved'] == 3.5 and result['unit'] == 'km'
-    assert result['project_id'] == funding.project_key('2127','fixture/1')
+    assert result['project_id'] == projects.project_key('2127','fixture/1')
     assert not {'contact_email','SasniegtaVertibaSievietem'} & result.keys()
-    assert result['source_url'].endswith(funding_indicators.RESOURCES['2127'])
+    assert result['source_url'].endswith(indicators.RESOURCES['2127'])
 
 
 def test_older_source_does_not_publish_achieved_values():
     row = {'ProjektaNumurs':'fixture/1','Nosaukums':'Fixture output','PlanotaVertiba':'5',
            'SasniegtaVertiba':'0','Mervieniba':'km'}
-    result = funding_indicators.indicator_record('1420',row,1,'2026-09-30T00:00:00+00:00')
+    result = indicators.indicator_record('1420',row,1,'2026-09-30T00:00:00+00:00')
     assert result['achieved'] is None and result['achieved_published'] is False
-    newer = funding_indicators.indicator_record('2127',{**row,'SasniegtaVertiba':''},1,'2026-09-30T00:00:00+00:00')
+    newer = indicators.indicator_record('2127',{**row,'SasniegtaVertiba':''},1,'2026-09-30T00:00:00+00:00')
     assert newer['achieved'] is None and newer['achieved_published'] is True
 
 
 @pytest.mark.parametrize('value',['NaN','Infinity','not a number'])
 def test_invalid_indicator_values_stop_import(value):
     with pytest.raises(ValueError):
-        funding_indicators.indicator_record('2127',{'ProjektaNumurs':'fixture','Nosaukums':'label',
+        indicators.indicator_record('2127',{'ProjektaNumurs':'fixture','Nosaukums':'label',
                                                    'PlanotaVertiba':value},1,'2026-09-30')
 
 
 def test_funding_agreement_date_uses_its_explicit_source_field():
-    result = funding.project_record('2127',{'ProjektaNumurs':'fixture','ProjektaNosaukums':'label',
+    result = projects.project_record('2127',{'ProjektaNumurs':'fixture','ProjektaNosaukums':'label',
                                            'LigumaNoslegsanasDatums':'2021-02-03'},'2026-09-30T00:00:00+00:00')
     assert result['agreement_signed_on'] == '2021-02-03'
     assert result['start'] is None
@@ -57,7 +58,7 @@ def test_new_evidence_endpoints_keep_publication_gate(monkeypatch):
 @pytest.mark.parametrize('report_type',['UGP','UKGP','individual','consolidated','legacy'])
 def test_before_after_accepts_existing_report_type_aliases(monkeypatch,report_type):
     monkeypatch.setenv('ATLAS_PUBLIC_MODE','false')
-    monkeypatch.setattr(company_events,'load',lambda registration_number,**kwargs: kwargs)
+    monkeypatch.setattr(events,'load',lambda registration_number,**kwargs: kwargs)
     with TestClient(app) as client:
         response = client.get('/api/v1/companies/00000000001/before-after',params={'report_type':report_type})
     assert response.status_code == 200
@@ -75,16 +76,16 @@ def test_before_after_accepts_existing_report_type_aliases(monkeypatch,report_ty
     ('https://data.gov.lv:bad/source.csv',False),
 ])
 def test_indicator_downloads_remain_on_the_official_https_host(url,allowed):
-    assert funding_indicators.official_download_url(url) is allowed
+    assert indicators.official_download_url(url) is allowed
 
 
 def test_oversized_local_indicator_file_stops_before_parsing_or_database(tmp_path,monkeypatch):
     (tmp_path/'sources.json').write_text('{}',encoding='utf-8')
     with (tmp_path/'indicators_1420.csv').open('wb') as source:
-        source.truncate(funding_indicators.MAX_BYTES+1)
-    monkeypatch.setattr(funding_indicators.psycopg,'connect',lambda *a,**kw:pytest.fail('Must preserve imported snapshot'))
+        source.truncate(indicators.MAX_BYTES+1)
+    monkeypatch.setattr(indicators.psycopg,'connect',lambda *a,**kw:pytest.fail('Must preserve imported snapshot'))
     with pytest.raises(ValueError,match='exceeds maximum size'):
-        funding_indicators.import_indicators(tmp_path)
+        indicators.import_indicators(tmp_path)
 
 
 @integration
@@ -96,8 +97,8 @@ def test_trail_payment_scope_participant_counts_and_pagination():
             ORDER BY f.project_id LIMIT 1''')).scalar_one()
         expected = conn.execute(text('''SELECT count(DISTINCT f.company_number) FROM funding_participants f
             JOIN companies c ON c.registration_number=f.company_number WHERE f.project_id=:id'''),{'id':reference}).scalar_one()
-    first = funding.trail(reference,2,0)
-    second = funding.trail(reference,2,2)
+    first = projects.trail(reference,2,0)
+    second = projects.trail(reference,2,2)
     assert first['participants']['total'] == expected == second['participants']['total']
     assert not {p['registration_number'] for p in first['participants']['items']} & {p['registration_number'] for p in second['participants']['items']}
     assert first['payments']['payee_identified'] is False
@@ -111,7 +112,7 @@ def test_imported_indicators_link_only_exact_existing_projects():
         assert conn.execute(text('''SELECT count(*) FROM funding_indicators i
             LEFT JOIN funding_projects p ON p.id=i.project_id WHERE p.id IS NULL''')).scalar_one() == 0
         reference = conn.execute(text('SELECT project_id FROM funding_indicators GROUP BY project_id HAVING count(*)>2 ORDER BY project_id LIMIT 1')).scalar_one()
-    first = funding_indicators.load(reference,2,0)
-    second = funding_indicators.load(reference,2,2)
+    first = indicators.load(reference,2,0)
+    second = indicators.load(reference,2,2)
     assert first['available'] and first['total'] == second['total']
     assert not {p['id'] for p in first['items']} & {p['id'] for p in second['items']}

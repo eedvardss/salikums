@@ -9,9 +9,9 @@ from decimal import Decimal
 import pytest
 from fastapi.testclient import TestClient
 
-from atlas import import_lad_support as importer
-from atlas import lad_support as lad
 from atlas.api import app
+from atlas.funding import import_lad_support as importer
+from atlas.funding import lad_support as lad
 
 client = TestClient(app)
 PERIOD = {"year": 2025, "start": "2024-10-16", "end": "2025-10-15"}

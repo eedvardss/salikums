@@ -5,8 +5,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from shapely.geometry import Polygon, box, mapping
 
-from atlas import map_tariff_areas as areas
-from atlas import map_utilities as utilities
+from atlas.maps.context import tariff_areas as areas
+from atlas.maps.context import utilities
 
 
 @pytest.fixture

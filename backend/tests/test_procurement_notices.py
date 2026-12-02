@@ -9,11 +9,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import import_procurement_notices as importer
-from atlas import procurement_activity as activity
-from atlas import procurement_notices as notices
-from atlas.opportunity_api import router
-from atlas.publication import PublicationUnavailable
+from atlas.core.publication import PublicationUnavailable
+from atlas.procurement import activity, notices
+from atlas.procurement import import_notices as importer
+from atlas.procurement.api import router
 
 NOW = datetime(2026, 10, 9, 18, 0, tzinfo=UTC)
 BUYER = "40003900007"
@@ -262,8 +261,8 @@ def test_formula_wrapped_values_of_older_eis_files_are_unwrapped():
 def test_catalogue_licence_and_publisher_are_checked_before_downloads():
     package = {"license_id": "CC-BY-4.0", "organization": {"name": "vdaa"}, "resources": []}
     body = json.dumps({"result": package}).encode()
-    with patch.object(importer, "_read", return_value=body), pytest.raises(ValueError, match="Licence or publisher"):
-        importer._package("izsludinato-iepirkumu-datu-grupa", "vdaa")
+    with patch.object(importer, "read_source", return_value=body), pytest.raises(ValueError, match="Licence or publisher"):
+        importer.catalogue_package("izsludinato-iepirkumu-datu-grupa", "vdaa")
     with pytest.raises(ValueError):
         importer._check_url("https://example.com/data.csv", "data.gov.lv")
     with pytest.raises(ValueError):

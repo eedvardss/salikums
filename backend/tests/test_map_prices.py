@@ -3,7 +3,7 @@ from datetime import date
 
 import pytest
 
-from atlas import map_prices as prices
+from atlas.maps.realestate import prices
 
 TODAY=date(2026,10,4)
 def row(**kw):
@@ -52,7 +52,7 @@ def test_failed_import_preserves_previous_snapshot(tmp_path,monkeypatch):
     with sqlite3.connect(tmp_path/'apartmentTransactions.sqlite') as db:
         db.execute('CREATE TABLE features(payload,date,lng,lat)')
     target=tmp_path/'apartment.json';target.write_text('previous')
-    monkeypatch.setattr(prices,'_source',lambda kind: {})
+    monkeypatch.setattr(prices,'market_source',lambda kind: {})
     def broken(*args): raise ValueError('incomplete')
     monkeypatch.setattr(prices,'source_rows',broken)
     with pytest.raises(ValueError): prices.build('apartment',TODAY)

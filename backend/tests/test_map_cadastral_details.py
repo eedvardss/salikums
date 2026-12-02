@@ -1,7 +1,7 @@
 import pytest
 
-from atlas import map_cadastral_details as details
-from atlas import map_property_tax as tax
+from atlas.maps.realestate import cadastral_details as details
+from atlas.maps.realestate import tax
 
 
 def test_housing_bands_follow_the_law():
@@ -79,11 +79,11 @@ def test_divided_house_aggregates_flat_owner_types_and_skips_tax(monkeypatch):
 
     monkeypatch.setattr(details.cadastre, 'region_of', lambda kind, ref: '0001000')
     monkeypatch.setattr(details, 'municipality', lambda region: 'Rīga')
-    monkeypatch.setattr(details.cadastre, '_lookup', lookup)
-    monkeypatch.setattr(details.cadastre, '_load', lambda *a: ({'wearGroup': 'V4', 'use': 'x'}, source))
+    monkeypatch.setattr(details.cadastre, 'lookup_facts', lookup)
+    monkeypatch.setattr(details.cadastre, 'load_facts', lambda *a: ({'wearGroup': 'V4', 'use': 'x'}, source))
     monkeypatch.setattr(
         details.cadastre,
-        '_children',
+        'child_facts',
         lambda resource, region, kind, parent, limit=1000: (
             [(p, {}) for p in properties] if resource == 'property' else [('12345678901001001', {'floor': 1})],
             source,
@@ -140,11 +140,11 @@ def test_tax_is_withheld_when_the_building_packet_is_unavailable(monkeypatch):
 
     monkeypatch.setattr(details.cadastre, 'region_of', lambda kind, ref: '0001000')
     monkeypatch.setattr(details, 'municipality', lambda region: 'Rīga')
-    monkeypatch.setattr(details.cadastre, '_lookup', lookup)
-    monkeypatch.setattr(details.cadastre, '_load', load)
+    monkeypatch.setattr(details.cadastre, 'lookup_facts', lookup)
+    monkeypatch.setattr(details.cadastre, 'load_facts', load)
     monkeypatch.setattr(
         details.cadastre,
-        '_children',
+        'child_facts',
         lambda resource, region, kind, parent, limit=1000: (
             ([(parcel, {})] if resource == 'property' else []),
             source,

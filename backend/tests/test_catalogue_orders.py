@@ -8,10 +8,10 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas import catalogue_activity
-from atlas import catalogue_orders as co
-from atlas import import_catalogue_orders as importer
-from atlas.opportunity_api import router
+from atlas.procurement import catalogue_activity
+from atlas.procurement import catalogue_orders as co
+from atlas.procurement import import_catalogue_orders as importer
+from atlas.procurement.api import router
 
 BUYER, SUPPLIER = "42103900002", "40103900012"
 

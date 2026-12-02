@@ -6,8 +6,12 @@ import pytest
 from shapely import union_all
 from shapely.geometry import Polygon, box, shape
 
-from atlas.map_forest_overview import ForestOverview, country_tiles, dissolve_tile
-from atlas.map_vector_store import VectorStore, publish_snapshot
+from atlas.maps.vector.forest_overview import (
+    ForestOverview,
+    country_tiles,
+    dissolve_tile,
+)
+from atlas.maps.vector.store import VectorStore, publish_snapshot
 
 
 def tile(features):
@@ -65,7 +69,7 @@ def test_ready_requires_all_country_files_exact_version_and_sizes(tmp_path):
 
 
 def test_prepare_failure_preserves_previous_readiness(tmp_path,monkeypatch):
-    from atlas import warm_forest_overview as warm
+    from atlas.maps.warm import forest_overview as warm
     native,_overview=stores(tmp_path);marker=native.path.with_suffix('.forest-overview.ready.json');marker.write_text('old marker')
     class InlinePool:
         def __init__(self,**kwargs):pass
