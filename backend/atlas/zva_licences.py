@@ -27,8 +27,8 @@ from datetime import UTC, date, datetime
 from functools import partial
 
 from . import open_data
-from .licences import lv_identifier
 from .ptac_licences import clean
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'zva'
 PUBLISHER = 'Zāļu valsts aģentūra'
@@ -101,7 +101,8 @@ def holder_identifier(value):
         return None, None, True
     if len(value) > 40 or re.search(r'[\x00-\x1f\x7f]', value):
         raise ValueError('Unexpected ZVA holder identifier')
-    return value, 'LV' if lv_identifier(value) else None, False
+    number = legal_entity_number_from(value)
+    return (number, 'LV', False) if number else (value, None, False)
 
 
 def scope_items(row):

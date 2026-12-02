@@ -257,6 +257,19 @@ def test_pvd_one_record_per_establishment_with_approval_and_no_persons():
     assert '"B"' not in blob  # inspection ratings are not imported
 
 
+def test_pvd_holder_number_formatting_and_six_prefix_are_kept():
+    # Published as '40003900039,' (SIA "FN-PARAUGS") and 69203900001 (SIA "TPC PARAUGS"), both active.
+    rows = [pvd_row(ObjektaPvdNr='108286', UznemumaRegistracijasNr='40003900039,'),
+            pvd_row(ObjektaPvdNr='004423', UznemumaRegistracijasNr='69203900001'),
+            pvd_row(ObjektaPvdNr='5', UznemumaRegistracijasNr='01017012345')]  # fmt: skip
+    records, diagnostics = pvd_licences.parse_register(pvd_text(rows))
+    assert [(r['record_number'], r['holder_identifier']) for r in records] == [
+        ('108286', '40003900039'),
+        ('004423', '69203900001'),
+    ]
+    assert diagnostics['rows_without_latvian_legal_entity'] == 1
+
+
 @pytest.mark.parametrize(
     'rows',
     [[], [pvd_row(ObjektaPvdNr='x1')], [pvd_row(Nosaukums='')], [pvd_row(DarbibasVeidaAtzinumsArNosacijumuSpekaLidzDatums='2026-11-26',

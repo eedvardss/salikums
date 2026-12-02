@@ -40,7 +40,7 @@ from urllib.parse import urlencode
 from pyproj import Transformer
 
 from .environment import read_url as read_bytes
-from .licences import lv_identifier
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = "vvd"
 PUBLISHER = "Valsts vides dienests"
@@ -126,8 +126,8 @@ class Parse:
 
     def operator(self, name, number):
         """(name, registration number) when the operator has a Latvian legal-entity number."""
-        number = clean(number)
-        if not number or not lv_identifier(number):
+        number = legal_entity_number_from(clean(number))
+        if not number:
             self.counts["dropped_without_legal_entity_number"] += 1
             return None, None
         return clean(name), number

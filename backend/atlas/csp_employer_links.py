@@ -119,19 +119,6 @@ def rows_query(ids):
     )
 
 
-def method_one_sample_query(size, seed):
-    """Ids of ads CSP linked by registration number, spread over the portals (for the labelled evaluation set)."""
-    return (
-        'SELECT id, src, nmk FROM (SELECT vru.id, a.src, b.nmk, row_number() OVER (PARTITION BY a.src ORDER BY '
-        f"md5(vru.id::text || '{seed}')) AS rn FROM hc.vacancies_raw_unique vru "
-        'JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id JOIN hc.vacancies_breg b ON b.id = vru.id '
-        f'AND b.linking_method = 1 AND b.nmk IS NOT NULL) t WHERE rn <= {int(size)}'
-    )
-
-
-# --- Employer strings ----------------------------------------------------------------
-
-
 def is_agency_label(value):
     """An employer string that names an agency's anonymous client or a recruitment brand."""
     return bool(_AGENCY_LABEL.search(names.fold(value).strip()))

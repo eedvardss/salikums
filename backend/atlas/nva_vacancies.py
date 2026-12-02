@@ -25,8 +25,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
 from . import open_data
-from .licences import lv_identifier
 from .ptac_licences import clean
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'nva'
 SOURCE_KEY = 'nva:vacancies'
@@ -107,8 +107,8 @@ def parse(body):
         if not number or number in seen:
             raise ValueError(f'NVA row {line}: missing or duplicate vacancy number')
         seen.add(number)
-        company = clean(row['Iestades_registracijas_numurs'])
-        if not lv_identifier(company):
+        company = legal_entity_number_from(clean(row['Iestades_registracijas_numurs']))
+        if not company:
             diagnostics['not_legal_entity'] += 1
             continue
         title = clean(row['Vakances_nosaukums'])

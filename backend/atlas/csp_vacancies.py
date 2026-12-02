@@ -33,7 +33,7 @@ from psycopg.types.json import Jsonb
 
 from . import open_data
 from .crawler import USER_AGENT
-from .licences import lv_identifier
+from .registration_numbers import legal_entity_number_from
 
 SOURCE_KEY = 'csp:vacancies'
 PUBLISHER = 'Centrālā statistikas pārvalde'
@@ -325,7 +325,7 @@ def page_query(cursor, since, size=PAGE_SIZE):
         f'lk.method AS link_method, lk.nmk, lk.k AS link_count, {PAGE_FIELDS} '
         'FROM (SELECT id, raw_id, ad_id, first_seen, last_seen FROM hc.vacancies_raw_unique '
         f"WHERE id > {cursor} AND last_seen >= DATE '{since.isoformat()}' ORDER BY id LIMIT {size}) vru "
-        'LEFT JOIN LATERAL (SELECT b.linking_method AS method, min(b.nmk) AS nmk, count(DISTINCT b.nmk) AS k '
+        'LEFT JOIN LATERAL (SELECT b.linking_method AS method, min(b.nmk)::text AS nmk, count(DISTINCT b.nmk) AS k '
         f'FROM hc.vacancies_breg b WHERE b.id = vru.id AND b.linking_method IN ({methods}) AND b.nmk IS NOT NULL '
         'GROUP BY b.linking_method ORDER BY b.linking_method LIMIT 1) lk ON true '
         'LEFT JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id AND lk.nmk IS NOT NULL '
@@ -338,7 +338,7 @@ def page_query(cursor, since, size=PAGE_SIZE):
 
 _SPACED_DIGITS = re.compile(r'(?<=\d)[\s\xa0](?=\d{3}(?!\d))')
 _NUMBER = re.compile(r'\d+(?:[.,]\d+)?')
-_REG = re.compile(r'(?<!\d)(\d{11})(?!\d)')
+_REG = re.compile(r'(?<![0-9])([0-9]{11})(?![0-9])')
 _ALLCAPS_KEEP = {
     'IT',
     'IKT',
@@ -476,7 +476,7 @@ def link_url(portal, value):
 
 def normalise(row, as_of):
     """(record, None) for a vacancy to store, or (None, reason). ``as_of`` maps portal -> newest observation day."""
-    number = lv_identifier(row.get('nmk'))
+    number = legal_entity_number_from(row.get('nmk'))
     if not number:
         return None, 'not_linked'
     if str(row.get('link_count')) != '1':

@@ -34,11 +34,11 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .crawler import USER_AGENT
+from .registration_numbers import legal_entity_numbers_in
 
 RAW_ROOT = Path(__file__).resolve().parents[2] / ".runtime" / "sanctions-sources"
 MAX_BYTES = 96 * 1024 * 1024
 CATALOG = "https://data.gov.lv/dati/api/3/action/package_show?"
-LV_REGISTRATION = re.compile(r"(?<!\d)([459]\d{10})(?!\d)")
 SUBJECT_TYPES = ("person", "entity", "vessel", "aircraft")
 
 SOURCES = {
@@ -149,7 +149,7 @@ def _unique(values):
 
 def lv_numbers(text):
     """Latvian legal-entity registration numbers written in an identifier text."""
-    return LV_REGISTRATION.findall(re.sub(r"(?<=\d)[\s-](?=\d)", "", text or ""))
+    return legal_entity_numbers_in(text, joined=True)
 
 
 def entry(source, entry_id, subject_type, name, **fields):

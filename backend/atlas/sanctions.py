@@ -26,6 +26,7 @@ Uncorroborated candidates are only counted.
 
 import json
 import re
+import unicodedata
 from collections import defaultdict
 from datetime import UTC, datetime
 
@@ -36,6 +37,7 @@ from sqlalchemy import text
 from .db import engine
 from .domain import search_text
 from .publication import person_publication_enabled, require_publication
+from .registration_numbers import legal_entity_number_from
 from .sanctions_lists import SOURCES, lv_numbers
 
 LOCK = 621931
@@ -234,6 +236,9 @@ def fold_tokens(value):
     """Lower-case Latin tokens with diacritics removed; [] for non-Latin script."""
     folded = search_text(value).translate(EXTRA_LETTERS)
     folded = re.sub(r"['’`´]", "", folded)
+    # Punctuation, symbols and separators of any script („ ” « » – ®) split words like ASCII ones do;
+    # only letters of another script make a name non-Latin.
+    folded = "".join(" " if unicodedata.category(c)[0] in "PSZC" else c for c in folded)
     folded = re.sub(r"[^0-9a-z\u0080-￿]+", " ", folded).strip()
     if not LATIN.fullmatch(folded):
         return []
@@ -456,9 +461,11 @@ NOTES = [
         "vai to kontrolē. Netiek pārbaudītas netiešas īpašumtiesību ķēdes."
     ),
 ]
+WITHHELD_NOTE = (
+    "Sarakstos ir {count} ieraksts(-i) par fiziskām personām, kas saistītas ar šo uzņēmumu. "
+    "Personu dati šajā versijā netiek publicēti; pārbaudi oficiālajā avotā."
+)
 PERSON_TABLES = ("officers", "members", "stockholders", "beneficial_owners")
-LV_SOURCES = ("lv_fid", "lv_ur")
-
 
 def tables_available(conn):
     return bool(
@@ -592,14 +599,14 @@ def company_subjects(
                 person = row.get("entity_type") == "NATURAL_PERSON"
             if not name.strip() or (person and not persons):
                 continue
-            number = (row.get("legal_entity_registration_number") or "").strip()
+            number = legal_entity_number_from(row.get("legal_entity_registration_number"))
             subjects.append({
                 'role': table,
                 'type': 'person' if person else 'entity',
                 'name': ' '.join(name.split()),
                 'names': [name],
-                'registration_numbers': [number] if not person and re.fullmatch(r'\d{11}', number) else [],
-                'own_numbers': [number] if not person and re.fullmatch(r'\d{11}', number) else [],
+                'registration_numbers': [number] if not person and number else [],
+                'own_numbers': [number] if not person and number else [],
                 'foreign': row.get('entity_type') == 'FOREIGN_ENTITY',
                 'nationality': row.get('nationality'),
                 'birth': birth_code(masked_codes.get((table, str(row.get('id'))))) if person else None,
@@ -771,7 +778,7 @@ def screen(conn, subjects):
     return shown, hidden
 
 
-def summary(matches, hidden=0):
+def summary(matches, hidden=0, withheld=0):
     return {
         "identifier": sum(1 for m in matches if m["strength"] == "identifier"),
         "register_link": sum(1 for m in matches if m["strength"] == "register_link"),
@@ -779,6 +786,8 @@ def summary(matches, hidden=0):
             1 for m in matches if m["strength"] in ("full_name", "partial_name")
         ),
         "hidden": hidden,
+        # Company-only mode: list entries about natural persons, counted but not published.
+        "withheld": withheld,
     }
 
 
@@ -834,7 +843,16 @@ def screen_companies(conn, numbers):
         matches, hidden = screen(
             conn, company_subjects(number, names, former, records, codes, persons)
         )
-        results[number] = {"matches": matches, "counts": summary(matches, hidden)}
+        withheld = 0
+        if not persons:
+            # The company's own UR register link can point at a natural person (e.g. a sanctioned
+            # beneficial owner); without person approval that entry is counted, never shown.
+            kept = [m for m in matches if m["entry"]["subject_type"] != "person"]
+            withheld, matches = len(matches) - len(kept), kept
+        results[number] = {
+            "matches": matches,
+            "counts": summary(matches, hidden, withheld),
+        }
     return results
 
 
@@ -866,11 +884,15 @@ def company_sanctions(registration_number):
         if screened is None:
             return result
         checked = checked_sources(conn)
+    screening = screened[registration_number]
+    withheld = screening["counts"]["withheld"]
+    notes = NOTES + [WITHHELD_NOTE.format(count=withheld)] if withheld else NOTES
     return {
         **result,
         "available": True,
         "checked": checked,
-        **screened[registration_number],
+        **screening,
+        "notes": notes,
     }
 
 

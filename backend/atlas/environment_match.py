@@ -22,6 +22,8 @@ import re
 import unicodedata
 from collections import defaultdict
 
+from .registration_numbers import legal_entity_number_from
+
 SITE_RADIUS_M = 400
 MIN_KEY = 5  # shorter name cores are too generic to compare inside a longer name
 
@@ -81,8 +83,7 @@ def name_candidates(text, *, whole=False):
 
 def registration_number(value):
     """A Latvian legal-entity number from a published value such as 'LV40003900024'."""
-    value = re.sub(r"^LV", "", (value or "").strip().upper())
-    return value if re.fullmatch(r"[459][0-9]{10}", value) else None
+    return legal_entity_number_from(value)
 
 
 def distance_m(a_lat, a_lon, b_lat, b_lon):

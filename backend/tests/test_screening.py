@@ -165,9 +165,13 @@ class Connection:
                     'unique': [candidate('40000000001', 'Unique')],
                     'twins': [candidate('40000000002', 'Twins'), candidate('40000000003', 'Twins', 'inactive')],
                     'old': [candidate('40000000010', 'Old', 'inactive')],
+                    # Rows come ordered as MATCHES_SQL orders them: the whole-name match first.
+                    'paraugkalni': [candidate('42401900001', 'PARAUGKALNI', 'inactive'),
+                                  candidate('40008900007', 'PARAUGKALNI'), candidate('44103900001', 'PARAUGKALNI')],
                 }.get(core, [])
-                rows += [{**m, 'position': position, 'total': len(matches), 'form_total': len(matches)}
-                         for m in matches]  # fmt: skip
+                full = 1 if core == 'paraugkalni' else 0
+                rows += [{**m, 'position': position, 'total': len(matches), 'form_total': len(matches),
+                          'full_total': full} for m in matches]  # fmt: skip
             return Rows(rows)
         if 'LIMIT 5) s' in sql:
             return Rows([{**candidate('40000000009', '=Similar'), 'position': 1}])
@@ -358,6 +362,16 @@ def test_a_lone_inactive_exact_match_asks_when_active_namesakes_exist(fake_datab
     assert item['company'] is None
 
 
+def test_a_unique_whole_register_name_is_the_exact_match_although_its_quoted_core_is_shared(fake_database):
+    # Many farms share one quoted name; only one has this whole register name (invariant audit REG-9).
+    entry = 'Paraugu rajona Testa pagasta zemnieku saimniecība "PARAUGKALNI"'
+    item = screening.screen([entry])['items'][0]
+    assert item['inactive_exact'] is True and item['candidates'][0]['registration_number'] == '42401900001'
+    assert item['candidate_total'] == 2  # the exact (inactive) company plus the active similar name
+    matches_sql = next(sql for sql, _ in fake_database.statements if 'form_total' in sql)
+    assert 'ORDER BY full_match DESC' in matches_sql
+
+
 def test_a_lone_inactive_exact_match_resolves_without_active_alternatives(fake_database, monkeypatch):
     original = fake_database.execute
 
@@ -369,3 +383,12 @@ def test_a_lone_inactive_exact_match_resolves_without_active_alternatives(fake_d
     monkeypatch.setattr(fake_database, 'execute', execute)
     item = screening.screen(['Old'])['items'][0]
     assert item['resolution'] == 'name' and item['inactive_exact'] is False
+
+
+def test_only_ascii_digits_make_a_registration_number():
+    """Full-width digits fold to ASCII; other scripts' digits never become a lookup number (REG-12)."""
+    assert screening.parse_entry('４０００３９００００８')['number'] == '40003900008'
+    assert screening.parse_entry('Paraugenergo ４０００３９００００８')['number'] == '40003900008'
+    assert screening.parse_entry('٤' * 11)['kind'] != 'number'
+    with pytest.raises(screening.ScreeningError):
+        screening.prepare(['Twins'], {'Twins': '٤' * 11})

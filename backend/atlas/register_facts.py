@@ -20,16 +20,16 @@ import json
 from datetime import UTC, datetime
 
 from psycopg import sql
-from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
 from .db import engine
 from .licences import (
     _SOURCE_DEFINITION,
     MAX_DROP,
-    SOURCE_COLUMNS,
     LicenceSnapshotError,
+    create_tables,
     lv_identifier,
+    publish_sources,
 )
 from .publication import require_publication
 
@@ -72,16 +72,7 @@ class FactSnapshotError(LicenceSnapshotError):
 
 
 def ensure_schema(conn, schema='public'):
-    for table, definition in TABLE_DEFINITIONS.items():
-        conn.execute(
-            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, table), sql.SQL(definition))
-        )
-    for name, table, expression in INDEXES:
-        conn.execute(
-            sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} {}').format(
-                sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
-            )
-        )
+    create_tables(conn, schema, TABLE_DEFINITIONS, INDEXES)
 
 
 def validate_snapshot(register, snapshot):
@@ -161,30 +152,9 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
         staged = dict(conn.execute('SELECT source_key,count(*) FROM register_facts_staging GROUP BY 1').fetchall())
         if staged != {key: count for key, count in counts.items() if count}:
             raise FactSnapshotError('Staged rows differ from the validated snapshot')
-        source_columns = sql.SQL(',').join(map(sql.Identifier, SOURCE_COLUMNS))
-        placeholders = sql.SQL(',').join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:])
-        for source in snapshot['sources']:
-            values = tuple(
-                published_at
-                if column == 'published_at'
-                else Jsonb(source[column])
-                if column == 'labels'
-                else source[column]
-                for column in SOURCE_COLUMNS
-            )
-            conn.execute(
-                sql.SQL('INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}').format(
-                    sources_table, source_columns, placeholders, updates
-                ),
-                values,
-            )
-            conn.execute(
-                sql.SQL('INSERT INTO {} ({}) VALUES ({})').format(
-                    sql.Identifier(schema, 'register_fact_snapshots'), source_columns, placeholders
-                ),
-                values,
-            )
+        publish_sources(
+            conn, sources_table, sql.Identifier(schema, 'register_fact_snapshots'), snapshot['sources'], published_at
+        )
         conn.execute(sql.SQL('DELETE FROM {} WHERE source_key=ANY(%s)').format(facts_table), (replaced,))
         if accumulated:
             # Earlier periods stay; rows republished now replace their stored version.

@@ -177,8 +177,11 @@ def build_index(conn, wanted):
     with conn.cursor(name='ip_company_names') as cursor:
         cursor.execute("SELECT registration_number, name, data->>'name_in_quotes', data->>'type' FROM companies")
         for number, name, quoted, form in cursor:
-            key = company_key(name, quoted, form)
-            if key:
+            # Indexed under both readings of its name: the register's quoted name plus legal form, and the
+            # full name read like an owner string. Otherwise a company whose full name keys differently
+            # (e.g. 'Latvijas … biedrība' with the form inside its quoted name) is invisible to an owner
+            # string equal to its name, which then links to some other company alone.
+            for key in {company_key(name, quoted, form), owner_key(name)} - {None}:
                 add(key, number, 'name')
     with conn.cursor(name='ip_former_names') as cursor:
         cursor.execute("SELECT company_number, data->>'name' FROM source_records WHERE table_name='register_name_history'")

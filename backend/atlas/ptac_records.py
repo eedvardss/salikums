@@ -16,9 +16,9 @@ from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
 from . import open_data
-from .licences import lv_identifier
 from .ptac_licences import clean
 from .register_facts import FactSnapshotError
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'ptac'
 PUBLISHER = 'Patērētāju tiesību aizsardzības centrs'
@@ -118,7 +118,8 @@ def parse_feed(feed, body):
         if row.get('Komersanta veids') == 'Fiziska persona' or not identifier or identifier == '-':
             diagnostics['natural_person_or_unnumbered'] += 1
             continue
-        if not lv_identifier(identifier):
+        identifier = legal_entity_number_from(identifier)
+        if not identifier:
             diagnostics['foreign_or_other_identifier'] += 1
             continue
         name = clean(row[NAME])

@@ -24,6 +24,7 @@ from datetime import UTC, date, datetime
 from . import open_data
 from .licences import lv_identifier
 from .ptac_licences import clean
+from .registration_numbers import compact
 
 REGISTER = 'vid'
 PUBLISHER = 'Valsts ieņēmumu dienests'
@@ -88,8 +89,8 @@ EXCISE_LABELS = {
 
 
 def vid_code(value):
-    """``'40003900024'`` -> ``40003900024``; quotes and spaces removed."""
-    return (clean(value) or '').strip("'\"") or None
+    """``'40003900024'`` -> ``40003900024``; quotes, spaces and other number formatting removed."""
+    return compact(clean(value)) or None
 
 
 def vid_date(value, column):

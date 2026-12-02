@@ -16,7 +16,6 @@ creditworthiness.
 """
 
 import json
-import re
 from datetime import UTC, datetime
 
 from psycopg import sql
@@ -25,6 +24,7 @@ from sqlalchemy import text
 
 from .db import engine
 from .publication import require_publication
+from .registration_numbers import legal_entity_number
 
 # Registers and the only source keys each may publish. Adapters add theirs here.
 REGISTERS = {
@@ -38,8 +38,6 @@ REGISTERS = {
 KINDS = ('licence', 'registration')
 # Normalized status codes; the published label is always stored alongside.
 STATUSES = ('active', 'registered', 'approved', 'suspended', 'inactive', 'cancelled', 'removed')
-# Latvian registration numbers of companies and other legal entities.
-LV_IDENTIFIER = re.compile(r'[459][0-9]{10}')
 MAX_DROP = 0.5  # Refuse a refresh that loses over half of a source's rows.
 LOCK = 621915
 
@@ -87,23 +85,55 @@ class LicenceSnapshotError(ValueError):
 
 
 def lv_identifier(value):
-    """The identifier when its format is a Latvian legal-entity number, else None."""
-    return value if value and LV_IDENTIFIER.fullmatch(value) else None
+    """The identifier when its format is a Latvian legal-entity number, else None (see registration_numbers)."""
+    return legal_entity_number(value)
 
 
-def ensure_schema(conn, schema='public'):
-    sources = sql.Identifier(schema, 'licence_sources').as_string(conn)
-    for table, definition in TABLE_DEFINITIONS.items():
-        # The foreign key follows the schema, so a test schema never depends on public tables.
-        definition = definition.replace('REFERENCES licence_sources', f'REFERENCES {sources}')
+def create_tables(conn, schema, definitions, indexes):
+    for table, definition in definitions.items():
         conn.execute(
             sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, table), sql.SQL(definition))
         )
-    for name, table, expression in INDEXES:
+    for name, table, expression in indexes:
         conn.execute(
             sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} {}').format(
                 sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
             )
+        )
+
+
+def ensure_schema(conn, schema='public'):
+    sources = sql.Identifier(schema, 'licence_sources').as_string(conn)
+    # The foreign key follows the schema, so a test schema never depends on public tables.
+    definitions = {
+        table: definition.replace('REFERENCES licence_sources', f'REFERENCES {sources}')
+        for table, definition in TABLE_DEFINITIONS.items()
+    }
+    create_tables(conn, schema, definitions, INDEXES)
+
+
+def publish_sources(conn, sources_table, snapshots_table, sources, published_at):
+    """Upsert each source row and append it to the publication log."""
+    source_columns = sql.SQL(',').join(map(sql.Identifier, SOURCE_COLUMNS))
+    placeholders = sql.SQL(',').join(sql.Placeholder() * len(SOURCE_COLUMNS))
+    updates = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:])
+    for source in sources:
+        values = tuple(
+            published_at
+            if column == 'published_at'
+            else Jsonb(source[column])
+            if column == 'labels'
+            else source[column]
+            for column in SOURCE_COLUMNS
+        )
+        conn.execute(
+            sql.SQL('INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}').format(
+                sources_table, source_columns, placeholders, updates
+            ),
+            values,
+        )
+        conn.execute(
+            sql.SQL('INSERT INTO {} ({}) VALUES ({})').format(snapshots_table, source_columns, placeholders), values
         )
 
 
@@ -185,30 +215,9 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema='publ
         staged = dict(conn.execute('SELECT source_key,count(*) FROM licences_staging GROUP BY 1').fetchall())
         if staged != counts:
             raise LicenceSnapshotError('Staged licence rows differ from the validated snapshot')
-        source_columns = sql.SQL(',').join(map(sql.Identifier, SOURCE_COLUMNS))
-        placeholders = sql.SQL(',').join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:])
-        for source in snapshot['sources']:
-            values = tuple(
-                published_at
-                if column == 'published_at'
-                else Jsonb(source[column])
-                if column == 'labels'
-                else source[column]
-                for column in SOURCE_COLUMNS
-            )
-            conn.execute(
-                sql.SQL('INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}').format(
-                    sources_table, source_columns, placeholders, updates
-                ),
-                values,
-            )
-            conn.execute(
-                sql.SQL('INSERT INTO {} ({}) VALUES ({})').format(
-                    sql.Identifier(schema, 'licence_source_snapshots'), source_columns, placeholders
-                ),
-                values,
-            )
+        publish_sources(
+            conn, sources_table, sql.Identifier(schema, 'licence_source_snapshots'), snapshot['sources'], published_at
+        )
         licences_table = sql.Identifier(schema, 'licences')
         conn.execute(sql.SQL('DELETE FROM {} WHERE source_key=ANY(%s)').format(licences_table), (keys,))
         conn.execute(

@@ -28,8 +28,8 @@ from datetime import UTC, date, datetime
 from functools import partial
 
 from . import open_data
-from .licences import lv_identifier
 from .ptac_licences import clean
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'pvd'
 PUBLISHER = 'Pārtikas un veterinārais dienests'
@@ -98,8 +98,9 @@ def parse_register(stream):
         diagnostics['rows'] += 1
         if diagnostics['rows'] > MAX_ROWS:
             raise ValueError('PVD register exceeds row bound')
-        holder = clean(row['UznemumaRegistracijasNr'])
-        if not lv_identifier(holder):
+        # Formatting such as a trailing comma ('40003900039,') is not part of the number.
+        holder = legal_entity_number_from(clean(row['UznemumaRegistracijasNr']))
+        if not holder:
             # Natural persons are published without a number; others cannot be linked.
             diagnostics['rows_without_latvian_legal_entity'] += 1
             continue

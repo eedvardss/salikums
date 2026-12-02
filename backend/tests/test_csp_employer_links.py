@@ -140,7 +140,6 @@ def test_the_ad_text_query_asks_only_for_the_given_ads_and_the_other_queries_nev
     for other in (
         links.unlinked_query(0),
         links.rows_query([5]),
-        links.method_one_sample_query(10, 's'),
     ):
         assert csp.forbidden_fields(other) == []
     assert 'positionContent' not in links.unlinked_query(0)

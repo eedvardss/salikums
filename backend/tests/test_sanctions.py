@@ -105,6 +105,20 @@ EU_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 </export>"""
 
 
+@pytest.mark.parametrize(
+    "written",
+    ['LLC “Testattek”', 'SIA „Testattek”', 'OOO «Testattek»', 'Testattek – SIA', 'TESTATTEK® SIA'],
+)
+def test_typographic_quotes_dashes_and_symbols_do_not_remove_a_name_from_screening(written):
+    # 118 EU entries were published only with such characters and had no match key at all.
+    assert entity_key(written) == entity_key('SIA "Testattek"') == "e:testatek"
+
+
+def test_a_dash_between_surnames_separates_them_and_other_scripts_still_have_no_key():
+    assert person_keys("Ivan Testov–Paraugov") == person_keys("Ivan Testov-Paraugov")
+    assert person_keys("Іван Тестов") == []
+
+
 def test_eu_parser_prefers_latin_names_keeps_weak_aliases_apart_and_org_identifiers_only():
     entries, version = parse_eu(EU_XML)
     assert version.startswith("2026-09-22")
@@ -500,6 +514,27 @@ def test_screen_shows_confirmed_and_corroborated_matches_once_and_counts_the_res
         'registration_number': None,
     }  # fmt: skip
     assert "260953" not in json.dumps(shown)
+
+
+def test_company_only_mode_withholds_list_entries_about_natural_persons(monkeypatch):
+    # The company's own UR link points at a sanctioned beneficial owner (a natural person).
+    lv_ur = entry('lv_ur', '1', 'person', 'Andris Testbergs', birth_dates=['1961-04-12'], nationalities=['LV'],
+                  details={'related_registration_number': '40000000001', 'position': 'Patiesais labuma guvējs'})
+    firm = entry('ofac_sdn', '7', 'entity', 'SIA X', identifiers=[{'number': '40000000001', 'country': 'Latvia'}])
+    rows = [key_row(lv_ur, 'register_link', 'u:40000000001'), key_row(firm, 'identifier', 'r:40000000001')]
+    monkeypatch.setattr(sanctions, 'tables_available', lambda conn: True)
+    monkeypatch.setattr(sanctions, 'load_inputs', lambda conn, numbers: {'40000000001': (['SIA X'], [], {}, {})})
+    monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'true')
+    monkeypatch.setenv('ATLAS_PUBLIC_LAUNCH_APPROVED', 'true')
+    monkeypatch.delenv('ATLAS_PERSON_PUBLICATION_APPROVED', raising=False)
+    result = sanctions.screen_companies(Connection(rows), ['40000000001'])['40000000001']
+    assert [m['entry']['id'] for m in result['matches']] == ['ofac_sdn:7']
+    assert result['counts']['withheld'] == 1 and result['counts']['register_link'] == 0
+    assert 'Testbergs' not in json.dumps(result) and '1953' not in json.dumps(result)
+    monkeypatch.setenv('ATLAS_PERSON_PUBLICATION_APPROVED', 'true')
+    approved = sanctions.screen_companies(Connection(rows), ['40000000001'])['40000000001']
+    assert {m['entry']['id'] for m in approved['matches']} == {'ofac_sdn:7', 'lv_ur:1'}
+    assert approved['counts']['withheld'] == 0
 
 
 # --- Publication and API -------------------------------------------------------------

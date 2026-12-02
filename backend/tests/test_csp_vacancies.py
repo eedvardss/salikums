@@ -148,6 +148,14 @@ def test_ads_that_cannot_be_trusted_to_an_employer_are_not_stored():
     assert csp.normalise(nva(nmk='4000390001'), AS_OF)[1] == 'not_linked'
 
 
+def test_a_numeric_link_number_is_read_like_text():
+    # The query casts nmk to text; a number that still arrives as JSON integer must not crash the run (U-1).
+    assert 'min(b.nmk)::text AS nmk' in csp.page_query(0, date(2026, 10, 6))
+    record, reason = csp.normalise(nva(nmk=40003900011), AS_OF)
+    assert reason is None and record['company_number'] == '40003900011'
+    assert csp.normalise(nva(nmk=62402900001), AS_OF)[0]['company_number'] == '62402900001'
+
+
 def test_open_means_seen_on_the_portals_newest_day():
     old = csp.normalise(nva(last_seen='2026-10-08'), AS_OF)[0]
     assert old['in_latest'] is False

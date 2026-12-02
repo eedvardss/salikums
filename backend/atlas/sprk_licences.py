@@ -19,8 +19,8 @@ from datetime import UTC, date, datetime
 from openpyxl import load_workbook
 
 from . import open_data
-from .licences import lv_identifier
 from .ptac_licences import clean
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'sprk'
 PUBLISHER = 'Sabiedrisko pakalpojumu regulēšanas komisija'
@@ -68,14 +68,14 @@ def parse_register(body):
             raise ValueError('SPRK register exceeds row bound')
         cell = {column: row[i] if i < len(row) else None for column, i in index.items()}
         name, sector = (clean(str(cell['Komersants'] or '')), clean(str(cell['Nozare'] or '')))
-        identifier = clean(str(cell['Reģistrācijas numurs'] or ''))
+        identifier = legal_entity_number_from(cell['Reģistrācijas numurs'])
         if not name or not sector:
             raise ValueError(f'SPRK row {line} has no provider name or sector')
         number = clean(str(cell['Licence/Reģistra numurs'] or ''))
         family = 'utilities' if number else UNNUMBERED.get(sector)
         if family is None:
             raise ValueError(f'SPRK sector {sector!r} has no licence number on row {line}; review required')
-        if not lv_identifier(identifier):
+        if not identifier:
             diagnostics['foreign_or_other_identifier'] += 1
             continue
         registered = cell['Reģistrācijas datums']

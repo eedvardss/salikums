@@ -23,7 +23,13 @@ from sqlalchemy import text
 
 from . import csp_vacancies
 from .db import engine
-from .licences import _SOURCE_DEFINITION, MAX_DROP, SOURCE_COLUMNS, LicenceSnapshotError
+from .licences import (
+    _SOURCE_DEFINITION,
+    MAX_DROP,
+    SOURCE_COLUMNS,
+    LicenceSnapshotError,
+    create_tables,
+)
 from .nva_vacancies import SOURCE_KEY
 from .publication import require_publication
 from .register_facts import source_view
@@ -74,16 +80,7 @@ class VacancySnapshotError(LicenceSnapshotError):
 
 
 def ensure_schema(conn, schema='public'):
-    for table, definition in TABLE_DEFINITIONS.items():
-        conn.execute(
-            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, table), sql.SQL(definition))
-        )
-    for name, table, expression in INDEXES:
-        conn.execute(
-            sql.SQL('CREATE INDEX IF NOT EXISTS {} ON {} {}').format(
-                sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
-            )
-        )
+    create_tables(conn, schema, TABLE_DEFINITIONS, INDEXES)
     csp_vacancies.ensure_schema(conn, schema)  # empty until atlas.import_csp_vacancies runs; keeps joins valid
 
 

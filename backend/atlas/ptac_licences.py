@@ -29,7 +29,7 @@ from urllib.parse import urlencode, urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .crawler import USER_AGENT
-from .licences import lv_identifier
+from .registration_numbers import legal_entity_number_from
 
 REGISTER = 'ptac'
 PUBLISHER = 'Patērētāju tiesību aizsardzības centrs'
@@ -179,7 +179,8 @@ def holder_identifier(value):
         return None, None, True
     if len(value) > 40 or re.search(r'[\x00-\x1f\x7f]', value):
         raise ValueError('Unexpected PTAC holder identifier')
-    return value, 'LV' if lv_identifier(value) else None, False
+    number = legal_entity_number_from(value)
+    return (number, 'LV', False) if number else (value, None, False)
 
 
 def parse_feed(feed, body):

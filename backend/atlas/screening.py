@@ -9,6 +9,7 @@ A fixed number of statements is used whatever the batch size (no per-row queries
 """
 
 import re
+import unicodedata
 from collections import defaultdict
 
 from sqlalchemy import bindparam, text
@@ -38,8 +39,9 @@ QUOTE_MAP = str.maketrans(QUOTES, '"' * len(QUOTES))
 SEPARATORS = ' \t\n\r "\'`´‘’‚().,;:!?/\\|&+*_–—'
 SEPARATOR_PATTERN = '[' + SEPARATORS.replace('\\', '\\\\') + '-]+'
 QUOTED_PATTERN = '"(.*)"'
-REGISTRATION = re.compile(r'(?:LV)?(\d+)', re.IGNORECASE)
-EMBEDDED_REGISTRATION = re.compile(r'(?<![\dA-Za-z])(?:LV)?(\d{11}|\d{9})(?!\d)', re.IGNORECASE)
+# ASCII digits only; full-width digits are folded to ASCII (NFKC) before these are applied.
+REGISTRATION = re.compile(r'(?:LV)?([0-9]+)', re.IGNORECASE)
+EMBEDDED_REGISTRATION = re.compile(r'(?<![0-9A-Za-z])(?:LV)?([0-9]{11}|[0-9]{9})(?![0-9])', re.IGNORECASE)
 REGISTRATION_LENGTHS = (9, 11)
 # Written legal-form prefixes/suffixes (folded) and the register type codes they denote.
 LEGAL_FORMS = {
@@ -129,15 +131,6 @@ COLUMNS = (
     'snapshot_date',
     'profile_path',
 )
-RESOLUTION_LABELS = {
-    'registration_number': 'reģistrācijas numurs',
-    'name': 'precīzs nosaukums',
-    'choice': 'lietotāja izvēle',
-    'ambiguous': 'vairākas atbilstības',
-    'not_found': 'nav atrasts',
-    'invalid': 'nederīga ievade',
-}
-
 
 class ScreeningError(ValueError):
     """Invalid batch input; the message is user-facing Latvian text."""
@@ -168,10 +161,11 @@ def parse_entry(raw):
         return None
     if len(value) > MAX_ENTRY_LENGTH:
         return {'kind': 'invalid', 'reason': 'too_long', 'key': ('invalid', value.casefold())}
-    compact = re.fullmatch(REGISTRATION, re.sub(r'[\s.\-]', '', value))
+    normalized = unicodedata.normalize('NFKC', value)
+    compact = re.fullmatch(REGISTRATION, re.sub(r'[\s.\-]', '', normalized))
     if compact is None:
         # "Paraugenergo 40003900008": a single standalone registration number decides.
-        embedded = EMBEDDED_REGISTRATION.findall(value)
+        embedded = EMBEDDED_REGISTRATION.findall(normalized)
         if len(embedded) == 1:
             return {'kind': 'number', 'number': embedded[0], 'key': ('number', embedded[0])}
     else:
@@ -206,7 +200,7 @@ def prepare(entries, choices=None):
         value = ' '.join(str(raw).split())
         chosen = clean(choices.get(value))
         if chosen and entry['kind'] != 'number':
-            if not (chosen.isdigit() and len(chosen) in REGISTRATION_LENGTHS):
+            if not (chosen.isascii() and chosen.isdigit() and len(chosen) in REGISTRATION_LENGTHS):
                 raise ScreeningError('Izvēlētais reģistrācijas numurs nav derīgs.')
             entry = {**entry, 'kind': 'choice', 'number': chosen, 'key': (*entry['key'], chosen)}
         if entry['key'] in seen:
@@ -251,15 +245,17 @@ MATCHES_SQL = f'''SELECT p.position, m.*
         CAST(:types AS text[]), CAST(:variants AS text[]))
         WITH ORDINALITY AS p(pattern, core, full_key, types, variants, position)
     CROSS JOIN LATERAL (
-        SELECT *, count(*) OVER () AS total, count(*) FILTER (WHERE form_match) OVER () AS form_total
+        SELECT *, count(*) OVER () AS total, count(*) FILTER (WHERE form_match) OVER () AS form_total,
+            count(*) FILTER (WHERE full_match) OVER () AS full_total
         FROM (SELECT {CANDIDATE_COLUMNS},
                 (p.types = '' OR c.data->>'type' = ANY(string_to_array(p.types, ','))
-                    OR {CORE_KEY} = p.full_key) AS form_match
+                    OR {CORE_KEY} = p.full_key) AS form_match,
+                {FULL_KEY} = p.full_key AS full_match
             FROM companies c
             WHERE c.search_name LIKE p.pattern ESCAPE '\\'
                 AND ({CORE_KEY} IN (p.core, p.full_key)
                     OR {FULL_KEY} = ANY(string_to_array(p.variants, '|')))) matched
-        ORDER BY form_match DESC, status = 'active' DESC, length(name), registration_number
+        ORDER BY full_match DESC, form_match DESC, status = 'active' DESC, length(name), registration_number
         LIMIT {CANDIDATE_LIMIT + 1}) m'''
 # Containing-name suggestions for entries without an exact match; never selected automatically.
 # Names containing the entry as whole words rank before names that merely contain its letters.
@@ -536,6 +532,10 @@ def _resolve_names(conn, entries):
         total = rows[0]['total'] if rows else 0
         form_total = rows[0]['form_total'] if rows else 0
         exact = form_total if entry['types'] else total
+        if exact > 1 and not entry['types'] and rows[0]['full_total'] == 1:
+            # The whole written register name (e.g. 'Rēzeknes rajona … zemnieku saimniecība "PARAUGKALNI"')
+            # names one company although its quoted core is shared; that company is the exact match.
+            exact = 1
         if exact == 1 and rows[0]['status'] != 'active':
             # A lone exact match to an inactive company is not auto-picked while
             # active companies carry a similar name; the user chooses.

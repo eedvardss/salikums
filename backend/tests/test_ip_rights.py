@@ -114,6 +114,45 @@ def test_former_names_match_only_when_unique():
     )
 
 
+class NameRows:
+    """A named-cursor stand-in returning register rows per query (companies, then name history)."""
+
+    def __init__(self, companies, history=()):
+        self.rows = {'ip_company_names': companies, 'ip_former_names': list(history)}
+
+    def cursor(self, name):
+        rows = self.rows[name]
+
+        class Cursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return None
+
+            def execute(self, statement):
+                return None
+
+            def __iter__(self):
+                return iter(rows)
+
+        return Cursor()
+
+
+def test_an_owner_equal_to_two_companies_full_names_is_ambiguous_however_they_are_indexed():
+    # Two real associations with the same name: one keeps "biedrība" inside its quoted name, the other has
+    # no quoted name. Indexed only by the quoted name, the owner string linked to the inactive one alone.
+    companies = [
+        ('40008900005', 'Testa Daudzbērnu ģimeņu biedrība', 'Testa Daudzbērnu ģimeņu biedrība', 'BDR'),
+        ('40008900002', 'Testa daudzbērnu ģimeņu biedrība', None, 'SAB'),
+    ]
+    owner = 'Testa Daudzbērnu ģimeņu biedrība'
+    index = lrpv_ip.build_index(NameRows(companies), {owner_key(owner)})
+    assert match_owner(owner, index) == (None, None, 'ambiguous')
+    alone = lrpv_ip.build_index(NameRows(companies[:1]), {owner_key(owner)})
+    assert match_owner(owner, alone) == ('40008900005', 'name', 'matched')
+
+
 def snapshot(tmp_path):
     rights, diagnostics = parse_file('trademark', write(tmp_path, 'tm.xml', TRADEMARKS))
     designs, _ = parse_file('design', write(tmp_path, 'd.xml', DESIGNS))

@@ -132,6 +132,20 @@ def test_excise_permits_group_sites_and_withhold_personal_codes():
     assert validate_licences('vid', {'sources': [source], 'licences': records}) == {'vid:excise': 2}
 
 
+def test_excise_permits_of_six_prefixed_companies_are_kept():
+    # SIA "TESTTRANSPORTS" (62402900001, active) holds two valid VID permits.
+    body = csv_bytes(EXCISE_HEADER, [
+        excise_row('MT 00000000405', '62402900001', 'Raiņa iela 2A, Kārsava'),
+        excise_row('TM 00000000567', '62402900001', 'Raiņa iela 2A, Kārsava'),
+    ])  # fmt: skip
+    records, diagnostics = vid_registers.parse_excise(io.StringIO(body.decode('utf-8-sig')))
+    assert [(r['record_number'], r['holder_identifier']) for r in records] == [
+        ('MT 00000000405', '62402900001'),
+        ('TM 00000000567', '62402900001'),
+    ]
+    assert diagnostics['other_identifier'] == 0
+
+
 # --- PTAC ---------------------------------------------------------------------
 
 
