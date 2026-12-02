@@ -3,9 +3,13 @@
 Sources stay separate and are never added together:
 
 * EIS contract documents where the company is the buyer. A contract and its amendments share the
-  original contract ID; each contract counts once, at the current value of its latest document, in the
-  year it was concluded. Only EUR amounts are summed. Suppliers are named only when the UR company
-  copy has their registration number; the rest are counted together.
+  original contract ID; each contract counts once, in the year it was concluded. EIS repeats a
+  multi-supplier contract (a framework) per supplier, each with that supplier's latest document, so a
+  contract's value is the largest current value among its suppliers; the latest document is chosen by
+  signing date, then publication date, then document ID. Only EUR amounts are summed. A contract with
+  one supplier is credited to it; a shared contract is reported apart and credited to no single
+  supplier. Suppliers are named only when the UR company copy has their registration number; the rest
+  are counted together.
 * IUB result notices where the company is the buyer, for CPV classes (EIS documents have no CPV code).
 
 A contract value is the published document amount, not a payment.
@@ -27,8 +31,10 @@ _CACHE = {}  # registration number -> (expires, result); the largest buyers take
 NOTE = (
     "Līgumi: EIS līgumu dokumenti, kuros uzņēmums ir pasūtītājs. Līgums un tā grozījumi ir viens līgums; "
     "summa ir jaunākā dokumenta aktuālā līgumcena, gads — līguma noslēgšanas gads. Saskaitītas tikai EUR "
-    "summas. Tā ir publicētā līgumcena, nevis samaksātā summa. Piegādātāji nosaukti tikai, ja tie ir UR "
-    "kopijā. Jomas: IUB rezultātu paziņojumu CPV klases (EIS dokumentos CPV koda nav)."
+    "summas. Tā ir publicētā līgumcena, nevis samaksātā summa. Līgums ar vairākiem piegādātājiem "
+    "(vispārīgā vienošanās) skaitīts vienreiz un nav pieskaitīts nevienam piegādātājam. Piegādātāji "
+    "nosaukti tikai, ja tie ir UR kopijā. Jomas: IUB rezultātu paziņojumu CPV klases (EIS dokumentos CPV "
+    "koda nav)."
 )
 
 _CONTRACTS = f"""
@@ -37,6 +43,8 @@ _CONTRACTS = f"""
                    AS contract,
                {source_field("Liguma_dok_veids")} AS kind,
                to_date(nullif({source_field("Liguma_dok_noslegsanas_datums")}, ''), 'DD.MM.YYYY') AS signed,
+               to_date(nullif({source_field("Liguma_dok_publicesanas_datums")}, ''), 'DD.MM.YYYY') AS published,
+               {source_field("Noslegta_liguma_dok_ID")} AS document,
                nullif(replace({source_field("Aktuala_liguma_summa")}, ',', '.'), '')::numeric AS amount,
                {source_field("Aktuala_liguma_summas_valuta")} AS currency,
                {source_field("Uzvaretaja_registracijas_numurs")} AS supplier
@@ -45,14 +53,62 @@ _CONTRACTS = f"""
           AND {source_field("Liguma_dok_veids")} IN ('Līgums', 'Līguma grozījumi')
           AND {source_field("Aktuala_liguma_summa")} ~ '^[0-9]+([.,][0-9]+)?$'
     ), latest AS (
-        SELECT DISTINCT ON (contract) contract, amount, currency, supplier
-        FROM docs WHERE contract IS NOT NULL ORDER BY contract, signed DESC NULLS LAST
+        -- Each supplier's latest document; equal days fall back to publication, then the newer document ID.
+        SELECT DISTINCT ON (contract, supplier) contract, amount, currency, supplier
+        FROM docs WHERE contract IS NOT NULL
+        ORDER BY contract, supplier, signed DESC NULLS LAST, published DESC NULLS LAST,
+                 length(document) DESC NULLS LAST, document DESC NULLS LAST, amount DESC
     ), concluded AS (
         SELECT contract, min(signed) FILTER (WHERE kind = 'Līgums') AS signed FROM docs GROUP BY contract
     )
     SELECT l.contract, l.amount, l.currency, l.supplier, c.signed
     FROM latest l JOIN concluded c USING (contract) WHERE c.signed IS NOT NULL
+    ORDER BY l.contract, l.supplier
 """
+
+
+def _contracts(rows):
+    """One entry per contract from its per-supplier rows: suppliers, signing date and current value.
+
+    The value is the largest current value among the suppliers (a framework repeats one ceiling per
+    supplier); suppliers in different currencies leave the contract without a summable currency.
+    """
+    contracts = {}
+    for row in rows:
+        entry = contracts.setdefault(
+            row["contract"],
+            {"contract": row["contract"], "signed": row["signed"], "amount": row["amount"],
+             "currency": row["currency"], "mixed_currency": False, "suppliers": set()},
+        )  # fmt: skip
+        entry["suppliers"].add(row["supplier"])
+        if (row["currency"] or "EUR") != (entry["currency"] or "EUR"):
+            entry["mixed_currency"] = True
+        elif row["amount"] > entry["amount"]:
+            entry["amount"] = row["amount"]
+    for entry in contracts.values():
+        if entry["mixed_currency"]:
+            entry["currency"] = None
+    return list(contracts.values())
+
+
+def _eur(contract):
+    return not contract.get("mixed_currency") and contract["currency"] in (None, "", "EUR")
+
+
+def _split(contracts):
+    """(amount per sole supplier, contracts per sole supplier, shared contracts) of EUR contracts."""
+    totals, counts = {}, {}
+    shared = {"contracts": 0, "amount": 0, "suppliers": set()}
+    for contract in contracts:
+        if len(contract["suppliers"]) == 1:
+            (supplier,) = contract["suppliers"]
+            totals[supplier] = totals.get(supplier, 0) + contract["amount"]
+            counts[supplier] = counts.get(supplier, 0) + 1
+        else:
+            shared["contracts"] += 1
+            shared["amount"] += contract["amount"]
+            shared["suppliers"] |= contract["suppliers"]
+    return totals, counts, {**shared, "suppliers": len(shared["suppliers"])}
 
 
 def _years(rows, first):
@@ -63,7 +119,7 @@ def _years(rows, first):
             continue
         entry = years.setdefault(year, {"year": year, "contracts": 0, "amount": 0.0, "other_currency": 0})
         entry["contracts"] += 1
-        if row["currency"] in (None, "", "EUR"):
+        if _eur(row):
             entry["amount"] += float(row["amount"])
         else:
             entry["other_currency"] += 1
@@ -87,14 +143,12 @@ def _profile(registration_number, today):
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='8s'"))
-        rows = list(conn.execute(text(_CONTRACTS), {"reg": registration_number}).mappings())
+        rows = _contracts(conn.execute(text(_CONTRACTS), {"reg": registration_number}).mappings())
         if not rows:
             return {"available": False}
-        recent = [r for r in rows if r["signed"].year >= since and r["currency"] in (None, "", "EUR")]
-        totals, counts = {}, {}
-        for row in recent:
-            totals[row["supplier"]] = totals.get(row["supplier"], 0.0) + float(row["amount"])
-            counts[row["supplier"]] = counts.get(row["supplier"], 0) + 1
+        recent = [r for r in rows if r["signed"].year >= since and _eur(r)]
+        totals, counts, shared = _split(recent)
+        totals = {number: float(amount) for number, amount in totals.items()}
         numbers = [n for n in totals if n]
         names = dict(
             conn.execute(
@@ -105,7 +159,7 @@ def _profile(registration_number, today):
         ) if numbers else {}  # fmt: skip
         named = sorted((n for n in totals if n in names), key=lambda n: -totals[n])
         others = [n for n in totals if n not in names]
-        all_amount = sum(totals.values())
+        all_amount = sum(totals.values()) + float(shared["amount"])
         suppliers = [
             {
                 "registration_number": number,
@@ -132,12 +186,14 @@ def _profile(registration_number, today):
         "years": _years(rows, today.year - 5),
         "since": since,
         "suppliers": suppliers,
-        "supplier_count": len(totals),
+        "supplier_count": len(set(totals) | {n for r in recent if len(r["suppliers"]) > 1 for n in r["suppliers"]}),
         "unnamed_suppliers": {
             "suppliers": len(others),
             "contracts": sum(counts[n] for n in others),
             "amount": round(sum(totals[n] for n in others), 2),
         },
+        # Multi-supplier contracts (frameworks): counted once, credited to no single supplier.
+        "shared_contracts": {**shared, "amount": round(float(shared["amount"]), 2)},
         "recent_amount": round(all_amount, 2),
         "recent_contracts": len(recent),
         "categories": categories,

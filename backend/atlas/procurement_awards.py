@@ -5,7 +5,9 @@ The source is the same CC0-1.0 IUB notice feed as the open tenders
 (``open.iub.gov.lv/data/notice``). Only result notices (award and concluded
 contract notices) are read. For every lot and winner the newest non-superseded
 version is kept, so a correction replaces the original and an award notice and a
-later concluded-contract notice of the same contract count once.
+later concluded-contract notice of the same contract count once. A separate notice
+whose contract differs in reference, conclusion date and value is another contract
+of that winner and is kept beside the first.
 
 Only winners with a Latvian or foreign legal-entity number are kept: natural
 persons, winner names, addresses and contact points are dropped on read.
@@ -57,6 +59,28 @@ def _money(value):
     return notices.amount(str(value)) if value is not None else None
 
 
+def _another_contract(row, reference, concluded, value):
+    """True when ``row`` (from an earlier notice) is a different contract than the one now read.
+
+    Only when reference, conclusion date and value are all published on both sides and all
+    differ (a reference that ends with the other, e.g. "SIA PR 2024/6" and "PR 2024/6", is the
+    same one); anything less is treated as a new version of the same contract.
+    """
+    pairs = ((row["concluded_on"], concluded), (row["amount"], value))
+    old_ref, new_ref = (
+        re.sub(r"[\W_]+", "", (r or "").casefold())
+        for r in (row["contract_reference"], reference)
+    )
+    return (
+        bool(old_ref and new_ref)
+        and not old_ref.endswith(new_ref)
+        and not new_ref.endswith(old_ref)
+        and all(
+            old is not None and new is not None and old != new for old, new in pairs
+        )
+    )
+
+
 def awards(raw):
     """Award rows from projected result notices (each carrying ``_day``).
 
@@ -101,6 +125,7 @@ def awards(raw):
                 ordinal = defaultdict(
                     int
                 )  # The n-th contract of a winner in a lot keeps its key across versions.
+                taken = set()  # Keys already written by this notice and lot.
                 decided = (
                     notices.day(
                         (lot.get("result") or {}).get("decisionDate"), "%d/%m/%Y"
@@ -132,6 +157,17 @@ def awards(raw):
                         for number in sorted(numbers):
                             ordinal[number] += 1
                             key = (procedure, lot_no, number, str(ordinal[number]))
+                            # An earlier notice's different contract keeps its row: take the next ordinal.
+                            while key in taken or (
+                                key in rows
+                                and rows[key]["notice_id"] != notice["identifier"]
+                                and _another_contract(
+                                    rows[key], reference, concluded, value
+                                )
+                            ):
+                                ordinal[number] += 1
+                                key = (procedure, lot_no, number, str(ordinal[number]))
+                            taken.add(key)
                             rows[key] = {
                                 "id": hashlib.sha1("|".join(key).encode()).hexdigest()[:20],
                                 "procedure_id": procedure,

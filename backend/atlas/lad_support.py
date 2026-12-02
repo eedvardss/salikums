@@ -50,7 +50,6 @@ FORMS = {
     "IU": None,
 }
 SOLE_TRADER = "IK"
-FUNDS = {"ELGF": "ELGF", "ELFLA": "ELFLA", "EJZF": "EJZF", "EJZAF": "EJZAF"}
 MEASURES = {
     "I.1": "Ilgtspēju sekmējošais ienākumu pamatatbalsts",
     "I.2": "Ilgtspēju sekmējošais pārdalošais ienākumu papildatbalsts",

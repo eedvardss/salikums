@@ -222,7 +222,9 @@ def test_company_aid_is_clean_json_with_provider_programme_year_and_source(monke
     assert [p["programme"] for p in altum["programmes"]] == ["Aizdevumu garantijas", None]
     assert (liaa["institution_short"], liaa["programmes"][0]["programme"]) == ("LIAA", "ESF")
     item = body["items"][0]
-    assert item["id"] == "fm:deminimis:a" and item["listed_until"] == "2028-12-31" and item["amount"] == 1200
+    # The register publishes no removal date; a derived one was already contradicted by its exports.
+    assert item["id"] == "fm:deminimis:a" and item["listed_until"] is None and item["amount"] == 1200
+    assert not any("divos iepriekšējos" in note for note in body["notes"])
     assert item["currency"] == "EUR" and item["regulation_code"] == "2023/2831"
     assert body["source"]["licence_id"] == "CC0-1.0" and body["source"]["source_modified_at"].startswith("2026-10-10")
     assert [y["year"] for y in body["years"]] == [2024, 2026] and body["notes"]

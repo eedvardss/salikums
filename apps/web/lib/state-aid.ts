@@ -6,7 +6,8 @@
 export type AidItem = {
   id: string;
   assigned_on: string;
-  listed_until: string;
+  /** The register publishes no removal date; always null. */
+  listed_until: string | null;
   institution: string;
   institution_short: string | null;
   programme: string | null;

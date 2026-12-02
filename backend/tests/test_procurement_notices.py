@@ -203,6 +203,30 @@ def test_iub_offer_counts_fill_only_procedures_without_eis_openings():
     assert [(o["procurement_id"], o["offers"], o["year"], o["source"]) for o in offers] == [(UUID(200), 4, 2026, "iub")]
 
 
+def test_iub_offer_counts_keep_one_row_per_lot_and_skip_eis_dynamic_systems():
+    def result(identifier, procedure, day, offers):
+        lots = [{"sequenceNumber": 1, "tenderingProcess": {"receivedSubmissionsStatistics": {"receivedNumberOfOffers": offers}},
+                 "result": {"decisionDate": day.strftime("%d/%m/%Y")}}]  # fmt: skip
+        documents = {"documentsURL": "https://www.eis.gov.lv/EKEIS/Supplier/Procurement/7001"}
+        return iub_notice(identifier, procedure, form="result", day=day, lots=lots, tenderingProcess=documents)
+
+    # Two IUB procedures (e.g. calls of one dynamic purchasing system) link to one EIS procurement.
+    parsed = notices.iub_notices([result(UUID(8), UUID(300), date(2026, 7, 29), 1), result(UUID(9), UUID(301), date(2026, 11, 4), 2)])
+    assert [(o["procurement_id"], o["lot"], o["offers"]) for o in notices.iub_offers(parsed, set())] == [("7001", "1", 2)]
+    # EIS opened 7001 as a dynamic purchasing system: no EIS offer rows, and IUB must not refill it.
+    bids, offers = notices.openings([opening_row("40003000001", procurement="7001", DIS_piemerosana="Jā")])
+    assert offers == [] and bids
+    assert notices.iub_offers(parsed, importer.eis_opened(bids, offers)) == []
+
+
+def test_impossible_deadline_days_are_rejected_before_the_database():
+    with patch.object(activity, "engine") as database:
+        for day in ("2026-02-30", "2026-19-01", "2026-12-00"):
+            with pytest.raises(ValueError):
+                activity.tenders(day=day)
+        database.assert_not_called()
+
+
 def test_cached_sources_keep_no_contact_persons(tmp_path):
     notice = iub_notice(
         UUID(8), UUID(300),

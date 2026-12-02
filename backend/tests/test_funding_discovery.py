@@ -87,3 +87,9 @@ def test_project_payment_totals_do_not_multiply_with_participants():
     project=funding.detail(results['items'][0]['id'],limit=2)
     assert len(project['payments']['items'])<=2 and len(project['contracts']['items'])<=2
     assert project['payment_count']==project['payments']['total']
+
+
+def test_overview_states_that_it_covers_only_projects_with_an_identified_participant():
+    from atlas import funding_overview
+
+    assert 'reģistrācijas numur' in funding_overview.NOTE

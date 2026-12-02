@@ -237,6 +237,11 @@ def iub_records(files):
     return records
 
 
+def eis_opened(bids, offers):
+    """Every EIS procurement with openings, dynamic purchasing systems (bids only, no offer rows) included."""
+    return {o["procurement_id"] for o in offers} | {b["procurement_id"] for b in bids}
+
+
 def collect(now, from_year, iub_first, refresh_days, root=ROOT):
     current = now.astimezone(notices.RIGA).year
     recent_years = {current - 1, current}
@@ -251,7 +256,7 @@ def collect(now, from_year, iub_first, refresh_days, root=ROOT):
     labels = {t["cpv_code"]: t["cpv_label"] for t in eis.values() if t["cpv_code"] and t["cpv_label"]}
     labels.update({c["code"]: c["label"] for t in eis.values() for c in t["cpv_additional"] if c["label"]})
     tenders = notices.open_tenders(eis, changes, iub, now, labels)
-    offers += notices.iub_offers(iub, {o["procurement_id"] for o in offers})
+    offers += notices.iub_offers(iub, eis_opened(bids, offers))
     acquired = datetime.now(UTC)
 
     def source(key, package, files, rows):

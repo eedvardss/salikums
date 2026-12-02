@@ -9,7 +9,7 @@ foreign identifiers were discarded on import.
 """
 
 import re
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import text
@@ -155,6 +155,11 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
         raise ValueError("Deadline window must be one of: " + ", ".join(DUE_WINDOWS))
     if day and not re.fullmatch(r"20[0-9]{2}-[01][0-9]-[0-3][0-9]", day):
         raise ValueError("Deadline day must be YYYY-MM-DD")
+    if day:
+        try:
+            date.fromisoformat(day)
+        except ValueError as exc:
+            raise ValueError("Deadline day must be a calendar date") from exc
     if value and value not in VALUE_FILTERS:
         raise ValueError("Value filter must be one of: " + ", ".join(VALUE_FILTERS))
     limit, offset = max(1, min(int(limit), MAX_LIMIT)), max(0, min(int(offset), MAX_OFFSET))

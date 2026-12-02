@@ -195,6 +195,8 @@ type BuyerProfile = {
   }[];
   supplier_count?: number;
   unnamed_suppliers?: { suppliers: number; contracts: number; amount: number };
+  /** Multi-supplier contracts (frameworks): counted once, credited to no single supplier. */
+  shared_contracts?: { contracts: number; amount: number; suppliers: number };
   recent_amount?: number;
   recent_contracts?: number;
   categories?: { code: string; label: string | null; awards: number }[];
@@ -211,6 +213,7 @@ function BuyerOverview({ company }: { company: string }) {
   const years = data.years || [];
   const peak = Math.max(...years.map((y) => y.amount), 1);
   const unnamed = data.unnamed_suppliers;
+  const shared = data.shared_contracts;
   return (
     <Block title="Pasūtītāja pārskats">
       <ul className={styles.years} aria-label="Noslēgtie līgumi pa gadiem">
@@ -247,6 +250,14 @@ function BuyerOverview({ company }: { company: string }) {
             <p className={styles.reason}>
               Vēl {number(unnamed.suppliers)} piegādātāji ārpus UR kopijas ·{" "}
               {eurShort(unnamed.amount)}
+            </p>
+          )}
+          {shared && shared.contracts > 0 && (
+            <p className={styles.reason}>
+              {number(shared.contracts)}{" "}
+              {plural(shared.contracts, "līgums", "līgumi")} ar vairākiem
+              piegādātājiem · {eurShort(shared.amount)} (nav pieskaitīti
+              nevienam piegādātājam)
             </p>
           )}
         </>

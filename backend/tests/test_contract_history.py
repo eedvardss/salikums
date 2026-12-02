@@ -104,7 +104,7 @@ def test_reference_validation_and_publication_gate_run_before_database():
 
 @pytest.mark.skipif(os.getenv("ATLAS_INTEGRATION") != "1", reason="requires local imported EIS snapshot")
 def test_live_verified_tet_lineage_preserves_original_occurrences():
-    history = module.history("40003900010:eis_e_iepirkumi_rezultati_2026:1841")
+    history = module.history("40003900010:eis_e_iepirkumi_rezultati_2023:43228")
     assert history["document_count"] == 3
     assert history["state_count"] == 3
     assert history["source_occurrence_count"] == 6

@@ -2,8 +2,10 @@
 
 Every figure is a count or sum over official notices; nothing is scored.
 
-* A contract part (procedure + lot) counts once. Joint bidders are each listed with the full value, so a
-  supplier's figures include parts it won together with others; supplier shares can add up to over 100 %.
+* A contract part (procedure + lot) counts once, in the first year it has an award, at its largest
+  published contract value. A supplier is credited the value of its own award in the part, never the
+  part's largest one. Joint bidders share one award value and are each listed with it, so a supplier's
+  figures include parts it won together with others; supplier shares can add up to over 100 %.
 * Values are the published contract values (``amount_kind = 'tender'``) in EUR. Framework maximums are
   ceilings, not purchases, and are counted but never summed.
 * Offers per part come from EIS bid openings, or the offer count in IUB result notices.
@@ -30,14 +32,18 @@ NOTE = (
     "vai IUB paziņojumā norādītais saņemto piedāvājumu skaits. Uzņēmumi nosaukti tikai, ja tie ir UR kopijā."
 )
 
-_PARTS = """
-    SELECT a.procedure_id, coalesce(a.lot, '1') AS lot, a.year, a.amount_kind,
-           max(a.amount) FILTER (WHERE a.amount_kind = 'tender' AND coalesce(a.currency, 'EUR') = 'EUR') AS amount,
+_TENDER_EUR = "a.amount_kind = 'tender' AND coalesce(a.currency, 'EUR') = 'EUR'"
+# One row per part: awards of one part in two years or of two amount kinds stay one part.
+_PARTS = f"""
+    SELECT a.procedure_id, coalesce(a.lot, '1') AS lot, min(a.year) AS year,
+           CASE WHEN bool_or(a.amount_kind = 'tender') THEN 'tender'
+                WHEN bool_or(a.amount_kind = 'framework_maximum') THEN 'framework_maximum' END AS amount_kind,
+           max(a.amount) FILTER (WHERE {_TENDER_EUR}) AS amount,
            min(a.buyer_number) AS buyer_number, min(a.buyer_name) AS buyer_name,
            min(a.eis_procurement_id) AS eis_procurement_id
     FROM procurement_awards a
     WHERE a.cpv_code LIKE :prefix AND a.year >= :first
-    GROUP BY 1, 2, 3, 4
+    GROUP BY 1, 2
 """
 
 
@@ -118,13 +124,16 @@ def _overview(prefix, today):
         suppliers = [
             dict(row)
             for row in conn.execute(
-                text(f"""WITH parts AS ({_PARTS}),
-                    won AS (SELECT DISTINCT a.supplier_number, a.procedure_id, coalesce(a.lot, '1') AS lot
-                            FROM procurement_awards a
-                            WHERE a.cpv_code LIKE :prefix AND a.year >= :first AND a.supplier_number IS NOT NULL)
+                text(f"""WITH won AS (
+                        -- The supplier's own award value in each part it won.
+                        SELECT a.supplier_number, a.procedure_id, coalesce(a.lot, '1') AS lot,
+                               max(a.amount) FILTER (WHERE {_TENDER_EUR}) AS amount
+                        FROM procurement_awards a
+                        WHERE a.cpv_code LIKE :prefix AND a.year >= :first AND a.supplier_number IS NOT NULL
+                        GROUP BY 1, 2, 3)
                     SELECT w.supplier_number AS registration_number, {public_name_sql("c")} AS name,
-                           count(*) AS parts, coalesce(sum(p.amount), 0) AS amount
-                    FROM won w JOIN parts p USING (procedure_id, lot)
+                           count(*) AS parts, coalesce(sum(w.amount), 0) AS amount
+                    FROM won w
                     JOIN companies c ON c.registration_number = w.supplier_number
                     GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC LIMIT 10"""),
                 params,

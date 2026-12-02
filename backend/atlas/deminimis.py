@@ -50,7 +50,10 @@ NOTES = [
         "De minimis atbalsts ir neliels atbalsts uzņēmumam, ko piešķir pēc ES de minimis regulām. "
         "Tas nav pārkāpums, un summa nav uzņēmuma ieņēmumi."
     ),
-    "Reģistrs rāda atbalstu kārtējā un divos iepriekšējos fiskālajos gados; vecāki ieraksti avotā nav.",
+    (
+        "Reģistrs rāda tikai pēdējo gadu atbalstu; vecāki ieraksti avotā nav. Avots nepublicē, līdz kuram "
+        "datumam ieraksts tiks rādīts, tāpēc tas šeit nav norādīts."
+    ),
     "Aizdevumiem un galvojumiem summa ir atbalsta apmērs (dotācijas ekvivalents), nevis aizdevuma vai galvojuma kopsumma.",
     (
         "Piešķīrēja un programmas nosaukumi ir tādi, kā tos ievadījis atbalsta sniedzējs. "
@@ -88,7 +91,10 @@ def regulation(value):
 
 
 def listed_until(assigned_on):
-    """The register lists aid for the fiscal year of the grant and the two that follow."""
+    """The importer's original model (grant year plus two), kept only for the stored schema.
+
+    It is not published: the exports of October and December 2026 both still list 2023 grants.
+    """
     return date(assigned_on.year + 2, 12, 31)
 
 
@@ -198,7 +204,7 @@ def short_name(institution):
 
 def _item(row):
     return {
-        "id": row["id"], "assigned_on": _iso(row["assigned_on"]), "listed_until": _iso(row["listed_until"]),
+        "id": row["id"], "assigned_on": _iso(row["assigned_on"]), "listed_until": None,  # not published by the source
         "institution": row["institution"], "institution_short": short_name(row["institution"]),
         "programme": row["programme"], "project": row["project"], "amount": float(row["amount"]),
         "currency": "EUR", "instrument": row["instrument"], "regulation_code": row["regulation_code"],

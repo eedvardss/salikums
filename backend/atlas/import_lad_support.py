@@ -10,7 +10,6 @@ source to ``lad_support_snapshots`` (hash, size, row count), so later runs can b
 Natural persons are dropped while parsing; see ``atlas.lad_support``.
 """
 
-import argparse
 import csv
 import hashlib
 import io
@@ -26,6 +25,7 @@ from urllib.parse import urljoin, urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import bulk_publish
 from . import lad_support as lad
 from .crawler import USER_AGENT
 from .db import psycopg_url
@@ -283,19 +283,6 @@ def collect(root=ROOT, companies=None, fetcher=fetch):
             'dropped_unmatched_sole_traders': dropped}  # fmt: skip
 
 
-def ensure_schema(conn):
-    for table, definition in TABLES.items():
-        conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({definition})")
-    for name, table, expression in INDEXES:
-        conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} {expression}")
-
-
-def _copy(conn, table, columns, records):
-    with conn.cursor().copy(f"COPY {table} ({','.join(columns)}) FROM STDIN") as copy:
-        for record in records:
-            copy.write_row(tuple(record.get(c) for c in columns))
-
-
 def publish(snapshot, *, allow_coverage_drop=False):
     """Replace every LAD record in one transaction and log the snapshot; return row counts."""
     published = datetime.now(UTC)
@@ -307,7 +294,7 @@ def publish(snapshot, *, allow_coverage_drop=False):
         raise ValueError("Empty LAD snapshot")
     with psycopg.connect(psycopg_url()) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
-        ensure_schema(conn)
+        bulk_publish.ensure_tables(conn, TABLES, INDEXES)
         if not allow_coverage_drop:
             for table, key in (
                 ("lad_support_payments", "payments"),
@@ -332,10 +319,10 @@ def publish(snapshot, *, allow_coverage_drop=False):
             }
             for s in snapshot["sources"]
         ]
-        _copy(conn, "lad_support_sources", SOURCE_COLUMNS, sources)
-        _copy(conn, "lad_support_snapshots", SOURCE_COLUMNS, sources)
-        _copy(conn, "lad_support_payments", PAYMENT_COLUMNS, snapshot["payments"])
-        _copy(conn, "lad_fisheries_projects", PROJECT_COLUMNS, snapshot["projects"])
+        bulk_publish.copy_rows(conn, "lad_support_sources", SOURCE_COLUMNS, sources)
+        bulk_publish.copy_rows(conn, "lad_support_snapshots", SOURCE_COLUMNS, sources)
+        bulk_publish.copy_rows(conn, "lad_support_payments", PAYMENT_COLUMNS, snapshot["payments"])
+        bulk_publish.copy_rows(conn, "lad_fisheries_projects", PROJECT_COLUMNS, snapshot["projects"])
         for table in ("lad_support_payments", "lad_fisheries_projects"):
             conn.execute(f"ANALYZE {table}")
     return counts
@@ -358,22 +345,7 @@ def summary(snapshot):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="download, parse and link without publishing",
-    )
-    parser.add_argument("--allow-coverage-drop", action="store_true")
-    parser.add_argument("--folder", type=Path, default=ROOT)
-    args = parser.parse_args(argv)
-    snapshot = collect(args.folder)
-    report = summary(snapshot)
-    if not args.dry_run:
-        report["published"] = publish(
-            snapshot, allow_coverage_drop=args.allow_coverage_drop
-        )
-    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    bulk_publish.main(__doc__, ROOT, collect, summary, publish, argv)
 
 
 if __name__ == "__main__":

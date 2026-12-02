@@ -172,10 +172,10 @@ class ProcurementIntegrationTest(unittest.TestCase):
         return rows
 
     def test_three_representative_companies_have_complete_stable_pagination(self):
-        for company, observed_count in [("40003900010", 450), ("40003900012", 112), ("40103900008", 1)]:
+        for company, observed_count in [("40003900010", 458), ("40003900012", 112), ("40103900008", 1)]:
             with self.subTest(company=company):
                 population = self.population(company)
-                self.assertEqual(len(population), observed_count, "September 2026 EIS fixture changed")
+                self.assertEqual(len(population), observed_count, "13 October 2026 EIS fixture changed")
                 first = module.search(company=company, limit=20)
                 second = module.search(company=company, limit=20, offset=20)
                 self.assertEqual(first["total"], observed_count)

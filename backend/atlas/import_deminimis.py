@@ -11,7 +11,6 @@ to ``deminimis_snapshots`` (hash, size, row count, dates) so later runs can be d
 recipients are dropped while parsing; see ``atlas.deminimis``.
 """
 
-import argparse
 import hashlib
 import json
 import ssl
@@ -24,6 +23,7 @@ from urllib.parse import urlsplit
 import psycopg
 from psycopg.types.json import Jsonb
 
+from . import bulk_publish
 from . import deminimis as aid
 from .crawler import USER_AGENT
 from .db import psycopg_url
@@ -164,19 +164,6 @@ def collect(root=ROOT, companies=None, fetcher=fetch):
     return {"source": source, "awards": records}
 
 
-def ensure_schema(conn):
-    for table, definition in TABLES.items():
-        conn.execute(f"CREATE TABLE IF NOT EXISTS {table} ({definition})")
-    for name, table, expression in INDEXES:
-        conn.execute(f"CREATE INDEX IF NOT EXISTS {name} ON {table} {expression}")
-
-
-def _copy(conn, table, columns, records):
-    with conn.cursor().copy(f"COPY {table} ({','.join(columns)}) FROM STDIN") as copy:
-        for record in records:
-            copy.write_row(tuple(record.get(c) for c in columns))
-
-
 def publish(snapshot, *, allow_coverage_drop=False):
     """Replace every de minimis record in one transaction and log the snapshot; return row counts."""
     awards = snapshot["awards"]
@@ -184,7 +171,7 @@ def publish(snapshot, *, allow_coverage_drop=False):
     source["counters"] = Jsonb(source["counters"])
     with psycopg.connect(psycopg_url()) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
-        ensure_schema(conn)
+        bulk_publish.ensure_tables(conn, TABLES, INDEXES)
         previous = conn.execute("SELECT count(*) FROM deminimis_awards").fetchone()[0]
         if not allow_coverage_drop and len(awards) < previous * MAX_DROP:
             raise ValueError(
@@ -196,9 +183,9 @@ def publish(snapshot, *, allow_coverage_drop=False):
         stale = conn.execute(
             "DELETE FROM source_records WHERE table_name='deminimis'"
         ).rowcount
-        _copy(conn, "deminimis_sources", SOURCE_COLUMNS, [source])
-        _copy(conn, "deminimis_snapshots", SOURCE_COLUMNS, [source])
-        _copy(conn, "deminimis_awards", AWARD_COLUMNS, awards)
+        bulk_publish.copy_rows(conn, "deminimis_sources", SOURCE_COLUMNS, [source])
+        bulk_publish.copy_rows(conn, "deminimis_snapshots", SOURCE_COLUMNS, [source])
+        bulk_publish.copy_rows(conn, "deminimis_awards", AWARD_COLUMNS, awards)
         conn.execute("ANALYZE deminimis_awards")
     return {
         "awards": len(awards),
@@ -221,22 +208,7 @@ def summary(snapshot):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="download, parse and link without publishing",
-    )
-    parser.add_argument("--allow-coverage-drop", action="store_true")
-    parser.add_argument("--folder", type=Path, default=ROOT)
-    args = parser.parse_args(argv)
-    snapshot = collect(args.folder)
-    report = summary(snapshot)
-    if not args.dry_run:
-        report["published"] = publish(
-            snapshot, allow_coverage_drop=args.allow_coverage_drop
-        )
-    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    bulk_publish.main(__doc__, ROOT, collect, summary, publish, argv)
 
 
 if __name__ == "__main__":

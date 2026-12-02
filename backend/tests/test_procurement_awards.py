@@ -145,6 +145,36 @@ def test_a_correction_replaces_the_original_and_an_award_plus_contract_notice_co
     )  # Any version may be linked from EIS.
 
 
+def test_separate_notices_with_different_contracts_of_one_winner_keep_both():
+    """Real case 5aee5c19-…: two result notices (not clones) for lot 1, each with its own contract."""
+    first = notice(
+        uuid(1), uuid(100), winners=[winner(value=809.9)], day=date(2023, 11, 10)
+    )
+    first["lots"][0]["contracts"][0].update(
+        identifier="05-14/36", conclusionDate="09/11/2023"
+    )
+    second = notice(
+        uuid(2), uuid(100), winners=[winner(value=1249.6)], day=date(2024, 3, 19)
+    )
+    second["lots"][0]["contracts"][0].update(
+        identifier="05-14/11", conclusionDate="18/03/2024"
+    )
+    rows, _ = parse(first, second)
+    assert sorted((r["contract_reference"], r["amount"]) for r in rows) == [
+        ("05-14/11", Decimal("1249.6")),
+        ("05-14/36", Decimal("809.9")),
+    ]
+    assert len({r["id"] for r in rows}) == 2
+    # The same contract republished with a corrected reference still counts once.
+    again = notice(
+        uuid(3), uuid(100), winners=[winner(value=1249.6)], day=date(2024, 3, 20)
+    )
+    again["lots"][0]["contracts"][0].update(
+        identifier="05-14/11 (labots)", conclusionDate="18/03/2024"
+    )
+    assert len(parse(first, second, again)[0]) == 2
+
+
 def test_natural_persons_foreign_winners_and_names_are_never_kept():
     rows, discarded = parse(
         notice(

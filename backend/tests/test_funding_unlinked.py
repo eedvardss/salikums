@@ -132,6 +132,22 @@ def test_contract_records_carry_the_unlinked_contractor_without_changing_amounts
     assert result.projects[funding.project_key('2127', 'p/1')]['payments_total'] == 100.5
 
 
+def test_identical_contract_rows_collapse_but_the_project_counts_them(tmp_path):
+    def repeat(program, rows):
+        if program == '2127':
+            rows['ligumi'] = [*rows['ligumi'], rows['ligumi'][0], rows['ligumi'][0]]
+        return rows
+
+    write_sources(tmp_path, repeat)
+    result = funding._Snapshot({COMPANY: 'Fixture SIA'})
+    for program in funding.PROGRAMS:
+        result.add_program(tmp_path, program)
+    key = funding.project_key('2127', 'p/1')
+    assert sum(1 for k, _, _ in result.contracts if k == key) == 3
+    assert result.projects[key]['contract_rows_collapsed'] == 2
+    assert result.projects[funding.project_key('2127', 'p/2')]['contract_rows_collapsed'] == 0
+
+
 # A throwaway PostgreSQL (never the shared snapshot) exercises publication and the API.
 TEST_URL = os.environ.get('ATLAS_FUNDING_TEST_DATABASE_URL', '')
 throwaway = pytest.mark.skipif(not TEST_URL, reason='Throwaway PostgreSQL required')

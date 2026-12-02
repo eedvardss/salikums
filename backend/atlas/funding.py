@@ -200,6 +200,8 @@ class _Snapshot:
                 payment_count=0,
                 payments_total=None,
                 last_payment_at=None,
+                # Contract rows identical in every published field are kept once; this counts the rest.
+                contract_rows_collapsed=0,
             )
             self.projects[key] = p
             by_number[p['number']] = key
@@ -241,6 +243,7 @@ class _Snapshot:
                 json.dumps(row, sort_keys=True, ensure_ascii=False).encode()
             ).hexdigest()
             if signature in seen:
+                self.projects[key]['contract_rows_collapsed'] += 1
                 continue
             seen.add(signature)
             contract = {

@@ -508,33 +508,38 @@ def open_tenders(eis, changes, iub, now, cpv_labels=None):
 
 
 def iub_offers(iub, eis_opened):
-    """BT-760 offers per lot from the newest result notice, for procedures EIS openings lack."""
+    """BT-760 offers per lot from the newest result notice, for procedures EIS openings lack.
+
+    ``eis_opened`` holds every EIS procurement with openings, dynamic purchasing systems included
+    (their lots are not counted, here either). Several IUB procedures can link one EIS procurement;
+    the row key is the stored procurement ID and lot, so each lot has one row, from the newest notice.
+    """
     latest = {}
     by_procedure = defaultdict(list)
     for notice in iub:
         if notice["form"] == "result":
             by_procedure[notice["procedure_id"]].append(notice)
+    live = []
     for procedure_id, versions in by_procedure.items():
         superseded = {v["cloned_from"] for v in versions if v["cloned_from"]}
         linked = next((v["eis_id"] for v in versions if v["eis_id"]), None)
         if linked and linked in eis_opened:
             continue
-        for notice in sorted(versions, key=lambda v: (v["day"] or datetime.min.date(), v["position"])):
-            if notice["identifier"] in superseded:
+        live += [(procedure_id, linked, v) for v in versions if v["identifier"] not in superseded]
+    for procedure_id, linked, notice in sorted(live, key=lambda item: (item[2]["day"] or datetime.min.date(), item[2]["position"])):
+        buyer = organisation(notice["buyer_number"])
+        for lot in notice["lots"]:
+            if lot["offers"] is None:
                 continue
-            buyer = organisation(notice["buyer_number"])
-            for lot in notice["lots"]:
-                if lot["offers"] is None:
-                    continue
-                decided = lot["decided_on"] or notice["day"]
-                latest[(procedure_id, lot["lot"])] = {
-                    "procurement_id": linked or procedure_id,
-                    "lot": lot["lot"],
-                    "buyer_number": buyer,
-                    "dps": False,
-                    "opened_on": decided,
-                    "year": decided.year if decided else None,
-                    "offers": lot["offers"],
-                    "source": "iub",
-                }
+            decided = lot["decided_on"] or notice["day"]
+            latest[(linked or procedure_id, lot["lot"])] = {
+                "procurement_id": linked or procedure_id,
+                "lot": lot["lot"],
+                "buyer_number": buyer,
+                "dps": False,
+                "opened_on": decided,
+                "year": decided.year if decided else None,
+                "offers": lot["offers"],
+                "source": "iub",
+            }
     return list(latest.values())

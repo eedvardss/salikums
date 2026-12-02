@@ -4,6 +4,8 @@ Project budget, EU co-funding and published payments are different measures and 
 never added or divided into one another. The 2014–2020 payment feed covers only some projects, so each
 programme states how many projects have published payments. Recipients are named only when the UR
 company copy has their registration number; public institutions and others are counted together.
+Project counts and sums cover only the published projects: those with at least one participant the
+source identifies by a legal-entity registration number, not every project of the programme.
 """
 
 import time
@@ -22,7 +24,9 @@ NOTE = (
     "Avots: CFLA atvērtie dati par ES fondu 2014–2020, 2021–2027 un Atveseļošanas fonda projektiem. "
     "Projekta kopējās izmaksas, ES finansējums un publicētie maksājumi ir atšķirīgi rādītāji: tie netiek "
     "saskaitīti vai dalīti. 2014–2020 maksājumu datu kopa aptver tikai daļu projektu. Gads ir līguma "
-    "noslēgšanas gads. Finansējuma saņēmēji nosaukti, ja tie ir UR kopijā."
+    "noslēgšanas gads. Finansējuma saņēmēji nosaukti, ja tie ir UR kopijā. Skaitīti tikai projekti, kuros "
+    "avots vismaz vienu dalībnieku norāda ar juridiskas personas reģistrācijas numuru, nevis visi "
+    "programmas projekti."
 )
 
 _NUM = "nullif(data->>'{key}', '')::numeric"
