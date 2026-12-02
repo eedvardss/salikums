@@ -19,11 +19,12 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 import shapefile
-from pyproj import CRS, Transformer
+from pyproj import Transformer
 from shapely import make_valid, to_wkb
 from shapely.geometry import shape
 from shapely.ops import transform
 
+from .lks import latvia_tm
 from .map_cache import staging_file
 from .map_vector_cadastre import DB_PATH
 
@@ -88,8 +89,8 @@ def import_archive(db, resource, path):
             if not kind:
                 continue
             stem = name[:-4]
-            crs = CRS.from_wkt(archive.read(stem + '.prj').decode())
-            if crs.to_epsg() != 3059:
+            crs = latvia_tm(archive.read(stem + '.prj').decode())
+            if crs is None:
                 raise ValueError('Unexpected source projection')
             project = Transformer.from_crs(crs, 3857, always_xy=True).transform
             reader = shapefile.Reader(

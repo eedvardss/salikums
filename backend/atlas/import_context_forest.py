@@ -9,20 +9,23 @@ import argparse
 import hashlib
 import json
 import re
+import shutil
 import sqlite3
-import zipfile
+import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
 import shapefile
-from pyproj import CRS, Transformer
+from pyproj import Transformer
 from shapely.geometry import shape
 from shapely.ops import transform
 
 from .crawler import USER_AGENT
+from .lks import latvia_tm
 from .map_cache import file_sha256, retry, staging_file, stream_download, write_atomic
 from .map_vector_context import FOREST_STORE, ROOT
 from .map_vector_store import SCHEMA, publish_snapshot
@@ -37,7 +40,7 @@ REGIONS = {
 }
 CATALOG = 'https://data.gov.lv/dati/dataset/meza-valsts-registra-meza-dati'
 MAX_ARCHIVE = 350 * 1024 * 1024
-MAX_EXPANDED = 9 * 1024**3
+MAX_EXPANDED = 14 * 1024**3  # 7-Zip regions expand to 7-10 GB: the DBFs are space-padded
 FIELDS = ['objectid', 'zkat', 'mt', 's10', 'a10', 'gtf']
 # Current VMD ZKAT_klasifikators, https://gis.vmd.gov.lv/Public/GetClasificators, checked2026-10-01.
 LAND_CATEGORIES = {
@@ -62,12 +65,13 @@ LAND_CATEGORIES = {
 
 def source_url(region):
     rid, _ = REGIONS[region]
-    return f'https://data.gov.lv/dati/dataset/40014c0a-90f5-42be-afb2-fe3c4b8adf92/resource/{rid}/download/{region}.zip'
+    # VMD publishes 7-Zip archives since October 2026 (each in a <region>/ folder, stems nodala<code>).
+    return f'https://data.gov.lv/dati/dataset/40014c0a-90f5-42be-afb2-fe3c4b8adf92/resource/{rid}/download/{region}.7z'
 
 
 def download(region, refresh=False):
     SOURCE_DIR.mkdir(parents=True, exist_ok=True)
-    target = SOURCE_DIR / (region + '.zip')
+    target = archive_path(region)
     if target.exists() and not refresh:
         return target
     tmp = target.with_suffix('.tmp')
@@ -83,8 +87,7 @@ def download(region, refresh=False):
                 stream_download(
                     response, tmp, MAX_ARCHIVE, 'Archive exceeds budget', 'Incomplete source archive'
                 )
-            with zipfile.ZipFile(tmp) as archive:
-                validate_archive(archive)
+            validate_archive(region, archive_members(tmp))
             tmp.replace(target)
             return target
         except Exception:
@@ -94,31 +97,74 @@ def download(region, refresh=False):
     return retry(attempt, 3)
 
 
-def validate_archive(archive):
-    infos = archive.infolist()
-    if len(infos) > 200 or sum(i.file_size for i in infos) > MAX_EXPANDED:
+def archive_path(region):
+    return SOURCE_DIR / (region + '.7z')
+
+
+def _bsdtar():
+    tool = shutil.which('bsdtar')
+    if tool is None:
+        raise RuntimeError('bsdtar (libarchive; Debian: libarchive-tools) is needed to read the VMD 7-Zip archives')
+    return tool
+
+
+def archive_members(path):
+    """[(name, size)] of a 7-Zip archive, read with bsdtar without extracting it."""
+    listing = subprocess.run(
+        [_bsdtar(), '-tvf', str(path)], capture_output=True, text=True, check=True, timeout=600
+    ).stdout
+    members = []
+    for line in listing.splitlines():
+        parts = line.split(None, 8)
+        if len(parts) != 9 or not parts[4].isdigit():
+            raise ValueError('Unreadable archive listing')
+        members.append((parts[8], int(parts[4])))
+    return members
+
+
+def validate_archive(region, members):
+    """Member stems ('<region>/nodala2851') of a complete, bounded shapefile archive."""
+    if len(members) > 200 or sum(size for _, size in members) > MAX_EXPANDED:
         raise ValueError('Source archive exceeds expansion budget')
-    if any(
-        not re.fullmatch(r'[0-9]{4}\.(?:shp|shx|dbf|prj|cpg|sbn|sbx|shp\.xml)', i.filename) for i in infos
-    ):
+    folder = re.escape(region)
+    pattern = rf'(?:{folder}/)?(?:nodala)?[0-9]{{4}}\.(?:shp|shx|dbf|prj|cpg|sbn|sbx|qmd|shp\.xml)'  # .qmd: QGIS metadata sidecar (Vidzeme, 2026)
+    names = {name for name, _ in members if name.rstrip('/') != region}
+    if any(not re.fullmatch(pattern, name) for name in names):
         raise ValueError('Unexpected archive member')
-    names = set(archive.namelist())
     stems = sorted(n[:-4] for n in names if n.endswith('.shp'))
     if not stems or any(not {s + e for e in ('.dbf', '.shx', '.prj', '.cpg')}.issubset(names) for s in stems):
         raise ValueError('Incomplete shapefile set')
     return stems
 
 
+def stem_code(stem):
+    """The forestry-unit code of a stem ('austrumu/nodala2851' -> '2851'); source IDs keep this form."""
+    return re.search(r'([0-9]{4})$', stem)[1]
+
+
+@contextmanager
+def extracted(region, path):
+    """(folder, stems) of a validated archive extracted to a temporary folder, removed afterwards."""
+    stems = validate_archive(region, archive_members(path))
+    with tempfile.TemporaryDirectory(dir=SOURCE_DIR, prefix=f'.{region}-') as folder:
+        # Member names were validated above; bsdtar also refuses absolute and '..' paths by default.
+        subprocess.run([_bsdtar(), '-xf', str(path), '-C', folder], check=True, timeout=3600)
+        yield Path(folder), stems
+
+
 def archive_features(region, path):
-    project = Transformer.from_crs(3059, 3857, always_xy=True).transform
-    with zipfile.ZipFile(path) as archive:
-        for stem in validate_archive(archive):
-            if CRS.from_wkt(archive.read(stem + '.prj').decode()).to_epsg() != 3059:
+    with extracted(region, path) as (folder, stems):
+        for stem in stems:
+            base = folder / stem
+            crs = latvia_tm(base.with_suffix('.prj').read_text())
+            if crs is None:
                 raise ValueError('Unexpected forest source CRS')
-            if archive.read(stem + '.cpg').decode().strip().upper() != 'UTF-8':
+            project = Transformer.from_crs(crs, 3857, always_xy=True).transform
+            if base.with_suffix('.cpg').read_text().strip().upper() != 'UTF-8':
                 raise ValueError('Unexpected source encoding')
-            expected = (archive.getinfo(stem + '.shx').file_size - 100) // 8
-            with archive.open(stem + '.shp') as shp, archive.open(stem + '.dbf') as dbf:
+            expected = (base.with_suffix('.shx').stat().st_size - 100) // 8
+            code = stem_code(stem)
+            with open(base.with_suffix('.shp'), 'rb') as shp, open(base.with_suffix('.dbf'), 'rb') as dbf:
                 reader = shapefile.Reader(shp=shp, dbf=dbf, encoding='utf-8')
                 if reader.numRecords != expected:
                     raise ValueError('Geometry and attribute counts differ')
@@ -143,14 +189,14 @@ def archive_features(region, path):
                     }
                     yield {
                         'kind': 'forestStands',
-                        'source_id': region + ':' + stem + ':' + identity,
+                        'source_id': region + ':' + code + ':' + identity,
                         'geometry': transform(project, geometry),
                         'properties': props,
                     }
                     count += 1
                 if count != expected:
                     raise ValueError('Incomplete forest geometry import')
-            print(region, stem, count, flush=True)
+            print(region, code, count, flush=True)
 
 
 def region_metadata(region, path):
@@ -282,7 +328,7 @@ def prepare(refresh=False):
             'catalogURL': CATALOG,
             'licence': 'CC0-1.0',
             'fetchedAt': datetime.fromtimestamp(
-                min((SOURCE_DIR / (region + '.zip')).stat().st_mtime for region in REGIONS), UTC
+                min(archive_path(region).stat().st_mtime for region in REGIONS), UTC
             ).isoformat(),
             'sourceUpdated': source_updated(),
             'sourceDescription': 'VMD Meža valsts reģistra inventarizētās zemes; visas piecas virsmežniecības.',

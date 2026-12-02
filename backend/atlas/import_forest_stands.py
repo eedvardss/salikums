@@ -12,7 +12,6 @@ import json
 import math
 import re
 import sqlite3
-import zipfile
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -21,10 +20,11 @@ import shapefile
 from .import_context_forest import (
     CATALOG,
     REGIONS,
-    SOURCE_DIR,
+    archive_path,
+    extracted,
     source_updated,
     source_url,
-    validate_archive,
+    stem_code,
 )
 from .map_cache import file_sha256, staging_file
 
@@ -72,10 +72,10 @@ def trees(record):
 
 
 def region_rows(region, path):
-    with zipfile.ZipFile(path) as archive:
-        for stem in validate_archive(archive):
-            expected = (archive.getinfo(stem + ".shx").file_size - 100) // 8
-            with archive.open(stem + ".dbf") as dbf:
+    with extracted(region, path) as (folder, stems):
+        for stem in stems:
+            expected = ((folder / (stem + ".shx")).stat().st_size - 100) // 8
+            with open(folder / (stem + ".dbf"), "rb") as dbf:
                 reader = shapefile.Reader(dbf=dbf, encoding="utf-8")
                 names = {f[0] for f in reader.fields[1:]}
                 if not set(FIELDS).issubset(names):
@@ -109,7 +109,7 @@ def region_rows(region, path):
                     count += 1
                 if count != expected:
                     raise ValueError("Incomplete forest attribute import")
-            print(region, stem, count, flush=True)
+            print(region, stem_code(stem), count, flush=True)
 
 
 def build(path=PATH):
@@ -122,7 +122,7 @@ def build(path=PATH):
         db.executescript(SCHEMA)
         sources = {}
         for region in REGIONS:
-            archive = SOURCE_DIR / (region + ".zip")
+            archive = archive_path(region)
             if not archive.is_file():
                 raise FileNotFoundError(f"Run atlas.import_context_forest first: {archive}")
             sources[region] = {
