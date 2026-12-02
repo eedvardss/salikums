@@ -7,9 +7,14 @@ import path from "node:path";
  * Tiles the source reports as absent are remembered as `.empty` markers;
  * failed requests are never stored.
  */
+// A runtime cache outside the app: the turbopackIgnore comments keep the build from
+// tracing (and shipping) the whole repository into the server output.
 const root =
   process.env.MAP_HISTORY_CACHE_DIR ||
-  path.resolve(process.cwd(), "../../.runtime/map-history");
+  path.resolve(
+    /*turbopackIgnore: true*/ process.cwd(),
+    "../../.runtime/map-history",
+  );
 
 export type StoredTile =
   { bytes: Uint8Array<ArrayBuffer>; contentType: string } | "empty";
@@ -25,19 +30,21 @@ const extensionFor = (contentType: string) =>
 
 /** `parts` must already be validated (map id from the catalog, numeric coordinates). */
 export const tileKey = (...parts: (string | number)[]) =>
-  path.join(root, ...parts.map(String));
+  path.join(/*turbopackIgnore: true*/ root, ...parts.map(String));
 
 export async function readTile(key: string): Promise<StoredTile | null> {
   for (const ext of Object.keys(types)) {
     try {
       return {
-        bytes: new Uint8Array(await readFile(`${key}.${ext}`)),
+        bytes: new Uint8Array(
+          await readFile(/*turbopackIgnore: true*/ `${key}.${ext}`),
+        ),
         contentType: types[ext],
       };
     } catch {}
   }
   try {
-    await readFile(`${key}.empty`);
+    await readFile(/*turbopackIgnore: true*/ `${key}.empty`);
     return "empty";
   } catch {
     return null;

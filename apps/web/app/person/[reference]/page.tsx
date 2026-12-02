@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import PersonProfile from "@/components/person-profile";
@@ -5,24 +6,27 @@ import type { PersonOverview } from "@/lib/types";
 import { fetchApi } from "@/lib/api";
 import { personsPublished } from "@/lib/publication";
 
-async function getPerson(reference: string): Promise<PersonOverview | null> {
-  // Next 16 can preserve escaped path segments in params. Decode once before encoding for the API.
-  try {
-    reference = decodeURIComponent(reference);
-  } catch {
-    return null;
-  }
-  if (
-    !/^(officers|members|stockholders|beneficial_owners):\d{11}:[A-Za-z0-9_-]{1,100}$/.test(
-      reference,
+/** One backend request per page view: metadata and the page share it. */
+const getPerson = cache(
+  async (reference: string): Promise<PersonOverview | null> => {
+    // Next 16 can preserve escaped path segments in params. Decode once before encoding for the API.
+    try {
+      reference = decodeURIComponent(reference);
+    } catch {
+      return null;
+    }
+    if (
+      !/^(officers|members|stockholders|beneficial_owners):\d{11}:[A-Za-z0-9_-]{1,100}$/.test(
+        reference,
+      )
     )
-  )
-    return null;
-  const response = await fetchApi(`people/${encodeURIComponent(reference)}`);
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error("Neizdevās ielādēt personas pārskatu.");
-  return response.json();
-}
+      return null;
+    const response = await fetchApi(`people/${encodeURIComponent(reference)}`);
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Neizdevās ielādēt personas pārskatu.");
+    return response.json();
+  },
+);
 export async function generateMetadata({
   params,
 }: {
