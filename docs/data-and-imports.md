@@ -44,7 +44,7 @@ Further register research: [sources](docs/research/person-sources-expansion.md) 
 
 ### Remaining scope
 
-First slice is company search and detailed company research. Property maps, full cross-register person identity resolution, scheduled direct government refreshes, user accounts/alerts and public production deployment are future work. Docker Compose includes PostGIS; the working native PostgreSQL installation does not yet have that extension. Company search does not require it. No property records or map UI are implied by the company release.
+First slice is company search and detailed company research. Full cross-register person identity resolution, scheduled direct government refreshes, user accounts/alerts and public production deployment are future work. PostGIS is not used yet: map layers are served from local files under `.runtime/`. Docker Compose includes it for later spatial work.
 
 ## Additional professional sources
 

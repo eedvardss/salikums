@@ -1,12 +1,13 @@
 # Company Atlas backend
 
-Python 3.11+, PostgreSQL 16+ with `pg_trgm`. Docker Compose includes PostGIS for later location features; the native preview does not have that extension installed.
+Python 3.11+, PostgreSQL 17 with `pg_trgm`. PostGIS is not used yet: map layers are served from local files under `.runtime/`. `scripts/start-db.sh` enables it only if it happens to be installed.
 
 ```sh
 python3 -m venv .venv
-.venv/bin/pip install -e '.[test,mcp]'
+.venv/bin/pip install -r requirements.lock.txt
+.venv/bin/pip install --no-deps -e '.[test,mcp]'
 export DATABASE_URL='postgresql+psycopg://atlas:atlas-local-dev@127.0.0.1:55432/atlas'
-.venv/bin/atlas-import ../../saraksts-lv/csv/SQLite/ur_data.db
+.venv/bin/atlas-import ../.runtime/ur-source/SQLite/ur_data.db
 .venv/bin/uvicorn atlas.api:app --host 127.0.0.1 --port 8100
 .venv/bin/pytest
 ATLAS_INTEGRATION=1 .venv/bin/pytest
@@ -39,7 +40,7 @@ This schema is backend-only; use restricted runtime database roles for productio
 For an existing import, backfill **before restarting the updated API**:
 
 ```sh
-.venv/bin/python -m atlas.identity_store ../../saraksts-lv/csv/SQLite/ur_data.db
+.venv/bin/python -m atlas.identity_store ../.runtime/ur-source/SQLite/ur_data.db
 ```
 
 The backfill checks the current snapshot path and exact equality of public source

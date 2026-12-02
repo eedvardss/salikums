@@ -1,6 +1,9 @@
 import io
 
 import pytest
+
+pytest.importorskip('warcio', reason='Optional company-web dependency is not installed')
+
 from warcio.statusandheaders import StatusAndHeaders
 from warcio.warcwriter import WARCWriter
 

@@ -23,6 +23,7 @@ include = ["atlas*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.setuptools.package-data]
 atlas = ["data/*.csv", "data/*.sld", "data/*.pem"]

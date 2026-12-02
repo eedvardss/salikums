@@ -11,6 +11,11 @@ if [[ ! -x "$PG_BIN/postgres" ]]; then
   echo 'PostgreSQL 17 is required. Install it with brew install postgresql@17, or run docker compose up -d db.' >&2
   exit 1
 fi
+if [[ -L "$PG_DATA" && ! -e "$PG_DATA" ]]; then
+  echo "$PG_DATA is a symlink to a missing folder: $(readlink "$PG_DATA")" >&2
+  echo 'Point it at the existing cluster, or remove the symlink to create a new, empty one.' >&2
+  exit 1
+fi
 if [[ ! -f "$PG_DATA/PG_VERSION" ]]; then
   echo "No database cluster at $PG_DATA: creating a new, EMPTY one." >&2
   echo "If your data lives elsewhere, stop and rerun with PG_DATA=/path/to/cluster (or symlink it here)." >&2
@@ -33,5 +38,5 @@ fi
 if [[ -f "$("$PG_BIN/pg_config" --sharedir)/extension/postgis.control" ]]; then
   "$PG_BIN/psql" -h 127.0.0.1 -p 55432 -U atlas -d atlas -v ON_ERROR_STOP=1 -c 'CREATE EXTENSION IF NOT EXISTS postgis;'
 else
-  echo 'PostGIS is not installed for this PostgreSQL version. Company search works; spatial features require PostGIS.'
+  echo 'PostGIS is not installed for this PostgreSQL version. That is fine: the app does not use it yet.'
 fi

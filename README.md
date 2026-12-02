@@ -51,12 +51,12 @@ A business check in Latvia usually means several paid sites and a few official l
 
 ## Quick start
 
-You need Node 22+, Python 3.11+ and PostgreSQL 17 (native, or Docker Compose with PostGIS).
+You need Node 22+, Python 3.11+ and PostgreSQL 17 (native, or Docker Compose).
 
 ```bash
 # 1. Database on 127.0.0.1:55432 (choose one)
 ./scripts/start-db.sh            # native PostgreSQL 17 (brew install postgresql@17)
-docker compose up -d db          # or PostGIS in Docker
+docker compose up -d db          # or PostgreSQL in Docker
 
 # 2. Backend
 python3 -m venv backend/.venv
