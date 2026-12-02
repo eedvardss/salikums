@@ -14,7 +14,7 @@ Every number shows where it comes from, when it was published and under which li
 ![PostgreSQL 17](https://img.shields.io/badge/PostgreSQL-17-336791?logo=postgresql&logoColor=white)
 ![MapLibre](https://img.shields.io/badge/MapLibre-GL-396cb2)
 
-[Features](#features) · [Quick start](#quick-start) · [Data sources](#data-sources) · [Project layout](#project-layout) · [Docs](#documentation)
+[Features](#features) · [Quick start](#quick-start) · [Data sources](#data-sources) · [How it works](#how-it-works) · [Development](#development) · [Docs](#documentation)
 
 <img src="docs/images/company.webp" alt="Company profile: header with status, registration number and address, and the finance card with turnover, profit, assets, employees, estimated wage and a turnover chart" width="900">
 
@@ -33,6 +33,7 @@ A business check in Latvia usually means several paid sites and a few official l
 
 | | |
 |---|---|
+| **Search** | One box across companies, people, EU projects, procurement, addresses and industries. Registration and VAT numbers work in any format (`LV40003900008`, `4000 390 0008`), and a misspelt name still finds the company ("paraugenergp" → Paraugenergo), with near matches labelled as such. |
 | **Company profile** | Status, VAT, address, website and phone, full annual reports with a Sankey view, highlights, an Altman Z″ estimate, industry comparison, people and roles, taxes, wages, procurement, EU funding, licences, trademarks, environmental permits, state aid, sanctions checks and a register timeline. Print or save as PDF. |
 | **Discovery and rankings** | Filter all companies by industry, municipality, turnover, staff and year, then export to CSV. TOP lists by turnover, profit, staff, assets or equity. |
 | **Public money** | Procurement search, open tenders with deadlines, bidding history per company, and CFLA EU-funded projects. |
@@ -91,12 +92,14 @@ Services bind to loopback only. Logs and runtime files live in the git-ignored `
 - **A port is already in use.** `dev.sh` never stops other processes. Stop whatever runs on port 3000 or 8100 first.
 - **The database runs in Docker.** After the import, run `python3 scripts/dev.py` instead of `dev.sh`.
 - **A map layer says "nav importēti".** Run that source's importer (below). A layer stays hidden until its data is imported.
+- **The forest importers fail to open the archive.** VMD publishes 7-Zip archives; install `bsdtar` (macOS has it; on Debian/Ubuntu `apt install libarchive-tools`).
+- **PVD licences or TAPIS planning time out.** Both have refused connections from outside Latvia; run those importers from a Latvian IP address.
 
 </details>
 
 ## Data sources
 
-Each source has its own importer. It checks the publisher, licence and schema, and replaces the previous snapshot only if all three pass. Nothing runs on a schedule. You start every refresh by hand.
+Each source has its own importer. It checks the publisher, licence and schema, and replaces the previous snapshot only if all three pass, so a broken download never overwrites good data. The company register import also refuses an unexpected drop of more than 10% in companies or reports.
 
 | Area | Sources |
 |---|---|
@@ -106,39 +109,76 @@ Each source has its own importer. It checks the publisher, licence and schema, a
 | Property and map | VZD cadastre and deals, TAPIS planning, LĢIA relief and imagery, LVĢMC floods and noise, DAP nature, VMD forests, LAD fields, GEO RĪGA, Rīgas satiksme |
 | Labour market | CSP vacancies |
 
-Typical refresh commands (run from `backend/`):
+### Refreshing data
+
+One tool knows every source, its importer, the order they depend on and a proposed schedule (run from `backend/`):
 
 ```bash
-.venv/bin/python -m atlas.registers.import_licences ptac
-.venv/bin/python -m atlas.maps.georiga.import_layers
-.venv/bin/python -m atlas.procurement.import_notices
-.venv/bin/python -m atlas.companies.build_ur_snapshot && .venv/bin/atlas-import ../.runtime/ur-source/SQLite/ur_data.db
-.venv/bin/python -m atlas.funding.projects ../.runtime/ur-source
+.venv/bin/python -m atlas.refresh list                 # every source: schedule, approval, last result
+.venv/bin/python -m atlas.refresh run sanctions        # refresh named sources now (or --all)
+.venv/bin/python -m atlas.refresh status               # exit 1 if an approved source failed or went stale
 ```
+
+Each run gets a time limit, its own log and a line in `.runtime/refresh/runs.jsonl`. A run that fails, times out, or finishes with less than 80% of the data it had before is reported loudly, and with `ATLAS_REFRESH_ALERT_URL` set it also posts an alert (Slack-compatible). Nothing is fetched on a schedule until the owner approves a source (`refresh approve NAME`); the hourly `refresh due` entry point then runs only approved sources that are due. The [refresh runbook](docs/refresh.md) lists every source and the cron setup.
+
+Every importer can also be run on its own, for example `.venv/bin/python -m atlas.registers.import_licences ptac` or `.venv/bin/python -m atlas.maps.georiga.import_layers`.
 
 [Data sources and imports](docs/data-and-imports.md) and the [source inventory](docs/research/source-inventory.md) describe every importer, its checks and its limits.
 
-## Project layout
+## How it works
 
-```text
-apps/web/          Next.js 16 app (React 19, MapLibre): pages in app/, UI in components/, logic in lib/
-backend/atlas/     FastAPI API, importers and MCP server (Python 3.11+, psycopg, Shapely, Pillow)
-backend/tests/     pytest suite (ATLAS_INTEGRATION=1 for database tests)
-scripts/           start-db.sh, dev.sh / dev.py and data-maintenance scripts
-docs/              architecture, API contract, decisions, research and reviews
-.runtime/          local database, caches, tiles and logs (git-ignored)
+```mermaid
+flowchart LR
+  S[Official open data<br/>data.gov.lv, VZD, EIS, VID…] -->|importer: publisher, licence,<br/>schema and size checks| P[(PostgreSQL 17<br/>+ local tile stores)]
+  P --> A[FastAPI<br/>REST + MCP]
+  A --> W[Next.js app<br/>server-rendered]
 ```
 
-Importers write validated snapshots to PostgreSQL. The API reads them, and the web app renders pages on the server from the API. Map layers come from local raster or vector tiles, so browsing the site sends no requests to the original sources.
+Importers publish validated snapshots atomically: readers keep the previous snapshot until a new one has passed every check. The API reads only those snapshots, and the web app renders pages on the server from the API. Map layers come from local raster and vector tiles, so browsing the site sends no requests to the original sources. Responses are gzip-compressed, and the heaviest summaries (rankings, discovery, funding, procurement) are prepared when the API starts.
+
+### Project layout
+
+```text
+apps/web/            Next.js 16 app (React 19, MapLibre): pages in app/, UI in components/, logic in lib/
+backend/atlas/       FastAPI app (api.py), MCP server, refresh tool, and one package per domain:
+  core/              database, paths, publication rules, shared parsing
+  companies/         UR import, profiles, discovery, rankings, wages, industry data
+  persons/           person resolution, search and professional registers
+  procurement/       EIS / IUB documents, tenders, awards, bidding, e-catalogue
+  funding/           CFLA projects, de minimis, LAD support
+  registers/         licences, permits, trademarks, environment
+  jobs/              vacancies and employer matching
+  sanctions/         sanctions lists, screening
+  addresses/         VZD address register and address search
+  webpresence/       company websites
+  maps/              context, vector, realestate, mobility, georiga, warm (tile warm-up)
+backend/tests/       pytest suite (ATLAS_INTEGRATION=1 for database tests)
+scripts/             start-db.sh, dev.sh / dev.py and data-maintenance scripts
+docs/                architecture, API contract, decisions, research and reviews
+.runtime/            local database, caches, tiles, refresh logs (git-ignored)
+```
+
+[Module map](docs/module-map.md) lists where every module used to live before the December 2026 package split.
 
 ## Development
 
+Run these before every commit:
+
 ```bash
-(cd backend && .venv/bin/pytest)                          # backend unit tests
-(cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)      # with the database
+(cd backend && uvx ruff check . && uvx ruff check ../scripts)   # lint, including function-size limits
+(cd backend && .venv/bin/pytest)                                 # unit tests
+(cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)             # plus database tests (DB running)
+(cd apps/web && npm run typecheck)
 (cd apps/web && node --experimental-strip-types --test lib/*.test.mjs tests/*.test.mjs)
-(cd apps/web && npm run build)
+(cd apps/web && npx next build)                                  # should finish with no warnings
 ```
+
+Conventions the code follows:
+
+- **One job per function.** Ruff enforces complexity, branch, return and statement limits (C901, PLR0911/0912/0915) for the backend and `scripts/`; a long function is split into named steps rather than silenced.
+- **No reaching into other modules.** No module imports or uses another module's `_private` names; shared helpers are public, and caches or locks are touched through small public functions.
+- **Unknown stays unknown.** Null is never shown as zero, a missing record never means "none", and estimates and signals are labelled as such.
+- **Behaviour-preserving refactors are proven.** Refactors of parsers and importers are compared old-versus-new on real source files before they land.
 
 `backend/.venv/bin/atlas-mcp` runs an MCP server over stdio. Its read-only tools call the same service functions as the REST API, with no SQL access and no writes.
 
@@ -149,6 +189,9 @@ Importers write validated snapshots to PostgreSQL. The API reads them, and the w
 | [Architecture](docs/architecture.md) | How the parts fit together |
 | [API contract](docs/api-contract.md) | REST endpoints and response shapes |
 | [Data sources and imports](docs/data-and-imports.md) | Every importer in detail |
+| [Refresh runbook](docs/refresh.md) | The refresh tool, alerts, and the per-source approval list |
+| [Module map](docs/module-map.md) | Backend packages, and where each module used to live |
+| [Person resolution](docs/person-resolution.md) | How person records are grouped, and the privacy rules |
 | [UI decisions](docs/ui-decisions.md) | Agreed designs, colour tokens, the company header |
 | [Public release](docs/public-release.md) | What has to be in place before going public |
 | [TODO](docs/TODO.md) | Open work, deferred features and the refresh-schedule review |
@@ -156,7 +199,7 @@ Importers write validated snapshots to PostgreSQL. The API reads them, and the w
 
 ## Status
 
-Salikums runs locally and is not yet public. Before launch it still needs a registered operating entity, hosting, and a legal review of person pages. A company-only mode (`ATLAS_PUBLIC_MODE`) hides all person data.
+Salikums runs locally and is not yet public. Before launch it still needs a registered operating entity, hosting, the owner's approval of the refresh schedule, and a legal review of person pages. A company-only mode (`ATLAS_PUBLIC_MODE`) hides all person data.
 
 Planned next are a public read-only API with bulk downloads, watchlists with change alerts, and the Estonian and Lithuanian registers.
 
