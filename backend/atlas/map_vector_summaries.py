@@ -43,6 +43,13 @@ def _anchor(geometry):
     return geometry if geometry.geom_type == 'Point' else geometry.representative_point()
 
 
+def _owner(point, z):
+    """The one XYZ tile (x, y) owning a point. Encoding and preparation share this
+    floor rule: float tile edges from ``tile_bounds`` do not partition the plane."""
+    span = 2 * WORLD / 2**z
+    return int((point.x + WORLD) / span), int((WORLD - point.y) / span)
+
+
 class SummaryStore(VectorStore):
     def __init__(self, path, kind, mode):
         self.kind = kind
@@ -140,8 +147,8 @@ class SummaryStore(VectorStore):
             if geometry.is_empty:
                 continue
             point = _anchor(geometry)
-            # The tile owns its north and west edges, matching XYZ floor division.
-            if not (west <= point.x < east and south < point.y <= north):
+            # The tile owns its north and west edges, by the same floor rule as occupied().
+            if _owner(point, z) != (x, y):
                 continue
             pixel = (int((point.x - west) / pixel_size), int((north - point.y) / pixel_size))
             if pixel in pixels:
@@ -180,8 +187,7 @@ class SummaryStore(VectorStore):
                 for z, cutoff in cutoffs.items():
                     if cutoff is not None and not 0 < area < cutoff:
                         continue
-                    span = 2 * WORLD / 2**z
-                    coordinates.add((z, int((point.x + WORLD) / span), int((WORLD - point.y) / span)))
+                    coordinates.add((z, *_owner(point, z)))
         return sorted(coordinates)
 
 

@@ -248,6 +248,16 @@ def _parcels(value):
     ]
 
 
+def building_code(value):
+    """14-digit building code; a numeric export may drop one leading zero, never more.
+
+    A blank or short value is not a building: zero-filling it would invent
+    "00000000000000" and link every such deal to one phantom building.
+    """
+    raw = str(value or "").strip()
+    return raw.zfill(14) if raw.isdigit() and len(raw) in (13, 14) else None
+
+
 def _floor(row):
     low, high = _count(row["PregFloorMin"]), _count(row["PregFloorMax"])
     return [low, high] if low is not None and high is not None else None
@@ -274,7 +284,7 @@ def parse(kind, row, uses, labels):
     links = [] if kind == "apartment" else ["p:" + ref for ref in parcels]
     if kind == "apartment":
         unit = str(row["PregCadNr"]).strip()
-        building = str(row["BuiCadNr"]).strip().zfill(14)
+        building = building_code(row["BuiCadNr"])
         if not re.fullmatch(r"\d{17}", unit) or building != unit[:14]:
             return None
         data.update(
@@ -287,8 +297,8 @@ def parse(kind, row, uses, labels):
             use=_label(labels, uses.get(str(row["PregUtCode"]).strip())),
         )
     elif kind == "house":
-        building = str(row["BuiCadNr"]).strip().zfill(14)
-        if not re.fullmatch(r"\d{14}", building):
+        building = building_code(row["BuiCadNr"])
+        if building is None:
             return None
         data.update(
             parcelCount=_count(row["ParCount"]),

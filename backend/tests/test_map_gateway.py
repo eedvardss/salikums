@@ -101,3 +101,17 @@ def test_arcgis_xml_becomes_json_features_and_doctypes_are_refused(monkeypatch):
     assert response.json()["features"][0]["properties"]["PRODUCT_DESCRIPTION"] == "Kvieši, ziemas"
     monkeypatch.setattr(gateway, "_get", lambda url, accept: (b'<!DOCTYPE x [<!ENTITY a "b">]><x/>', "text/xml"))
     assert client.get("/api/v1/map/gateway/fieldBlocks/info?lng=23.72002&lat=56.55002").status_code == 502
+
+
+def test_info_cache_key_and_upstream_query_use_the_same_point(monkeypatch):
+    urls = []
+
+    def fetch(url, accept):
+        urls.append(url)
+        return b'{"type":"FeatureCollection","features":[]}', "application/json"
+
+    monkeypatch.setattr(gateway, "_get", fetch)
+    gateway._INFO.items.clear()
+    gateway.feature_info("floodSea", 24.1000004, 56.9500004)
+    gateway.feature_info("floodSea", 24.0999996, 56.9499996)  # same rounded key: a cache hit
+    assert urls == [gateway.feature_info_url("floodSea", 24.1, 56.95)]

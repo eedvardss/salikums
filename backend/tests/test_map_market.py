@@ -66,3 +66,10 @@ def test_query_uses_real_date_period_and_exact_official_join():
     assert "d.\"PurCode\" = '0601'" in query
     assert 'CuprPers' not in query and 'PrevPers' not in query
     assert market._start(date(2024, 2, 29)) == date(2021, 2, 28)
+
+
+def test_flat_sold_with_another_premises_group_is_a_bundle():
+    # Real VZD deal 1285263: one flat plus a 40.7 m² non-residential group, PregCount=1.
+    apartment = land(1, reference='12345678901001001', FlatCount=1, PregCount=1, PregShareParts='1', PregNrOfShares=1, FlatTotalArea=99, PregTotalArea=99, DeaAmount=22000)
+    result = summarize([apartment], 'apartment')
+    assert result['count'] == 0 and result['excluded']['ownershipOrBundle'] == 1

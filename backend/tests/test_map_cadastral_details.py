@@ -98,3 +98,65 @@ def test_divided_house_aggregates_flat_owner_types_and_skips_tax(monkeypatch):
     assert [o['type'] for o in result['composition']['objects']] == ['parcel', 'building']
     assert result['tax']['reason'] == 'divided' and 'merchant' not in result['tax']
     assert result['unavailable'] == []
+
+
+def test_unknown_building_use_is_never_taxed_as_non_residential():
+    house = {'type': 'building', 'value': 80_000}
+    assert tax.estimate([{'type': 'parcel', 'value': 20_000}, {**house, 'useCode': ''}]) == {'reason': 'missing-use'}
+    assert tax.estimate([house]) == {'reason': 'missing-use'}
+
+
+def test_tax_is_withheld_when_the_building_packet_is_unavailable(monkeypatch):
+    """Real case 01000012004001 (use 1110): with the Building packet down the old code
+    published €1,926.76 for natural persons instead of €1,185.36."""
+    building, parcel = '12345678901001', '12345678901'
+    properties = {
+        parcel: {
+            'reference': parcel,
+            'kind': 'Zemes un būvju īpašums',
+            'objects': [{'type': 'parcel', 'reference': parcel}, {'type': 'building', 'reference': building}],
+        }
+    }
+    source = {'preparedAt': '2026-09-26'}
+
+    def lookup(resource, region, kind, refs):
+        if resource == 'building':
+            raise ValueError('Building packet unavailable')
+        data = {
+            'property': properties,
+            'ownership': {},
+            'valuation': {
+                parcel: {'values': [{'kind': 'fisc', 'amount': 20_000, 'date': '2026-01-01'}]},
+                building: {'values': [{'kind': 'fisc', 'amount': 80_000, 'date': '2026-01-01'}]},
+            },
+            'mark': {},
+        }[resource]
+        return {r: data[r] for r in refs if r in data}, source
+
+    def load(resource, *args):
+        if resource == 'building':
+            raise ValueError('Building packet unavailable')
+        return {}, source
+
+    monkeypatch.setattr(details.cadastre, 'region_of', lambda kind, ref: '0001000')
+    monkeypatch.setattr(details, 'municipality', lambda region: 'Rīga')
+    monkeypatch.setattr(details.cadastre, '_lookup', lookup)
+    monkeypatch.setattr(details.cadastre, '_load', load)
+    monkeypatch.setattr(
+        details.cadastre,
+        '_children',
+        lambda resource, region, kind, parent, limit=1000: (
+            ([(parcel, {})] if resource == 'property' else []),
+            source,
+        ),
+    )
+    result = details.details('building', building)
+    assert 'building' in result['unavailable']
+    assert result['tax']['reason'] == 'missing-use' and 'natural' not in result['tax']
+
+
+def test_statutory_minimum_is_documented_as_not_modelled():
+    # 3.¹ daļa: €7 per taxpayer per municipality; one property cannot show it.
+    assert not hasattr(tax, 'MINIMUM')
+    head, _, rest = tax.__doc__.partition('Not modelled:')
+    assert '3.¹ daļa' in rest and '3.¹ daļa' not in head

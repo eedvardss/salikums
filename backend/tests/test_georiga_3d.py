@@ -318,3 +318,38 @@ def test_missing_products_are_reported_unavailable(store):
     assert client.get("/api/v1/map/georiga-3d/lod2/building?lng=24.1&lat=56.95").status_code == 404
     assert client.get("/api/v1/map/georiga-3d/dtm/elevation?lng=24.1&lat=56.95").status_code == 404
     assert client.get("/api/v1/map/georiga-3d/dtm/contours/14/9289/5023.mvt").status_code == 200
+
+
+def test_dtm_steps_that_do_not_make_whole_aligned_chunks_are_refused_before_download(store, monkeypatch):
+    west, north = 500000.0, 327500.0
+    sheet = {"name": "4311-32.1", "bounds": [west, north - 2500, west + 2500, north]}
+    monkeypatch.setattr(g, "dtm_sheets", lambda: [sheet])
+
+    def no_download(*args):
+        raise AssertionError("sampled before the step was validated")
+
+    monkeypatch.setattr(importer, "dtm_grids", no_download)
+    with pytest.raises(ValueError, match="whole 250-cell chunks"):
+        importer.import_dtm(step=4.9)  # 2500 m / 4.9 m = 510.2 cells: a 250 x 10 edge block
+
+
+def test_elevation_never_reshapes_a_short_chunk_into_another_square(store):
+    import sqlite3
+    import zlib
+
+    # A 250 x 10 block holds 2500 values, as many as a 50 x 50 one: reading it as a
+    # square would answer with a height 80 rows away.
+    west, north = 500000.0, 327500.0
+    block = (np.indices((250, 10))[0] * 100).astype("<i2")  # height (cm) = row
+    db = sqlite3.connect(g.DTM_PATH)
+    db.executescript(
+        "CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);"
+        "CREATE TABLE grid(col INTEGER, row INTEGER, data BLOB NOT NULL, PRIMARY KEY(col, row));"
+    )
+    db.execute("INSERT INTO grid VALUES(0,0,?)", (zlib.compress(block.tobytes()),))
+    metadata = {"complete": "true", "generation": "g", "step": "1.0", "west": str(west), "north": str(north)}
+    db.executemany("INSERT INTO metadata VALUES(?,?)", {**metadata, "chunk": "250"}.items())
+    db.commit()
+    db.close()
+    lng, lat = g.TO_WGS.transform(west + 5.5, north - 20.5)  # row 20, column 5
+    assert routes.elevation_at(lng, lat) is None

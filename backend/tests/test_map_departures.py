@@ -141,3 +141,26 @@ def test_endpoint_reads_local_index_only(tmp_path, monkeypatch, index):
     assert body["serviceUntil"] == "20261231" and body["expired"] is False
     assert client.get("/api/v1/map/departures/publicTransport/a?at=2027-02-01T07:30").json()["expired"] is True
     assert client.get("/api/v1/map/departures/publicTransport/a?at=nonsense").status_code == 400
+
+
+def test_minutes_are_real_elapsed_time_across_the_autumn_dst_change(index):
+    # Sunday 2026-10-25: clocks go back at 04:00 EEST. 02:45 EEST is 23:45Z.
+    feed = archive(**{"calendar.txt": (
+        "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+        "week,1,1,1,1,1,1,1,20261001,20261231\nsat,0,0,0,0,0,0,0,20261001,20261231\n"
+    ), "calendar_dates.txt": "service_id,date,exception_type\n"})
+    path = index.with_name("daily.sqlite")
+    departures.build_index(feed, "publicTransport", {}, path)
+    result = lookup(path, "a", at("2026-10-25T02:45"))
+    # 08:00 EET is 06:00Z: 6 h 15 min away (past the 6 h horizon), not 5 h 15 min by wall clock.
+    assert result["departures"] == []
+    eight = next(d for d in result["upcoming"] if d["time"] == "08:00")
+    assert eight["minutes"] == 375
+
+
+def test_service_day_starts_at_noon_minus_twelve_hours_on_dst_days():
+    from datetime import UTC, date
+
+    # Spring change 2026-03-29: noon EEST is 09:00Z, so the service day starts 21:00Z.
+    assert departures._midnight(date(2026, 3, 29)) == datetime(2026, 3, 28, 21, tzinfo=UTC)
+    assert departures._midnight(date(2026, 10, 9)) == datetime(2026, 10, 8, 21, tzinfo=UTC)

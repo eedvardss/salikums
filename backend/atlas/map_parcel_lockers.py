@@ -27,7 +27,6 @@ LAYER_MAX_BYTES = 8 * 1024 * 1024
 MIN_RETAINED_SHARE = 0.6
 MAX_REJECTED_SHARE = 0.05
 KINDS = ("locker", "pickupPoint", "postOffice")
-KIND_LABELS = {"locker": "pakomāts", "pickupPoint": "saņemšanas punkts", "postOffice": "pasta nodaļa"}
 
 CARRIERS = {
     "omniva": {

@@ -1,15 +1,13 @@
-import io
 import json
 import sqlite3
 import struct
-import zipfile
 
 import pytest
 from shapely import to_wkb
 from shapely.geometry import Polygon, mapping
 
 from atlas.import_context_floods import SERVICES, validate_page
-from atlas.import_context_forest import validate_archive
+from atlas.import_context_forest import stem_code, validate_archive
 from atlas.import_context_vectors import (
     NOISE_COLORS,
     category_properties,
@@ -60,15 +58,39 @@ def test_current_flood_scenarios_match_third_cycle_100year_not_future():
 
 
 def test_forest_archive_rejects_traversal_and_missing_components():
-    def archive(names):
-        data=io.BytesIO()
-        with zipfile.ZipFile(data,'w') as z:
-            for name in names:z.writestr(name,b'')
-        data.seek(0);return zipfile.ZipFile(data)
-    with archive(['../evil.shp']) as z, pytest.raises(ValueError):validate_archive(z)
-    with archive(['2651.shp']) as z, pytest.raises(ValueError):validate_archive(z)
-    with archive(['2651'+ext for ext in ('.shp','.shx','.dbf','.prj','.cpg')]) as z:
-        assert validate_archive(z)==['2651']
+    def members(names):return [(name,0) for name in names]
+    with pytest.raises(ValueError):validate_archive('austrumu',members(['../evil.shp']))
+    with pytest.raises(ValueError):validate_archive('austrumu',members(['austrumu/../evil.shp']))
+    with pytest.raises(ValueError):validate_archive('austrumu',members(['centra/nodala2651.shp']))
+    with pytest.raises(ValueError):validate_archive('austrumu',members(['2651.shp']))
+    with pytest.raises(ValueError):validate_archive('austrumu',[('austrumu/nodala2651.dbf',15*1024**3)])
+    assert validate_archive('austrumu',members(['2651'+ext for ext in ('.shp','.shx','.dbf','.prj','.cpg')]))==['2651']
+    # VMD's 7-Zip layout since October 2026: a region folder and nodala<code> stems; IDs keep the code.
+    current=members(['austrumu/',*('austrumu/nodala2651'+ext for ext in ('.shp','.shx','.dbf','.prj','.cpg'))])
+    assert validate_archive('austrumu',current)==['austrumu/nodala2651']
+    assert validate_archive('austrumu',[*current,('austrumu/nodala2651.qmd',1889)])==['austrumu/nodala2651']
+    assert stem_code('austrumu/nodala2651')==stem_code('2651')=='2651'
+
+
+def test_forest_archive_listing_and_extraction_use_bsdtar(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which('bsdtar'):
+        pytest.skip('bsdtar is not installed')
+    from atlas import import_context_forest as forest
+    folder=tmp_path/'austrumu';folder.mkdir()
+    for ext in ('.shp','.shx','.dbf','.prj','.cpg'):(folder/('nodala2651'+ext)).write_bytes(b'x'*7)
+    archive=tmp_path/'austrumu.7z'
+    subprocess.run(['bsdtar','--format','7zip','-cf',str(archive),'-C',str(tmp_path),'austrumu'],check=True)
+    assert ('austrumu/nodala2651.dbf',7) in forest.archive_members(archive)
+    original=forest.SOURCE_DIR
+    forest.SOURCE_DIR=tmp_path
+    try:
+        with forest.extracted('austrumu',archive) as (out,stems):
+            assert stems==['austrumu/nodala2651'] and (out/'austrumu/nodala2651.dbf').read_bytes()==b'x'*7
+        assert not out.exists()
+    finally:
+        forest.SOURCE_DIR=original
 
 
 def test_forest_category_keeps_inventory_distinction():
@@ -157,27 +179,3 @@ def test_subdivision_repairs_source_self_touch_without_filling_holes():
     assert all(p.is_valid for p in parts)
     assert combined.equals(expected)
     assert sum(p.area for p in parts)==expected.area
-
-
-def test_parent_visibility_upgrade_preserves_geometry_and_is_idempotent(tmp_path,monkeypatch):
-    from atlas import import_context_floods as floods
-    from atlas.map_vector_store import VectorStore, publish_snapshot
-    path=tmp_path/'floodSpring.sqlite'
-    parts=[Polygon([(2700000+x,7700000),(2700100+x,7700000),(2700100+x,7700100),(2700000+x,7700100)]) for x in (0,100)]
-    publish_snapshot(path,{'floodSpring':{'sourceFeatureCount':1}},[
-        {'kind':'floodSpring','source_id':f'original:{i}','geometry':geom,'properties':{'parent_source_id':'original','subdivided':True}}
-        for i,geom in enumerate(parts)])
-    store=VectorStore(path,('floodSpring',),'/test')
-    monkeypatch.setitem(floods.FLOOD_STORES,'floodSpring',store)
-    before_generation=store.manifest()['generation']
-    with sqlite3.connect(path) as db:before=db.execute('SELECT geometry,overview,properties FROM features ORDER BY id').fetchall()
-    result=floods.apply_parent_visibility('floodSpring')
-    assert result['generation']!=before_generation
-    assert result['layers'][0]['sourceFeatureCount']==1
-    assert result['layers'][0]['areaPriorityPolicy']=='parent-polygon-v1'
-    with sqlite3.connect(path) as db:
-        assert db.execute('SELECT geometry,overview,properties FROM features ORDER BY id').fetchall()==before
-        assert db.execute('SELECT area FROM features').fetchall()==[(20000.0,),(20000.0,)]
-    after=path.read_bytes()
-    assert floods.apply_parent_visibility('floodSpring')['generation']==result['generation']
-    assert path.read_bytes()==after

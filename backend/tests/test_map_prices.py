@@ -79,3 +79,16 @@ def test_bundle_endpoint_contains_all_resolutions_without_new_download(tmp_path,
     assert response.status_code == 200
     assert response.json() == bundle
     assert client.get('/api/v1/map/prices/unknown.json').status_code == 404
+
+
+def test_flat_sold_with_another_premises_group_is_a_bundle():
+    # Real VZD deal 1285263: flat 01000380027002004 (99 m²) plus non-residential group
+    # 01000380027001005 (40.7 m²) for €22,000; FlatCount=1, PregCount=1 on both rows.
+    assert prices.eligible(row()|{'PregCount': 1}, 'apartment', TODAY) is None
+
+
+def test_blank_or_short_building_code_is_never_zero_filled():
+    sale={'DeaId': 1,'DeaDate': '2025-01-01','DeaAmount': 150000,'ParCount': 1,'BuiCount': 1,'BuiUtCode': 1110,'BuiShareParts': 1,'BuiNrOfShares': 1,'ParShareParts': 1,'ParNrOfShares': 1,'BuiTotalArea': 100}
+    assert prices.eligible(sale|{'BuiCadNr': 1000450058001},'house',TODAY)['reference']=='01000450058001'
+    for code in ['', None, '5', '12345']:
+        assert prices.eligible(sale|{'BuiCadNr': code},'house',TODAY) is None

@@ -308,7 +308,7 @@ def raster_layers(include_fallback=False, vectors=None):
             lambda z, x, y, kind=kind: map_context_tiles._path((kind, z, x, y)),
             map_context_tiles.COVERAGE.get(kind),
             4,
-            map_context_tiles.ROOT / kind,
+            map_context_tiles.layer_dir(kind),
         )
         for kind in map_context_tiles.LAYERS
         if include_fallback or kind not in vectors["context"]

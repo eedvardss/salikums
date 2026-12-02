@@ -10,8 +10,9 @@ Likums "Par nekustamā īpašuma nodokli", https://likumi.lv/ta/id/43913, text c
   unless it is let for living and the lease is registered in the Land Register.
 - 3. panta 3. daļa: the base is the object's cadastral value on 1 January of the tax year
   (the fiscal value; the universal value is not a tax base).
-- 3. panta 3.¹ daļa: minimum €7 per taxpayer per municipality.
-Not modelled: municipal rates and reliefs, undeclared-residence rates, the 1.5 % surcharge for
+Not modelled: the 3. panta 3.¹ daļa minimum of €7 (it applies per taxpayer per municipality,
+across all of a taxpayer's objects, so one property cannot show it; the page states it as a note),
+municipal rates and reliefs, undeclared-residence rates, the 1.5 % surcharge for
 uncultivated farmland (1.¹), 3 % for dilapidated buildings (1.⁴), rural-land special value
 (12.–16.), the sanctions rate (3.² pants) and state/municipal exemptions (1. panta 2. daļa).
 Ambiguities are reported as a range or omitted, never guessed.
@@ -21,7 +22,6 @@ LAW_URL = 'https://likumi.lv/ta/id/43913-par-nekustama-ipasuma-nodokli'
 BASE_RATE = 0.015
 HOUSING_BANDS = ((56_915, 0.002), (106_715, 0.004), (float('inf'), 0.006))
 LOWEST_HOUSING_RATE = HOUSING_BANDS[0][1]
-MINIMUM = 7
 
 
 def housing(value):
@@ -44,9 +44,12 @@ def estimate(objects):
 
     objects: [{'type': 'parcel'|'building', 'value': fiscal €, 'useCode': str, 'flatArea': m²}].
     Returns {'natural': {'min', 'max'} | None, 'merchant': float, 'reason': str} or {'reason'}.
+    A building without a known use code is never assumed non-residential.
     """
     if not objects or any(not isinstance(o.get('value'), (int, float)) for o in objects):
         return {'reason': 'missing-value'}
+    if any(o['type'] == 'building' and not o.get('useCode') for o in objects):
+        return {'reason': 'missing-use'}
     land = sum(o['value'] for o in objects if o['type'] == 'parcel')
     buildings = [o for o in objects if o['type'] == 'building']
     houses = [o['value'] for o in buildings if residential(o.get('useCode'))]

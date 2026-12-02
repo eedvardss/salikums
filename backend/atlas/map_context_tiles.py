@@ -4,7 +4,7 @@ Only the fixed allowlisted public WMS layers can be requested. Country tiles can
 prepared before traffic, so enabling them does not wait for a remote renderer.
 Blank provider tiles stay blank; no inferred risk or invented coverage is added.
 
-Every fetched tile is kept under ``.runtime/map-context-v1`` and served from there
+Every fetched tile is kept under ``.runtime/map-context-v1/{kind}-{definition hash}`` and served from there
 at once. These layers are fixed model outputs (strategic noise 2021/2022, flood
 risk 3rd cycle, VMD forest), so a stored tile is refreshed in the background only
 after ``ATLAS_MAP_CONTEXT_REFRESH_DAYS`` (30) days; a failed refresh keeps it.
@@ -14,6 +14,8 @@ close-ups first and the prepared national zooms last.
 """
 
 import asyncio
+import hashlib
+import json
 import math
 import threading
 import time
@@ -96,6 +98,14 @@ COVERAGE = {
     'noiseAirportNight': (23.869447, 56.809232, 24.064098, 57.05745),
 }
 ROOT = Path(__file__).resolve().parents[2] / '.runtime' / 'map-context-v1'
+# Stored tiles are keyed by what the provider is asked to draw: endpoint, layer, CRS,
+# SLD style and native zoom. Editing a definition therefore never serves old images.
+DEFINITIONS = {
+    kind: hashlib.sha256(
+        json.dumps([_GATEWAY, *LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]).encode()
+    ).hexdigest()[:12]
+    for kind in LAYERS
+}
 TTL = env_number('ATLAS_MAP_CONTEXT_REFRESH_DAYS', 30) * 86400
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MEMORY = 96 * 1024 * 1024
@@ -248,9 +258,13 @@ def _load_metatile(key):
     return results
 
 
+def layer_dir(kind):
+    return ROOT / f'{kind}-{DEFINITIONS[kind]}'
+
+
 def _path(key):
     kind, z, x, y = key
-    return ROOT / kind / str(z) / str(x) / f'{y}.png'
+    return layer_dir(kind) / str(z) / str(x) / f'{y}.png'
 
 
 def _remember(key, data, fetched):

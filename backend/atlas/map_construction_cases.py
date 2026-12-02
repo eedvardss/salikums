@@ -1,7 +1,9 @@
 """BIS construction cases (BVKB open data, CC0-1.0) for one building or parcel on the map.
 
 A case is attached by the cadastral designation of the building it covers; a
-parcel lists the cases of any building on it (first 11 digits). Cases in the idea
+parcel lists the cases of the buildings the property panel shows on it: VZD's own
+building-to-parcel relation, never the first 11 digits of the building code
+(which name the parcel the building was first registered on). Cases in the idea
 stage and restricted cases are not published by the source, and cases of
 engineering structures without a designation cannot be placed.
 """
@@ -12,12 +14,15 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import text
 
+from . import map_vector_cadastre as store
 from .bis_construction import ACTIVE_STAGES
 from .db import engine
+from .map_property_context import _objects, _rows
 from .procurement_activity import source_list
 
 router = APIRouter(prefix="/api/v1/map/construction-cases", tags=["map"])
 MAX_ITEMS = 25
+MAX_NEARBY = 20000
 BIS_URL = "https://bis.gov.lv/bisp/lv/planned_constructions"
 SOURCE_KEYS = ("bis_cases", "bis_objects")
 TABLES = ("bis_construction_cases", "bis_case_buildings")
@@ -36,11 +41,39 @@ def _present(row):
     }
 
 
+def parcel_buildings(reference):
+    """Buildings on a parcel, chosen as in the property panel (map_property_context).
+
+    The publisher's parcel crosswalk decides; a building without one counts when its
+    footprint overlaps the parcel. Raises 503 while the local cadastre is unavailable.
+    """
+    with store.connect() as db:
+        rows = db.execute(
+            "SELECT kind,reference,geometry,properties,region FROM features WHERE kind='parcels' AND reference=?",
+            (reference,),
+        ).fetchall()
+        if not rows:
+            return []
+        parcel = _objects(rows)[0]
+        nearby = _rows(db, parcel["geometry"].bounds, "buildings", limit=MAX_NEARBY + 1)
+    if len(nearby) > MAX_NEARBY:
+        raise HTTPException(422, "Zemes vienībā ir pārāk daudz būvju.")
+    found = []
+    for item in _objects(nearby):
+        source = str(item["properties"].get("parcel_reference") or "")
+        if source == reference or (
+            not source and item["geometry"].intersection(parcel["geometry"]).area > 0
+        ):
+            found.append(item["reference"])
+    return sorted(found)
+
+
 def cases_for(kind, reference):
     if kind not in ("building", "parcel") or not re.fullmatch(
         r"\d{14}" if kind == "building" else r"\d{11}", reference or ""
     ):
         raise HTTPException(422, "Nederīgs kadastra apzīmējums.")
+    buildings = [reference] if kind == "building" else parcel_buildings(reference)
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='5s'"))
@@ -50,10 +83,10 @@ def cases_for(kind, reference):
         ):
             return {"available": False, "kind": kind, "reference": reference}
         rows = conn.execute(
-            text(f"""SELECT c.* FROM bis_construction_cases c
-                WHERE c.case_number IN (SELECT case_number FROM bis_case_buildings WHERE {kind} = :ref)"""),
-            {"ref": reference},
-        ).mappings().all()  # fmt: skip
+            text("""SELECT c.* FROM bis_construction_cases c
+                WHERE c.case_number IN (SELECT case_number FROM bis_case_buildings WHERE building = ANY(:refs))"""),
+            {"refs": buildings},
+        ).mappings().all() if buildings else []  # fmt: skip
         sources = source_list(conn, SOURCE_KEYS, "construction_sources")
     # Cases in progress first, then newest first.
     items = sorted((_present(r) for r in rows), key=lambda i: i["case_number"])

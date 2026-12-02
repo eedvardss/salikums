@@ -213,3 +213,21 @@ def test_parent_visibility_preserves_subdivided_overview_and_changes_hash(tmp_pa
     for value in [-1,float('inf'),float('nan'),'100',True]:
         with pytest.raises(ValueError):publish_snapshot(path,{'zoning':{}},[{**item,'visibility_area':value}])
 
+
+
+def test_overview_point_cells_never_let_a_buffer_point_hide_a_tile_point(tmp_path):
+    from atlas.map_vector_store import tile_bounds
+
+    z, x, y = 9, 290, 158
+    west, south, _, north = tile_bounds(z, x, y)
+    cell = (tile_bounds(z, x, y)[2] - west) / 512
+    middle = (south + north) / 2
+    path = tmp_path / 'points.sqlite'
+    publish_snapshot(path, {'pts': {}}, [
+        item(Point(west - 0.3 * cell, middle), 'outside', 'pts'),  # in the west neighbour's area
+        item(Point(west + 0.3 * cell, middle), 'inside', 'pts'),
+    ])
+    store = VectorStore(path, ['pts'], '/tiles')
+    with store.connect() as db:
+        features = mapbox_vector_tile.decode(gzip.decompress(store.encode(db, z, x, y)))['pts']['features']
+    assert 'inside' in {feature['properties']['source_id'] for feature in features}

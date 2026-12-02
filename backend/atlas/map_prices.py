@@ -22,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, Response
 from pyproj import Transformer
 
+from .import_property_deals import building_code
 from .map_market import _RESOURCES, _positive, _source, _start, _whole
 from .map_property_index import ROOT as POINT_ROOT
 from .map_property_layers import _fetch_sql
@@ -78,13 +79,14 @@ def eligible(row, kind, today):
             and _whole(row.get('BuiShareParts'), row.get('BuiNrOfShares'))
             and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
         )
-        ref = str(row.get('BuiCadNr', '')).strip().zfill(14)
+        ref = building_code(row.get('BuiCadNr')) or ''
         area = _positive(row.get('BuiTotalArea'))
     else:
         ok = (
             row.get('ObjType') == 'Dz'
             and row.get('FlatCount') == 1
-            and row.get('PregCount') in (0, 1)
+            # PregCount counts non-flat premises groups sold with the flat: a bundle.
+            and row.get('PregCount') == 0
             and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
         )
         ref = str(row.get('PregCadNr', '')).strip()

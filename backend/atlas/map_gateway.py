@@ -100,6 +100,8 @@ def feature_info(
     lng: float = Query(ge=LATVIA[0], le=LATVIA[2]),
     lat: float = Query(ge=LATVIA[1], le=LATVIA[3]),
 ):
+    # The cache key is the rounded point, so the upstream query must use exactly that point.
+    lng, lat = round(lng, 6), round(lat, 6)
     url = feature_info_url(kind, lng, lat)
 
     def load():
@@ -113,7 +115,7 @@ def feature_info(
             raise HTTPException(502, "Kartes avots pašlaik nav pieejams") from exc
         return body
 
-    body = _INFO.get((kind, round(lng, 6), round(lat, 6)), INFO_TTL, load)
+    body = _INFO.get((kind, lng, lat), INFO_TTL, load)
     return Response(body, media_type="application/json", headers={"Cache-Control": "public, max-age=600"})
 
 

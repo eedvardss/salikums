@@ -118,9 +118,10 @@ def test_building_and_parcel_designations_come_from_the_first_14_and_11_digits()
             "Buves_kadastra_apzimejums": "80440040335002",
         },
     ]
+    # No parcel is derived from the code prefix: VZD may relate the building elsewhere.
     assert bis.case_objects(objects, known) == [
-        ("BIS-5-3", "80440040335001", "80440040335"),
-        ("BIS-7-5", "80440020096001", "80440020096"),
+        ("BIS-5-3", "80440040335001"),
+        ("BIS-7-5", "80440020096001"),
     ]
 
 
@@ -265,21 +266,81 @@ def test_live_cases_and_builder_register():
     from atlas.db import engine
 
     with engine().connect() as conn:
-        building, parcel = conn.execute(
+        building = conn.execute(
             text(
-                "SELECT b.building, b.parcel FROM bis_case_buildings b JOIN bis_construction_cases c USING (case_number) WHERE c.stage = 'Būvdarbi' LIMIT 1"
+                "SELECT b.building FROM bis_case_buildings b JOIN bis_construction_cases c USING (case_number) WHERE c.stage = 'Būvdarbi' LIMIT 1"
             )
-        ).one()
+        ).scalar_one()
     by_building = map_construction_cases.cases_for("building", building)
     assert (
         by_building["available"]
         and by_building["active"] >= 1
         and by_building["items"][0]["active"]
     )
-    assert (
-        map_construction_cases.cases_for("parcel", parcel)["count"]
-        >= by_building["count"]
-    )
     builder = construction_activity.company_construction(REG)
     assert builder["register"]["status"] == "Aktīvs" and builder["specialists"] > 0
     assert any(year["revenue"] for year in builder["years"])
+
+
+def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_path, monkeypatch):
+    """Real shape: building 01000150088025 stands on parcel 01000150126 (VZD), and
+    01000150088 is no parcel at all; its cases must be listed on 01000150126."""
+    import json
+    import sqlite3
+
+    from shapely import to_wkb
+    from shapely.geometry import box
+
+    from atlas import map_vector_cadastre as store
+    from atlas.import_cadastre_vectors import SCHEMA
+
+    path = tmp_path / "cadastre.sqlite"
+    monkeypatch.setattr(store, "DB_PATH", path)
+    x, y = 2680000.0, 7750000.0
+    with sqlite3.connect(path) as db:
+        db.executescript(SCHEMA)
+        db.executemany("INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", "t")])
+        for kind, ref, geometry, props in [
+            ("parcels", "01000150126", box(x, y, x + 100, y + 100), {}),
+            ("parcels", "01000150127", box(x + 100, y, x + 200, y + 100), {}),
+            ("buildings", "01000150088025", box(x + 10, y + 10, x + 30, y + 30), {"parcel_reference": "01000150126"}),
+            # Neighbour's building overlapping the bounding box, related to its own parcel.
+            ("buildings", "01000150127001", box(x + 95, y + 10, x + 120, y + 30), {"parcel_reference": "01000150127"}),
+        ]:
+            cursor = db.execute(
+                "INSERT INTO features(region,kind,reference,geometry,overview,area,properties) VALUES(?,?,?,?,?,?,?)",
+                ("0001000", kind, ref, to_wkb(geometry), to_wkb(geometry), geometry.area, json.dumps(props)),
+            )
+            b = geometry.bounds
+            db.execute("INSERT INTO spatial VALUES(?,?,?,?,?)", (cursor.lastrowid, b[0], b[2], b[1], b[3]))
+    assert map_construction_cases.parcel_buildings("01000150126") == ["01000150088025"]
+    assert map_construction_cases.parcel_buildings("01000150088") == []
+
+    seen = []
+
+    class Connection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, statement, params=None):
+            sql = str(statement)
+            if "to_regclass" in sql:
+                return type("R", (), {"scalar": lambda self: True})()
+            if "bis_case_buildings" in sql:
+                seen.append((sql, params))
+                return type("R", (), {"mappings": lambda self: type("M", (), {"all": lambda self: []})()})()
+            return None
+
+    monkeypatch.setattr(map_construction_cases, "engine", lambda: type("E", (), {"connect": lambda self: Connection()})())
+    monkeypatch.setattr(map_construction_cases, "source_list", lambda *a: [])
+    map_construction_cases.cases_for("parcel", "01000150126")
+    assert len(seen) == 1
+    sql, params = seen[0]
+    assert "parcel" not in sql.split("bis_case_buildings", 1)[1]
+    assert params == {"refs": ["01000150088025"]}
+    # A parcel without buildings related to it never queries by the code prefix.
+    assert map_construction_cases.cases_for("parcel", "01000150088")["count"] == 0
+    assert len(seen) == 1

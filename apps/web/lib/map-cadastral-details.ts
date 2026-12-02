@@ -174,6 +174,8 @@ export const TAX_REASONS: Record<string, string> = {
     "Objekts nav atrasts kā viena nekustamā īpašuma sastāvs — aprēķins netiek rādīts.",
   "missing-value":
     "Nav visu sastāva objektu fiskālo vērtību — aprēķins netiek rādīts.",
+  "missing-use":
+    "Nav zināms visu ēku lietošanas veids — aprēķins netiek rādīts.",
   "flats-in-non-residential":
     "Ēkā ar citu lietošanas veidu ir dzīvokļi; to daļu ar mājokļa likmēm no atvērtajiem datiem nevar noteikt.",
 };

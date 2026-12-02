@@ -199,8 +199,10 @@ def _calendar(db, path):
 
 
 def _midnight(day):
-    # GTFS counts times from "noon minus twelve hours", which is correct on DST days.
-    return datetime(day.year, day.month, day.day, 12, tzinfo=ZONE) - timedelta(hours=12)
+    # GTFS counts times from "noon minus twelve hours" of the service day, which is
+    # not local midnight on DST days. Returned in UTC: aware arithmetic within one
+    # zone is wall-clock arithmetic in Python and would skip or repeat the DST hour.
+    return datetime(day.year, day.month, day.day, 12, tzinfo=ZONE).astimezone(UTC) - timedelta(hours=12)
 
 
 def day_label(moment, now):
@@ -210,20 +212,20 @@ def day_label(moment, now):
 
 def next_departures(db, calendar, stop_id, now):
     """Departures at ``stop_id`` after ``now`` (aware, Europe/Riga), soonest first."""
-    now = now.astimezone(ZONE)
+    now = now.astimezone(UTC)
     labels = {rid: (label, mode) for rid, label, mode in db.execute("SELECT route_id,label,mode FROM routes")}
     patterns = db.execute(
         "SELECT route_id,headsign,service_id,times FROM patterns WHERE stop_id=?", (stop_id,)
     ).fetchall()
     found = []
     for offset in (-1, 0, 1, 2):
-        day = now.date() + timedelta(days=offset)
+        day = now.astimezone(ZONE).date() + timedelta(days=offset)
         base = _midnight(day)
         for route_id, headsign, service_id, blob in patterns:
             if not calendar.active(service_id, day):
                 continue
             for value in struct.unpack(f"<{len(blob) // 4}I", blob):
-                moment = base + timedelta(seconds=value)
+                moment = base + timedelta(seconds=value)  # UTC: real elapsed time
                 if now <= moment <= now + LOOKAHEAD:
                     label, mode = labels[route_id]
                     found.append((moment, label, mode, headsign))
@@ -233,12 +235,13 @@ def next_departures(db, calendar, stop_id, now):
 
     def present(item):
         moment, label, mode, headsign = item
+        local = moment.astimezone(ZONE)
         return {
             "route": label,
             **({"mode": mode} if mode else {}),
             "headsign": headsign,
-            "time": moment.strftime("%H:%M"),
-            "day": day_label(moment, now),
+            "time": local.strftime("%H:%M"),
+            "day": day_label(local, now.astimezone(ZONE)),
             "minutes": int((moment - now).total_seconds() // 60),
         }
 

@@ -7,7 +7,6 @@ No raster tracing, coordinate rounding or future-climate scenario substitution.
 import argparse
 import hashlib
 import json
-import sqlite3
 from datetime import UTC, datetime
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -25,7 +24,7 @@ from shapely.geometry import box, mapping, shape
 from shapely.ops import transform
 
 from .crawler import USER_AGENT
-from .map_cache import retry, staging_file, write_atomic
+from .map_cache import retry, write_atomic
 from .map_vector_context import FLOOD_STORES, ROOT
 from .map_vector_store import publish_snapshot
 
@@ -357,46 +356,6 @@ def prepare_kind(kind, refresh=False):
         }
     }
     return publish_snapshot(FLOOD_STORES[kind].path, metadata, iter_features([kind], metadata[kind]))
-
-
-def apply_parent_visibility(kind):
-    """Upgrade an already complete split snapshot without repeating geometry work."""
-    store = FLOOD_STORES[kind]
-    parent = "json_extract(properties,'$.parent_source_id')"
-    with store.connect() as source:
-        layer = json.loads(source.execute('SELECT metadata FROM layers').fetchone()[0])
-        if layer.get('areaPriorityPolicy') == 'parent-polygon-v1':
-            return store.manifest()
-        stage = staging_file(store.path.parent, kind + '-priority-')
-        db = sqlite3.connect(stage)
-        try:
-            source.backup(db)
-            db.execute('CREATE TEMP TABLE priorities(id TEXT PRIMARY KEY,area REAL NOT NULL)')
-            db.execute(
-                f"INSERT INTO priorities SELECT {parent},sum(area) FROM features "
-                f"WHERE json_extract(properties,'$.subdivided')=1 GROUP BY {parent}"
-            )
-            priorities = db.execute('SELECT id,area FROM priorities ORDER BY id').fetchall()
-            db.execute(
-                "UPDATE features SET area=max(area,(SELECT p.area FROM priorities p "
-                "WHERE p.id=json_extract(features.properties,'$.parent_source_id'))) "
-                "WHERE json_extract(properties,'$.subdivided')=1"
-            )
-            old = db.execute("SELECT value FROM metadata WHERE key='generation'").fetchone()[0]
-            generation = hashlib.sha256(
-                (old + ':parent-polygon-v1:' + json.dumps(priorities)).encode()
-            ).hexdigest()[:24]
-            layer['areaPriorityPolicy'] = 'parent-polygon-v1'
-            db.execute('UPDATE layers SET metadata=?', (json.dumps(layer),))
-            db.execute("UPDATE metadata SET value=? WHERE key='generation'", (generation,))
-            db.commit()
-            db.close()
-            stage.replace(store.path)
-        except Exception:
-            db.close()
-            stage.unlink(missing_ok=True)
-            raise
-    return store.manifest()
 
 
 def prepare(refresh=False, kinds=None):

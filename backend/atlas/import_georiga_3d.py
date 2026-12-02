@@ -627,10 +627,30 @@ def dtm_grids(sheets, step, workers):
     return grids, records
 
 
+def check_chunk_alignment(index, step):
+    """Every sheet must split into whole GRID_CHUNK blocks on the mosaic's chunk grid.
+
+    The elevation lookup reads cell (row % chunk, col % chunk) of chunk (row // chunk,
+    col // chunk); a short or offset block would answer with another cell's height.
+    """
+    if not index:
+        return
+    west, north = min(s["bounds"][0] for s in index), max(s["bounds"][3] for s in index)
+    for sheet in index:
+        b = sheet["bounds"]
+        for metres in (b[2] - b[0], b[3] - b[1], b[0] - west, north - b[3]):
+            cells = metres / step
+            if abs(cells - round(cells)) > 1e-6 or round(cells) % GRID_CHUNK:
+                raise ValueError(
+                    f"DTM step {step:g} m does not split sheet {sheet['name']} into whole {GRID_CHUNK}-cell chunks"
+                )
+
+
 def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
     index = g.dtm_sheets()
     if sheets:
         index = [s for s in index if s["name"] in sheets]
+    check_chunk_alignment(index, step)
     if dry_run:
         size = g.head(index[0]["url"])["size"] if index else 0
         rows = round(2500 / step)
@@ -657,6 +677,8 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
                 low, high = min(low, float(np.nanmin(grid))), max(high, float(np.nanmax(grid)))
             col0 = round((bounds[0] - mosaic.west) / step)
             row0 = round((mosaic.north - bounds[3]) / step)
+            if col0 % GRID_CHUNK or row0 % GRID_CHUNK or grid.shape[0] % GRID_CHUNK or grid.shape[1] % GRID_CHUNK:
+                raise ValueError("DTM sheet grid is not made of whole, aligned elevation chunks")
             for r in range(0, grid.shape[0], GRID_CHUNK):
                 for c in range(0, grid.shape[1], GRID_CHUNK):
                     chunk = grid[r : r + GRID_CHUNK, c : c + GRID_CHUNK]

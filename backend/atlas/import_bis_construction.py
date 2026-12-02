@@ -37,7 +37,7 @@ DATASETS = {
 TABLES = {
     "bis_construction_cases": """case_number text PRIMARY KEY, authority text, application_type text, object_name text,
         stage text NOT NULL, construction_kind text, created_on date""",
-    "bis_case_buildings": "case_number text NOT NULL, building text NOT NULL, parcel text NOT NULL",
+    "bis_case_buildings": "case_number text NOT NULL, building text NOT NULL",
     "bis_builders": """registration_number text PRIMARY KEY, register_number text, registered_on date, status text NOT NULL,
         status_since date, class text, class_since date, areas integer NOT NULL""",
     "bis_builder_activity": """registration_number text NOT NULL, year integer NOT NULL, submitted_on date,
@@ -46,7 +46,7 @@ TABLES = {
 }
 INDEXES = {
     "bis_construction_cases": [],
-    "bis_case_buildings": ["(building)", "(parcel)"],
+    "bis_case_buildings": ["(building)"],
     "bis_builders": [],
     "bis_builder_activity": ["(registration_number, year)"],
 }
@@ -89,8 +89,8 @@ def collect():
     data = {
         "bis_construction_cases": list(case_map.values()),
         "bis_case_buildings": [
-            {"case_number": c, "building": b, "parcel": p}
-            for c, b, p in bis.case_objects(rows["objects"], case_map)
+            {"case_number": c, "building": b}
+            for c, b in bis.case_objects(rows["objects"], case_map)
         ],
         "bis_builders": list(builders.values()),
         "bis_builder_activity": bis.activity(rows["activity"], builders),

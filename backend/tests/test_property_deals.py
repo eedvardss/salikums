@@ -156,3 +156,11 @@ def test_api_validates_references_and_reports_missing_snapshot(snapshot, monkeyp
     assert response.status_code == 200 and response.json()["count"] == 7
     with pytest.raises(HTTPException):
         deals.timeline("building", "../../etc")
+
+
+def test_blank_building_code_never_becomes_a_phantom_building():
+    house = {**HOUSES[0]}
+    assert importer.parse("house", {**house, "BuiCadNr": "2100011010101"}, {}, {})[0][6] == "02100011010101"
+    for code in ("", "5", "123456789012"):
+        assert importer.parse("house", {**house, "BuiCadNr": code}, {}, {}) is None
+    assert importer.parse("apartment", {**APARTMENTS[0], "BuiCadNr": ""}, {}, {}) is None

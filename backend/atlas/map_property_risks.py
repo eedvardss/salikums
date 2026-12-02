@@ -192,12 +192,32 @@ def overlaps(db, area, kind=None, bounds=None):
 
 
 def _any_within(db, area, metres, lat, kind=None):
-    return bool(_candidates(db, _window(area, metres, lat), kind, limit=1))
+    """True when a source geometry lies within ``metres`` (ground) of ``area``.
+
+    The spatial index only narrows candidates: a long river reach or contour has a
+    bounding box far larger than the territory it models.
+    """
+    west, south, east, north = _window(area, metres, lat)
+    sql = (
+        "SELECT f.geometry FROM spatial s JOIN features f ON f.id=s.id "
+        "WHERE s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=?"
+    )
+    args = [east, west, north, south]
+    if kind:
+        sql += " AND f.kind=?"
+        args.append(kind)
+    scale = math.cos(math.radians(lat))
+    return any(from_wkb(raw).distance(area) * scale <= metres for (raw,) in db.execute(sql, args))
 
 
 def _layer(store_db, kind):
     row = store_db.execute("SELECT metadata FROM layers WHERE kind=?", (kind,)).fetchone()
     return json.loads(row[0]) if row else {}
+
+
+def _imported(meta):
+    """A layer counts only when its snapshot recorded it as completely imported."""
+    return meta.get("complete") is True
 
 
 # --- checks -----------------------------------------------------------------------------
@@ -209,17 +229,25 @@ def _band(props):
 
 
 def _noise_peak(db, kind, area, point_only):
-    """(lowest dB of the loudest band covering enough of the area, label, date)."""
+    """(lowest dB of the loudest band reached on enough of the area, label, date).
+
+    END contours are separate, non-overlapping 5 dB bands, so the share at or above a
+    band is the sum of that band and every louder one, not one polygon's share.
+    """
     best = None
-    for _id, props, share, _ in overlaps(db, area, kind):
-        if share >= (0 if point_only else THRESHOLDS["noiseMinShare"]):
-            low, text = _band(props)
-            if best is None or low > best[0]:
-                best = (
-                    low,
-                    text,
-                    _day(props.get("period_end"))[:4] if props.get("period_end") else None,
-                )
+    hits = [(props, share) for _id, props, share, _ in overlaps(db, area, kind)]
+    for props, _share in hits:
+        low, text = _band(props)
+        if low is None:
+            continue
+        reached = sum(s for p, s in hits if p.get("db_min") is not None and p["db_min"] >= low)
+        enough = reached >= (0 if point_only else THRESHOLDS["noiseMinShare"])
+        if enough and (best is None or low > best[0]):
+            best = (
+                low,
+                text,
+                _day(props.get("period_end"))[:4] if props.get("period_end") else None,
+            )
     return best
 
 
@@ -240,7 +268,7 @@ def check_noise(ctx):
         return (peak[kind][2] if peak[kind] else None) or "2021"
 
     def agglomeration():
-        if not covered["noiseRiga"]:
+        if not (_imported(meta["noiseRiga"]) and _imported(meta["noiseRigaNight"])) or not covered["noiseRiga"]:
             return _part("Rīgas aglomerācija (visi avoti)", "nodata", None)
         day, night = peak["noiseRiga"], peak["noiseRigaNight"]
         signal = bool(
@@ -259,7 +287,7 @@ def check_noise(ctx):
         )
 
     def single(kind, label, floor):
-        if kind == "noiseAirport" and not covered["noiseAirport"]:
+        if not _imported(meta[kind]) or (kind == "noiseAirport" and not covered["noiseAirport"]):
             return _part(label, "nodata", None)
         band = peak[kind]
         signal = bool(band and band[0] >= thresholds["noiseLdenDb"])
@@ -303,6 +331,8 @@ def check_flood(ctx):
     for kind, store in FLOOD_STORES.items():
         with store.connect() as db:
             meta = _layer(db, kind)
+            if not _imported(meta):
+                continue
             date = date or _day(meta.get("fetchedAt"))
             hits = overlaps(db, area, kind)
             shares[kind] = sum(h[2] for h in hits)
@@ -391,7 +421,7 @@ def _nearest(ctx, kind, label, noun, in_scope=True):
             else "Dati aptver tikai Rīgu (Rīgas pašvaldības klasifikācija)."
         )
     )
-    if not in_scope:
+    if not in_scope or not _imported(meta):
         return _row(
             kind,
             label,
@@ -545,8 +575,8 @@ def check_nature(ctx):
     parts = [
         _part(
             "Aizsargājamās teritorijas (Natura 2000, mikroliegumi)",
-            "signal" if listed else "clear",
-            "; ".join(dict.fromkeys(listed)) or "nav konstatēts",
+            "signal" if listed else "clear" if _imported(meta) else "nodata",
+            "; ".join(dict.fromkeys(listed)) or ("nav konstatēts" if _imported(meta) else None),
             date,
         ),
         _part(
@@ -636,13 +666,10 @@ class _Encumbrances:
                 data = map_cadastral_profile.profile("parcel", parcel)
                 if "encumbrance" not in data["unavailable"]:
                     self.items = data["encumbrances"]
-                    self.date = (
-                        max(
-                            (s.get("preparedAt") or "" for s in data["sources"]),
-                            default="",
-                        )
-                        or None
-                    )
+                    # profile() reads (parcel, valuation, encumbrance) in that order and
+                    # appends a source per available packet, so the encumbrance source is
+                    # last. Other packets may be newer; their date is not this one's.
+                    self.date = data["sources"][-1].get("preparedAt") or None
             except Exception as error:  # noqa: BLE001 - reported as an unavailable source
                 self.error = error
 

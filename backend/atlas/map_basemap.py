@@ -125,8 +125,8 @@ def _json(path):
         if response.status_code != 200:
             raise RuntimeError(response.status_code)
         value = response.json()
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(value))
+        # The file is the outage fallback: never leave it truncated or half written.
+        write_atomic(file, json.dumps(value))
     except Exception:  # noqa: BLE001 - a failed refresh serves the cached copy
         if hit:
             return hit[1]
@@ -238,7 +238,8 @@ def sprite(name: str, file: str):
 
 @router.get("/fonts/{fontstack}/{range_}.pbf")
 def glyphs(fontstack: str, range_: str):
-    if not re.fullmatch(r"[A-Za-z0-9 %,+\-_]{1,120}", fontstack) or not re.fullmatch(
+    # Spaces arrive decoded; '%' would let encoded '/' or '.' leave /fonts/ upstream.
+    if not re.fullmatch(r"[A-Za-z0-9 ,+\-_]{1,120}", fontstack) or not re.fullmatch(
         r"[0-9]{1,6}-[0-9]{1,6}", range_
     ):
         raise HTTPException(404)

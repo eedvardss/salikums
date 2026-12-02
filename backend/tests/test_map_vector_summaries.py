@@ -236,3 +236,29 @@ def test_tile_boundary_real_anchors_count_once_without_disappearing(tmp_path):
             features.extend(items)
     assert len(features) == 1
     assert features[0]['properties']['source_id'] == 'boundary'
+
+
+def test_points_on_float_tile_edges_have_exactly_one_owner_shared_with_preparation(tmp_path):
+    # tile_bounds edges are rounded floats that do not partition the plane: at z8 the east
+    # edge of x=144 lies one ulp west of x=145's west edge, and x=142's east edge one ulp
+    # east of x=143's west edge. A point there must still be drawn by exactly one tile,
+    # and that tile must be the one preparation (occupied) writes.
+    z, row = 8, 77
+    gap_x = tile_bounds(z, 144, row)[2]
+    overlap_x = tile_bounds(z, 143, row)[0]
+    assert gap_x < tile_bounds(z, 145, row)[0] and tile_bounds(z, 142, row)[2] > overlap_x
+    middle = sum(tile_bounds(z, 0, row)[1::2]) / 2
+    path = tmp_path / 'edges.sqlite'
+    publish_snapshot(path, {'natureMonuments': {'complete': True}}, [
+        {'kind': 'natureMonuments', 'source_id': 'gap', 'geometry': Point(gap_x, middle), 'properties': {}},
+        {'kind': 'natureMonuments', 'source_id': 'overlap', 'geometry': Point(overlap_x, middle), 'properties': {}},
+    ])
+    store = SummaryStore(path, 'natureMonuments', 'points')
+    owners = {}
+    for x in range(142, 146):
+        features, _ = decoded_tile(store, z, x, row)
+        for feature in features:
+            owners.setdefault(feature['properties']['source_id'], []).append((z, x, row))
+    assert {key: len(value) for key, value in owners.items()} == {'gap': 1, 'overlap': 1}
+    prepared = {tile for tile in store.occupied() if tile[0] == z}
+    assert prepared == {owners['gap'][0], owners['overlap'][0]}

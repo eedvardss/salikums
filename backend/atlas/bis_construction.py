@@ -100,11 +100,13 @@ def cases(rows):
 
 
 def case_objects(rows, known):
-    """Distinct (case, building, parcel) triples for cases in ``known``.
+    """Distinct (case, building) pairs for cases in ``known``.
 
-    A cadastral designation of a building has 14 digits (premises 17); the
-    parcel is its first 11 digits. Rows without a designation (engineering
-    structures) cannot be placed on the map and are skipped.
+    A cadastral designation of a building has 14 digits (premises 17). The
+    parcel is deliberately not derived from the first 11 digits: after a parcel
+    is divided or merged, VZD keeps the building code but relates the building
+    to another parcel. Rows without a designation (engineering structures)
+    cannot be placed on the map and are skipped.
     """
     seen = set()
     for row in rows:
@@ -118,7 +120,7 @@ def case_objects(rows, known):
             and cadastre.isdigit()
             and len(cadastre) in (14, 17)
         ):
-            seen.add((number, cadastre[:14], cadastre[:11]))
+            seen.add((number, cadastre[:14]))
     return sorted(seen)
 
 

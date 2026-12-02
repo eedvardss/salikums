@@ -164,10 +164,11 @@ def summarize(records, lng, lat, kind, use_code, today, source):
             area = _positive(row.get('BuiTotalArea'))
         else:
             # Apartment ownership in shared land/building is normal; the apartment
-            # itself must be sold whole. PregCount=0 is valid in current VZD data.
+            # itself must be sold whole. On a flat deal PregCount counts the extra non-flat
+            # premises groups sold with it (garage, storage), so it must be 0.
             eligible = (
                 row.get('FlatCount') == 1
-                and row.get('PregCount') in (0, 1)
+                and row.get('PregCount') == 0
                 and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
             )
             area = _positive(row.get('FlatTotalArea'))

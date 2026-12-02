@@ -195,3 +195,75 @@ def test_row_state_prefers_signal_then_clear_then_nodata():
     assert risks._row("x", "X", [part("nodata")], [])["state"] == "nodata"
     assert risks._row("x", "X", [part("unavailable"), part("clear")], [])["state"] == "clear"
     assert risks._row("x", "X", [part("unavailable")], [])["state"] == "unavailable"
+
+
+def test_noise_share_counts_every_louder_band_not_one_polygon(tmp_path, monkeypatch):
+    # Published END bands are separate rings: next to a road each 5 dB band covers
+    # only 9 % of an 80 m parcel, yet 45 % of it is at or above 55 dB.
+    rings = [
+        band("noiseRiga", low, high, box(X - 500, Y - 40 + i * 7.2, X + 500, Y - 40 + (i + 1) * 7.2), f"r{i}")
+        for i, (low, high) in enumerate([(75, None), (70, 74), (65, 69), (60, 64), (55, 59)])
+    ]
+    monkeypatch.setattr(risks, "NOISE_STORE", noise_store(tmp_path, rings))
+    row = risks.check_noise(ctx())
+    assert states(row)["Rīgas aglomerācija (visi avoti)"] == "signal"
+    # 70 dB and louder cover 18 %; 75+ alone covers only 9 %.
+    assert row["parts"][0]["value"].startswith("Lden 70–74 dB")
+
+
+def test_flood_coverage_is_true_distance_not_bounding_box(tmp_path, monkeypatch):
+    # One diagonal 40 km modelled reach; the parcel lies inside its bounding box but
+    # about 14 km from the reach itself, outside the modelled territory.
+    from shapely.geometry import Polygon
+
+    reach = Polygon([(X, Y), (X + 40000, Y + 40000), (X + 40000, Y + 40100), (X, Y + 100)])
+    stores = {
+        kind: make_store(
+            tmp_path / kind,
+            kind,
+            (kind,),
+            [{"kind": kind, "source_id": "1", "geometry": reach if kind == "floodSpring" else box(X - 90000, Y, X - 89900, Y + 100), "properties": {}}],
+        )
+        for kind in ("floodSea", "floodSpring", "floodIce")
+    }
+    monkeypatch.setattr(risks, "FLOOD_STORES", stores)
+    away = box(X + 38000 - 40, Y + 1000 - 40, X + 38000 + 40, Y + 1000 + 40)
+    assert states(risks.check_flood(ctx(geometry=away, encumbrances=[])))["Reizi 100 gados (1 %)"] == "nodata"
+    near = box(X + 1000, Y + 1500, X + 1080, Y + 1580)  # about 270 m from the reach
+    assert states(risks.check_flood(ctx(geometry=near, encumbrances=[])))["Reizi 100 gados (1 %)"] == "clear"
+
+
+def test_missing_layer_is_nodata_never_clear(tmp_path, monkeypatch):
+    around = box(X - 5000, Y - 5000, X + 5000, Y + 5000)
+    # Only the agglomeration day layer was imported: night, rail and airport are missing.
+    store = make_store(tmp_path / "noise", "noise", ("noiseRiga",), [band("noiseRiga", 50, 54, around, "a")])
+    monkeypatch.setattr(risks, "NOISE_STORE", store)
+    assert set(states(risks.check_noise(ctx())).values()) == {"nodata"}
+
+    flood = make_store(tmp_path / "flood", "floodSea", ("floodSea",), [])
+    monkeypatch.setattr(risks, "FLOOD_STORES", {"floodSea": flood})
+    assert states(risks.check_flood(ctx(encumbrances=[])))["Reizi 100 gados (1 %)"] == "nodata"
+
+    nature = make_store(tmp_path / "nature", "nature", ("notableTrees",), [])
+    monkeypatch.setattr(risks, "NATURE_STORE", nature)
+    monkeypatch.setattr(risks, "_ATTRIBUTES", tmp_path / "missing.json")
+    row = risks.check_nature(ctx(encumbrances=[]))
+    assert states(row)["Aizsargājamās teritorijas (Natura 2000, mikroliegumi)"] == "nodata"
+
+    environment = make_store(tmp_path / "environment", "environment", ("degradedBuildings",), [])
+    monkeypatch.setattr(risks, "ENVIRONMENT_STORE", environment)
+    assert risks.check_contamination(ctx())["state"] == "nodata"
+
+
+def test_encumbrance_date_is_the_encumbrance_packets_own(monkeypatch):
+    # Real ATVK 0033000 packets: parcel and valuation 2026-10-13, encumbrance 2026-10-12.
+    monkeypatch.setattr(
+        risks.map_cadastral_profile,
+        "profile",
+        lambda kind, ref: {
+            "encumbrances": [],
+            "unavailable": [],
+            "sources": [{"preparedAt": "2026-10-13"}, {"preparedAt": "2026-10-13"}, {"preparedAt": "2026-10-12"}],
+        },
+    )
+    assert risks._Encumbrances("62010010003").date == "2026-10-12"

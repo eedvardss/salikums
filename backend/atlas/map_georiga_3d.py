@@ -321,16 +321,17 @@ def dtm_contours(z: int, x: int, y: int):
 
 
 @lru_cache(maxsize=64)
-def _grid_chunk(identity, col, row):
+def _grid_chunk(identity, col, row, chunk):
     with READ_ONLY.connect(g.DTM_PATH, timeout=2) as db:
         found = db.execute("SELECT data FROM grid WHERE col = ? AND row = ?", (col, row)).fetchone()
     if found is None:
         return None
     values = np.frombuffer(zlib.decompress(found[0]), dtype="<i2")
-    side = math.isqrt(values.size)
-    if side * side == values.size:
-        return values.reshape(side, side)
-    return None
+    # The importer stores only whole, chunk-aligned chunk x chunk blocks. Any other
+    # size has an unknown shape; never guess one (a 250x10 block is also 50x50).
+    if values.size != chunk * chunk:
+        return None
+    return values.reshape(chunk, chunk)
 
 
 def elevation_at(lng, lat):
@@ -343,9 +344,8 @@ def elevation_at(lng, lat):
     col, row = math.floor((easting - west) / step), math.floor((north - northing) / step)
     if col < 0 or row < 0:
         return None
-    data = _grid_chunk(_identity(g.DTM_PATH), col // chunk, row // chunk)
-    # Sheet-edge chunks are cut short; their stored shape is not square.
-    if data is None or row % chunk >= data.shape[0] or col % chunk >= data.shape[1]:
+    data = _grid_chunk(_identity(g.DTM_PATH), col // chunk, row // chunk, chunk)
+    if data is None:
         return None
     value = int(data[row % chunk, col % chunk])
     if value == -32768:

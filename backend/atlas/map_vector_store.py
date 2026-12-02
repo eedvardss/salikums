@@ -23,7 +23,8 @@ from .map_cache import READ_ONLY, ByteLRU, staging_file, write_atomic
 from .map_tiles import WORLD, checked_tile_bounds
 
 EXTENT = 8192
-RENDER_VERSION = 'native-2'
+# native-3: z<11 point cells use floor, so west/south buffer points no longer share cell 0.
+RENDER_VERSION = 'native-3'
 DEFAULT_BOUNDS = [20.8, 55.5, 28.4, 58.2]
 # Fast prepared-file reads never wait behind per-source geometry encoding.
 _READ_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix='vector-cache-read')
@@ -499,9 +500,11 @@ class VectorStore(TileDelivery):
                 if part.is_empty:
                     continue
                 if z < 11 and part.geom_type == 'Point':
+                    # floor, not int(): buffer points west/south of the tile get
+                    # negative cells instead of colliding with the tile's own cell 0.
                     cell = (
-                        int((part.x - bounds[0]) / (span / 512)),
-                        int((part.y - bounds[1]) / (span / 512)),
+                        math.floor((part.x - bounds[0]) / (span / 512)),
+                        math.floor((part.y - bounds[1]) / (span / 512)),
                     )
                     if cell in point_cells[kind]:
                         continue

@@ -1,6 +1,7 @@
 import json
 
-from fastapi import FastAPI
+import pytest
+from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from atlas import map_basemap as base
@@ -112,3 +113,42 @@ def test_basemap_routes_reject_unexpected_paths_and_serve_cached_tiles(monkeypat
     base._MEMORY.clear()
     assert api.get("/api/v1/map/base/tiles/20260927_080001_pt/5/18/9.pbf").content == first.content
     assert seen == ["/planet/20260927_080001_pt/5/18/9.pbf"]
+
+
+def test_glyph_fontstacks_cannot_carry_percent_encoded_paths(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "ROOT", tmp_path)
+    base._MEMORY.clear()
+    seen = []
+    monkeypatch.setattr(base, "_upstream", lambda path: (seen.append(path), (b"glyphs", None))[1])
+    # Route parameters arrive percent-decoded once; these values would reach the upstream
+    # host as /fonts/%2e%2e/... and /fonts/%2e%2e%2fplanet/..., outside the glyph tree.
+    for fontstack in ("%2e%2e", "%2e%2e%2fplanet", "a%b"):
+        with pytest.raises(HTTPException) as refused:
+            base.glyphs(fontstack, "0-255")
+        assert refused.value.status_code == 404
+    api = client(base.router)
+    assert api.get("/api/v1/map/base/fonts/Noto%20Sans%20Regular/0-255.pbf").content == b"glyphs"
+    assert seen == ["/fonts/Noto%20Sans%20Regular/0-255.pbf"]
+
+
+def test_failed_metadata_refresh_keeps_the_stored_fallback_intact(monkeypatch, tmp_path):
+    monkeypatch.setattr(base, "ROOT", tmp_path)
+    monkeypatch.setattr(base, "_META", {})
+    stored = tmp_path / "meta_planet.json"
+    stored.write_text(json.dumps({"tiles": ["old"]}))
+
+    class Client:
+        def get(self, url):
+            return Reply(payload={"tiles": ["new"]})
+
+    class BrokenJSON:
+        loads = staticmethod(json.loads)
+
+        @staticmethod
+        def dumps(value):
+            return '{"tiles": ["\ud800"]}'  # cannot be written as UTF-8: the write fails midway
+
+    monkeypatch.setattr(base, "_client", Client())
+    monkeypatch.setattr(base, "json", BrokenJSON)
+    assert base._json("/planet") == {"tiles": ["old"]}
+    assert json.loads(stored.read_text()) == {"tiles": ["old"]}

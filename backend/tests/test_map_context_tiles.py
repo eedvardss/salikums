@@ -125,7 +125,7 @@ def test_atlas_transient_retry_and_permanent_failure_no_publication(monkeypatch)
     assert len(calls)==2
     monkeypatch.setattr(tiles, '_atlas_request', lambda *a: (_ for _ in ()).throw(TimeoutError()))
     with pytest.raises(TimeoutError):tiles.prepare_atlas('noiseAirport',4,attempts=2)
-    assert not list((tiles.ROOT/'noiseAirport').rglob('*.png'))
+    assert not list(tiles.layer_dir('noiseAirport').rglob('*.png'))
 
 
 def test_readiness_offline_and_blank_is_not_invented_visibility(monkeypatch):
@@ -308,3 +308,18 @@ def test_lad_overview_refuses_zooms_beyond_the_pixel_budget():
 
     with pytest.raises(ValueError):
         tiles._fetch_overview('fieldBlocks', 10, tiles.block_bounds(10, 575, 300, 576, 301))
+
+
+def test_stored_tiles_are_keyed_by_the_requested_layer_definition():
+    import hashlib
+    import json
+
+    from atlas.map_rural_layers import NATIVE_ZOOM
+    from atlas.map_rural_layers import STYLES as RURAL_STYLES
+
+    for kind in ('noiseRiga', 'noiseRigaNight', 'melioration', 'fieldBlocks'):
+        definition = [tiles._GATEWAY, *tiles.LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]
+        digest = hashlib.sha256(json.dumps(definition).encode()).hexdigest()[:12]
+        assert tiles._path((kind, 12, 2324, 1253)) == tiles.ROOT / f'{kind}-{digest}' / '12' / '2324' / '1253.png'
+    # Same endpoint, different source layer id: never the same stored image.
+    assert tiles.layer_dir('noiseRiga') != tiles.layer_dir('noiseRigaNight')
