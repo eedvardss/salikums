@@ -99,8 +99,9 @@ export default function MapSourcesPanel({
         darījumi un kadastrs, CSP iedzīvotāju režģis (CC BY 4.0); DUS, uzlādes
         vietas un gājēju tīkls © OpenStreetMap līdzautori (ODbL); internets —
         SPRK Platjoslas karte; pakomāti — pārvadātāju publiskās plūsmas (bez
-        licences, tikai attēlošanai). Katra slāņa avots ir kartes atsaucē un
-        slāņa aprakstā.
+        licences, tikai attēlošanai); ūdens maksājumu parādi — SIA “Rīgas ūdens”
+        vēsturisks pārskats, datēts pēc paša pārskata (bez licences). Katra
+        slāņa avots ir kartes atsaucē un slāņa aprakstā.
       </p>
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>

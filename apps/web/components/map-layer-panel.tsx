@@ -10,6 +10,11 @@ import MapMobilityInfo from "./map-mobility-info";
 import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
 import { MapParcelLegend, MapParcelSource } from "./map-parcel-lockers";
 import {
+  MapWaterArrearsLegend,
+  MapWaterArrearsName,
+  MapWaterArrearsSource,
+} from "./map-water-arrears";
+import {
   MapGeorigaLegend,
   MapGeorigaNoiseControl,
   MapGeorigaSource,
@@ -30,6 +35,7 @@ import {
 import { PHOTO_MAP } from "@/lib/map-imagery";
 import { isParcelLayer, type ParcelMetadata } from "@/lib/map-parcel-lockers";
 import { isRuralLayer } from "@/lib/map-rural";
+import { isWaterArrearsLayer } from "@/lib/map-water-arrears";
 import { MapRuralLegend, MapRuralSource } from "./map-rural";
 import { PLANNING_PALETTES } from "@/lib/map-planning-colors";
 import legendStyles from "./map-georiga.module.css";
@@ -152,6 +158,7 @@ function LayerOption({
   const mobilityMetadata = data.mobilityMetadata[kind];
   const forestVector = kind === "forestStands" && data.vectorOverlays.has(kind);
   const riga = isGeorigaLayer(kind);
+  const waterArrears = isWaterArrearsLayer(kind);
   return (
     <div className="map-layer-option">
       <label>
@@ -161,7 +168,9 @@ function LayerOption({
           onChange={(event) => onToggle(kind, event.target.checked)}
         />
         <MapLayerIcon kind={kind} />
-        <span className="map-layer-name">{layer.label}</span>
+        <span className="map-layer-name">
+          {waterArrears ? <MapWaterArrearsName /> : layer.label}
+        </span>
       </label>
       {on && zoom < layer.minzoom && (
         <p className="map-caption">Pietuvini karti, lai redzētu šo slāni.</p>
@@ -209,6 +218,7 @@ function LayerOption({
       )}
       {parcel && on && <MapParcelLegend metadata={data.parcelMetadata} />}
       {rural && on && <MapRuralLegend kind={kind} />}
+      {waterArrears && on && <MapWaterArrearsLegend />}
       {on && PLANNING_PALETTES[kind] && (
         <ul className={legendStyles.legend} aria-label="Apzīmējumi">
           {PLANNING_PALETTES[kind].legend.map(([label, color]) => (
@@ -257,6 +267,7 @@ function LayerOption({
           )}
           {parcel && <MapParcelSource metadata={data.parcelMetadata} />}
           {rural && <MapRuralSource kind={kind} />}
+          {waterArrears && <MapWaterArrearsSource />}
           {riga && (
             <MapGeorigaSource
               kind={kind}
@@ -274,7 +285,7 @@ function LayerOption({
                 />
               </div>
             )}
-          {!mobility && !community && !parcel && !riga && (
+          {!mobility && !community && !parcel && !riga && !waterArrears && (
             <a
               href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}
               target="_blank"

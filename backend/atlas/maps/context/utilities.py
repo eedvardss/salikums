@@ -8,13 +8,13 @@ operator records the providers' permission (ATLAS_UTILITY_DEBTS_APPROVED=true).
 
 import json
 import logging
-import math
 import re
 import threading
 import time
-import unicodedata
+from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
+from decimal import Decimal
 from html import unescape
 from html.parser import HTMLParser
 from io import BytesIO
@@ -32,12 +32,18 @@ from ...core.publication import source_approved
 from ..cache import write_atomic
 from ..tiles import parse_bbox
 from . import tariff_areas as context_tariff_areas
+from . import water_arrears
+from .building_identity import building_key, normalise
 
 router = APIRouter()
 TARIFF_PAGE = "https://www.sprk.gov.lv/lv/tarifi-9"
 TARIFF_DATA = "https://infogram.com/siltumenergijas-apgades-pakalpojumu-tarifu-karte-1hxr4zloongo6yo"
 RS_PAGE = "https://www.rs.lv/saturs/daudzdzivoklu-maju-ipasnieku-paradi"
 RU_PAGE = "https://www.rigasudens.lv/lv/maksajumu-paradi-daudzdzivoklu-majas"
+# Building debts are shown only for these providers. Rīgas ūdens is paused: its list vanished with the
+# Oct/Nov 2026 site rebuild (RU_PAGE now redirects to the homepage). Its parser still reads the last
+# published format; see docs/utility-data-sources.md before switching it back on.
+DEBT_PROVIDERS = ("rs",)
 _MAX_BYTES = 8 * 1024 * 1024
 _TTL = 6 * 3600
 _STALE_TTL = 24 * 3600
@@ -170,12 +176,8 @@ def _cached(key, loader):
         return value
 
 
-def _normalise(value):
-    return re.sub(r"\s+", " ", unicodedata.normalize("NFC", value).casefold()).strip()
-
-
 def _locality(value):
-    return re.sub(r" (?:ciems|pilsēta)$", "", _normalise(value))
+    return re.sub(r" (?:ciems|pilsēta)$", "", normalise(value))
 
 
 def _cell(row, index):
@@ -312,42 +314,17 @@ def _pdf_links(html, page, provider):
         # RS has one monthly report; RU explicitly labels debt and agreement PDFs.
         if provider == "rs" and "paradi" not in path.path.casefold():
             continue
-        if provider == "ru" and not any(word in _normalise(label) for word in ("parād", "vienošan")):
+        if provider == "ru" and not any(word in normalise(label) for word in ("parād", "vienošan")):
             continue
         if url not in [item[0] for item in links]:
-            links.append((url, "repayment-agreement" if "vienošan" in _normalise(label) else "reported-debt"))
+            links.append((url, "repayment-agreement" if "vienošan" in normalise(label) else "reported-debt"))
     if not links:
         raise ValueError("No current debt publication linked")
     return links[:3]
 
 
-def _building_key(value, require_riga=False):
-    parts = [part.strip() for part in value.split(",") if part.strip()]
-    if require_riga and not any(_normalise(part) == "rīga" for part in parts):
-        return None
-    if require_riga:
-        parts = [
-            part for part in parts if _normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.IGNORECASE)
-        ]
-        if len(parts) != 1:
-            return None
-        value = parts[0]
-        # Only an explicitly separated apartment suffix is removed. Building k-1 stays.
-        value = re.sub(r"\s+-\s*\d+[A-Za-z]?\s*$", "", value)
-    elif len(parts) != 1:
-        return None  # combined addresses are not attributable to one building
-    value = _normalise(value)
-    value = re.sub(r"\s*([/-])\s*", r"\1", value)
-    if not re.search(
-        r"(?:iela|gatve|bulvāris|līnija|šķērslīnija|gāte|aleja|laukums|dambis) "
-        r"\d+[a-zā-ž]?(?:/\d+[a-zā-ž]?)?(?: k-\d+)?$",
-        value,
-    ):
-        return None
-    return value
-
-
-def _report_date(text):
+def report_date(text):
+    """The balance date printed in a report's heading (never its file name)."""
     match = re.search(r"(?:uz\s*)?(\d{2})[._](\d{2})[._](20\d{2})", text[:1200])
     if not match:
         raise ValueError("Debt report has no source date")
@@ -357,47 +334,65 @@ def _report_date(text):
     return as_of
 
 
-def _debt_line_pattern(provider, kind):
+# EUR with exactly two decimals: "1 234.56", "1 234,56" or "1234.56" (also no-break spaces).
+AMOUNT = r"\d{1,3}(?:[ \u00a0\u202f]\d{3})+[.,]\d{2}|\d+[.,]\d{2}"
+DebtLine = namedtuple("DebtLine", "address key amount delayed")
+
+
+def parse_amount(text):
+    """'1 234,56' -> Decimal('1234.56'); anything but a EUR amount with cents raises ValueError."""
+    text = text.strip()
+    if not re.fullmatch(AMOUNT, text):
+        raise ValueError(f"Not a EUR amount with cents: {text!r}")
+    return Decimal(re.sub(r"[ \u00a0\u202f]", "", text).replace(",", "."))
+
+
+def debt_line_pattern(provider, kind):
     # Require whitespace between the address and an amount with exactly cents.
-    pattern = r"\s*(.+?)\s{2,}([0-9][0-9  ]*[.,][0-9]{2})"
+    pattern = rf"\s*(.+?)\s{{2,}}({AMOUNT})"
     if provider == "ru" and kind == "repayment-agreement":
-        pattern += r"(?:\s{2,}(kavē))?"
+        pattern += r"(?:\s{2,}((?i:kavē)))?"
     return pattern + r"\s*"
 
 
-def _debt_record(line, pattern, source_url, provider, kind, as_of):
-    """Return (building key, record) for one report line, or None."""
-    row = re.fullmatch(pattern, line)
+def read_debt_line(line, provider, kind="reported-debt"):
+    """The publication parser's reading of one line; None unless it is a strict data row.
+
+    ``key`` is None when the address is not one attributable building; callers
+    drop such rows and rows whose ``amount`` is zero or negative.
+    """
+    row = re.fullmatch(debt_line_pattern(provider, kind), line)
     if not row:
         return None
     address = row[1].strip()
-    key = _building_key(address, require_riga=provider == "ru")
-    if not key:
-        return None
-    amount = float(re.sub(r"[  ]", "", row[2]).replace(",", "."))
-    if amount <= 0 or not math.isfinite(amount):
+    key = building_key(address, require_riga=provider == "ru")
+    return DebtLine(address, key, parse_amount(row[2]), bool(row.lastindex == 3 and row[3]))
+
+
+def _debt_record(parsed, source_url, provider, kind, as_of):
+    """Return (building key, record) for one strict data row, or None."""
+    if parsed is None or not parsed.key or parsed.amount <= 0:
         return None
     record = {
         "provider": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
         "kind": kind,
-        "amount": amount,
+        "amount": float(parsed.amount),
         "currency": "EUR",
         "asOf": as_of.isoformat(),
-        "address": address,
+        "address": parsed.address,
         "sourceUrl": source_url,
         "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total",
     }
     if kind == "repayment-agreement":
-        record["repaymentDelayed"] = bool(row.lastindex == 3 and row[3])
-    return key, record
+        record["repaymentDelayed"] = parsed.delayed
+    return parsed.key, record
 
 
 def parse_debts(text, source_url, provider, kind="reported-debt"):
-    as_of = _report_date(text)
-    pattern = _debt_line_pattern(provider, kind)
+    as_of = report_date(text)
     records = {}
     for line in text.splitlines():
-        parsed = _debt_record(line, pattern, source_url, provider, kind, as_of)
+        parsed = _debt_record(read_debt_line(line, provider, kind), source_url, provider, kind, as_of)
         if parsed is None:
             continue
         key, record = parsed
@@ -408,6 +403,16 @@ def parse_debts(text, source_url, provider, kind="reported-debt"):
     return {"records": records, "asOf": as_of.isoformat()}
 
 
+def pdf_pages(raw, max_pages=150):
+    """Every page's text, extracted with the layout mode the debt parser expects."""
+    if not raw.startswith(b"%PDF"):
+        raise ValueError("Expected PDF")
+    reader = PdfReader(BytesIO(raw), strict=False)
+    if len(reader.pages) > max_pages:
+        raise ValueError("Report has too many pages")
+    return [page.extract_text(extraction_mode="layout") for page in reader.pages]
+
+
 def _debts(provider):
     page = RS_PAGE if provider == "rs" else RU_PAGE
 
@@ -415,13 +420,7 @@ def _debts(provider):
         docs = _pdf_links(_fetch(page).decode("utf-8"), page, provider)
         snapshots = []
         for url, kind in docs:
-            raw = _fetch(url)
-            if not raw.startswith(b"%PDF"):
-                raise ValueError("Expected PDF")
-            reader = PdfReader(BytesIO(raw), strict=False)
-            if len(reader.pages) > 150:
-                raise ValueError("Report has too many pages")
-            text = "\n".join(p.extract_text(extraction_mode="layout") for p in reader.pages)
+            text = "\n".join(pdf_pages(_fetch(url)))
             snapshots.append(parse_debts(text, url, provider, kind))
         return {
             "snapshots": snapshots,
@@ -438,10 +437,10 @@ def _debts(provider):
 
 def utilities_for_address(address):
     locality_tokens = {_locality(part) for part in address.split(",")}
-    key = _building_key(address, require_riga=True)
+    key = building_key(address, require_riga=True)
     jobs = {"tariffs": _POOL.submit(_tariffs)}
     if key and source_approved("ATLAS_UTILITY_DEBTS_APPROVED"):
-        jobs.update({provider: _POOL.submit(_debts, provider) for provider in ("rs", "ru")})
+        jobs.update({provider: _POOL.submit(_debts, provider) for provider in DEBT_PROVIDERS})
     tariffs, debts, sources = [], [], []
     for name, future in jobs.items():
         try:
@@ -464,7 +463,13 @@ def utilities_for_address(address):
             for snapshot in result["snapshots"]:
                 if row := snapshot["records"].get(key):
                     debts.append({**row, "stale": stale})
-    return {"tariffs": tariffs, "debts": debts, "sources": sources}
+    # A separate, explicitly dated historical report; never mixed into the live debts above.
+    return {
+        "tariffs": tariffs,
+        "debts": debts,
+        "sources": sources,
+        "historicalWaterArrears": water_arrears.lookup(address),
+    }
 
 
 @router.get("/api/v1/map/utilities")

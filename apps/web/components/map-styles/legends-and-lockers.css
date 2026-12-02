@@ -124,3 +124,40 @@
   margin: 6px 0 0;
   padding-left: 16px;
 }
+.map-water-arrears-legend {
+  margin: 4px 6px 10px 38px;
+  display: grid;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--muted, #797b73);
+}
+.map-water-arrears-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.map-water-arrears-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.map-water-arrears-legend li i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #2f6f8f;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.18);
+}
+.map-water-arrears-legend .map-caption {
+  margin: 0;
+}
+.map-water-arrears-legend strong {
+  color: var(--warm-ink);
+  font-weight: 650;
+}

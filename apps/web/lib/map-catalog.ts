@@ -22,6 +22,7 @@ import { RURAL_LAYERS, inspectRural, isRuralLayer } from "./map-rural";
 import { PROPERTY_OVERLAYS } from "./map-property-layers";
 import { GEORIGA_LAYERS, inspectGeoriga, isGeorigaLayer } from "./map-georiga";
 import { elevationFact, RELIEF_KIND, RELIEF_LAYERS } from "./map-georiga-3d";
+import { WATER_ARREARS_KIND, WATER_ARREARS_LAYERS } from "./map-water-arrears";
 
 export type MapLayer = {
   label: string;
@@ -67,6 +68,7 @@ export const MAP_LAYERS: Record<string, MapLayer> = {
     description:
       "SPRK tarifi piesaistīti VZD pilsētu un pagastu robežām pēc apdzīvotās vietas. Krāsa rāda augstāko publicēto tarifu teritorijā; uzraksts — diapazonu. Pelēks: nav droši piesaistītu datu. Robežas nav siltumtīkla pārklājums un neapliecina ēkas pieslēgumu.",
   },
+  ...WATER_ARREARS_LAYERS,
 };
 
 export const MAP_LAYER_KINDS = Object.keys(MAP_LAYERS);
@@ -90,6 +92,7 @@ const RIGA_ONLY = new Set([
   "noiseAirportNight",
   "noiseRail",
   "noiseRailNight",
+  WATER_ARREARS_KIND,
 ]);
 export const isRigaLayer = (kind: string) =>
   isGeorigaLayer(kind) || kind.startsWith("noiseRiga") || RIGA_ONLY.has(kind);

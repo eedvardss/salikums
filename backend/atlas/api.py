@@ -34,7 +34,7 @@ from .funding import projects as funding_projects
 from .jobs import vacancies
 from .maps import basemap, photo
 from .maps.context import environment as context_environment
-from .maps.context import gateway, internet, relief, utilities
+from .maps.context import gateway, internet, relief, utilities, water_arrears
 from .maps.context import nature as context_nature
 from .maps.context import planning as context_planning
 from .maps.context import tiles as context_tiles
@@ -123,6 +123,7 @@ for module in (
     realestate_risks,
     forest_stands,
     utilities,
+    water_arrears,
     cadastral_profile,
     cadastral_details,
     realestate_market,

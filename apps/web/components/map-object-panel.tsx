@@ -17,7 +17,9 @@ import { isGeorigaLayer } from "@/lib/map-georiga";
 import { isMobilityLayer } from "@/lib/map-mobility";
 import { isRuralLayer } from "@/lib/map-rural";
 import { isParcelLayer } from "@/lib/map-parcel-lockers";
+import { isWaterArrearsLayer } from "@/lib/map-water-arrears";
 import { MapParcelSource } from "./map-parcel-lockers";
+import { MapWaterArrearsSource } from "./map-water-arrears";
 import type { OverlayInspection } from "@/lib/map-overlays";
 import type { PropertyFeature } from "@/lib/map-property-context";
 
@@ -94,6 +96,7 @@ function LayerResult({
   const mobility = isMobilityLayer(kind);
   const community = isCommunityLayer(kind);
   const parcel = isParcelLayer(kind);
+  const waterArrears = isWaterArrearsLayer(kind);
   return (
     <section className="map-object-section">
       <h2>{layer.label}</h2>
@@ -167,6 +170,12 @@ function LayerResult({
           <MapParcelSource metadata={data.parcelMetadata} />
         </MapInfoItem>
       )}
+      {waterArrears && (
+        <MapInfoItem title={`${layer.label} · avots un tvērums`} order={70}>
+          <p>{layer.description}</p>
+          <MapWaterArrearsSource />
+        </MapInfoItem>
+      )}
       {isRuralLayer(kind) && (
         <MapInfoItem title={`${layer.label} · avots`} order={70}>
           <p>{layer.description}</p>
@@ -201,7 +210,7 @@ function LayerResult({
           </a>
         </MapInfoItem>
       )}
-      {!mobility && !community && !parcel && (
+      {!mobility && !community && !parcel && !waterArrears && (
         <a
           className="map-source-link"
           href={data.vectorMetadata[kind]?.sourceUrl ?? layer.sourceUrl}

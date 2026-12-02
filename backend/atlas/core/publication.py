@@ -100,3 +100,14 @@ def special_category_roles_excluded() -> bool:
     Applied when person data is imported or by ``python -m atlas.persons.suppress apply``.
     """
     return os.environ.get("ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES", "").strip().lower() in _ON
+
+
+def fixture_layers_allowed() -> bool:
+    """Whether map layers built from clearly labelled synthetic test data may be served.
+
+    Only for local development: ``ATLAS_ALLOW_FIXTURE_LAYERS=true`` and no public
+    mode. A declared public deployment never serves fixture data, whatever the switch says.
+    """
+    if os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower() not in _OFF:
+        return False
+    return os.environ.get("ATLAS_ALLOW_FIXTURE_LAYERS", "").strip().lower() == "true"

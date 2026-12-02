@@ -5,6 +5,12 @@ import { useEffect, useState } from "react";
 import { ArrowUpRight, ChevronRight, Droplets, Flame } from "lucide-react";
 import MapHoverSurface from "./map-hover-surface";
 import styles from "./place-utilities.module.css";
+import {
+  historicalArrearsLines,
+  WATER_ARREARS_CAVEAT,
+  type HistoricalLine,
+  type HistoricalWaterArrears,
+} from "@/lib/map-water-arrears";
 
 type Tariff = {
   stale?: boolean;
@@ -27,7 +33,12 @@ type Debt = {
   kind: "reported-debt" | "repayment-agreement";
   repaymentDelayed?: boolean;
 };
-type UtilityData = { tariffs: Tariff[]; debts: Debt[] };
+type UtilityData = {
+  tariffs: Tariff[];
+  debts: Debt[];
+  /** A dated historical report, kept apart from the live debts above. */
+  historicalWaterArrears?: HistoricalWaterArrears | null;
+};
 const money = new Intl.NumberFormat("lv-LV", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
@@ -35,6 +46,82 @@ const money = new Intl.NumberFormat("lv-LV", {
 function dateLabel(value: string) {
   return new Intl.DateTimeFormat("lv-LV").format(
     new Date(value.slice(0, 10) + "T12:00:00Z"),
+  );
+}
+
+/** One line of the historical Rīgas ūdens report: an amount, or why there is none. */
+function HistoricalArrears({
+  line,
+  history,
+}: {
+  line: HistoricalLine;
+  history: HistoricalWaterArrears;
+}) {
+  const record = line.record;
+  return (
+    <details className={styles.row}>
+      <summary>
+        <Droplets size={17} aria-hidden="true" />
+        <span>
+          <strong>{line.headline}</strong>
+          <small>{line.caption}</small>
+        </span>
+        <ChevronRight size={15} aria-hidden="true" />
+      </summary>
+      <div className={styles.body}>
+        {history.fixture && (
+          <p>
+            <strong>TESTA DATI</strong> — sintētiski izstrādes dati, nevis Rīgas
+            ūdens pārskats.
+          </p>
+        )}
+        {record && (
+          <dl>
+            <div>
+              <dt>Adrese</dt>
+              <dd>{record.address}</dd>
+            </div>
+            {record.reportAddress !== record.address && (
+              <div>
+                <dt>Adrese pārskatā</dt>
+                <dd>{record.reportAddress}</dd>
+              </div>
+            )}
+          </dl>
+        )}
+        {record?.kind === "repayment-agreement" && (
+          <p>
+            Atlikums saskaņā ar noslēgto maksājumu grafiku.
+            {record.repaymentDelayed
+              ? " Pārskatā atzīmēts maksājumu kavējums."
+              : ""}
+          </p>
+        )}
+        {!record && line.id === "not-listed" && (
+          <p>
+            Ēka šajā pārskatā nav minēta. Tas nenozīmē, ka parāda nav — tas nav
+            zināms.
+          </p>
+        )}
+        {!record && line.id === "not-attributable" && (
+          <p>
+            Pārskata adresi nevar viennozīmīgi piesaistīt vienai ēkai, tāpēc
+            summa netiek rādīta.
+          </p>
+        )}
+        <MapInfoItem title="Ūdens parādi · vēsturisks pārskats" order={76}>
+          <p>{WATER_ARREARS_CAVEAT}</p>
+          <a
+            href={record?.sourceUrl ?? history.sourceUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            SIA “Rīgas ūdens” · publicētais pārskats
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </a>
+        </MapInfoItem>
+      </div>
+    </details>
   );
 }
 
@@ -75,7 +162,13 @@ export default function PlaceUtilities({
     };
   }, [address]);
   const data = loaded && loaded.address === address ? loaded.data : null;
-  if (!data || (!data.tariffs.length && !data.debts.length)) return null;
+  const history = data?.historicalWaterArrears ?? null;
+  const historyLines = historicalArrearsLines(history);
+  if (
+    !data ||
+    (!data.tariffs.length && !data.debts.length && !historyLines.length)
+  )
+    return null;
 
   return (
     <section className={styles.section} aria-label="Komunālie pakalpojumi">
@@ -191,6 +284,10 @@ export default function PlaceUtilities({
             </div>
           </details>
         ))}
+        {history &&
+          historyLines.map((line) => (
+            <HistoricalArrears key={line.id} line={line} history={history} />
+          ))}
       </MapHoverSurface>
     </section>
   );

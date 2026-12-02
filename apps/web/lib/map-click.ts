@@ -18,6 +18,10 @@ import {
 } from "./map-point-presentation";
 import { propertyFeatureInspection } from "./map-property-layers";
 import { tariffAreaInspection } from "./map-tariff-areas";
+import {
+  isWaterArrearsLayer,
+  waterArrearsInspection,
+} from "./map-water-arrears";
 import { SUMMARY_KINDS, summaryLayerId } from "./map-vector-summaries";
 
 type ScreenPoint = { x: number; y: number };
@@ -183,7 +187,9 @@ export function pointInspections(features: MapGeoJSONFeature[]) {
           ? parcelLockerInspection(p)
           : kind === "heatTariffs"
             ? tariffAreaInspection(p)
-            : (groupedPointInspection(p) ?? propertyFeatureInspection(p));
+            : isWaterArrearsLayer(kind)
+              ? waterArrearsInspection(p)
+              : (groupedPointInspection(p) ?? propertyFeatureInspection(p));
     const previous = results[kind] ?? { items: [], limited: false };
     if (!previous.items.some((item) => item.id === result.items[0].id)) {
       if (kind === "publicTransport" || previous.items.length < MAX_ITEMS)

@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas.maps.context import utilities
+from atlas.maps.context import building_identity, utilities
 
 
 def _tariff_html():
@@ -40,12 +40,12 @@ def test_tariffs_require_source_date():
 
 
 def test_exact_riga_building_identity_preserves_corpus_and_rejects_city_collision():
-    assert utilities._building_key("Brīvības iela 48 - 21, Rīga, LV-1011", True) == "brīvības iela 48"
-    assert utilities._building_key("Rīga, Testa iela 8 k-1", True) == "testa iela 8 k-1"
-    assert utilities._building_key("Testa iela 8, Rīgas nov.", True) is None
-    assert utilities._building_key("Testa iela 8, Jelgava, LV-3001", True) is None
-    assert utilities._building_key("Testa iela 8, 8A") is None
-    assert utilities._building_key("Testa iela 8", True) is None
+    assert building_identity.building_key("Brīvības iela 48 - 21, Rīga, LV-1011", True) == "brīvības iela 48"
+    assert building_identity.building_key("Rīga, Testa iela 8 k-1", True) == "testa iela 8 k-1"
+    assert building_identity.building_key("Testa iela 8, Rīgas nov.", True) is None
+    assert building_identity.building_key("Testa iela 8, Jelgava, LV-3001", True) is None
+    assert building_identity.building_key("Testa iela 8, 8A") is None
+    assert building_identity.building_key("Testa iela 8", True) is None
 
 
 def test_debt_amounts_are_dated_building_totals_without_duplicate_guessing():
@@ -90,7 +90,7 @@ def test_context_uses_exact_locality_and_does_not_request_debts_outside_riga(mon
     assert calls == []
     result = utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
     assert result["debts"] == []
-    assert {s["name"] for s in result["sources"] if s["status"] == "unavailable"} == {"Rīgas Siltums", "Rīgas ūdens"}
+    assert {s["name"] for s in result["sources"] if s["status"] == "unavailable"} == {"Rīgas Siltums"}
 
 
 def test_public_mode_omits_unlicensed_debt_lists_until_permission_is_recorded(monkeypatch):
@@ -109,7 +109,7 @@ def test_public_mode_omits_unlicensed_debt_lists_until_permission_is_recorded(mo
     assert {s["name"] for s in result["sources"]} == {"SPRK"}
     monkeypatch.setenv("ATLAS_UTILITY_DEBTS_APPROVED", "true")
     utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
-    assert sorted(calls) == ["rs", "ru"]
+    assert sorted(calls) == ["rs"]  # Rīgas ūdens is paused: its debt list is no longer published
 
 
 def test_tariff_endpoint_clips_to_bbox_and_rejects_invalid_bounds(monkeypatch):
