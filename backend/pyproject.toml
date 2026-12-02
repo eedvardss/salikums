@@ -32,3 +32,9 @@ atlas = ["data/*.csv", "data/*.sld", "data/*.pem"]
 # Malformed source data raises ValueError on purpose: importers and API handlers
 # catch ValueError to report a bad upstream file instead of crashing a run.
 extend-ignore = ["TRY004"]
+# One job per function: these limits are enforced, not advisory.
+extend-select = ["C901", "PLR0911", "PLR0912", "PLR0915"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test doubles answer many different SQL statements, one return per statement.
+"tests/**" = ["PLR0911"]

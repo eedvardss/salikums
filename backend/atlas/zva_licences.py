@@ -118,113 +118,161 @@ def scope_items(row):
     return items[:MAX_SCOPE]
 
 
-def parse_register(body):
-    """Validated records for the three families, plus diagnostics."""
-    text = body.decode('utf-8-sig').lstrip('﻿')  # the export starts with a doubled BOM
+def _register_reader(body):
+    """A dict reader over the export, after checking every imported column is present."""
+    text = body.decode('utf-8-sig').lstrip('\ufeff')  # the export starts with a doubled BOM
     reader = csv.DictReader(io.StringIO(text))
-    header = reader.fieldnames or []
-    missing = [column for column in COLUMNS if column not in header]
+    missing = [column for column in COLUMNS if column not in (reader.fieldnames or [])]
     if missing:
         raise ValueError(f'ZVA register schema changed; missing {missing}')
+    return reader
+
+
+def _row_has_values(row, line):
+    """False for a blank row; malformed rows (too many or too few cells) are rejected."""
+    if None in row or any(value is None for value in row.values()):
+        raise ValueError(f'Malformed ZVA row {line}')
+    return any((value or '').strip() for value in row.values())
+
+
+def _row_family(row, line):
+    family = FAMILY_OF_TYPE.get(clean(row['object_type']))
+    if family is None:
+        raise ValueError(f'Unexpected ZVA object type {row["object_type"]!r} on row {line}; review required')
+    return family
+
+
+def _row_status_code(row):
+    status_code = clean(row['lic_status'])
+    if status_code not in STATUSES:
+        raise ValueError(f'Unexpected ZVA licence status {status_code!r}; review required')
+    return status_code
+
+
+def _row_licence_and_premises(row, line):
+    """(licence number, premises ID), both required and well-formed."""
+    number, object_id = clean(row['lic_code']), clean(row['object_initial_id'])
+    if not number or not re.fullmatch(r'[\w./ –-]{1,40}', number) or not (object_id or '').isdigit():
+        raise ValueError(f'Missing or unexpected ZVA licence or premises identifier on row {line}')
+    return number, object_id
+
+
+def _row_holder_name(row, line):
+    name = clean(row['pharm_owner_name'])
+    if not name:
+        raise ValueError(f'ZVA row {line} has no holder name')
+    return name
+
+
+def _row_status(row, status_code, diagnostics):
+    """(status, label); a suspended premises under a valid licence reads as suspended."""
+    status, label = STATUSES[status_code]
+    if clean(row['suspended']) == '1' and status == 'active':
+        # Premises activity suspended while the licence status still reads valid.
+        diagnostics['suspended_active_rows'] += 1
+        return 'suspended', STATUSES['3'][1]
+    return status, label
+
+
+def _count_identifier(identifier, country, diagnostics):
+    if identifier and country is None:
+        diagnostics['foreign_or_other_identifier'] += 1
+
+
+def _premises_details(row, number, object_id, identifier, issued):
+    """Detail rows shown with one licence at one premises."""
+    details = [
+        {'label': 'Licences numurs', 'value': number, 'type': 'number'},
+        {'label': 'Darbības vietas ID', 'value': object_id, 'type': 'key'},
+    ]
+    if clean(row['object_name']):
+        details.append({'label': 'Darbības vieta', 'value': clean(row['object_name']), 'type': 'text'})
+    if clean(row['object_type_txt']):
+        details.append({'label': 'Darbības vietas veids', 'value': clean(row['object_type_txt']), 'type': 'text'})
+    if issued:
+        details.append({'label': 'Licence izsniegta', 'value': issued.isoformat(), 'type': 'date'})
+    recognised = zva_date(row['notification_date'], 'notification_date')
+    if recognised:
+        details.append({'label': 'Ārvalstu licence atzīta Latvijā', 'value': recognised.isoformat(), 'type': 'date'})
+    operator, operator_number = (clean(row['fil_legal_person']), clean(row['fil_legal_pers_reg_nr']))
+    if operator and operator_number and operator_number != identifier:
+        # A contract holder's licence at a warehouse operated by another company.
+        details.append(
+            {'label': 'Darbības vietu apsaimnieko', 'value': f'{operator} ({operator_number})', 'type': 'text'}
+        )
+    flags = [text for column, text in ACTIVITY_FLAGS if clean(row[column]) == '1']
+    if flags:
+        details.append({'label': 'Reģistrētā darbība', 'value': '; '.join(flags), 'type': 'text'})
+    return details
+
+
+def _register_record(row, line, diagnostics, seen):
+    """One licence at one premises, or None when the holder is a natural person."""
+    family = _row_family(row, line)
+    status_code = _row_status_code(row)
+    number, object_id = _row_licence_and_premises(row, line)
+    name = _row_holder_name(row, line)
+    identifier, country, personal = holder_identifier(row['reg_num'])
+    if personal:
+        diagnostics['personal_identifier_dropped'] += 1
+        return None
+    _count_identifier(identifier, country, diagnostics)
+    status, label = _row_status(row, status_code, diagnostics)
+    source_key = f'{REGISTER}:{family}'
+    record_number = f'{number}/{object_id}'
+    if (source_key, record_number) in seen:
+        raise ValueError(f'Duplicate ZVA licence and premises {record_number}')
+    seen.add((source_key, record_number))
+    issued, valid_from = (zva_date(row['issued'], 'issued'), zva_date(row['valid_from'], 'valid_from'))
+    details = _premises_details(row, number, object_id, identifier, issued)
+    scope = scope_items(row)
+    return {
+        'id': f'{source_key}:{record_number}',
+        'source_key': source_key,
+        'register': REGISTER,
+        'family': family,
+        'kind': 'licence',
+        'record_number': record_number,
+        'source_row': line,
+        'holder_name': name,
+        'holder_identifier': identifier,
+        'holder_country': country,
+        'holder_address': clean(row['owner_addr_nice']),
+        'premises_address': clean(row['object_addr_nice']),
+        'status': status,
+        'status_label': label,
+        'granted_on': valid_from or issued,
+        'valid_until': zva_date(row['valid_to'], 'valid_to'),
+        'suspended_on': zva_date(row['suspended_from'], 'suspended_from'),
+        'cancelled_on': None,
+        'restored_on': None,
+        'removed_on': None,
+        'scope': '; '.join(scope) or None,
+        'details': details,
+    }
+
+
+def parse_register(body):
+    """Validated records for the three families, plus diagnostics."""
+    reader = _register_reader(body)
     records, seen = [], set()
     diagnostics = {
-        'columns_not_imported': sorted(set(header) - set(COLUMNS)),
+        'columns_not_imported': sorted(set(reader.fieldnames) - set(COLUMNS)),
         'personal_identifier_dropped': 0, 'foreign_or_other_identifier': 0, 'suspended_active_rows': 0,
         'premises': 0,
     }  # fmt: skip
-    premises = set()
     for line, row in enumerate(reader, start=2):
-        if None in row or any(value is None for value in row.values()):
-            raise ValueError(f'Malformed ZVA row {line}')
-        if not any((value or '').strip() for value in row.values()):
+        if not _row_has_values(row, line):
             continue
         if len(records) >= MAX_ROWS:
             raise ValueError('ZVA register exceeds row bound')
-        family = FAMILY_OF_TYPE.get(clean(row['object_type']))
-        if family is None:
-            raise ValueError(f'Unexpected ZVA object type {row["object_type"]!r} on row {line}; review required')
-        status_code = clean(row['lic_status'])
-        if status_code not in STATUSES:
-            raise ValueError(f'Unexpected ZVA licence status {status_code!r}; review required')
-        number, object_id = clean(row['lic_code']), clean(row['object_initial_id'])
-        if not number or not re.fullmatch(r'[\w./ –-]{1,40}', number) or not (object_id or '').isdigit():
-            raise ValueError(f'Missing or unexpected ZVA licence or premises identifier on row {line}')
-        name = clean(row['pharm_owner_name'])
-        if not name:
-            raise ValueError(f'ZVA row {line} has no holder name')
-        identifier, country, personal = holder_identifier(row['reg_num'])
-        if personal:
-            diagnostics['personal_identifier_dropped'] += 1
-            continue
-        if identifier and country is None:
-            diagnostics['foreign_or_other_identifier'] += 1
-        status, label = STATUSES[status_code]
-        suspended = clean(row['suspended']) == '1'
-        if suspended and status == 'active':
-            # Premises activity suspended while the licence status still reads valid.
-            status, label = 'suspended', STATUSES['3'][1]
-            diagnostics['suspended_active_rows'] += 1
-        source_key = f'{REGISTER}:{family}'
-        record_number = f'{number}/{object_id}'
-        if (source_key, record_number) in seen:
-            raise ValueError(f'Duplicate ZVA licence and premises {record_number}')
-        seen.add((source_key, record_number))
-        premises.add(object_id)
-        issued, valid_from = (zva_date(row['issued'], 'issued'), zva_date(row['valid_from'], 'valid_from'))
-        details = [
-            {'label': 'Licences numurs', 'value': number, 'type': 'number'},
-            {'label': 'Darbības vietas ID', 'value': object_id, 'type': 'key'},
-        ]
-        if clean(row['object_name']):
-            details.append({'label': 'Darbības vieta', 'value': clean(row['object_name']), 'type': 'text'})
-        if clean(row['object_type_txt']):
-            details.append({'label': 'Darbības vietas veids', 'value': clean(row['object_type_txt']), 'type': 'text'})
-        if issued:
-            details.append({'label': 'Licence izsniegta', 'value': issued.isoformat(), 'type': 'date'})
-        recognised = zva_date(row['notification_date'], 'notification_date')
-        if recognised:
-            details.append(
-                {'label': 'Ārvalstu licence atzīta Latvijā', 'value': recognised.isoformat(), 'type': 'date'}
-            )
-        operator, operator_number = (clean(row['fil_legal_person']), clean(row['fil_legal_pers_reg_nr']))
-        if operator and operator_number and operator_number != identifier:
-            # A contract holder's licence at a warehouse operated by another company.
-            details.append(
-                {'label': 'Darbības vietu apsaimnieko', 'value': f'{operator} ({operator_number})', 'type': 'text'}
-            )
-        flags = [text for column, text in ACTIVITY_FLAGS if clean(row[column]) == '1']
-        if flags:
-            details.append({'label': 'Reģistrētā darbība', 'value': '; '.join(flags), 'type': 'text'})
-        scope = scope_items(row)
-        records.append(
-            {
-                'id': f'{source_key}:{record_number}',
-                'source_key': source_key,
-                'register': REGISTER,
-                'family': family,
-                'kind': 'licence',
-                'record_number': record_number,
-                'source_row': line,
-                'holder_name': name,
-                'holder_identifier': identifier,
-                'holder_country': country,
-                'holder_address': clean(row['owner_addr_nice']),
-                'premises_address': clean(row['object_addr_nice']),
-                'status': status,
-                'status_label': label,
-                'granted_on': valid_from or issued,
-                'valid_until': zva_date(row['valid_to'], 'valid_to'),
-                'suspended_on': zva_date(row['suspended_from'], 'suspended_from'),
-                'cancelled_on': None,
-                'restored_on': None,
-                'removed_on': None,
-                'scope': '; '.join(scope) or None,
-                'details': details,
-            }
-        )
+        record = _register_record(row, line, diagnostics, seen)
+        if record is not None:
+            records.append(record)
     if not records:
         raise ValueError('Empty ZVA register publication')
-    diagnostics['premises'] = len(premises)
+    # A record number is "{licence number}/{premises ID}" and the premises ID is all digits.
+    diagnostics['premises'] = len({record['record_number'].rsplit('/', 1)[1] for record in records})
     return records, diagnostics
 
 

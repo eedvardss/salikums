@@ -78,6 +78,27 @@ def _ownership(properties, owners, building_owners):
     }
 
 
+class _Attempts:
+    """Run source lookups, recording each resource's preparation date or its unavailability."""
+
+    def __init__(self, unavailable):
+        self.unavailable = unavailable
+        self.prepared = {}
+
+    def __call__(self, resource, call):
+        try:
+            value, source = call()
+            self.prepared[resource] = source.get('preparedAt', '')
+            return value
+        except Exception:  # noqa: BLE001 - any source failure is reported as unavailable
+            if resource not in self.unavailable:
+                self.unavailable.append(resource)
+            return None
+
+    def sources(self):
+        return [{'resource': k, 'preparedAt': v} for k, v in sorted(self.prepared.items()) if v]
+
+
 def details(kind, reference):
     region = cadastre.region_of(kind, reference)
     result = {
@@ -94,117 +115,139 @@ def details(kind, reference):
         'sources': [],
         'unavailable': [],
     }
-    prepared = {}
-
-    def attempt(resource, call):
-        try:
-            value, source = call()
-            prepared[resource] = source.get('preparedAt', '')
-            return value
-        except Exception:  # noqa: BLE001 - any source failure is reported as unavailable
-            if resource not in result['unavailable']:
-                result['unavailable'].append(resource)
-            return None
-
+    attempt = _Attempts(result['unavailable'])
     if kind == 'building':
-        facts = attempt('building', lambda: cadastre._load('building', region, 'building', reference)) or {}
-        detail = {key: facts[key] for key in BUILDING_FIELDS if key in facts}
-        result['building'] = detail or None
-        groups = attempt(
-            'premisegroup', lambda: cadastre._children('premisegroup', region, 'premisegroup', reference, 1001)
-        )
-        if groups:
-            result['premiseGroups'] = [facts for _, facts in groups[:1000]]
-            result['premiseGroupsLimited'] = len(groups) > 1000
-
-    links = attempt('property', lambda: cadastre._children('property', region, 'property', reference, 1001)) or []
-    numbers = [number for number, _ in links[:1000]]
-    properties = (
-        attempt('property', lambda: cadastre._lookup('property', region, 'property', numbers)) if numbers else {}
-    ) or {}
-    owners = (
-        attempt('ownership', lambda: cadastre._lookup('ownership', region, 'property', numbers)) if numbers else {}
-    )
-    building_owners = []
-    if kind == 'building':
-        direct = attempt('ownership', lambda: cadastre._lookup('ownership', region, 'building', [reference]))
-        building_owners = (direct or {}).get(reference, {}).get('owners', [])
+        result.update(_building_facts(attempt, region, reference))
+    properties, owners = _linked_properties(attempt, region, reference)
+    building_owners = _building_owners(attempt, region, reference) if kind == 'building' else []
     if owners is not None and not {'property', 'ownership'} & set(result['unavailable']):
         result['ownership'] = _ownership(properties, owners, building_owners)
 
     whole = [p for p in properties.values() if p['kind'] not in FLAT_PROPERTIES]
-    marks = attempt('mark', lambda: cadastre._lookup('mark', region, kind, [reference]))
+    marks = _marks(attempt, region, kind, reference, whole)
     if marks is not None:
-        found = [(kind, m) for m in marks.get(reference, {}).get('marks', [])]
-        if whole:
-            extra = attempt('mark', lambda: cadastre._lookup('mark', region, 'property', [p['reference'] for p in whole]))
-            found += [('property', m) for facts in (extra or {}).values() for m in facts.get('marks', [])]
-        result['marks'] = [
-            {'scope': scope, 'label': mark_label(m['code'], m['name']), 'date': m['date']} for scope, m in found[:50]
-        ]
+        result['marks'] = marks
 
     # Value composition: the undivided property holding this object, else the object itself.
     holder = whole[0] if len(whole) == 1 else None
-    objects = (
-        sorted(
-            (o for o in holder['objects'] if o['type'] in ('parcel', 'building')),
-            key=lambda o: (o['type'] != 'parcel', o['reference']),
-        )[:50]
-        if holder
-        else [{'type': kind, 'reference': reference}]
+    objects, values = _valued_objects(attempt, region, _composition_objects(holder, kind, reference))
+    if objects:
+        rows = _composition_rows(attempt, region, objects, values)
+        result['composition'] = _composition(holder, rows)
+        result['tax'] = _tax(holder, rows, owners, region)
+    result['sources'] = attempt.sources()
+    return result
+
+
+def _building_facts(attempt, region, reference):
+    facts = attempt('building', lambda: cadastre._load('building', region, 'building', reference)) or {}
+    detail = {key: facts[key] for key in BUILDING_FIELDS if key in facts}
+    found = {'building': detail or None}
+    groups = attempt(
+        'premisegroup', lambda: cadastre._children('premisegroup', region, 'premisegroup', reference, 1001)
     )
+    if groups:
+        found['premiseGroups'] = [facts for _, facts in groups[:1000]]
+        found['premiseGroupsLimited'] = len(groups) > 1000
+    return found
+
+
+def _linked_properties(attempt, region, reference):
+    """Properties holding this object and their ownership; ownership is None when it failed to load."""
+    links = attempt('property', lambda: cadastre._children('property', region, 'property', reference, 1001)) or []
+    numbers = [number for number, _ in links[:1000]]
+    if not numbers:
+        return {}, {}
+    properties = attempt('property', lambda: cadastre._lookup('property', region, 'property', numbers)) or {}
+    owners = attempt('ownership', lambda: cadastre._lookup('ownership', region, 'property', numbers))
+    return properties, owners
+
+
+def _building_owners(attempt, region, reference):
+    direct = attempt('ownership', lambda: cadastre._lookup('ownership', region, 'building', [reference]))
+    return (direct or {}).get(reference, {}).get('owners', [])
+
+
+def _marks(attempt, region, kind, reference, whole):
+    """Marks on the object and its undivided properties, or None when the mark source failed."""
+    marks = attempt('mark', lambda: cadastre._lookup('mark', region, kind, [reference]))
+    if marks is None:
+        return None
+    found = [(kind, m) for m in marks.get(reference, {}).get('marks', [])]
+    if whole:
+        extra = attempt('mark', lambda: cadastre._lookup('mark', region, 'property', [p['reference'] for p in whole]))
+        found += [('property', m) for facts in (extra or {}).values() for m in facts.get('marks', [])]
+    return [{'scope': scope, 'label': mark_label(m['code'], m['name']), 'date': m['date']} for scope, m in found[:50]]
+
+
+def _composition_objects(holder, kind, reference):
+    if not holder:
+        return [{'type': kind, 'reference': reference}]
+    return sorted(
+        (o for o in holder['objects'] if o['type'] in ('parcel', 'building')),
+        key=lambda o: (o['type'] != 'parcel', o['reference']),
+    )[:50]
+
+
+def _valued_objects(attempt, region, objects):
+    """Look up valuations per object type; no objects are returned when any lookup failed."""
     values = {}
     for typ in ('parcel', 'building'):
         refs = [o['reference'] for o in objects if o['type'] == typ]
         if refs:
             found = attempt('valuation', lambda typ=typ, refs=refs: cadastre._lookup('valuation', region, typ, refs))
             if found is None:
-                objects = []
-                break
+                return [], values
             values.update(found)
-    if objects:
-        building_refs = [o['reference'] for o in objects if o['type'] == 'building']
-        buildings = (
-            attempt('building', lambda: cadastre._lookup('building', region, 'building', building_refs))
-            if building_refs
-            else {}
-        ) or {}
-        rows = []
-        for o in objects:
-            fiscal = [v for v in values.get(o['reference'], {}).get('values', []) if v['kind'] == 'fisc']
-            facts = buildings.get(o['reference'], {})
-            rows.append(
-                {
-                    'type': o['type'],
-                    'reference': o['reference'],
-                    'use': facts.get('use', ''),
-                    'useCode': facts.get('useCode', ''),
-                    'flatArea': facts.get('areas', {}).get('flats'),
-                    'value': fiscal[0]['amount'] if len(fiscal) == 1 else None,
-                    'date': fiscal[0]['date'] if len(fiscal) == 1 else '',
-                }
-            )
-        complete = all(r['value'] is not None for r in rows)
-        result['composition'] = {
-            'property': holder['reference'] if holder else '',
-            'propertyKind': holder['kind'] if holder else '',
-            'divided': holder.get('division', '') if holder else '',
-            'objects': [{k: v for k, v in r.items() if k not in ('useCode', 'flatArea')} for r in rows],
-            'total': round(sum(r['value'] for r in rows), 2) if complete else None,
-        }
-        if not holder:
-            tax = {'reason': 'no-property'}
-        elif holder.get('division'):
-            tax = {'reason': 'divided'}
-        else:
-            tax = estimate(rows)
-            persons = sorted({p for _, p in (owners or {}).get(holder['reference'], {}).get('owners', [])})
-            tax['owners'] = persons
-        tax['law'] = LAW_URL
-        tax['rules'] = RIGA_RULES if region == '0001000' else ''
-        result['tax'] = tax
-    result['sources'] = [{'resource': k, 'preparedAt': v} for k, v in sorted(prepared.items()) if v]
-    return result
+    return objects, values
+
+
+def _composition_rows(attempt, region, objects, values):
+    building_refs = [o['reference'] for o in objects if o['type'] == 'building']
+    buildings = (
+        attempt('building', lambda: cadastre._lookup('building', region, 'building', building_refs))
+        if building_refs
+        else {}
+    ) or {}
+    return [_composition_row(o, values, buildings) for o in objects]
+
+
+def _composition_row(item, values, buildings):
+    fiscal = [v for v in values.get(item['reference'], {}).get('values', []) if v['kind'] == 'fisc']
+    facts = buildings.get(item['reference'], {})
+    return {
+        'type': item['type'],
+        'reference': item['reference'],
+        'use': facts.get('use', ''),
+        'useCode': facts.get('useCode', ''),
+        'flatArea': facts.get('areas', {}).get('flats'),
+        'value': fiscal[0]['amount'] if len(fiscal) == 1 else None,
+        'date': fiscal[0]['date'] if len(fiscal) == 1 else '',
+    }
+
+
+def _composition(holder, rows):
+    complete = all(r['value'] is not None for r in rows)
+    return {
+        'property': holder['reference'] if holder else '',
+        'propertyKind': holder['kind'] if holder else '',
+        'divided': holder.get('division', '') if holder else '',
+        'objects': [{k: v for k, v in r.items() if k not in ('useCode', 'flatArea')} for r in rows],
+        'total': round(sum(r['value'] for r in rows), 2) if complete else None,
+    }
+
+
+def _tax(holder, rows, owners, region):
+    if not holder:
+        tax = {'reason': 'no-property'}
+    elif holder.get('division'):
+        tax = {'reason': 'divided'}
+    else:
+        tax = estimate(rows)
+        tax['owners'] = sorted({p for _, p in (owners or {}).get(holder['reference'], {}).get('owners', [])})
+    tax['law'] = LAW_URL
+    tax['rules'] = RIGA_RULES if region == '0001000' else ''
+    return tax
 
 
 @router.get('/{kind}/{reference}')

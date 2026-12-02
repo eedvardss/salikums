@@ -184,6 +184,49 @@ def options():
     return {**copy.deepcopy(cached), 'flags': flags, 'snapshot_at': state.observed_at.isoformat()}
 
 
+def _check_ranges(turnover_min, turnover_max, employees_min, employees_max):
+    if (turnover_min is not None and turnover_max is not None and turnover_min > turnover_max) or (
+        employees_min is not None and employees_max is not None and employees_min > employees_max
+    ):
+        raise HTTPException(422, 'Diapazona sākums pārsniedz beigas.')
+
+
+def _text_conditions(status, q, location, industry, params):
+    """Status, name/number, address and industry-prefix conditions; their values go into ``params``."""
+    conditions = []
+    if status != 'all':
+        conditions.append('c.status=:status')
+        params['status'] = status
+    if q.strip():
+        conditions.append("(c.search_name LIKE :q ESCAPE '\\' OR c.registration_number=:reg)")
+        params.update(q=contains_pattern(q.strip()), reg=q.strip())
+    if location.strip():
+        conditions.append("c.search_address LIKE :location ESCAPE '\\'")
+        params['location'] = contains_pattern(location.strip())
+    if industry:
+        conditions.append(f"{INDUSTRY_CODE_SQL} LIKE :industry")
+        params['industry'] = industry.replace('.', '') + '%'
+    return conditions
+
+
+def _range_conditions(ranges, params):
+    """Turnover/employee bounds that are set, as conditions on the selected year's financials."""
+    conditions = []
+    for key, value, op in ranges:
+        if value is not None:
+            conditions.append(f"f.{key.split('_')[0]} {op} :{key}")
+            params[key] = value
+    return conditions
+
+
+def _flag_conditions(flag):
+    try:
+        flag_condition, _ = register_flag_predicate(flag)
+    except ValueError:
+        raise HTTPException(422, 'Nezināms filtrs.') from None
+    return [flag_condition] if flag_condition else []
+
+
 def _selection(
     q='',
     location='',
@@ -204,45 +247,25 @@ def _selection(
 
     The list endpoint and the CSV export both select through this one builder.
     """
-    if (turnover_min is not None and turnover_max is not None and turnover_min > turnover_max) or (
-        employees_min is not None and employees_max is not None and employees_min > employees_max
-    ):
-        raise HTTPException(422, 'Diapazona sākums pārsniedz beigas.')
+    _check_ranges(turnover_min, turnover_max, employees_min, employees_max)
     if year is None:
         year = options()['default_year']
     params = {'year': year}
-    conditions = []
-    if status != 'all':
-        conditions.append('c.status=:status')
-        params['status'] = status
-    if q.strip():
-        conditions.append("(c.search_name LIKE :q ESCAPE '\\' OR c.registration_number=:reg)")
-        params.update(q=contains_pattern(q.strip()), reg=q.strip())
-    if location.strip():
-        conditions.append("c.search_address LIKE :location ESCAPE '\\'")
-        params['location'] = contains_pattern(location.strip())
-    if industry:
-        conditions.append(f"{INDUSTRY_CODE_SQL} LIKE :industry")
-        params['industry'] = industry.replace('.', '') + '%'
-    for key, value, op in [
-        ('turnover_min', turnover_min, '>='),
-        ('turnover_max', turnover_max, '<='),
-        ('employees_min', employees_min, '>='),
-        ('employees_max', employees_max, '<='),
-    ]:
-        if value is not None:
-            conditions.append(f"f.{key.split('_')[0]} {op} :{key}")
-            params[key] = value
+    conditions = _text_conditions(status, q, location, industry, params)
+    conditions += _range_conditions(
+        [
+            ('turnover_min', turnover_min, '>='),
+            ('turnover_max', turnover_max, '<='),
+            ('employees_min', employees_min, '>='),
+            ('employees_max', employees_max, '<='),
+        ],
+        params,
+    )
     growth_joins, growth_conditions = growth_predicates(
         profitable_3y, turnover_growing, employees_growing, margin_falling
     )
     conditions.extend(growth_conditions)
-    try:
-        flag_condition, _ = register_flag_predicate(flag)
-    except ValueError:
-        raise HTTPException(422, 'Nezināms filtrs.') from None
-    if flag_condition:
-        conditions.append(flag_condition)
+    conditions += _flag_conditions(flag)
     where = ' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
     join = (
         '''FROM discovery_companies c

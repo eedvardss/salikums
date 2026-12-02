@@ -81,16 +81,14 @@ def _trim_disk():
             break
 
 
-def fetch_tile(z: int, x: int, y: int) -> bytes | None:
-    """Return tile bytes, None for a source 404, raise for upstream failure.
+_NOT_STORED = object()
 
-    Concurrent callers for the same tile share one upstream request.
-    """
-    key = f"{z}/{x}/{y}"
+
+def _stored_tile(key: str, path: Path):
+    """Tile bytes from memory or disk, None for a remembered source 404, else ``_NOT_STORED``."""
     body = _MEMORY.get(key)
     if body is not None:
         return body
-    path = tile_path(z, x, y)
     try:
         body = path.read_bytes()
         if not body and time.time() - path.stat().st_mtime < MISSING_DAYS * 86400:
@@ -102,37 +100,70 @@ def fetch_tile(z: int, x: int, y: int) -> bytes | None:
         return body
     if _MISSING.get(key, 0) > time.monotonic():
         return None
-    if _client is None:
-        raise RuntimeError("httpx is required for photo tile caching")
+    return _NOT_STORED
+
+
+def _join_flight(key: str) -> tuple[threading.Event, bool]:
+    """The in-flight request event for ``key`` and whether this caller started it."""
     with _FLIGHT_LOCK:
         flight = _FLIGHTS.get(key)
         owner = flight is None
         if owner:
             flight = _FLIGHTS[key] = threading.Event()
-    if not owner:
-        flight.wait(20)
-        try:
-            return path.read_bytes() or None
-        except FileNotFoundError:
-            if _MISSING.get(key, 0) > time.monotonic():
-                return None
-            raise RuntimeError("photo tile unavailable") from None
+    return flight, owner
+
+
+def _await_flight(key: str, path: Path, flight: threading.Event) -> bytes | None:
+    """Wait for another caller's upstream request and read what it stored."""
+    flight.wait(20)
     try:
-        with _UPSTREAM_SLOTS:
-            response = _client.get(UPSTREAM.format(z=z, x=x, y=y))
-        if response.status_code == 404:
-            if len(_MISSING) > 50_000:
-                _MISSING.clear()
-            _MISSING[key] = time.monotonic() + 3600
-            with suppress(OSError):
-                write_atomic(path, b"")
+        return path.read_bytes() or None
+    except FileNotFoundError:
+        if _MISSING.get(key, 0) > time.monotonic():
             return None
-        if response.status_code != 200 or response.content[:4] != b"RIFF":
-            raise RuntimeError(f"photo upstream HTTP {response.status_code}")
-        body = response.content
-        write_atomic(path, body)
-        _MEMORY.put(key, body)
-        return body
+        raise RuntimeError("photo tile unavailable") from None
+
+
+def _remember_missing(key: str, path: Path):
+    if len(_MISSING) > 50_000:
+        _MISSING.clear()
+    _MISSING[key] = time.monotonic() + 3600
+    with suppress(OSError):
+        write_atomic(path, b"")
+
+
+def _download_tile(z: int, x: int, y: int, key: str, path: Path) -> bytes | None:
+    """One upstream request; a WebP is stored on disk and in memory, a 404 is remembered."""
+    with _UPSTREAM_SLOTS:
+        response = _client.get(UPSTREAM.format(z=z, x=x, y=y))
+    if response.status_code == 404:
+        _remember_missing(key, path)
+        return None
+    if response.status_code != 200 or response.content[:4] != b"RIFF":
+        raise RuntimeError(f"photo upstream HTTP {response.status_code}")
+    body = response.content
+    write_atomic(path, body)
+    _MEMORY.put(key, body)
+    return body
+
+
+def fetch_tile(z: int, x: int, y: int) -> bytes | None:
+    """Return tile bytes, None for a source 404, raise for upstream failure.
+
+    Concurrent callers for the same tile share one upstream request.
+    """
+    key = f"{z}/{x}/{y}"
+    path = tile_path(z, x, y)
+    stored = _stored_tile(key, path)
+    if stored is not _NOT_STORED:
+        return stored
+    if _client is None:
+        raise RuntimeError("httpx is required for photo tile caching")
+    flight, owner = _join_flight(key)
+    if not owner:
+        return _await_flight(key, path, flight)
+    try:
+        return _download_tile(z, x, y, key, path)
     finally:
         with _FLIGHT_LOCK:
             _FLIGHTS.pop(key, None)

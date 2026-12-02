@@ -185,28 +185,35 @@ class NameIndex:
         reviewed = self.reviewed.get(key)
         if reviewed and self.active.get(reviewed):
             return Resolution(reviewed, 'reviewed', 1.0)
+        found = self._candidates(key, value)
+        if not found:
+            return Resolution(None, reason='unknown')
+        if strict and sum(1 for n in found if self.active.get(n)) > 1:
+            return Resolution(None, reason='ambiguous')
+        return self._strongest(found, value)
+
+    def _candidates(self, key, value):
+        """{company number: kind} under the name key, less the companies the wording of ``value`` rules out."""
         found = self.names.get(key)
         if not found:
-            return Resolution(None, reason='unknown')
+            return {}
         if not states_individual(value):  # a sole trader's or farm's name is never a brand or a short name
             found = {n: k for n, k in found.items() if self.form.get(n) not in INDIVIDUAL_FORMS}
-        if not found:
-            return Resolution(None, reason='unknown')
         foreign = foreign_forms(value)  # "TSW ENGINEERING UAB" is not the Latvian SIA of the same name
-        if foreign:
+        if found and foreign:
             found = {
                 n: k
                 for n, k in found.items()
                 if self.form.get(n) in ('FIL', 'PAR')
                 or foreign & set(_NON_WORD.sub(' ', fold(self.display.get(n, ''))).split())
             }
-            if not found:
-                return Resolution(None, reason='unknown')
         form = stated_form(value)  # "AAS" never means the SIA of the same name
-        if form:
+        if found and form:
             found = {n: k for n, k in found.items() if self.form.get(n) not in ('SIA', 'AS') or self.form[n] == form}
-        if strict and sum(1 for n in found if self.active.get(n)) > 1:
-            return Resolution(None, reason='ambiguous')
+        return found
+
+    def _strongest(self, found, value):
+        """The single company of the strongest name kind, an active one preferred; else no answer."""
         for kind in KINDS:
             tier = [n for n, k in found.items() if k == kind]
             if not tier:
@@ -233,28 +240,42 @@ class NameIndex:
         return normalise_name(self.display.get(number, '')).split()
 
 
-def load_index(conn, *, web_path=WEB_COMPANIES):
-    """Index every registered company, former names, website brand names and active word marks."""
-    index = NameIndex()
+def _add_reviewed_aliases(index):
     if REVIEWED_ALIASES.exists():
         for alias in json.loads(REVIEWED_ALIASES.read_text())['aliases']:
             index.reviewed[normalise_name(alias['name'])] = alias['number']
+
+
+def _add_companies(index, conn):
+    """Every registered company with its quoted name, status, industry and legal form."""
     industries = dict(conn.execute('SELECT registration_number, industry FROM discovery_companies'))
     for number, name, status, quoted, form in conn.execute(
         "SELECT registration_number, name, status, data->>'name_in_quotes', data->>'type' FROM companies"
     ):
         index.add_company(number, name, quoted, status == 'active', industries.get(number), form)
+
+
+def _add_former_names(index, conn):
     for number, name in conn.execute(
         "SELECT company_number, data->>'name' FROM source_records WHERE table_name='register_name_history'"
     ):
         if number in index.active:
             index.add(normalise_name(name), number, 'former')
+
+
+def _add_web_labels(index, web_path):
+    """Brand names from company websites (www.tstb.lv -> 'tstb')."""
     web = Path(web_path)
-    if web.exists():
-        for number, record in json.loads(web.read_text()).items():
-            label = web_label(record.get('website'))
-            if label and number in index.active:
-                index.add(label, number, 'web')
+    if not web.exists():
+        return
+    for number, record in json.loads(web.read_text()).items():
+        label = web_label(record.get('website'))
+        if label and number in index.active:
+            index.add(label, number, 'web')
+
+
+def _add_trademarks(index, conn):
+    """Active word marks owned by a matched company."""
     for number, title in conn.execute(
         """SELECT DISTINCT o.company_number, r.title FROM ip_rights r JOIN ip_owners o ON o.right_id = r.id
         WHERE r.kind = 'trademark' AND r.mark_type = 'Word' AND r.status_group = 'active'
@@ -262,6 +283,16 @@ def load_index(conn, *, web_path=WEB_COMPANIES):
     ):
         if number in index.active:
             index.add(normalise_name(title), number, 'trademark')
+
+
+def load_index(conn, *, web_path=WEB_COMPANIES):
+    """Index every registered company, former names, website brand names and active word marks."""
+    index = NameIndex()
+    _add_reviewed_aliases(index)
+    _add_companies(index, conn)
+    _add_former_names(index, conn)
+    _add_web_labels(index, web_path)
+    _add_trademarks(index, conn)
     return index
 
 

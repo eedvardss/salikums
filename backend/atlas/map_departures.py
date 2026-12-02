@@ -32,6 +32,7 @@ MAX_LISTED = 8
 MAX_UPCOMING = 3
 MAX_ROWS = 6_000_000
 MODES = {"0": "Tramvajs", "3": "Autobuss", "11": "Trolejbuss"}
+WEEKDAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 router = APIRouter(prefix="/api/v1/map/departures", tags=["map"])
 SCHEMA = """
 CREATE TABLE meta(key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -51,51 +52,74 @@ def seconds(value):
     return int(match[1]) * 3600 + int(match[2]) * 60 + int(match[3]) if match else None
 
 
-def read_feed(raw, modes=False):
-    """Parse the ZIP once into the structures stored by ``build_index``."""
+def _open_feed(raw):
     archive = zipfile.ZipFile(io.BytesIO(raw))
     names = archive.namelist()
     if len(names) != len(set(names)) or not {"routes.txt", "trips.txt", "stop_times.txt", "stops.txt"} <= set(names):
         raise ValueError("Incomplete or ambiguous GTFS archive")
+    return archive
 
-    def rows(name, required=()):
-        if name not in names:
-            return
-        with archive.open(name) as stream:
-            reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
-            headers = [value.strip() for value in reader.fieldnames or []]
-            if not set(required) <= set(headers):
-                raise ValueError(f"Missing GTFS fields in {name}")
-            reader.fieldnames = headers
-            for index, row in enumerate(reader):
-                if index >= MAX_ROWS:
-                    raise ValueError(f"GTFS row limit: {name}")
-                yield {key: (value or "").strip() for key, value in row.items() if key}
 
+def _feed_rows(archive, name, required=()):
+    """Yield stripped rows of one optional GTFS file; nothing when it is absent."""
+    if name not in archive.namelist():
+        return
+    with archive.open(name) as stream:
+        reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
+        headers = [value.strip() for value in reader.fieldnames or []]
+        if not set(required) <= set(headers):
+            raise ValueError(f"Missing GTFS fields in {name}")
+        reader.fieldnames = headers
+        for index, row in enumerate(reader):
+            if index >= MAX_ROWS:
+                raise ValueError(f"GTFS row limit: {name}")
+            yield {key: (value or "").strip() for key, value in row.items() if key}
+
+
+def _read_routes(archive, modes):
     routes = {}
-    for row in rows("routes.txt", ("route_id", "route_type")):
-        label = row.get("route_short_name") or row.get("route_long_name")
+    for row in _feed_rows(archive, "routes.txt", ("route_id", "route_type")):
+        # Both names are optional columns; like a missing headsign, a nameless route
+        # falls back to a published identifier rather than failing the feed.
+        label = row.get("route_short_name") or row.get("route_long_name") or row["route_id"]
         routes[row["route_id"]] = (label[:60], MODES.get(row["route_type"]) if modes else None)
-    stops = {row["stop_id"]: row.get("stop_name", "") for row in rows("stops.txt", ("stop_id",))}
+    return routes
+
+
+def _read_stops(archive):
+    return {row["stop_id"]: row.get("stop_name", "") for row in _feed_rows(archive, "stops.txt", ("stop_id",))}
+
+
+def _read_trips(archive, routes):
     trips = {
         row["trip_id"]: (row["route_id"], row.get("trip_headsign", ""), row["service_id"])
-        for row in rows("trips.txt", ("trip_id", "route_id", "service_id"))
+        for row in _feed_rows(archive, "trips.txt", ("trip_id", "route_id", "service_id"))
     }
     if any(trip[0] not in routes for trip in trips.values()):
         raise ValueError("Missing GTFS route reference")
+    return trips
+
+
+def _call_time(row):
+    if row.get("departure_time"):
+        return seconds(row.get("departure_time"))
+    return seconds(row.get("arrival_time"))
+
+
+def _read_calls(archive, trips, stops):
+    """Stop calls per trip as (sequence, stop, departure seconds, no pickup)."""
     calls = {}
-    for row in rows("stop_times.txt", ("trip_id", "stop_id")):
+    for row in _feed_rows(archive, "stop_times.txt", ("trip_id", "stop_id")):
         if row["trip_id"] not in trips or row["stop_id"] not in stops:
             raise ValueError("Missing GTFS trip or stop reference")
         sequence = int(row.get("stop_sequence") or len(calls.get(row["trip_id"], ())))
         calls.setdefault(row["trip_id"], []).append(
-            (
-                sequence,
-                row["stop_id"],
-                seconds(row.get("departure_time")) if row.get("departure_time") else seconds(row.get("arrival_time")),
-                row.get("pickup_type") == "1",
-            )
+            (sequence, row["stop_id"], _call_time(row), row.get("pickup_type") == "1")
         )
+    return calls
+
+
+def _departure_patterns(calls, trips, stops):
     patterns = {}
     for trip_id, stop_calls in calls.items():
         route_id, headsign, service_id = trips[trip_id]
@@ -107,14 +131,34 @@ def read_feed(raw, modes=False):
             if departure is None or no_pickup:
                 continue
             patterns.setdefault((stop_id, route_id, headsign[:80], service_id), set()).add(departure)
-    services, exceptions = [], []
-    for row in rows("calendar.txt", ("service_id", "start_date", "end_date")):
-        days = "".join(row.get(day) == "1" and "1" or "0" for day in (
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"))
+    return patterns
+
+
+def _read_services(archive):
+    services = []
+    for row in _feed_rows(archive, "calendar.txt", ("service_id", "start_date", "end_date")):
+        days = "".join("1" if row.get(day) == "1" else "0" for day in WEEKDAYS)
         services.append((row["service_id"], row["start_date"], row["end_date"], days))
-    for row in rows("calendar_dates.txt", ("service_id", "date", "exception_type")):
-        if row["exception_type"] in {"1", "2"}:
-            exceptions.append((row["service_id"], row["date"], int(row["exception_type"])))
+    return services
+
+
+def _read_exceptions(archive):
+    return [
+        (row["service_id"], row["date"], int(row["exception_type"]))
+        for row in _feed_rows(archive, "calendar_dates.txt", ("service_id", "date", "exception_type"))
+        if row["exception_type"] in {"1", "2"}
+    ]
+
+
+def read_feed(raw, modes=False):
+    """Parse the ZIP once into the structures stored by ``build_index``."""
+    archive = _open_feed(raw)
+    routes = _read_routes(archive, modes)
+    stops = _read_stops(archive)
+    trips = _read_trips(archive, routes)
+    patterns = _departure_patterns(_read_calls(archive, trips, stops), trips, stops)
+    services = _read_services(archive)
+    exceptions = _read_exceptions(archive)
     if not patterns:
         raise ValueError("Empty departure index")
     return routes, patterns, services, exceptions

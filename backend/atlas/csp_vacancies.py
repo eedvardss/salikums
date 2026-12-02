@@ -192,6 +192,16 @@ class RateLimiter:
         self._save()
 
 
+def _reply_message(text, kind):
+    """The JSON-RPC message of a reply: plain JSON, or the last message of an event stream."""
+    if 'event-stream' in kind:
+        messages = [json.loads(line[5:]) for line in text.splitlines() if line.startswith('data:')]
+        if not messages:
+            raise CspError('Empty event stream from CSP')
+        return messages[-1]
+    return json.loads(text)
+
+
 class HumanCapitalClient:
     """Minimal MCP JSON-RPC client over Streamable HTTP: initialize, tools/call execute_sql."""
 
@@ -202,7 +212,7 @@ class HumanCapitalClient:
         self.counter = 0
         self.requests = 0
 
-    def _post(self, body, notification=False):
+    def _headers(self):
         headers = {
             'Content-Type': 'application/json',
             'Accept': 'application/json, text/event-stream',
@@ -210,42 +220,52 @@ class HumanCapitalClient:
         }
         if self.session:
             headers['Mcp-Session-Id'] = self.session
-        data = json.dumps(body).encode()
+        return headers
+
+    def _exchange(self, data, headers):
+        """One request: (reply text, content type); keeps the session the server assigns."""
+        with self.opener(Request(self.endpoint, data=data, headers=headers), timeout=180) as response:
+            self.session = response.headers.get('Mcp-Session-Id') or self.session
+            return response.read().decode('utf-8'), response.headers.get('Content-Type', '')
+
+    def _back_off(self, delay):
+        """Sleep for ``delay`` seconds; the next delay doubles, up to five minutes."""
+        self.sleep(delay)
+        return min(delay * 2, 300)
+
+    def _after_http_error(self, error, delay):
+        """Wait as the refusal asks and return the next back-off delay; other errors are final."""
+        if error.code == 429:
+            retry = error.headers.get('Retry-After') if error.headers else None
+            if retry and retry.isdigit():
+                self.sleep(int(retry))
+            else:
+                self.limiter.penalise()  # unknown reset: wait out a whole window
+            return delay
+        if error.code >= 500 or error.code in (408, 425):
+            return self._back_off(delay)
+        raise CspError(f'CSP endpoint answered HTTP {error.code}') from None
+
+    def _send(self, data):
+        """(reply text, content type), retrying rate limits, server errors and network failures."""
         delay = 5
-        for attempt in range(1, MAX_ATTEMPTS + 1):
+        for _ in range(MAX_ATTEMPTS):
             self.limiter.wait()
             self.requests += 1
             try:
-                with self.opener(Request(self.endpoint, data=data, headers=headers), timeout=180) as response:
-                    self.session = response.headers.get('Mcp-Session-Id') or self.session
-                    text = response.read().decode('utf-8')
-                    kind = response.headers.get('Content-Type', '')
-                break
+                # Built per attempt so a retry carries the session the server assigned most recently.
+                return self._exchange(data, self._headers())
             except HTTPError as error:
-                if error.code == 429:
-                    retry = error.headers.get('Retry-After') if error.headers else None
-                    if retry and retry.isdigit():
-                        self.sleep(int(retry))
-                    else:
-                        self.limiter.penalise()  # unknown reset: wait out a whole window
-                elif error.code >= 500 or error.code in (408, 425):
-                    self.sleep(delay)
-                    delay = min(delay * 2, 300)
-                else:
-                    raise CspError(f'CSP endpoint answered HTTP {error.code}') from None
+                delay = self._after_http_error(error, delay)
             except (URLError, TimeoutError, OSError):
-                self.sleep(delay)
-                delay = min(delay * 2, 300)
-        else:
-            raise CspError('CSP endpoint did not answer after retries')
+                delay = self._back_off(delay)
+        raise CspError('CSP endpoint did not answer after retries')
+
+    def _post(self, body, notification=False):
+        text, kind = self._send(json.dumps(body).encode())
         if notification or not text.strip():
             return None
-        if 'event-stream' in kind:
-            messages = [json.loads(line[5:]) for line in text.splitlines() if line.startswith('data:')]
-            if not messages:
-                raise CspError('Empty event stream from CSP')
-            return messages[-1]
-        return json.loads(text)
+        return _reply_message(text, kind)
 
     def _rpc(self, method, params=None):
         self.counter += 1
@@ -474,83 +494,108 @@ def link_url(portal, value):
     return value if value and prefix and value.startswith(prefix) else None
 
 
-def normalise(row, as_of):
-    """(record, None) for a vacancy to store, or (None, reason). ``as_of`` maps portal -> newest observation day."""
-    number = legal_entity_number_from(row.get('nmk'))
-    if not number:
-        return None, 'not_linked'
-    if str(row.get('link_count')) != '1':
-        return None, 'ambiguous_link'
-    portal = PORTALS.get(int(row['src'])) if row.get('src') not in (None, '') else None
-    if portal is None:
-        return None, 'unknown_portal'
-    first_seen, last_seen = day(row['first_seen']), day(row['last_seen'])
-    if first_seen is None or last_seen is None or last_seen < first_seen:
-        return None, 'bad_dates'
-    title = posted = until = location = workload = schedule = remote = url = nva_number = None
-    low = high = unit = basis = None
-    if portal == 'nva.gov.lv':
-        title, location = text(row['nva_title']), nva_location(row['nva_address'])
-        nva_number = text(row['nva_nr'], 30)
-        workload, schedule = text(row['nva_load']), text(row['nva_schedule'])
-        posted, until = day(row['nva_posted']), day(row['nva_until'])
-        kind = {'Stundas tarifa likme': 'hour', 'Laika darba alga': 'month'}.get(row['nva_pay_kind'])
-        figures = amounts(row['nva_salary'])
-        if figures:
-            low, high, unit, basis = salary(figures[0], figures[-1], kind)  # one figure: from = to
-        if str(row['nva_remote']).lower() == 'true':
-            remote = 'remote'
-        elif str(row['nva_hybrid']).lower() == 'true':
-            remote = 'hybrid'
-        if re.fullmatch(r'\d{6,12}', row.get('nva_id') or ''):
-            url = f'{_PORTAL_URLS[portal]}#/pub/vakances/{row["nva_id"]}'
-    elif portal == 'cv.lv':
-        title, workload = text(row['cv_title']), cv_workload(row['cv_times'])
-        town, country = text(row['cv_town']), text(row['cv_country'])
-        location = f'{town}, {country}' if town and country and country not in ('Latvia', 'LV') else town
-        posted, until = day(row['cv_posted']), day(row['cv_until'])
-        kind = 'hour' if str(row['cv_hourly']).lower() == 'true' else 'month'
-        low, high, unit, basis = salary(decimal(row['cv_from']), decimal(row['cv_to']), kind)
-        remote = _REMOTE.get(str(row['cv_remote']))
-    elif portal == 'visidarbi.lv':
-        title, location, workload = (
-            text(row['vd_title']),
-            text(row['vd_location']),
-            text(row['vd_time']),
-        )
-        until = deadline_without_year(row['vd_until'], first_seen)
-        raw = str(row['vd_salary'] or '')
-        figures = amounts(raw)
-        if figures:
-            kind = 'hour' if re.search(r'/\s*st', raw, re.IGNORECASE) else None
-            basis = (
-                'net'
-                if re.search(r'neto', raw, re.IGNORECASE)
-                else 'gross'
-                if re.search(r'bruto', raw, re.IGNORECASE)
-                else None
-            )
-            low, high, unit, basis = salary(figures[0], figures[-1], kind, basis)
-        url = link_url(portal, row['vd_link'])
-    else:
-        if text(row['ss_status']) and 'fiziska' in row['ss_status'].lower():
-            return None, 'natural_person'
-        stated = _REG.search(row['ss_reg'] or '')
-        if stated and stated[1] != number:
-            return None, 'registration_conflict'
-        title, location, schedule = (
-            text(row['ss_title']),
-            text(row['ss_location']),
-            text(row['ss_days']),
-        )
-        posted = day_dmy(row['ss_posted'])
-        url = link_url(portal, row['ss_url'])
-    # The portal states no pay: fall back to the figure CSP's own extraction found, if it is plausible.
-    llm_pay = low is None and high is None and row['llm_from'] and portal in ('visidarbi.lv', 'ss.lv')
+# Portal fields a vacancy record takes from the ad; each portal reader fills those it publishes.
+_NO_FIELDS = dict.fromkeys(
+    ('title', 'posted', 'until', 'location', 'workload', 'schedule', 'remote', 'url', 'nva_number',
+     'low', 'high', 'unit', 'basis')
+)  # fmt: skip
+_NVA_PAY_KINDS = {'Stundas tarifa likme': 'hour', 'Laika darba alga': 'month'}
+
+
+def _salary_fields(low, high, unit, basis=None):
+    return dict(zip(('low', 'high', 'unit', 'basis'), salary(low, high, unit, basis), strict=True))
+
+
+def _nva_remote(row):
+    if str(row['nva_remote']).lower() == 'true':
+        return 'remote'
+    if str(row['nva_hybrid']).lower() == 'true':
+        return 'hybrid'
+    return None
+
+
+def _nva_fields(row, first_seen, number):
+    fields = {'title': text(row['nva_title']), 'location': nva_location(row['nva_address'])}
+    fields['nva_number'] = text(row['nva_nr'], 30)
+    fields['workload'], fields['schedule'] = text(row['nva_load']), text(row['nva_schedule'])
+    fields['posted'], fields['until'] = day(row['nva_posted']), day(row['nva_until'])
+    kind = _NVA_PAY_KINDS.get(row['nva_pay_kind'])
+    figures = amounts(row['nva_salary'])
+    if figures:
+        fields |= _salary_fields(figures[0], figures[-1], kind)  # one figure: from = to
+    fields['remote'] = _nva_remote(row)
+    if re.fullmatch(r'\d{6,12}', row.get('nva_id') or ''):
+        fields['url'] = f'{_PORTAL_URLS["nva.gov.lv"]}#/pub/vakances/{row["nva_id"]}'
+    return fields, None
+
+
+def _cv_fields(row, first_seen, number):
+    fields = {'title': text(row['cv_title']), 'workload': cv_workload(row['cv_times'])}
+    town, country = text(row['cv_town']), text(row['cv_country'])
+    fields['location'] = f'{town}, {country}' if town and country and country not in ('Latvia', 'LV') else town
+    fields['posted'], fields['until'] = day(row['cv_posted']), day(row['cv_until'])
+    kind = 'hour' if str(row['cv_hourly']).lower() == 'true' else 'month'
+    fields |= _salary_fields(decimal(row['cv_from']), decimal(row['cv_to']), kind)
+    fields['remote'] = _REMOTE.get(str(row['cv_remote']))
+    return fields, None
+
+
+def _visidarbi_basis(raw):
+    if re.search(r'neto', raw, re.IGNORECASE):
+        return 'net'
+    if re.search(r'bruto', raw, re.IGNORECASE):
+        return 'gross'
+    return None
+
+
+def _visidarbi_fields(row, first_seen, number):
+    fields = {'title': text(row['vd_title']), 'location': text(row['vd_location']), 'workload': text(row['vd_time'])}
+    fields['until'] = deadline_without_year(row['vd_until'], first_seen)
+    raw = str(row['vd_salary'] or '')
+    figures = amounts(raw)
+    if figures:
+        kind = 'hour' if re.search(r'/\s*st', raw, re.IGNORECASE) else None
+        fields |= _salary_fields(figures[0], figures[-1], kind, _visidarbi_basis(raw))
+    fields['url'] = link_url('visidarbi.lv', row['vd_link'])
+    return fields, None
+
+
+def _ss_fields(row, first_seen, number):
+    """ss.lv ad fields, or a reason: posted by a natural person, or stating another registration number."""
+    if text(row['ss_status']) and 'fiziska' in row['ss_status'].lower():
+        return None, 'natural_person'
+    stated = _REG.search(row['ss_reg'] or '')
+    if stated and stated[1] != number:
+        return None, 'registration_conflict'
+    fields = {'title': text(row['ss_title']), 'location': text(row['ss_location']), 'schedule': text(row['ss_days'])}
+    fields['posted'] = day_dmy(row['ss_posted'])
+    fields['url'] = link_url('ss.lv', row['ss_url'])
+    return fields, None
+
+
+_PORTAL_FIELDS = {
+    'nva.gov.lv': _nva_fields,
+    'cv.lv': _cv_fields,
+    'visidarbi.lv': _visidarbi_fields,
+    'ss.lv': _ss_fields,
+}
+
+
+def _with_extracted_pay(fields, row, portal):
+    """The portal states no pay: fall back to the figure CSP's own extraction found, if it is plausible."""
+    no_pay = fields['low'] is None and fields['high'] is None
+    llm_pay = no_pay and row['llm_from'] and portal in ('visidarbi.lv', 'ss.lv')
     if llm_pay and (row['llm_currency'] or 'EUR').strip().upper() == 'EUR':
         kind = 'hour' if str(row['llm_hourly'] or '').strip().lower() == 'true' else 'month'
-        low, high, unit, basis = salary(decimal(row['llm_from']), decimal(row['llm_to']), kind)
-    location = location or text(row.get('llm_city'))
+        fields |= _salary_fields(decimal(row['llm_from']), decimal(row['llm_to']), kind)
+    return fields
+
+
+def _portal(row):
+    return PORTALS.get(int(row['src'])) if row.get('src') not in (None, '') else None
+
+
+def _vacancy_record(row, number, portal, fields, first_seen, last_seen, as_of):
     record_number = str(row['id'])
     return {
         'id': f'{SOURCE_KEY}:{record_number}',
@@ -558,26 +603,47 @@ def normalise(row, as_of):
         'record_number': record_number,
         'portal': portal,
         'portal_ad_id': text(row['ad_id'], 300),
-        'nva_number': nva_number,
+        'nva_number': fields['nva_number'],
         'company_number': number,
         'link_method': int(row['link_method']),
-        'title': sentence_case(title) or 'Vakance',
+        'title': sentence_case(fields['title']) or 'Vakance',
         'isco_code': text(row.get('isco_code'), 10),
-        'salary_from': low,
-        'salary_to': high,
-        'salary_unit': unit,
-        'salary_basis': basis,
-        'workload': workload,
-        'schedule': schedule,
-        'remote': remote,
-        'location': location,
-        'posted_on': posted,
-        'valid_until': until,
-        'url': url,
+        'salary_from': fields['low'],
+        'salary_to': fields['high'],
+        'salary_unit': fields['unit'],
+        'salary_basis': fields['basis'],
+        'workload': fields['workload'],
+        'schedule': fields['schedule'],
+        'remote': fields['remote'],
+        'location': fields['location'],
+        'posted_on': fields['posted'],
+        'valid_until': fields['until'],
+        'url': fields['url'],
         'first_seen_on': first_seen,
         'last_seen_on': last_seen,
         'in_latest': last_seen >= as_of.get(portal, date.max),
-    }, None
+    }
+
+
+def normalise(row, as_of):
+    """(record, None) for a vacancy to store, or (None, reason). ``as_of`` maps portal -> newest observation day."""
+    number = legal_entity_number_from(row.get('nmk'))
+    if not number:
+        return None, 'not_linked'
+    if str(row.get('link_count')) != '1':
+        return None, 'ambiguous_link'
+    portal = _portal(row)
+    if portal is None:
+        return None, 'unknown_portal'
+    first_seen, last_seen = day(row['first_seen']), day(row['last_seen'])
+    if first_seen is None or last_seen is None or last_seen < first_seen:
+        return None, 'bad_dates'
+    portal_fields, reason = _PORTAL_FIELDS[portal](row, first_seen, number)
+    if reason:
+        return None, reason
+    fields = _with_extracted_pay(_NO_FIELDS | portal_fields, row, portal)
+    fields['location'] = fields['location'] or text(row.get('llm_city'))
+    return _vacancy_record(row, number, portal, fields, first_seen, last_seen, as_of), None
 
 
 # --- State and storage -------------------------------------------------------------
@@ -697,20 +763,12 @@ def finish(conn, *, mode, as_of, requests, pulled, stored, diagnostics, acquired
 # --- Run ---------------------------------------------------------------------------
 
 
-def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None, progress=None, schema='public'):
-    """Pull the next stretch of vacancies. Resumable: a first pull walks CSP ids upwards and stores its cursor.
-
-    After the first complete pull a run only fetches vacancies first or last seen since the previous run (one day back).
-    ``max_requests`` stops cleanly after that many requests (the next run continues).
-    """
+def _load_state(conn, schema, full, newest):
+    """The stored pull state (a fresh one for a full or first pull), refusing a source older than the copy."""
     from . import (
         vacancies,  # creates the NVA tables beside the CSP ones, so that either import suffices
     )
 
-    acquired_at = now or datetime.now(UTC)
-    client.initialize()
-    as_of = parse_portals(client.sql(PORTAL_QUERY))
-    newest = max(as_of.values())
     with conn.transaction():
         conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
         vacancies.ensure_schema(conn, schema)  # creates the CSP tables too
@@ -719,35 +777,96 @@ def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None
             state = {'complete': False, 'cursor': 0, 'started': newest.isoformat()}
         if state.get('as_of') and day(state['as_of']) > newest:
             raise CspError('CSP data is older than the stored copy; nothing changed')
+    return state
+
+
+def _pull_start(state):
+    """(backfill, since, cursor) of this run.
+
+    A first pull can span days, so its ids are re-read from the day it started; later runs overlap by a few days.
+    """
     backfill = not state.get('complete')
-    # A first pull can span days, so its ids are re-read from the day it started; later runs overlap by a few days.
     since = EARLIEST if backfill else day(state['as_of']) - timedelta(days=OVERLAP_DAYS)
     cursor = int(state.get('cursor', 0)) if backfill else 0
+    return backfill, since, cursor
+
+
+def _page_records(rows, as_of, reasons):
+    """Storable vacancies of one page by ID; the reason for each skipped row is counted."""
+    records = {}
+    try:
+        for row in rows:
+            record, reason = normalise(row, as_of)
+            if record:
+                records.setdefault(record['id'], record)
+            else:
+                reasons[reason] += 1
+    except KeyError as error:
+        raise CspError(f'CSP result lacks the field {error}') from None
+    return records
+
+
+def _store_page(conn, records, acquired_at, backfill_state):
+    """Store one page and, during a first pull, its cursor (``backfill_state``)."""
+    with conn.transaction():
+        conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+        if records:
+            upsert(conn, list(records.values()), acquired_at)
+        if backfill_state is not None:
+            set_state(conn, 'pull', backfill_state)
+
+
+def _close_run(conn, result, as_of, state, newest, acquired_at):
+    """Mark portal-closed vacancies, log the completed run and store where the next run resumes."""
+    backfill = result['mode'] == 'backfill'
+    with conn.transaction():
+        conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+        result['closed'] = store_portals(conn, as_of)
+        result['snapshot'] = finish(
+            conn,
+            mode=result['mode'],
+            as_of=as_of,
+            requests=result['requests'],
+            pulled=result['pulled'],
+            stored=result['stored'],
+            diagnostics=dict(result['skipped']),
+            acquired_at=acquired_at,
+        )
+        resume = state['started'] if backfill else newest.isoformat()
+        set_state(
+            conn,
+            'pull',
+            {
+                'complete': True,
+                'cursor': result['cursor'] if backfill else 0,
+                'as_of': resume,
+            },
+        )
+
+
+def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None, progress=None, schema='public'):
+    """Pull the next stretch of vacancies. Resumable: a first pull walks CSP ids upwards and stores its cursor.
+
+    After the first complete pull a run only fetches vacancies first or last seen since the previous run (one day back).
+    ``max_requests`` stops cleanly after that many requests (the next run continues).
+    """
+    acquired_at = now or datetime.now(UTC)
+    client.initialize()
+    as_of = parse_portals(client.sql(PORTAL_QUERY))
+    newest = max(as_of.values())
+    state = _load_state(conn, schema, full, newest)
+    backfill, since, cursor = _pull_start(state)
     pulled = stored = 0
     reasons = Counter()
     complete = False
     while max_requests is None or client.requests < max_requests:
         rows = client.sql(page_query(cursor, since, size))
         ids = {int(row['id']) for row in rows}
-        records = {}
-        try:
-            for row in rows:
-                record, reason = normalise(row, as_of)
-                if record:
-                    records.setdefault(record['id'], record)
-                else:
-                    reasons[reason] += 1
-        except KeyError as error:
-            raise CspError(f'CSP result lacks the field {error}') from None
+        records = _page_records(rows, as_of, reasons)
         pulled += len(ids)
         stored += len(records)
         cursor = max(ids, default=cursor)
-        with conn.transaction():
-            conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
-            if records:
-                upsert(conn, list(records.values()), acquired_at)
-            if backfill:
-                set_state(conn, 'pull', {**state, 'cursor': cursor})
+        _store_page(conn, records, acquired_at, {**state, 'cursor': cursor} if backfill else None)
         if progress:
             progress({'requests': client.requests, 'cursor': cursor, 'pulled': pulled, 'stored': stored})
         if len(ids) < size:
@@ -764,29 +883,7 @@ def run(client, conn, *, size=PAGE_SIZE, max_requests=None, full=False, now=None
         'portal_as_of': {portal: value.isoformat() for portal, value in as_of.items()},
     }
     if complete:
-        with conn.transaction():
-            conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
-            result['closed'] = store_portals(conn, as_of)
-            result['snapshot'] = finish(
-                conn,
-                mode=result['mode'],
-                as_of=as_of,
-                requests=client.requests,
-                pulled=pulled,
-                stored=stored,
-                diagnostics=dict(reasons),
-                acquired_at=acquired_at,
-            )
-            resume = state['started'] if backfill else newest.isoformat()
-            set_state(
-                conn,
-                'pull',
-                {
-                    'complete': True,
-                    'cursor': cursor if backfill else 0,
-                    'as_of': resume,
-                },
-            )
+        _close_run(conn, result, as_of, state, newest, acquired_at)
     return result
 
 

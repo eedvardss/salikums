@@ -429,3 +429,19 @@ def test_records_endpoint_validates_and_reports_unimported(monkeypatch):
     monkeypatch.setattr(register_facts, 'engine', lambda: type('E', (), {'connect': lambda self: Conn()})())
     body = client.get('/api/v1/companies/40103900023/records').json()
     assert body['available'] is False and body['items'] == [] and body['notes']
+
+
+def test_ptac_row_bound_counts_data_rows_not_line_numbers(monkeypatch):
+    row = {'Komersanta nosaukums': 'SIA "TESTISSIMO"', 'Komersanta reģistrācijas numurs': '40103900023',
+           'Komersanta veids': 'Juridiska persona', 'Lēmuma statuss': 'Izdots', 'Lēmuma datums': '2026-06-16'}  # fmt: skip
+    rows = [{**row, 'Lēmuma numurs': f'{n}-psrk'} for n in range(3)]
+    monkeypatch.setattr(ptac_records, 'MAX_ROWS', 3)
+    facts, _ = ptac_records.parse_feed('blacklist', ptac_body('blacklist', rows))
+    assert len(facts) == 3  # three data rows fit, although the last sits on line 4
+    with pytest.raises(ValueError, match='row bound'):
+        ptac_records.parse_feed('blacklist', ptac_body('blacklist', [*rows, {**row, 'Lēmuma numurs': '9-psrk'}]))
+
+
+def test_malformed_fact_snapshot_is_a_snapshot_error():
+    with pytest.raises(register_facts.FactSnapshotError, match='Malformed'):
+        register_facts.validate_snapshot('ptac', {'sources': [{'source_key': None}, {'source_key': 'x'}]})

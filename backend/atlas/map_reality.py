@@ -575,7 +575,39 @@ def make_overview(scene, node, sources, schema):
     shifts_origin = np.array(node["mbs"][:3], dtype=np.float64)
     geographic = scene["wkid"] not in (3857, 102100)
     metric_origin = _MERCATOR.transform(*shifts_origin[:2]) if geographic else None
-    all_corners, parts = [], []
+    parts = _overview_parts(sources, schema, shifts_origin, metric_origin)
+    if not parts:
+        raise ValueError("No usable mesh for overview")
+    if geographic:
+        node = {**node, "mbs": [*metric_origin, *node["mbs"][2:]]}
+        scene = {**scene, "wkid": 3857}
+    every = np.concatenate([corners.reshape(-1, 3) for corners, _, _ in parts])
+    min_x, max_x = float(every[:, 0].min()), float(every[:, 0].max())
+    min_y, max_y = float(every[:, 1].min()), float(every[:, 1].max())
+    pixel = max(max_x - min_x, max_y - min_y, 1.0) / OVERVIEW_TEXTURE_PX
+    cell = OVERVIEW_CELL_PX
+    width = -(-int((max_x - min_x) / pixel + 1) // cell) * cell
+    height = -(-int((max_y - min_y) / pixel + 1) // cell) * cell
+    point, sampled = _surface_samples(parts, pixel)
+    top, color = _rasterize_highest(point, sampled, min_x, max_y, pixel, width, height)
+    photo = photo_texture(scene, node, min_x, max_y, pixel, width, height)
+    _fill_pixel_gaps(top, color)
+    origin, vertices, coords_out, indices = _height_grid_mesh(top, scene, node, min_x, max_y, pixel)
+    if photo:
+        color = np.where(photo[1][:, :, None], photo[0], color)
+    image = Image.fromarray(color)
+    jpg = BytesIO()
+    image.save(jpg, "JPEG", quality=80, optimize=True)
+    return pack_b3dm(origin, vertices, coords_out, indices, jpg.getvalue())
+
+
+def _overview_parts(sources, schema, shifts_origin, metric_origin):
+    """(triangle corners, triangle uvs, texture rgb) per readable source mesh.
+
+    Corners are relative to the overview node; geographic scenes are converted to
+    metres around ``metric_origin``. Unreadable geometry is skipped.
+    """
+    parts = []
     for source_node, geometry, texture in sources:
         try:
             _, attrs = read_soup(geometry, schema)
@@ -583,29 +615,19 @@ def make_overview(scene, node, sources, schema):
             continue
         shift = np.array(source_node["mbs"][:3], dtype=np.float64) - shifts_origin
         pos = attrs["position"].astype(np.float64).reshape(-1, 3) + shift
-        if geographic:
+        if metric_origin is not None:
             px, py = _MERCATOR.transform(shifts_origin[0] + pos[:, 0], shifts_origin[1] + pos[:, 1])
             pos[:, 0] = np.asarray(px) - metric_origin[0]
             pos[:, 1] = np.asarray(py) - metric_origin[1]
         uv = attrs["uv0"].astype(np.float64).reshape(-1, 2)
         triangles = len(pos) // 3
         rgb = np.asarray(Image.open(BytesIO(texture)).convert("RGB"))
-        all_corners.append(pos)
         parts.append((pos.reshape(triangles, 3, 3), uv.reshape(triangles, 3, 2), rgb))
-    if not parts:
-        raise ValueError("No usable mesh for overview")
-    if geographic:
-        node = {**node, "mbs": [*metric_origin, *node["mbs"][2:]]}
-        scene = {**scene, "wkid": 3857}
-    every = np.concatenate(all_corners)
-    min_x, max_x = float(every[:, 0].min()), float(every[:, 0].max())
-    min_y, max_y = float(every[:, 1].min()), float(every[:, 1].max())
-    pixel = max(max_x - min_x, max_y - min_y, 1.0) / OVERVIEW_TEXTURE_PX
-    cell = OVERVIEW_CELL_PX
-    width = -(-int((max_x - min_x) / pixel + 1) // cell) * cell
-    height = -(-int((max_y - min_y) / pixel + 1) // cell) * cell
-    top = np.full((height, width), -np.inf)
-    color = np.zeros((height, width, 3), dtype=np.uint8)
+    return parts
+
+
+def _surface_samples(parts, pixel):
+    """Points densely sampled over every triangle with their texture colours, lowest first."""
     points, colors = [], []
     for corners, coords, texture_rgb in parts:
         th, tw = texture_rgb.shape[:2]
@@ -630,14 +652,23 @@ def make_overview(scene, node, sources, schema):
     point = np.concatenate(points)
     sampled = np.concatenate(colors)
     order = np.argsort(point[:, 2], kind="stable")
-    point, sampled = point[order], sampled[order]
+    return point[order], sampled[order]
+
+
+def _rasterize_highest(point, sampled, min_x, max_y, pixel, width, height):
+    """Height and colour grids; samples come lowest first, so the highest surface wins."""
+    top = np.full((height, width), -np.inf)
+    color = np.zeros((height, width, 3), dtype=np.uint8)
     col = np.clip(((point[:, 0] - min_x) / pixel).astype(int), 0, width - 1)
     row = np.clip(((max_y - point[:, 1]) / pixel).astype(int), 0, height - 1)
     top[row, col] = point[:, 2]
     color[row, col] = sampled
+    return top, color
+
+
+def _fill_pixel_gaps(top, color):
+    """Fill pixel gaps from neighbours (in place) so seams between samples do not show."""
     covered = np.isfinite(top)
-    photo = photo_texture(scene, node, min_x, max_y, pixel, width, height)
-    # Fill pixel gaps from neighbours so seams between samples do not show.
     for _ in range(3):
         for shift, axis in ((1, 0), (-1, 0), (1, 1), (-1, 1)):
             donor = np.roll(covered, shift, axis=axis)
@@ -645,14 +676,15 @@ def make_overview(scene, node, sources, schema):
             color[take] = np.roll(color, shift, axis=axis)[take]
             top[take] = np.roll(top, shift, axis=axis)[take]
             covered = covered | take
+
+
+def _height_grid_mesh(top, scene, node, min_x, max_y, pixel):
+    """Grid mesh over the per-cell maximum heights: ECEF origin, vertices, uvs, indices."""
+    height, width = top.shape
+    cell = OVERVIEW_CELL_PX
     grid_y, grid_x = height // cell, width // cell
     blocks = top.reshape(grid_y, cell, grid_x, cell).max(axis=(1, 3))
-    used = np.isfinite(blocks)
-    padded = np.full((grid_y + 2, grid_x + 2), -np.inf)
-    padded[1:-1, 1:-1] = blocks
-    corner_z = np.max(
-        [padded[dy : dy + grid_y + 1, dx : dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)], axis=0
-    )
+    corner_z = _corner_heights(blocks)
     live = np.isfinite(corner_z)
     ids = np.full(corner_z.shape, -1, dtype=np.int64)
     ids[live] = np.arange(live.sum())
@@ -666,16 +698,23 @@ def make_overview(scene, node, sources, schema):
         [np.asarray(v, dtype=np.float64) - o for v, o in zip((x, y, z), origin, strict=False)]
     ).astype(np.float32)
     coords_out = np.column_stack([cc * cell / width, rr * cell / height]).astype(np.float32)
-    cr, cc2 = np.nonzero(used)
-    tl, tr = ids[cr, cc2], ids[cr, cc2 + 1]
-    bl, br = ids[cr + 1, cc2], ids[cr + 1, cc2 + 1]
-    indices = np.column_stack([tl, bl, tr, tr, bl, br]).reshape(-1)
-    if photo:
-        color = np.where(photo[1][:, :, None], photo[0], color)
-    image = Image.fromarray(color)
-    jpg = BytesIO()
-    image.save(jpg, "JPEG", quality=80, optimize=True)
-    return pack_b3dm(origin, vertices, coords_out, indices, jpg.getvalue())
+    return origin, vertices, coords_out, _cell_indices(ids, np.isfinite(blocks))
+
+
+def _corner_heights(blocks):
+    """Height of each grid corner: the highest of the (up to four) cells around it."""
+    grid_y, grid_x = blocks.shape
+    padded = np.full((grid_y + 2, grid_x + 2), -np.inf)
+    padded[1:-1, 1:-1] = blocks
+    return np.max([padded[dy : dy + grid_y + 1, dx : dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)], axis=0)
+
+
+def _cell_indices(ids, used):
+    """Two triangles per used cell, from the vertex ids of its four corners."""
+    cr, cc = np.nonzero(used)
+    tl, tr = ids[cr, cc], ids[cr, cc + 1]
+    bl, br = ids[cr + 1, cc], ids[cr + 1, cc + 1]
+    return np.column_stack([tl, bl, tr, tr, bl, br]).reshape(-1)
 
 
 def overview_sources(scene_id, limit=16):

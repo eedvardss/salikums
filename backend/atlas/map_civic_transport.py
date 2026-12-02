@@ -41,6 +41,10 @@ CYCLING_TYPES = {
     "Velojoslas",
     "Velosipēdu ceļi",
 }
+# GTFS route_type values per layer: the basic code plus its extended range.
+GTFS_MODES = {"regionalBuses": (3, range(700, 800)), "trains": (2, range(100, 200))}
+SHAPE_TOLERANCE = 0.000025
+MAX_ROUTE_LABELS = 1500
 
 
 def source_metadata(raw, catalog, resource, fetched_at=None, last_modified=None):
@@ -250,8 +254,7 @@ def shelters_collection(entrances_raw, buildings_raw, source):
     )
 
 
-def gtfs_collection(raw, kind, source):
-    """Keep route paths and stop locations supplied by the selected GTFS feed."""
+def _open_gtfs(raw, kind):
     if kind not in {"regionalBuses", "trains"} or len(raw) > MAX_BYTES:
         raise ValueError("Invalid GTFS import")
     archive = zipfile.ZipFile(io.BytesIO(raw))
@@ -261,71 +264,90 @@ def gtfs_collection(raw, kind, source):
     required = {"routes.txt", "trips.txt", "stops.txt", "stop_times.txt"}
     if not required.issubset(names):
         raise ValueError("Incomplete GTFS archive")
+    return archive, names
 
-    def rows(name, fields, limit=100000):
-        with archive.open(name) as stream:
-            reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
-            headers = [value.strip() for value in (reader.fieldnames or [])]
-            if len(headers) != len(set(headers)) or not fields.issubset(headers):
-                raise ValueError(f"Missing or ambiguous GTFS fields: {name}")
-            reader.fieldnames = headers
-            for index, row in enumerate(reader):
-                if index >= limit:
-                    raise ValueError(f"Too many GTFS rows: {name}")
-                if None in row or any(value is None for value in row.values()):
-                    raise ValueError(f"Malformed GTFS row: {name}")
-                yield {key: value.strip() for key, value in row.items()}
 
-    def indexed(name, key, fields, limit=100000):
-        result = {}
-        for row in rows(name, fields | {key}, limit):
-            if not row[key] or row[key] in result:
-                raise ValueError(f"Duplicate/empty GTFS identifier: {name}")
-            result[row[key]] = row
-        return result
+def _gtfs_rows(archive, name, fields, limit=100000):
+    with archive.open(name) as stream:
+        reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
+        headers = [value.strip() for value in (reader.fieldnames or [])]
+        if len(headers) != len(set(headers)) or not fields.issubset(headers):
+            raise ValueError(f"Missing or ambiguous GTFS fields: {name}")
+        reader.fieldnames = headers
+        for index, row in enumerate(reader):
+            if index >= limit:
+                raise ValueError(f"Too many GTFS rows: {name}")
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError(f"Malformed GTFS row: {name}")
+            yield {key: value.strip() for key, value in row.items()}
 
-    agencies = indexed("agency.txt", "agency_id", {"agency_name"}) if "agency.txt" in names else {}
-    all_routes = indexed("routes.txt", "route_id", {"route_type", "route_long_name"}, 10000)
 
-    def relevant(route):
+def _gtfs_indexed(archive, name, key, fields, limit=100000):
+    result = {}
+    for row in _gtfs_rows(archive, name, fields | {key}, limit):
+        if not row[key] or row[key] in result:
+            raise ValueError(f"Duplicate/empty GTFS identifier: {name}")
+        result[row[key]] = row
+    return result
+
+
+def _serves_layer(route, kind):
+    # Strict like every other malformed GTFS record here: the whole feed is refused.
+    try:
         mode = int(route["route_type"])
-        return (
-            (mode == 3 or 700 <= mode <= 799)
-            if kind == "regionalBuses"
-            else (mode == 2 or 100 <= mode <= 199)
-        )
+    except ValueError:
+        raise ValueError(f"Invalid GTFS route_type {route['route_type']!r} for route {route['route_id']}") from None
+    basic, extended = GTFS_MODES[kind]
+    return mode == basic or mode in extended
 
-    routes = {key: route for key, route in all_routes.items() if relevant(route)}
-    all_trips = indexed("trips.txt", "trip_id", {"route_id"})
+
+def _layer_trips(archive, all_routes, routes):
+    """Index every trip, checking route references, and keep the layer's trips."""
+    all_trips = _gtfs_indexed(archive, "trips.txt", "trip_id", {"route_id"})
     if any(trip["route_id"] not in all_routes for trip in all_trips.values()):
         raise ValueError("Missing GTFS route reference")
     trips = {key: trip for key, trip in all_trips.items() if trip["route_id"] in routes}
-    stops = indexed("stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 50000)
-    stop_routes, route_shapes = defaultdict(set), defaultdict(set)
+    return all_trips, trips
+
+
+def _route_shapes(trips):
+    route_shapes = defaultdict(set)
     for trip in trips.values():
         if trip.get("shape_id"):
             route_shapes[trip["route_id"]].add(trip["shape_id"])
-    for row in rows("stop_times.txt", {"trip_id", "stop_id"}, 3000000):
+    return route_shapes
+
+
+def _stop_routes(archive, all_trips, trips, stops):
+    stop_routes = defaultdict(set)
+    for row in _gtfs_rows(archive, "stop_times.txt", {"trip_id", "stop_id"}, 3000000):
         if row["trip_id"] not in all_trips or row["stop_id"] not in stops:
             raise ValueError("Missing GTFS trip or stop reference")
         if row["trip_id"] in trips:
             stop_routes[row["stop_id"]].add(trips[row["trip_id"]]["route_id"])
-    wanted_shapes = set().union(*route_shapes.values()) if route_shapes else set()
+    return stop_routes
+
+
+def _shape_points(archive, names, wanted_shapes):
     shape_points = defaultdict(dict)
-    if "shapes.txt" in names:
-        for row in rows(
-            "shapes.txt", {"shape_id", "shape_pt_sequence", "shape_pt_lon", "shape_pt_lat"}, 5000000
-        ):
-            if row["shape_id"] not in wanted_shapes:
-                continue
-            sequence = int(row["shape_pt_sequence"])
-            point = coordinates(row["shape_pt_lon"], row["shape_pt_lat"])
-            shape = shape_points[row["shape_id"]]
-            if sequence in shape and shape[sequence] != point:
-                raise ValueError("Conflicting GTFS shape sequence")
-            shape[sequence] = point
-    if "shapes.txt" in names and wanted_shapes - set(shape_points):
+    if "shapes.txt" not in names:
+        return shape_points
+    fields = {"shape_id", "shape_pt_sequence", "shape_pt_lon", "shape_pt_lat"}
+    for row in _gtfs_rows(archive, "shapes.txt", fields, 5000000):
+        if row["shape_id"] not in wanted_shapes:
+            continue
+        sequence = int(row["shape_pt_sequence"])
+        point = coordinates(row["shape_pt_lon"], row["shape_pt_lat"])
+        shape = shape_points[row["shape_id"]]
+        if sequence in shape and shape[sequence] != point:
+            raise ValueError("Conflicting GTFS shape sequence")
+        shape[sequence] = point
+    if wanted_shapes - set(shape_points):
         raise ValueError("Missing referenced GTFS shape")
+    return shape_points
+
+
+def _simplified_paths(shape_points):
     paths = {}
     for sid, points in shape_points.items():
         path = [point for _, point in sorted(points.items())]
@@ -333,77 +355,129 @@ def gtfs_collection(raw, kind, source):
             raise ValueError("GTFS shape has no path")
         # Keep the supplied alignment, while removing redundant vertices within
         # roughly 2–3 m. No path is reconstructed from stops or other sources.
-        simplified = LineString(path).simplify(0.000025, preserve_topology=False)
+        simplified = LineString(path).simplify(SHAPE_TOLERANCE, preserve_topology=False)
         paths[sid] = [list(point) for point in simplified.coords]
+    return paths
+
+
+def _route_paths(shape_ids, paths):
+    route_paths, seen_paths = [], set()
+    for sid in sorted(shape_ids):
+        if sid not in paths:
+            continue
+        key = tuple(tuple(point) for point in paths[sid])
+        if key not in seen_paths:
+            seen_paths.add(key)
+            route_paths.append(paths[sid])
+    return route_paths
+
+
+def _default_agency(agencies):
+    return next(iter(agencies.values()), {}).get("agency_name", "") if len(agencies) == 1 else ""
+
+
+def _route_feature(rid, route, kind, route_paths, agency):
+    number, name = text(route.get("route_short_name")), text(route["route_long_name"])
+    return feature(
+        "route:" + rid,
+        kind,
+        {"type": "MultiLineString", "coordinates": route_paths},
+        title=" · ".join(filter(None, [number, name])),
+        featureType="route",
+        routeName=name,
+        routeNumber=number,
+        routeType=route["route_type"],
+        operator=text(agency),
+    )
+
+
+def _route_features(routes, route_shapes, paths, agencies, kind):
     features = []
-    default_agency = next(iter(agencies.values()), {}).get("agency_name", "") if len(agencies) == 1 else ""
+    default_agency = _default_agency(agencies)
     for rid in sorted(routes):
         route = routes[rid]
-        route_paths, seen_paths = [], set()
-        for sid in sorted(route_shapes[rid]):
-            if sid not in paths:
-                continue
-            key = tuple(tuple(point) for point in paths[sid])
-            if key not in seen_paths:
-                seen_paths.add(key)
-                route_paths.append(paths[sid])
+        route_paths = _route_paths(route_shapes[rid], paths)
         if route_paths:
-            number, name = text(route.get("route_short_name")), text(route["route_long_name"])
             agency = agencies.get(route.get("agency_id"), {}).get("agency_name", default_agency)
-            title = " · ".join(filter(None, [number, name]))
-            features.append(
-                feature(
-                    "route:" + rid,
-                    kind,
-                    {"type": "MultiLineString", "coordinates": route_paths},
-                    title=title,
-                    featureType="route",
-                    routeName=name,
-                    routeNumber=number,
-                    routeType=route["route_type"],
-                    operator=text(agency),
-                )
-            )
-    for sid, rids in sorted(stop_routes.items()):
-        stop = stops[sid]
-        served = [
-            text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"])
-            for rid in sorted(rids)
-        ]
-        labels = sorted(set(served), key=lambda value: (len(value), value))
-        # Preserve total count when a hub serves too many routes for a compact
-        # map property. Details show this is a shortened list.
-        shown = []
-        for label in labels:
-            if len(" · ".join([*shown, label])) > 1500:
-                break
-            shown.append(label)
-        features.append(
-            feature(
-                "stop:" + sid,
-                kind,
-                {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
-                title=text(stop["stop_name"]),
-                featureType="stop",
-                routes=" · ".join(shown),
-                routeCount=len(rids),
-                routesTruncated=len(shown) < len(labels),
-                stopCode=text(stop.get("stop_code")),
-                platform=text(stop.get("platform_code")),
-            )
-        )
-    if not stop_routes:
-        raise ValueError("GTFS has no served stops")
+            features.append(_route_feature(rid, route, kind, route_paths, agency))
+    return features
+
+
+def _shown_route_labels(labels):
+    # Preserve total count when a hub serves too many routes for a compact
+    # map property. Details show this is a shortened list.
+    shown = []
+    for label in labels:
+        if len(" · ".join([*shown, label])) > MAX_ROUTE_LABELS:
+            break
+        shown.append(label)
+    return shown
+
+
+def _stop_feature(sid, stop, rids, routes, kind):
+    served = [
+        text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"]) for rid in sorted(rids)
+    ]
+    labels = sorted(set(served), key=lambda value: (len(value), value))
+    shown = _shown_route_labels(labels)
+    return feature(
+        "stop:" + sid,
+        kind,
+        {"type": "Point", "coordinates": coordinates(stop["stop_lon"], stop["stop_lat"])},
+        title=text(stop["stop_name"]),
+        featureType="stop",
+        routes=" · ".join(shown),
+        routeCount=len(rids),
+        routesTruncated=len(shown) < len(labels),
+        stopCode=text(stop.get("stop_code")),
+        platform=text(stop.get("platform_code")),
+    )
+
+
+def _gtfs_date(value):
+    return datetime.strptime(value, "%Y%m%d").date().isoformat()
+
+
+def _service_dates(archive, names):
     service_dates = []
     if "calendar.txt" in names:
-        for row in rows("calendar.txt", {"start_date", "end_date"}):
-            for key in ("start_date", "end_date"):
-                service_dates.append(datetime.strptime(row[key], "%Y%m%d").date().isoformat())
+        for row in _gtfs_rows(archive, "calendar.txt", {"start_date", "end_date"}):
+            service_dates.extend(_gtfs_date(row[key]) for key in ("start_date", "end_date"))
     if "calendar_dates.txt" in names:
-        for row in rows("calendar_dates.txt", {"date", "exception_type"}, 300000):
+        for row in _gtfs_rows(archive, "calendar_dates.txt", {"date", "exception_type"}, 300000):
             if row["exception_type"] == "1":
-                service_dates.append(datetime.strptime(row["date"], "%Y%m%d").date().isoformat())
-    route_count = sum(item["properties"]["featureType"] == "route" for item in features)
+                service_dates.append(_gtfs_date(row["date"]))
+    return service_dates
+
+
+def _service_period(service_dates):
+    if not service_dates:
+        return {}
+    return {"serviceFrom": min(service_dates), "serviceUntil": max(service_dates)}
+
+
+def gtfs_collection(raw, kind, source):
+    """Keep route paths and stop locations supplied by the selected GTFS feed."""
+    archive, names = _open_gtfs(raw, kind)
+    agencies = (
+        _gtfs_indexed(archive, "agency.txt", "agency_id", {"agency_name"}) if "agency.txt" in names else {}
+    )
+    all_routes = _gtfs_indexed(archive, "routes.txt", "route_id", {"route_type", "route_long_name"}, 10000)
+    routes = {key: route for key, route in all_routes.items() if _serves_layer(route, kind)}
+    all_trips, trips = _layer_trips(archive, all_routes, routes)
+    stops = _gtfs_indexed(archive, "stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 50000)
+    route_shapes = _route_shapes(trips)
+    stop_routes = _stop_routes(archive, all_trips, trips, stops)
+    wanted_shapes = set().union(*route_shapes.values()) if route_shapes else set()
+    paths = _simplified_paths(_shape_points(archive, names, wanted_shapes))
+    features = _route_features(routes, route_shapes, paths, agencies, kind)
+    route_count = len(features)
+    features += [
+        _stop_feature(sid, stops[sid], rids, routes, kind) for sid, rids in sorted(stop_routes.items())
+    ]
+    if not stop_routes:
+        raise ValueError("GTFS has no served stops")
+    service_dates = _service_dates(archive, names)
     return collection(
         features,
         source,
@@ -413,8 +487,8 @@ def gtfs_collection(raw, kind, source):
         stops=len(stop_routes),
         coverage="Latvija",
         routeGeometry="GTFS shapes" if route_count else "Avotā nav maršrutu ģeometrijas; attēlotas pieturas",
-        simplifiedToleranceDegrees=0.000025,
-        **({"serviceFrom": min(service_dates), "serviceUntil": max(service_dates)} if service_dates else {}),
+        simplifiedToleranceDegrees=SHAPE_TOLERANCE,
+        **_service_period(service_dates),
     )
 
 

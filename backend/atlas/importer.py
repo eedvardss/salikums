@@ -169,47 +169,64 @@ def copy_financial_reports(conn, src, counts):
     counts["financial_reports"] = n
 
 
+def _company_table_number(table, record, key):
+    """The company number a register row belongs to; VAT numbers drop their LV prefix."""
+    reg = clean(record.get(key))
+    if reg and table == "pdb_pvnmaksataji_odata" and reg.startswith("LV"):
+        reg = reg[2:]
+    return reg
+
+
+def _write_company_table(cp, src, table, key, known):
+    """Rows of one company-keyed register table; returns the number written."""
+    n = 0
+    for row in src.execute(f'SELECT * FROM "{table}"'):
+        d = public_record(dict(row))
+        reg = _company_table_number(table, d, key)
+        if not reg or reg not in known:
+            continue
+        cp.write_row((reg, table, str(d.get("id") or d.get("proceeding_id") or n), Jsonb(d)))
+        n += 1
+    return n
+
+
+def _write_joint_owners(cp, src, table, parent, known):
+    """Joint owners of a member or stockholder share, keyed by the parent row's company."""
+    n = 0
+    joined = f"""SELECT j.*,p.at_legal_entity_registration_number AS company_number
+        FROM {table} j JOIN {parent} p ON j.member_id=p.id"""
+    for row in src.execute(joined):
+        d = public_record(dict(row))
+        reg = d.pop("company_number")
+        if reg not in known:
+            continue
+        cp.write_row((reg, table, str(d.get("id") or n), Jsonb(d)))
+        n += 1
+    return n
+
+
+def _write_reorganizations(cp, src, known):
+    """A reorganisation row under both the source and the final company."""
+    n = 0
+    for row in src.execute("SELECT * FROM reorganizations"):
+        d = public_record(dict(row))
+        for key in ("source_entity_regcode", "final_entity_regcode"):
+            reg = clean(d.get(key))
+            if reg in known:
+                cp.write_row((reg, "reorganizations", str(d["id"]), Jsonb(d)))
+                n += 1
+    return n
+
+
 def write_register_tables(cp, src, tables, known, counts):
     for table, key in COMPANY_KEYS.items():
-        if table not in tables:
-            continue
-        n = 0
-        for row in src.execute(f'SELECT * FROM "{table}"'):
-            d = public_record(dict(row))
-            reg = clean(d.get(key))
-            if not reg:
-                continue
-            if table == "pdb_pvnmaksataji_odata" and reg.startswith("LV"):
-                reg = reg[2:]
-            if reg not in known:
-                continue
-            cp.write_row((reg, table, str(d.get("id") or d.get("proceeding_id") or n), Jsonb(d)))
-            n += 1
-        counts[table] = n
+        if table in tables:
+            counts[table] = _write_company_table(cp, src, table, key, known)
     for table, parent in (("members_joint_owners", "members"), ("stockholders_joint_owners", "stockholders")):
-        if table not in tables or parent not in tables:
-            continue
-        n = 0
-        joined = f"""SELECT j.*,p.at_legal_entity_registration_number AS company_number
-            FROM {table} j JOIN {parent} p ON j.member_id=p.id"""
-        for row in src.execute(joined):
-            d = public_record(dict(row))
-            reg = d.pop("company_number")
-            if reg not in known:
-                continue
-            cp.write_row((reg, table, str(d.get("id") or n), Jsonb(d)))
-            n += 1
-        counts[table] = n
+        if table in tables and parent in tables:
+            counts[table] = _write_joint_owners(cp, src, table, parent, known)
     if "reorganizations" in tables:
-        n = 0
-        for row in src.execute("SELECT * FROM reorganizations"):
-            d = public_record(dict(row))
-            for key in ("source_entity_regcode", "final_entity_regcode"):
-                reg = clean(d.get(key))
-                if reg in known:
-                    cp.write_row((reg, "reorganizations", str(d["id"]), Jsonb(d)))
-                    n += 1
-        counts["reorganizations"] = n
+        counts["reorganizations"] = _write_reorganizations(cp, src, known)
 
 
 def csv_rows(path):

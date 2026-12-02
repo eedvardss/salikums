@@ -286,56 +286,87 @@ def _unlinked_order(row):
     return row[0], row[1], row[2], row[3] or ''
 
 
+def _read_snapshot(conn, folder):
+    """Every programme's projects and roles, linked to companies by exact registration number."""
+    companies = dict(conn.execute(f'SELECT registration_number,{public_name_sql()} FROM companies').fetchall())
+    snapshot = _Snapshot(companies)
+    for program in PROGRAMS:
+        snapshot.add_program(folder, program)
+    return snapshot
+
+
+def _create_next_tables(conn):
+    for name, columns in TABLES.items():
+        conn.execute(f'DROP TABLE IF EXISTS {name}_next')
+        conn.execute(f'CREATE TABLE {name}_next({columns})')
+
+
+def _unlinked_names(unlinked):
+    """Project key -> published names of its unlinked organisations (first-seen order, no repeats)."""
+    names = {}
+    for key, _identifier, _role, name in unlinked:
+        if name:
+            names.setdefault(key, {})[name] = None
+    return names
+
+
+def _copy_projects(conn, projects, related, unlinked_names):
+    with conn.cursor().copy('COPY funding_projects_next FROM STDIN') as cp:
+        for key, p in projects.items():
+            if key not in related:
+                continue
+            recipient = (p['recipient'] or {}).get('name', '')
+            names = ' '.join(unlinked_names.get(key, ()))
+            terms = search_text(' '.join((p['name'], p['number'], recipient, names)))
+            cp.write_row((key, p['program'], terms, Jsonb(p)))
+
+
+def _copy_related(conn, name, rows, related):
+    """Rows of one table whose project (first column) is published."""
+    with conn.cursor().copy(f'COPY {name}_next FROM STDIN') as cp:
+        for row in rows:
+            if row[0] in related:
+                cp.write_row(row)
+
+
+def _checked_project_count(conn):
+    """Projects in the new table; refuses an empty table or a drop of more than 10%."""
+    old = conn.execute("SELECT to_regclass('funding_projects')").fetchone()[0]
+    count = conn.execute('SELECT count(*) FROM funding_projects_next').fetchone()[0]
+    if not count or (old and count < conn.execute('SELECT count(*) FROM funding_projects').fetchone()[0] * 0.9):
+        raise ValueError('Unexpected project coverage drop')
+    return count
+
+
+def _swap_tables(conn):
+    for name in TABLES:
+        conn.execute(f'DROP TABLE IF EXISTS {name}')
+        conn.execute(f'ALTER TABLE {name}_next RENAME TO {name}')
+        conn.execute(f'ANALYZE {name}')
+
+
 def import_funding(folder):
     folder = Path(folder)
     with psycopg.connect(psycopg_url()) as conn:
         conn.execute('SELECT pg_advisory_xact_lock(621913)')
-        companies = dict(
-            conn.execute(f'SELECT registration_number,{public_name_sql()} FROM companies').fetchall()
-        )
-        snapshot = _Snapshot(companies)
-        for program in PROGRAMS:
-            snapshot.add_program(folder, program)
-        for name, columns in TABLES.items():
-            conn.execute(f'DROP TABLE IF EXISTS {name}_next')
-            conn.execute(f'CREATE TABLE {name}_next({columns})')
+        snapshot = _read_snapshot(conn, folder)
+        _create_next_tables(conn)
         # Publish projects with at least one participant identified by an exact source
         # registration number: a company in our copy or an unlinked organisation.
         unlinked = sorted(snapshot.unlinked, key=_unlinked_order)
         related = {r[0] for r in snapshot.participants} | {r[0] for r in unlinked}
-        unlinked_names = {}
-        for key, _identifier, _role, name in unlinked:
-            if name:
-                unlinked_names.setdefault(key, {})[name] = None
-        with conn.cursor().copy('COPY funding_projects_next FROM STDIN') as cp:
-            for key, p in snapshot.projects.items():
-                if key in related:
-                    recipient = (p['recipient'] or {}).get('name', '')
-                    names = ' '.join(unlinked_names.get(key, ()))
-                    terms = search_text(' '.join((p['name'], p['number'], recipient, names)))
-                    cp.write_row((key, p['program'], terms, Jsonb(p)))
+        _copy_projects(conn, snapshot.projects, related, _unlinked_names(unlinked))
         for name, rows in [
             ('funding_participants', sorted(snapshot.participants)),
             ('funding_payments', snapshot.payments),
             ('funding_contracts', snapshot.contracts),
             ('funding_unlinked_participants', unlinked),
         ]:
-            with conn.cursor().copy(f'COPY {name}_next FROM STDIN') as cp:
-                for row in rows:
-                    if row[0] in related:
-                        cp.write_row(row)
+            _copy_related(conn, name, rows, related)
         for definition in INDEXES:
             conn.execute(f'CREATE INDEX ON {definition}')
-        old = conn.execute("SELECT to_regclass('funding_projects')").fetchone()[0]
-        count = conn.execute('SELECT count(*) FROM funding_projects_next').fetchone()[0]
-        if not count or (
-            old and count < conn.execute('SELECT count(*) FROM funding_projects').fetchone()[0] * 0.9
-        ):
-            raise ValueError('Unexpected project coverage drop')
-        for name in TABLES:
-            conn.execute(f'DROP TABLE IF EXISTS {name}')
-            conn.execute(f'ALTER TABLE {name}_next RENAME TO {name}')
-            conn.execute(f'ANALYZE {name}')
+        count = _checked_project_count(conn)
+        _swap_tables(conn)
     return {
         'projects': count,
         'company_roles': len(snapshot.participants),

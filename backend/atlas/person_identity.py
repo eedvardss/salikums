@@ -65,14 +65,8 @@ def extract_evidence(table, company, row):
     )
 
 
-def resolve_records(records, separated=()):
-    """Return public-safe resolution metadata, keyed by immutable source occurrence.
-
-    Structured-name aliases are scoped to the SAME masked code, never inferred
-    by sorting tokens. Conflicting structured names or birth months split a bucket
-    into source occurrences. Missing evidence cannot bridge two buckets.
-    """
-    separated = set(separated)
+def _structured_aliases(records, separated):
+    """masked code -> name spelling (forward or reversed) -> canonical structured names under that code."""
     aliases = defaultdict(lambda: defaultdict(set))
     for row in records:
         if (
@@ -85,32 +79,79 @@ def resolve_records(records, separated=()):
             canonical = name_key(f'{row.forename} {row.surname}')
             for spelling in (canonical, name_key(f'{row.surname} {row.forename}')):
                 aliases[row.masked_code][spelling].add(canonical)
+    return aliases
+
+
+def _canonical_name(row, aliases):
+    """(canonical name key, ambiguous): an unstructured label takes the one structured order under its code."""
+    if row.forename and row.surname:
+        return name_key(f'{row.forename} {row.surname}'), False
+    canonical = name_key(row.source_name)
+    possible = aliases.get(row.masked_code, {}).get(canonical, set())
+    if len(possible) == 1:
+        return next(iter(possible)), False
+    return canonical, len(possible) > 1
+
+
+def _name_keys(row, canonical):
+    keys = {name_key(row.source_name), canonical}
+    if row.forename and row.surname:
+        keys.add(name_key(f'{row.surname} {row.forename}'))
+    return sorted(keys - {''})
+
+
+def _resolution_reason(row, separated, ambiguous):
+    if row.reference in separated:
+        return 'manual_separation'
+    if row.invalid_evidence:
+        return 'invalid_evidence'
+    if ambiguous:
+        return 'ambiguous_name_order'
+    if not row.masked_code:
+        return 'missing_discriminator'
+    return 'corroborated'
+
+
+def _merge_bucket(rows, resolved):
+    """Resolve one name-and-code bucket to its anchor occurrence, unless birth months conflict."""
+    if len({row.birth_month for row in rows if row.birth_month}) > 1:
+        for row in rows:
+            resolved[row.reference]['resolution_reason'] = 'conflicting_birth_month'
+        return
+    anchor = min(rows, key=lambda r: (r.table_name != 'beneficial_owners', r.reference))
+    structured_rows = sorted((r for r in rows if r.forename and r.surname), key=lambda r: r.reference)
+    display = (
+        f'{structured_rows[0].forename} {structured_rows[0].surname}'
+        if structured_rows
+        else anchor.source_name
+    )
+    keys = sorted({key for row in rows for key in resolved[row.reference]['name_keys']})
+    for row in rows:
+        resolved[row.reference].update(
+            resolved_ref=anchor.reference,
+            display_name=' '.join(display.split()),
+            name_keys=keys,
+            match_method='name_mask',
+        )
+
+
+def resolve_records(records, separated=()):
+    """Return public-safe resolution metadata, keyed by immutable source occurrence.
+
+    Structured-name aliases are scoped to the SAME masked code, never inferred
+    by sorting tokens. Conflicting structured names or birth months split a bucket
+    into source occurrences. Missing evidence cannot bridge two buckets.
+    """
+    separated = set(separated)
+    aliases = _structured_aliases(records, separated)
     resolved, buckets = {}, defaultdict(list)
     for row in records:
-        structured = bool(row.forename and row.surname)
-        canonical = name_key(f'{row.forename} {row.surname}') if structured else name_key(row.source_name)
-        possible = aliases.get(row.masked_code, {}).get(canonical, set())
-        ambiguous = not structured and len(possible) > 1
-        if not structured and len(possible) == 1:
-            canonical = next(iter(possible))
-        name_keys = {name_key(row.source_name), canonical}
-        if structured:
-            name_keys.add(name_key(f'{row.surname} {row.forename}'))
-        reason = (
-            'manual_separation'
-            if row.reference in separated
-            else 'invalid_evidence'
-            if row.invalid_evidence
-            else 'ambiguous_name_order'
-            if ambiguous
-            else 'missing_discriminator'
-            if not row.masked_code
-            else 'corroborated'
-        )
+        canonical, ambiguous = _canonical_name(row, aliases)
+        reason = _resolution_reason(row, separated, ambiguous)
         resolved[row.reference] = {
             'resolved_ref': row.reference,
             'display_name': ' '.join(row.source_name.split()),
-            'name_keys': sorted(name_keys - {''}),
+            'name_keys': _name_keys(row, canonical),
             'match_method': 'source_record',
             'resolution_reason': reason,
             'resolver_version': VERSION,
@@ -118,25 +159,7 @@ def resolve_records(records, separated=()):
         if reason == 'corroborated' and len(canonical.split()) >= 2:
             buckets[(canonical, row.masked_code)].append(row)
     for rows in buckets.values():
-        if len({row.birth_month for row in rows if row.birth_month}) > 1:
-            for row in rows:
-                resolved[row.reference]['resolution_reason'] = 'conflicting_birth_month'
-            continue
-        anchor = min(rows, key=lambda r: (r.table_name != 'beneficial_owners', r.reference))
-        structured_rows = sorted((r for r in rows if r.forename and r.surname), key=lambda r: r.reference)
-        display = (
-            f'{structured_rows[0].forename} {structured_rows[0].surname}'
-            if structured_rows
-            else anchor.source_name
-        )
-        keys = sorted({key for row in rows for key in resolved[row.reference]['name_keys']})
-        for row in rows:
-            resolved[row.reference].update(
-                resolved_ref=anchor.reference,
-                display_name=' '.join(display.split()),
-                name_keys=keys,
-                match_method='name_mask',
-            )
+        _merge_bucket(rows, resolved)
     normalize_display_labels(records, resolved)
     return resolved
 

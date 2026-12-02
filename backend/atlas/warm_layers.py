@@ -222,12 +222,20 @@ def lad_urls(points, kinds=LAD_KINDS, stored=None):
     return urls
 
 
+def within(points, bbox=None):
+    """Address points inside ``bbox`` (west, south, east, north); all of them without one."""
+    if not bbox:
+        return list(points)
+    west, south, east, north = bbox
+    return [(lng, lat) for lng, lat in points if west <= lng <= east and south <= lat <= north]
+
+
 def warm_lad(args):
     from .address_register import open_snapshot
     from .map_context_tiles import _path
 
     with open_snapshot() as (db, _):
-        points = list(db.execute(_ADDRESS_POINTS))
+        points = within(db.execute(_ADDRESS_POINTS), args.bbox)
     urls = lad_urls(points, stored=lambda kind, z, x, y: _path((kind, z, x, y)).exists())
     print(f"{len(points)} addresses, {len(urls)} metatile requests", flush=True)
     if args.dry_run:
@@ -446,8 +454,7 @@ def warm_city_rasters(args):
     return 1 if failed else 0
 
 
-def main(argv=None):
-    global API
+def _parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters", "lad"])
     parser.add_argument("--bbox", nargs=4, type=float)
@@ -463,32 +470,38 @@ def main(argv=None):
         action="store_true",
         help="city-rasters: also rasters whose complete local vector replacement the map uses",
     )
-    args = parser.parse_args(argv)
-    API = args.api.rstrip("/")
-    if args.plan == "city-rasters":
-        return warm_city_rasters(args)
-    if args.plan == "lad":
-        return warm_lad(args)
-    jobs = []
+    return parser
+
+
+# Area plan -> default (minzoom, maxzoom) of its vector tile sweep.
+_PLAN_ZOOMS = {"riga": (13, 16), "cities": (13, 15), "latvia": (4, 12)}
+
+
+def _area_jobs(args, parser):
+    """(bbox, minzoom, maxzoom) sweeps of the chosen area plan or explicit --bbox."""
     if args.bbox:
-        jobs.append((tuple(args.bbox), args.minzoom or 13, args.maxzoom or 16))
-    elif args.plan == "riga":
-        jobs.append((AREAS["riga"], args.minzoom or 13, args.maxzoom or 16))
-    elif args.plan == "cities":
-        jobs += [(box, args.minzoom or 13, args.maxzoom or 15) for box in AREAS["cities"]]
-    elif args.plan == "latvia":
-        jobs.append((AREAS["latvia"], args.minzoom or 4, args.maxzoom or 12))
-    elif args.plan == "raster":
-        jobs = []
-    else:
+        return [(tuple(args.bbox), args.minzoom or 13, args.maxzoom or 16)]
+    if args.plan == "raster":
+        return []
+    if args.plan not in _PLAN_ZOOMS:
         parser.error("choose --plan or --bbox")
+    low, high = _PLAN_ZOOMS[args.plan]
+    boxes = AREAS["cities"] if args.plan == "cities" else [AREAS[args.plan]]
+    return [(box, args.minzoom or low, args.maxzoom or high) for box in boxes]
+
+
+def _manifest_sources(plan):
+    """Tile templates and their zoom/bounds from every map manifest (none for the raster plan)."""
     sources = {}
-    for name in [] if args.plan == "raster" else MANIFESTS:
+    for name in [] if plan == "raster" else MANIFESTS:
         try:
             sources.update(find_sources(get_json(f"/api/v1/map/{name}/manifest")))
         except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
             print(f"manifest {name} unavailable: {error}", file=sys.stderr)
-    print(f"{len(sources)} tile sources", flush=True)
+    return sources
+
+
+def _vector_urls(jobs, sources):
     urls = []
     for bbox, low, high in jobs:
         for z in range(low, high + 1):
@@ -498,21 +511,28 @@ def main(argv=None):
                 for x, y in tiles_for(bbox, z, meta.get("bounds")):
                     path = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
                     urls.append(API + path)
-    if args.plan == "raster":
-        # Layers still served as WMS-backed PNG (night noise): only inside the
-        # provider's advertised model extents.
-        from .map_context_tiles import COVERAGE
+    return urls
 
-        for kind, box in COVERAGE.items():
-            if not kind.endswith("Night"):
-                continue
-            for z in range(args.minzoom or 9, (args.maxzoom or 15) + 1):
-                for x, y in tiles_for(box, z):
-                    urls.append(f"{API}/api/v1/map/context/{kind}/{z}/{x}/{y}.png?v=1")
-    urls = list(dict.fromkeys(urls))
-    print(f"{len(urls)} tiles", flush=True)
+
+def _night_noise_urls(minzoom, maxzoom, bbox=None):
+    """Layers still served as WMS-backed PNG (night noise): only inside the
+    provider's advertised model extents, clipped to ``bbox`` when given."""
+    from .map_context_tiles import COVERAGE
+
+    urls = []
+    for kind, box in COVERAGE.items():
+        if not kind.endswith("Night"):
+            continue
+        for z in range(minzoom or 9, (maxzoom or 15) + 1):
+            for x, y in tiles_for(box, z, bbox):
+                urls.append(f"{API}/api/v1/map/context/{kind}/{z}/{x}/{y}.png?v=1")
+    return urls
+
+
+def _fetch_all(urls, workers):
+    """Request every URL with progress lines; return the number that failed."""
     started, done, failed = time.monotonic(), 0, 0
-    with ThreadPoolExecutor(args.workers) as pool:
+    with ThreadPoolExecutor(workers) as pool:
         for future in as_completed([pool.submit(fetch, u) for u in urls]):
             done += 1
             failed += 0 if future.result() else 1
@@ -521,7 +541,27 @@ def main(argv=None):
                     f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.0f}/s",
                     flush=True,
                 )
-    return 1 if failed else 0
+    return failed
+
+
+def main(argv=None):
+    global API
+    parser = _parser()
+    args = parser.parse_args(argv)
+    API = args.api.rstrip("/")
+    if args.plan == "city-rasters":
+        return warm_city_rasters(args)
+    if args.plan == "lad":
+        return warm_lad(args)
+    jobs = _area_jobs(args, parser)
+    sources = _manifest_sources(args.plan)
+    print(f"{len(sources)} tile sources", flush=True)
+    urls = _vector_urls(jobs, sources)
+    if args.plan == "raster":
+        urls += _night_noise_urls(args.minzoom, args.maxzoom, args.bbox)
+    urls = list(dict.fromkeys(urls))
+    print(f"{len(urls)} tiles", flush=True)
+    return 1 if _fetch_all(urls, args.workers) else 0
 
 
 if __name__ == "__main__":

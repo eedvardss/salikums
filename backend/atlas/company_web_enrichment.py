@@ -473,6 +473,90 @@ def favicon(fetcher, pages, output):
     return None
 
 
+_FETCH_ERRORS = (OSError, ValueError, FetchError, http.client.HTTPException)
+SITES_PER_COMPANY = 3
+PAGES_PER_SITE = 5
+
+
+def _host_groups(candidates):
+    """Candidate URLs grouped by host, in first-seen order."""
+    groups = {}
+    for url in candidates:
+        groups.setdefault(host_key(url), []).append(url)
+    return groups
+
+
+def _link_priority(url):
+    """Prefer explicit legal/contact pages over repeated About navigation."""
+    path = urlsplit(url).path
+    if re.search(r"kontakt|contact|rekviz", path, re.IGNORECASE):
+        return 0
+    if re.search(r"privat|privacy|cookie|sikdat|legal|noteikum|terms", path, re.IGNORECASE):
+        return 1
+    return 2
+
+
+def _contact_links(page, host):
+    """Same-host links whose label or path looks like a contact/legal page."""
+    return [u for u, label in page.links if host_key(u) == host and CONTACT.search(label + " " + urlsplit(u).path)]
+
+
+def _host_page(fetcher, url, host):
+    """Fetch ``url``; a redirect off the host (or to a non-permitted URL) is a failure."""
+    page = fetcher.page(url)
+    if host_key(page.url) != host or not permitted_candidate(page.url):
+        raise FetchError("different_domain_redirect")
+    return page
+
+
+def _crawl_host(company, host, seeds, fetcher, verify, attempts):
+    """Read up to PAGES_PER_SITE pages of one host, contacts first, until owner evidence and a second page."""
+    pages, queue, visited = [], [origin(seeds[0]) + "/", *seeds[:3]], set()
+    evidence = None
+    while queue and len(visited) < PAGES_PER_SITE:
+        url = queue.pop(0).split("#")[0]
+        if url in visited or host_key(url) != host or not permitted_candidate(url):
+            continue
+        visited.add(url)
+        try:
+            page = _host_page(fetcher, url, host)
+            pages.append(page)
+            attempts.append({"url": url, "final_url": page.url, "status": "fetched"})
+            if evidence is None:
+                evidence = verify(company, page, pages[0])
+            queue = sorted(dict.fromkeys([*queue, *_contact_links(page, host)[:16]]), key=_link_priority)
+        except _FETCH_ERRORS as exc:
+            attempts.append({"url": url, "status": "blocked_or_failed", "reason": str(exc)[:160]})
+            continue
+        if evidence and len(pages) >= 2:
+            break
+    return pages, evidence
+
+
+def _accept_site(result, company, pages, evidence, fetcher, output):
+    """Record the verified website, its business phones and contact-page phones."""
+    result["websites"].append(
+        {
+            "url": origin(pages[0].url),
+            "evidence": evidence,
+            "favicon": favicon(fetcher, pages, output),
+        }
+    )
+    phones = {p["number"]: p for page in pages for p in business_phones(page)}
+    result["phones"].extend(phones.values())
+    result["contact_page_phones"] = verified_contact_phones(company, pages, pages[0].url)
+    result["status"] = "verified"
+
+
+def _final_status(result):
+    """No candidates, or every fetch blocked, overrides the verification status."""
+    if not result["candidates"]:
+        return "no_candidate"
+    if result["attempts"] and all(a["status"] != "fetched" for a in result["attempts"]):
+        return "blocked"
+    return result["status"]
+
+
 def enrich(company, record, fetcher, output, verify=None):
     """Fetch candidate sites; ``verify`` (default verify_page) decides owner evidence."""
     verify = verify or verify_page
@@ -486,62 +570,12 @@ def enrich(company, record, fetcher, output, verify=None):
         "attempts": [],
         "candidates": candidate_urls(record),
     }
-    groups = {}
-    for url in result["candidates"]:
-        groups.setdefault(host_key(url), []).append(url)
-    for host, seeds in list(groups.items())[:3]:
-        pages, queue, visited = [], [origin(seeds[0]) + "/", *seeds[:3]], set()
-        evidence = None
-        while queue and len(visited) < 5:
-            url = queue.pop(0).split("#")[0]
-            if url in visited or host_key(url) != host or not permitted_candidate(url):
-                continue
-            visited.add(url)
-            try:
-                page = fetcher.page(url)
-                if host_key(page.url) != host or not permitted_candidate(page.url):
-                    raise FetchError("different_domain_redirect")
-                pages.append(page)
-                result["attempts"].append({"url": url, "final_url": page.url, "status": "fetched"})
-                if evidence is None:
-                    evidence = verify(company, page, pages[0])
-                links = [
-                    u
-                    for u, label in page.links
-                    if host_key(u) == host and CONTACT.search(label + " " + urlsplit(u).path)
-                ]
-                # Prefer explicit legal/contact pages over repeated About navigation.
-                priority = lambda u: (
-                    0
-                    if re.search(r"kontakt|contact|rekviz", urlsplit(u).path, re.IGNORECASE)
-                    else 1
-                    if re.search(r"privat|privacy|cookie|sikdat|legal|noteikum|terms", urlsplit(u).path, re.IGNORECASE)
-                    else 2
-                )
-                queue = sorted(dict.fromkeys([*queue, *links[:16]]), key=priority)
-                if evidence and len(pages) >= 2:
-                    break
-            except (OSError, ValueError, FetchError, http.client.HTTPException) as exc:
-                result["attempts"].append(
-                    {"url": url, "status": "blocked_or_failed", "reason": str(exc)[:160]}
-                )
+    for host, seeds in list(_host_groups(result["candidates"]).items())[:SITES_PER_COMPANY]:
+        pages, evidence = _crawl_host(company, host, seeds, fetcher, verify, result["attempts"])
         if evidence:
-            result["websites"].append(
-                {
-                    "url": origin(pages[0].url),
-                    "evidence": evidence,
-                    "favicon": favicon(fetcher, pages, output),
-                }
-            )
-            phones = {p["number"]: p for page in pages for p in business_phones(page)}
-            result["phones"].extend(phones.values())
-            result["contact_page_phones"] = verified_contact_phones(company, pages, pages[0].url)
-            result["status"] = "verified"
+            _accept_site(result, company, pages, evidence, fetcher, output)
             break
-    if not result["candidates"]:
-        result["status"] = "no_candidate"
-    elif result["attempts"] and all(a["status"] != "fetched" for a in result["attempts"]):
-        result["status"] = "blocked"
+    result["status"] = _final_status(result)
     return result
 
 

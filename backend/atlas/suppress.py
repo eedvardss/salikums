@@ -281,7 +281,7 @@ def add_rule(conn, name, *, request_ref, masked_code=None, company_number=None, 
     return rule_id, counts, companies
 
 
-def main(argv=None):
+def _parser():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
     add = commands.add_parser('add', help='suppress a person and apply it now')
@@ -297,41 +297,61 @@ def main(argv=None):
     remove.add_argument('id', type=int)
     commands.add_parser('list', help='show the rules')
     commands.add_parser('apply', help='re-apply all rules and ATLAS_EXCLUDE_SPECIAL_CATEGORY_ROLES to published data')
+    return parser
+
+
+def _add_command(conn, args, parser):
+    if not (args.name or args.reference):
+        parser.error('--name or --reference is required')
+    try:
+        rule_id, counts, companies = add_rule(
+            conn, args.name or '', request_ref=args.request_ref, masked_code=args.code,
+            company_number=args.company, professionals=args.professionals,
+            all_namesakes=args.all_namesakes, note=args.note, reference=args.reference,
+        )  # fmt: skip
+    except ValueError as error:
+        parser.exit(2, f'{error}\n')
+    print(f'Rule {rule_id} added. Removed: {counts}')
+    if not any(counts.values()):
+        print('Nothing matched now. Check the spelling (diacritics) and the code.')
+    return companies
+
+
+def _remove_command(conn, args, parser):
+    ensure_table(conn)
+    if not conn.execute(f'DELETE FROM {RULES} WHERE id=%s', (args.id,)).rowcount:
+        parser.exit(1, 'No such rule\n')
+    print('Rule removed. Removed people return only with the next import.')
+    return []
+
+
+def _list_command(conn, args, parser):
+    ensure_table(conn)
+    for row in conn.execute(
+        f'SELECT id,label,masked_code,company_number,professionals,request_ref,created_at::date FROM {RULES} ORDER BY id'
+    ):
+        print(*row, sep='\t')
+    return []
+
+
+def _apply_command(conn, args, parser):
+    counts, companies = apply_live(conn)
+    print(f'Applied. Removed: {counts}')
+    return companies
+
+
+# Each command returns the company numbers whose cached pages must be purged.
+_COMMANDS = {'add': _add_command, 'remove': _remove_command, 'list': _list_command, 'apply': _apply_command}
+
+
+def main(argv=None):
+    parser = _parser()
     args = parser.parse_args(argv)
     with psycopg.connect(psycopg_url()) as conn:
         if args.command in ('add', 'apply'):
             # Wait for a running import; otherwise its publish would bring back what this removes.
             conn.execute('SELECT pg_advisory_xact_lock(%s)', (IMPORT_LOCK,))
-        if args.command == 'add':
-            if not (args.name or args.reference):
-                parser.error('--name or --reference is required')
-            try:
-                rule_id, counts, companies = add_rule(
-                    conn, args.name or '', request_ref=args.request_ref, masked_code=args.code,
-                    company_number=args.company, professionals=args.professionals,
-                    all_namesakes=args.all_namesakes, note=args.note, reference=args.reference,
-                )  # fmt: skip
-            except ValueError as error:
-                parser.exit(2, f'{error}\n')
-            print(f'Rule {rule_id} added. Removed: {counts}')
-            if not any(counts.values()):
-                print('Nothing matched now. Check the spelling (diacritics) and the code.')
-        elif args.command == 'remove':
-            ensure_table(conn)
-            if not conn.execute(f'DELETE FROM {RULES} WHERE id=%s', (args.id,)).rowcount:
-                parser.exit(1, 'No such rule\n')
-            print('Rule removed. Removed people return only with the next import.')
-            companies = []
-        elif args.command == 'list':
-            ensure_table(conn)
-            for row in conn.execute(
-                f'SELECT id,label,masked_code,company_number,professionals,request_ref,created_at::date FROM {RULES} ORDER BY id'
-            ):
-                print(*row, sep='\t')
-            companies = []
-        else:
-            counts, companies = apply_live(conn)
-            print(f'Applied. Removed: {counts}')
+        companies = _COMMANDS[args.command](conn, args, parser)
     if companies:
         purge_caches()
         print('Purge any HTTP/CDN cache for: ' + ' '.join(f'/company/{c}' for c in companies[:50]), file=sys.stderr)

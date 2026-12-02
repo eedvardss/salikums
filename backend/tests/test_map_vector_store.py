@@ -231,3 +231,15 @@ def test_overview_point_cells_never_let_a_buffer_point_hide_a_tile_point(tmp_pat
     with store.connect() as db:
         features = mapbox_vector_tile.decode(gzip.decompress(store.encode(db, z, x, y)))['pts']['features']
     assert 'inside' in {feature['properties']['source_id'] for feature in features}
+
+
+def test_interrupted_publish_removes_its_stage_file(tmp_path):
+    path = tmp_path / 'source.sqlite'
+
+    def interrupted():
+        yield item(box(2700000, 7700000, 2700100, 7700100))
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        publish_snapshot(path, {'area': {}}, interrupted())
+    assert list(tmp_path.iterdir()) == []

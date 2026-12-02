@@ -351,24 +351,21 @@ def name_proof(pages, company, registry=None):
     return None
 
 
-def scan_site(job, fetcher, registry, output):
-    """Fetch up to MAX_PAGES public pages of one site and report owners, main phone and icon."""
-    started = time.monotonic()
-    host = job['host']
-    result = {'host': host, 'checked_at': now(), 'job': job, 'pages': [], 'errors': [], 'owners': {}}
-    home = None
+_FETCH_ERRORS = (OSError, ValueError, base.FetchError, http.client.HTTPException)
+
+
+def _home_page(fetcher, host, errors):
+    """The site's home page over https, else http; None (errors noted) when neither answers."""
     for scheme in ('https', 'http'):
         try:
-            home = fetcher.page(f'{scheme}://{host}/')
-            break
-        except (OSError, ValueError, base.FetchError, http.client.HTTPException) as exc:
-            result['errors'].append(f'{scheme}: {str(exc)[:120]}')
-    if home is None:
-        result['status'] = 'unreachable'
-        return result
-    site = site_key(home.url)
-    result['final_origin'] = base.origin(home.url)
-    pages = [home]
+            return fetcher.page(f'{scheme}://{host}/')
+        except _FETCH_ERRORS as exc:
+            errors.append(f'{scheme}: {str(exc)[:120]}')
+    return None
+
+
+def _priority_links(home, site):
+    """One same-site link per PRIORITY pattern (contacts, about…), in priority order, without fragments."""
     links = [u for u, label in home.links if site_key(u) == site and base.permitted_candidate(u)]
     chosen = []
     for pattern in PRIORITY:
@@ -376,33 +373,71 @@ def scan_site(job, fetcher, registry, output):
             if pattern.search(urlsplit(u).path) and u.split('#')[0] not in chosen:
                 chosen.append(u.split('#')[0])
                 break
-    for u in chosen[: MAX_PAGES - 1]:
+    return chosen
+
+
+def _same_site_pages(fetcher, urls, site, started, errors):
+    """Fetch ``urls`` until the site deadline; keep pages that did not leave the site."""
+    pages = []
+    for u in urls:
         if time.monotonic() - started > SITE_DEADLINE:
-            result['errors'].append('site_deadline')
+            errors.append('site_deadline')
             break
         try:
             page = fetcher.page(u)
             if site_key(page.url) == site:
                 pages.append(page)
-        except (OSError, ValueError, base.FetchError, http.client.HTTPException) as exc:
-            result['errors'].append(f'{u}: {str(exc)[:120]}')
-    result['pages'] = [p.url for p in pages]
+        except _FETCH_ERRORS as exc:
+            errors.append(f'{u}: {str(exc)[:120]}')
+    return pages
+
+
+def _printed_owners(pages, registry, owners):
+    """Add registry numbers the pages name as owner; the first page's evidence wins."""
     for page in pages:
         for number, evidence in owner_matches(page, registry).items():
-            result['owners'].setdefault(number, evidence)
+            owners.setdefault(number, evidence)
+
+
+def _name_proven(candidates, pages, registry):
+    """Candidate legal entities whose name and registered address a page shows."""
+    proven = {}
+    for number in candidates:
+        company = registry.get(number)
+        if company and not company['natural_person']:
+            evidence = name_proof(pages, company, registry)
+            if evidence:
+                proven[number] = evidence
+    return proven
+
+
+def _apply_name_proof(result, candidates, pages, registry):
+    """Attribute the site by NAME_PROOF_RULE only when exactly one candidate qualifies."""
+    proven = _name_proven(candidates, pages, registry)
+    # Group companies often share a name and an address: then the site names no single owner.
+    if len(proven) == 1:
+        result['owners'] = proven
+    elif proven:
+        result['ambiguous_name_proof'] = sorted(proven)
+
+
+def scan_site(job, fetcher, registry, output):
+    """Fetch up to MAX_PAGES public pages of one site and report owners, main phone and icon."""
+    started = time.monotonic()
+    host = job['host']
+    result = {'host': host, 'checked_at': now(), 'job': job, 'pages': [], 'errors': [], 'owners': {}}
+    home = _home_page(fetcher, host, result['errors'])
+    if home is None:
+        result['status'] = 'unreachable'
+        return result
+    site = site_key(home.url)
+    result['final_origin'] = base.origin(home.url)
+    extra = _priority_links(home, site)[: MAX_PAGES - 1]
+    pages = [home, *_same_site_pages(fetcher, extra, site, started, result['errors'])]
+    result['pages'] = [p.url for p in pages]
+    _printed_owners(pages, registry, result['owners'])
     if not result['owners'] and job.get('candidates'):
-        proven = {}
-        for number in job['candidates']:
-            company = registry.get(number)
-            if company and not company['natural_person']:
-                evidence = name_proof(pages, company, registry)
-                if evidence:
-                    proven[number] = evidence
-        # Group companies often share a name and an address: then the site names no single owner.
-        if len(proven) == 1:
-            result['owners'] = proven
-        elif proven:
-            result['ambiguous_name_proof'] = sorted(proven)
+        _apply_name_proof(result, job['candidates'], pages, registry)
     result['phone'] = main_phone(pages)
     if time.monotonic() - started < SITE_DEADLINE:
         result['icon'] = best_icon(fetcher, home, output)
@@ -635,31 +670,33 @@ def site_rank(r, number, name, published_host=None):
     )
 
 
-def consolidate(args):
-    """Turn site results into publishable company records under sites-v2/companies."""
-    registry = load_registry()
-    published = json.loads((ROOT / 'published/companies.json').read_text())
-    results = [json.loads(p.read_text()) for p in (OUT / 'sites').glob('*.json')]
+def _site_owner(r, owner_sites, published, stats):
+    """The registration number a site result is attributed to, or None (counted in ``stats``)."""
+    owners = r.get('owners', {})
+    expected = r['job'].get('expected')
+    if expected and expected in owners:
+        return expected
+    if expected and r['job'].get('source') == 'published':
+        return expected  # already verified by the strict pipeline; refresh contacts only
+    if len(owners) == 1:
+        number = next(iter(owners))
+        if owner_sites[number] > 2 and number not in published:
+            stats['multi_site_owner_dropped'] += 1
+            return None
+        return number
+    if owners:  # several owners named; a site naming none is not counted
+        stats['ambiguous_owners'] += 1
+    return None
+
+
+def _choose_sites(results, registry, published, stats):
+    """Best-ranked site result per registered company: {number: (rank, result)}."""
     # How many sites name each number as owner (web studios and parked domains name many).
     owner_sites = collections.Counter(n for r in results for n in r.get('owners', {}))
     chosen = {}
-    stats = collections.Counter()
     for r in results:
-        owners = r.get('owners', {})
-        expected = r['job'].get('expected')
-        if expected and expected in owners:
-            number = expected
-        elif expected and r['job'].get('source') == 'published':
-            number = expected  # already verified by the strict pipeline; refresh contacts only
-        elif len(owners) == 1:
-            number = next(iter(owners))
-            if owner_sites[number] > 2 and number not in published:
-                stats['multi_site_owner_dropped'] += 1
-                continue
-        else:
-            stats['ambiguous_or_none'] += 1 if owners else 0
-            continue
-        if number not in registry:
+        number = _site_owner(r, owner_sites, published, stats)
+        if number is None or number not in registry:
             continue
         previous = chosen.get(number)
         current = urlsplit(published.get(number, {}).get('website') or '').hostname or ''
@@ -667,10 +704,38 @@ def consolidate(args):
         if previous and previous[0] >= rank:
             continue
         chosen[number] = (rank, r)
+    return chosen
+
+
+def _company_phones(r, company, phone_owners, stats):
+    """The site's main phone as the company's phone list; none for shared, template or personal numbers."""
+    phone = r.get('phone')
+    if phone and (phone_owners[phone['number']] > 2 or placeholder(phone['number'][4:])):
+        stats['shared_or_template_phone_dropped'] += 1
+        phone = None
+    if not phone or company['natural_person']:
+        return []
+    return [{'number': phone['number'], 'source_url': phone['source_url'], 'rule': phone['rule']}]
+
+
+def _company_website(r, number, evidence, published):
+    website = {'url': r.get('final_origin') or base.origin('https://' + r['host']), 'evidence': evidence}
+    if r.get('icon'):
+        website['favicon'] = r['icon']
+    elif number in published:
+        website['favicon'] = _published_icon(number)
+    return website
+
+
+def consolidate(args):
+    """Turn site results into publishable company records under sites-v2/companies."""
+    registry = load_registry()
+    published = json.loads((ROOT / 'published/companies.json').read_text())
+    results = [json.loads(p.read_text()) for p in (OUT / 'sites').glob('*.json')]
+    stats = collections.Counter()
+    chosen = _choose_sites(results, registry, published, stats)
     # A number on more than two companies' sites is a web studio's, a group switchboard or a template.
-    phone_owners = collections.Counter(
-        r['phone']['number'] for _, r in chosen.values() if r.get('phone')
-    )
+    phone_owners = collections.Counter(r['phone']['number'] for _, r in chosen.values() if r.get('phone'))
     companies = OUT / 'companies'
     companies.mkdir(parents=True, exist_ok=True)
     for number, (_, r) in chosen.items():
@@ -678,24 +743,10 @@ def consolidate(args):
         evidence = r['owners'].get(number)
         if evidence is None:
             evidence = _published_evidence(number)
-            if evidence is None:
-                continue
-        phone = r.get('phone')
-        if phone and (
-            phone_owners[phone['number']] > 2 or placeholder(phone['number'][4:])
-        ):
-            stats['shared_or_template_phone_dropped'] += 1
-            phone = None
-        phones = (
-            [{'number': phone['number'], 'source_url': phone['source_url'], 'rule': phone['rule']}]
-            if phone and not company['natural_person']
-            else []
-        )
-        website = {'url': r.get('final_origin') or base.origin('https://' + r['host']), 'evidence': evidence}
-        if r.get('icon'):
-            website['favicon'] = r['icon']
-        elif number in published:
-            website['favicon'] = _published_icon(number)
+        if evidence is None:
+            continue
+        phones = _company_phones(r, company, phone_owners, stats)
+        website = _company_website(r, number, evidence, published)
         base.save_json(
             companies / (number + '.json'),
             {

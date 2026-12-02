@@ -151,3 +151,9 @@ def test_invalid_batch_does_not_overwrite_last_good_snapshot(tmp_path):
     with pytest.raises(ValueError):
         civic.publish({"regionalBuses": good, "shelters": {"type": "FeatureCollection", "features": []}}, tmp_path)
     assert path.read_text() == "last good"
+
+
+def test_non_numeric_route_type_rejects_the_feed_naming_the_value():
+    routes = "route_id,route_type,route_long_name\nbus,3,One\nrail,Vilciens,Two\n"
+    with pytest.raises(ValueError, match=r"route_type 'Vilciens'.*rail"):
+        civic.gtfs_collection(feed(**{"routes.txt": routes}), "regionalBuses", {})

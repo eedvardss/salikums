@@ -13,6 +13,8 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
+from shapely.geometry import Polygon
+
 from .map_walk import DB, ROOT, project
 
 WALKABLE = {
@@ -141,145 +143,190 @@ def category(tags):
     )
 
 
-def build(source, target=DB, mode="foot"):
-    road_allowed = car_allowed if mode == "car" else allowed
-    import osmium
-    from shapely.geometry import Polygon
-
-    target.parent.mkdir(parents=True, exist_ok=True)
-    temp = target.with_suffix(".tmp.sqlite")
-    temp.unlink(missing_ok=True)
-    db = sqlite3.connect(temp)
-    db.executescript("""
+PLACE_LABELS = {
+    "grocery": "Pārtikas veikals",
+    "pharmacy": "Aptieka",
+    "education": "Izglītības iestāde",
+    "park": "Parks / rotaļu laukums",
+    "cafe": "Kafejnīca",
+    "transport": "Pietura",
+}
+FOOT_DIRECTIONS = {"yes": 1, "1": 1, "-1": -1, "reverse": -1}
+SCHEMA = """
         PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF;
         CREATE TABLE edges(id INTEGER PRIMARY KEY,u INTEGER,v INTEGER,x1 REAL,y1 REAL,x2 REAL,y2 REAL,length REAL,cost REAL,direction INTEGER);
         CREATE VIRTUAL TABLE edge_bounds USING rtree(id,minx,maxx,miny,maxy);
         CREATE TABLE places(id INTEGER PRIMARY KEY,osm_id TEXT,category TEXT,title TEXT,x REAL,y REAL);
         CREATE VIRTUAL TABLE place_bounds USING rtree(id,minx,maxx,miny,maxy);
         CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
-    """)
+    """
 
-    class Handler(osmium.SimpleHandler):
-        def __init__(self):
-            super().__init__()
-            self.blocked = set()
-            self.edges = []
-            self.places = []
-            self.eid = self.pid = 0
 
-        def place(self, osm_id, tags, lng, lat):
-            cat = category(tags)
-            if not cat:
-                return
-            labels = {
-                "grocery": "Pārtikas veikals",
-                "pharmacy": "Aptieka",
-                "education": "Izglītības iestāde",
-                "park": "Parks / rotaļu laukums",
-                "cafe": "Kafejnīca",
-                "transport": "Pietura",
-            }
-            title = tags.get("name") or tags.get("brand") or labels[cat]
-            x, y = project(lng, lat)
-            self.pid += 1
-            self.places.append((self.pid, osm_id, cat, title[:200], x, y))
-            if len(self.places) >= 2000:
-                self.flush_places()
+def _blocks_cars(tags):
+    access = next((tags[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in tags), None)
+    return tags.get("barrier") not in {None, "no", "entrance", "cattle_grid"} or access in DENIED
 
-        def node(self, n):
-            tags = dict(n.tags)
-            if (
-                mode == "car"
-                and (
-                    tags.get("barrier") not in {None, "no", "entrance", "cattle_grid"}
-                    or next(
-                        (tags[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in tags),
-                        None,
-                    )
-                    in DENIED
-                )
-            ) or (
-                mode == "foot"
-                and (
-                    tags.get("foot") in DENIED
-                    or (
-                        tags.get("access") in DENIED
-                        and tags.get("foot") not in {"yes", "designated", "permissive"}
-                    )
-                    or tags.get("barrier") in {"wall", "fence", "block"}
-                )
-            ):
-                self.blocked.add(n.id)
-            if n.location.valid():
-                self.place(f"node/{n.id}", tags, n.location.lon, n.location.lat)
 
-        def way(self, w):
-            tags = dict(w.tags)
-            if not road_allowed(tags) and not category(tags):
-                return
-            if any(not n.location.valid() for n in w.nodes):
-                return
-            nodes = [(n.ref, *project(n.lon, n.lat)) for n in w.nodes]
-            if road_allowed(tags):
-                direction = {"yes": 1, "1": 1, "-1": -1, "reverse": -1}.get(tags.get("oneway:foot"), 0)
-                speed = 40 if tags.get("highway") == "steps" else 80
-                if mode == "car":
-                    speed = car_speed(tags)
-                    direction = car_direction(tags)
-                for a, b in itertools.pairwise(nodes):
-                    if a[0] in self.blocked or b[0] in self.blocked:
-                        continue
-                    length = math.hypot(b[1] - a[1], b[2] - a[2])
-                    if length < 0.01:
-                        continue
-                    self.eid += 1
-                    self.edges.append(
-                        (self.eid, a[0], b[0], a[1], a[2], b[1], b[2], length, length / speed, direction)
-                    )
-                if len(self.edges) > 10000:
-                    self.flush_edges()
-            if category(tags) and len(nodes) > 2 and nodes[0][0] == nodes[-1][0]:
-                geom = Polygon([(n.lon, n.lat) for n in w.nodes])
-                if geom.is_valid:
-                    at = geom.representative_point()
-                    self.place(f"way/{w.id}", tags, at.x, at.y)
+def _blocks_walkers(tags):
+    return (
+        tags.get("foot") in DENIED
+        or (tags.get("access") in DENIED and tags.get("foot") not in {"yes", "designated", "permissive"})
+        or tags.get("barrier") in {"wall", "fence", "block"}
+    )
 
-        def flush_edges(self):
-            db.executemany("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?,?,?)", self.edges)
-            db.executemany(
-                "INSERT INTO edge_bounds VALUES(?,?,?,?,?)",
-                [
-                    (e[0], min(e[3], e[5]), max(e[3], e[5]), min(e[4], e[6]), max(e[4], e[6]))
-                    for e in self.edges
-                ],
-            )
-            self.edges.clear()
 
-        def flush_places(self):
-            db.executemany("INSERT INTO places VALUES(?,?,?,?,?,?)", self.places)
-            db.executemany(
-                "INSERT INTO place_bounds VALUES(?,?,?,?,?)",
-                [(p[0], p[4], p[4], p[5], p[5]) for p in self.places],
-            )
-            self.places.clear()
+NODE_BLOCKERS = {"car": _blocks_cars, "foot": _blocks_walkers}
 
+
+def node_blocked(tags, mode):
+    """Whether a barrier/access node cuts every road through it for this mode."""
+    blocker = NODE_BLOCKERS.get(mode)
+    return blocker is not None and blocker(tags)
+
+
+def edge_profile(tags, mode):
+    """(speed in metres/minute, direction) for a road usable in this mode."""
+    if mode == "car":
+        return car_speed(tags), car_direction(tags)
+    speed = 40 if tags.get("highway") == "steps" else 80
+    return speed, FOOT_DIRECTIONS.get(tags.get("oneway:foot"), 0)
+
+
+def _segments(nodes, blocked):
+    """Consecutive projected node pairs, skipping blocked nodes and degenerate pieces."""
+    for a, b in itertools.pairwise(nodes):
+        if a[0] in blocked or b[0] in blocked:
+            continue
+        length = math.hypot(b[1] - a[1], b[2] - a[2])
+        if length >= 0.01:
+            yield a, b, length
+
+
+def _area_point(way):
+    """A point inside a closed, valid way outline, or None."""
+    geom = Polygon([(n.lon, n.lat) for n in way.nodes])
+    if not geom.is_valid:
+        return None
+    return geom.representative_point()
+
+
+class NetworkWriter:
+    """Buffers OSM-derived edges and places into the importer's SQLite tables."""
+
+    def __init__(self, db, mode):
+        self.db = db
+        self.mode = mode
+        self.road_allowed = car_allowed if mode == "car" else allowed
+        self.blocked = set()
+        self.edges = []
+        self.places = []
+        self.eid = self.pid = 0
+
+    def place(self, osm_id, tags, lng, lat):
+        cat = category(tags)
+        if not cat:
+            return
+        title = tags.get("name") or tags.get("brand") or PLACE_LABELS[cat]
+        x, y = project(lng, lat)
+        self.pid += 1
+        self.places.append((self.pid, osm_id, cat, title[:200], x, y))
+        if len(self.places) >= 2000:
+            self.flush_places()
+
+    def node(self, n):
+        tags = dict(n.tags)
+        if node_blocked(tags, self.mode):
+            self.blocked.add(n.id)
+        if n.location.valid():
+            self.place(f"node/{n.id}", tags, n.location.lon, n.location.lat)
+
+    def way(self, w):
+        tags = dict(w.tags)
+        road = self.road_allowed(tags)
+        if not road and not category(tags):
+            return
+        if any(not n.location.valid() for n in w.nodes):
+            return
+        nodes = [(n.ref, *project(n.lon, n.lat)) for n in w.nodes]
+        if road:
+            self.add_road(nodes, tags)
+        if category(tags) and len(nodes) > 2 and nodes[0][0] == nodes[-1][0]:
+            at = _area_point(w)
+            if at is not None:
+                self.place(f"way/{w.id}", tags, at.x, at.y)
+
+    def add_road(self, nodes, tags):
+        speed, direction = edge_profile(tags, self.mode)
+        for a, b, length in _segments(nodes, self.blocked):
+            self.eid += 1
+            self.edges.append((self.eid, a[0], b[0], a[1], a[2], b[1], b[2], length, length / speed, direction))
+        if len(self.edges) > 10000:
+            self.flush_edges()
+
+    def flush_edges(self):
+        self.db.executemany("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?,?,?)", self.edges)
+        self.db.executemany(
+            "INSERT INTO edge_bounds VALUES(?,?,?,?,?)",
+            [(e[0], min(e[3], e[5]), max(e[3], e[5]), min(e[4], e[6]), max(e[4], e[6])) for e in self.edges],
+        )
+        self.edges.clear()
+
+    def flush_places(self):
+        self.db.executemany("INSERT INTO places VALUES(?,?,?,?,?,?)", self.places)
+        self.db.executemany(
+            "INSERT INTO place_bounds VALUES(?,?,?,?,?)",
+            [(p[0], p[4], p[4], p[5], p[5]) for p in self.places],
+        )
+        self.places.clear()
+
+
+def _replication_timestamp(osmium, source):
     reader = osmium.io.Reader(str(source))
     timestamp = reader.header().get("osmosis_replication_timestamp")
     reader.close()
-    handler = Handler()
-    handler.apply_file(str(source), locations=True, idx="flex_mem")
-    handler.flush_edges()
-    handler.flush_places()
-    metadata = {
+    return timestamp
+
+
+def _read_osm(osmium, source, writer):
+    """Stream the PBF through ``writer`` with node locations attached to ways."""
+
+    class Handler(osmium.SimpleHandler):
+        def node(self, n):
+            writer.node(n)
+
+        def way(self, w):
+            writer.way(w)
+
+    Handler().apply_file(str(source), locations=True, idx="flex_mem")
+    writer.flush_edges()
+    writer.flush_places()
+
+
+def _source_metadata(timestamp, writer, mode):
+    return {
         "publisher": "OpenStreetMap contributors · Geofabrik",
         "url": "https://download.geofabrik.de/europe/latvia.html",
         "licence": "ODbL-1.0",
         "updatedAt": timestamp,
         "fetchedAt": datetime.now(UTC).isoformat(),
-        "edges": handler.eid,
-        "places": handler.pid,
+        "edges": writer.eid,
+        "places": writer.pid,
         "mode": mode,
     }
+
+
+def build(source, target=DB, mode="foot"):
+    import osmium
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temp = target.with_suffix(".tmp.sqlite")
+    temp.unlink(missing_ok=True)
+    db = sqlite3.connect(temp)
+    db.executescript(SCHEMA)
+    timestamp = _replication_timestamp(osmium, source)
+    writer = NetworkWriter(db, mode)
+    _read_osm(osmium, source, writer)
+    metadata = _source_metadata(timestamp, writer, mode)
     db.execute("INSERT INTO metadata VALUES('source',?)", (json.dumps(metadata),))
     db.commit()
     db.close()

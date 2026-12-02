@@ -353,3 +353,28 @@ def test_elevation_never_reshapes_a_short_chunk_into_another_square(store):
     db.close()
     lng, lat = g.TO_WGS.transform(west + 5.5, north - 20.5)  # row 20, column 5
     assert routes.elevation_at(lng, lat) is None
+
+
+def test_lod2_import_without_any_usable_building_fails_clearly(store, monkeypatch):
+    package = fake_package(store, "lod2", "vecpilseta_lod2.gml", citygml([gable_house(E0, N0)]))
+    monkeypatch.setattr(g, "ckan_resources", lambda dataset: package)
+    monkeypatch.setattr(g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32))
+    monkeypatch.setattr(g, "building", lambda triangles: None)
+    with pytest.raises(ValueError, match="no usable LOD2 buildings"):
+        importer.import_lod2()
+    assert not list(store.glob("lod2-*")) and not g.LOD2_PATH.exists()
+
+
+def test_dtm_import_without_finite_heights_fails_instead_of_writing_infinity(store, monkeypatch):
+    grid = np.full((250, 250), np.nan, dtype=np.float32)
+    west, north = 506000.0, 312500.0
+    sheet = {"name": "4311-32.1", "bounds": [west, north - 250, west + 250, north]}
+    monkeypatch.setattr(g, "dtm_sheets", lambda: [sheet])
+    monkeypatch.setattr(
+        importer,
+        "dtm_grids",
+        lambda sheets, step, workers: ({"4311-32.1": (sheet["bounds"], grid)}, [{**sheet, "etag": "e1"}]),
+    )
+    with pytest.raises(ValueError, match="no finite heights"):
+        importer.import_dtm(step=1.0)
+    assert not list(store.glob("dtm-*")) and not g.DTM_PATH.exists()

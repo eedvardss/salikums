@@ -156,6 +156,82 @@ def _record_id(source, *parts):
     return f"{source}:{hashlib.sha1('|'.join(parts).encode()).hexdigest()[:16]}"
 
 
+class _PaymentBlocks:
+    """Beneficiary blocks of one list, folded into payment records in the file's row order.
+
+    A block is one totals line (the beneficiary) and the measure lines under it. A block of a
+    dropped beneficiary is kept only to skip its measure lines.
+    """
+
+    def __init__(self, source, period):
+        self.source, self.period, self.layout = source, period, source["layout"]
+        self.counters, self.records, self.seen, self.blocks = Counter(), [], Counter(), Counter()
+        self.block = None
+
+    def start(self, row):
+        """Close the current block and open one for this totals line."""
+        self.finish()
+        form, value = classify(row[0], row[1])
+        self.block = {
+            "skip": form is None,
+            "records": [],
+            "published_total": self.layout["total"](row),
+        }
+        if form is None:
+            self.counters[value] += 1
+        else:
+            self.block.update(form=form, name=value, municipality=row[self.layout["municipality"]])
+
+    def add_measure(self, row, measure):
+        if self.block is None:
+            raise ValueError("LAD measure line without a beneficiary")
+        if self.block["skip"]:
+            return
+        self.block["records"] += [self._payment(row, measure, *line) for line in self.layout["amounts"](row)]
+
+    def _payment(self, row, measure, fund, eu, national):
+        block, layout, period = self.block, self.layout, self.period
+        return {
+            'source_key': self.source['key'], 'fund': fund, 'year': period['year'],
+            'beneficiary_name': block['name'], 'form': block['form'], 'municipality': block['municipality'],
+            'measure_code': measure, 'measure_name': MEASURES.get(measure),
+            'objective': clean(row[layout['objective']]),
+            'project_start': day(row[layout['start']]), 'project_end': day(row[layout['end']]),
+            'eu_amount': eu, 'national_amount': national,
+            'period_start': period['start'], 'period_end': period['end'],
+        }  # fmt: skip
+
+    def finish(self):
+        """Count the current block and give its records stable IDs."""
+        block = self.block
+        if block is None or block["skip"]:
+            return
+        if self._total_differs(block):
+            self.counters["totals_differ"] += 1
+        self.blocks[(block["name"], block["municipality"])] += 1
+        self.counters["beneficiaries"] += 1
+        for record in block["records"]:
+            key = (record['beneficiary_name'], record['municipality'], record['measure_code'],
+                   record['objective'] or '', record['project_start'] or '', record['project_end'] or '',
+                   record['fund'])  # fmt: skip
+            self.seen[key] += 1
+            record["id"] = _record_id(self.source["key"], *key, str(self.seen[key] - 1))
+            self.records.append(record)
+
+    @staticmethod
+    def _total_differs(block):
+        """True when the measure lines do not add up to the published total (5 cents tolerance)."""
+        if block["published_total"] is None:
+            return False
+        total = sum(r["eu_amount"] + r["national_amount"] for r in block["records"])
+        return abs(total - block["published_total"]) > Decimal("0.05")
+
+    def mark_duplicate_names(self):
+        """Flag records whose name and municipality open more than one block."""
+        for record in self.records:
+            record["duplicate_name"] = self.blocks[(record["beneficiary_name"], record["municipality"])] > 1
+
+
 def parse_payments(rows, source, period):
     """Payment lines and counters from a beneficiary list, in the file's row order.
 
@@ -164,67 +240,19 @@ def parse_payments(rows, source, period):
     dropped here. A name that opens more than one block cannot be told apart and is flagged.
     """
     layout = source["layout"]
-    counters, records, seen, blocks = Counter(), [], Counter(), Counter()
-    block = None
-
-    def finish():
-        if block is None or block["skip"]:
-            return
-        total = sum(r["eu_amount"] + r["national_amount"] for r in block["records"])
-        if block["published_total"] is not None and abs(
-            total - block["published_total"]
-        ) > Decimal("0.05"):
-            counters["totals_differ"] += 1
-        blocks[(block["name"], block["municipality"])] += 1
-        counters["beneficiaries"] += 1
-        for record in block["records"]:
-            key = (record['beneficiary_name'], record['municipality'], record['measure_code'],
-                   record['objective'] or '', record['project_start'] or '', record['project_end'] or '',
-                   record['fund'])  # fmt: skip
-            seen[key] += 1
-            record["id"] = _record_id(source["key"], *key, str(seen[key] - 1))
-            records.append(record)
-
+    blocks = _PaymentBlocks(source, period)
     for row in rows:
         row = [cell.strip() for cell in row]
         if len(row) != layout["width"]:
             raise ValueError("Unexpected LAD column count")
         measure = row[layout["measure"]].rstrip(".")
-        if not measure:
-            finish()
-            form, value = classify(row[0], row[1])
-            block = {
-                "skip": form is None,
-                "records": [],
-                "published_total": layout["total"](row),
-            }
-            if form is None:
-                counters[value] += 1
-            else:
-                block.update(
-                    form=form, name=value, municipality=row[layout["municipality"]]
-                )
-            continue
-        if block is None:
-            raise ValueError("LAD measure line without a beneficiary")
-        if block["skip"]:
-            continue
-        for fund, eu, national in layout["amounts"](row):
-            block['records'].append({
-                'source_key': source['key'], 'fund': fund, 'year': period['year'],
-                'beneficiary_name': block['name'], 'form': block['form'], 'municipality': block['municipality'],
-                'measure_code': measure, 'measure_name': MEASURES.get(measure),
-                'objective': clean(row[layout['objective']]),
-                'project_start': day(row[layout['start']]), 'project_end': day(row[layout['end']]),
-                'eu_amount': eu, 'national_amount': national,
-                'period_start': period['start'], 'period_end': period['end'],
-            })  # fmt: skip
-    finish()
-    for record in records:
-        record["duplicate_name"] = (
-            blocks[(record["beneficiary_name"], record["municipality"])] > 1
-        )
-    return records, dict(counters)
+        if measure:
+            blocks.add_measure(row, measure)
+        else:
+            blocks.start(row)
+    blocks.finish()
+    blocks.mark_duplicate_names()
+    return blocks.records, dict(blocks.counters)
 
 
 def _eu_lines(row):

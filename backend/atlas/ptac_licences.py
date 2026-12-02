@@ -183,86 +183,132 @@ def holder_identifier(value):
     return (number, 'LV', False) if number else (value, None, False)
 
 
-def parse_feed(feed, body):
-    """Validated records for one feed's CSV bytes, plus diagnostics."""
-    config = FEEDS[feed]
+def _feed_reader(feed, body):
+    """A dict reader over one feed's CSV, after checking every read column is present."""
     reader = csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
-    header = reader.fieldnames or []
-    missing = [column for column in columns(feed) if column not in header]
+    missing = [column for column in columns(feed) if column not in (reader.fieldnames or [])]
     if missing:
         raise ValueError(f'PTAC {feed} schema changed; missing {missing}')
+    return reader
+
+
+def _row_has_values(feed, row, line):
+    """False for a blank row; malformed rows (too many or too few cells) are rejected."""
+    if None in row or any(value is None for value in row.values()):
+        raise ValueError(f'Malformed PTAC {feed} row {line}')
+    return any((value or '').strip() for value in row.values())
+
+
+def _record_number(feed, row, line):
+    number = clean(row[FEEDS[feed]['record_number']])
+    # Kept exactly as published: e.g. 'NK-2016–029' (en dash), 'Pārpublikācija-3'.
+    if not number or not re.fullmatch(r'\w[\w./–-]{0,59}', number):
+        raise ValueError(f'Missing or unexpected PTAC record number in {feed} row {line}')
+    return number
+
+
+def _holder_name(feed, row, line):
+    name = clean(row[NAME])
+    if not name:
+        raise ValueError(f'PTAC {feed} row {line} has no holder name')
+    return name
+
+
+def _status_label(feed, row):
+    label = clean(row[FEEDS[feed]['status']])
+    if label not in FEEDS[feed]['statuses']:
+        raise ValueError(f'Unexpected PTAC {feed} status {label!r}; review required')
+    return label
+
+
+def _identifier_diagnostic(identifier, country, personal):
+    """The diagnostics counter a holder number falls under, or None for a Latvian legal entity."""
+    if personal:
+        return 'personal_identifier_withheld'
+    if identifier is None:
+        return 'without_identifier'
+    if country is None:
+        return 'foreign_or_other_identifier'
+    return None
+
+
+def _detail_value(value, column, kind):
+    """A published register attribute as stored: ISO date, EUR amount or text."""
+    if kind == 'date':
+        return source_date(value, column).isoformat()
+    if kind == 'eur':
+        try:
+            return float(value)
+        except ValueError:
+            raise ValueError(f'Invalid PTAC amount in {column!r}') from None
+    return value
+
+
+def _details(config, row):
+    details = []
+    for column, display, kind in config['details']:
+        value = clean(row[column])
+        if value is not None:
+            details.append({'label': display, 'value': _detail_value(value, column, kind), 'type': kind})
+    return details
+
+
+def _dates(config, row):
+    """Every stored date field, None where the feed publishes no such date."""
+    dates = {field: None for field in DATE_FIELDS}
+    dates.update({field: source_date(row[column], column) for field, column in config['dates'].items()})
+    return dates
+
+
+def _feed_record(feed, row, line, diagnostics):
+    config = FEEDS[feed]
     source_key = f'{REGISTER}:{feed}'
-    records, diagnostics = [], {'columns_not_imported': sorted(set(header) - set(columns(feed)))}
+    number = _record_number(feed, row, line)
+    name = _holder_name(feed, row, line)
+    label = _status_label(feed, row)
+    identifier, country, personal = holder_identifier(row[IDENTIFIER])
+    counter = _identifier_diagnostic(identifier, country, personal)
+    if counter:
+        diagnostics[counter] += 1
+    # Without a published registration number the holder may be a natural
+    # person: keep the published name, never a home address.
+    identified = identifier is not None
+    details = _details(config, row)
+    dates = _dates(config, row)
+    return {
+        'id': f'{source_key}:{number}',
+        'source_key': source_key,
+        'register': REGISTER,
+        'family': feed,
+        'kind': config['kind'],
+        'record_number': number,
+        'source_row': line,
+        'holder_name': name,
+        'holder_identifier': identifier,
+        'holder_country': country,
+        'holder_address': clean(row[ADDRESS]) if identified else None,
+        'premises_address': (
+            clean(row[config['premises_address']]) if identified and config['premises_address'] else None
+        ),
+        'status': config['statuses'][label],
+        'status_label': label,
+        **dates,
+        'scope': clean(row[config['scope']]) if config['scope'] else None,
+        'details': details,
+    }
+
+
+def parse_feed(feed, body):
+    """Validated records for one feed's CSV bytes, plus diagnostics."""
+    reader = _feed_reader(feed, body)
+    records, diagnostics = [], {'columns_not_imported': sorted(set(reader.fieldnames) - set(columns(feed)))}
     diagnostics.update(without_identifier=0, personal_identifier_withheld=0, foreign_or_other_identifier=0)
     for line, row in enumerate(reader, start=2):
-        if None in row or any(value is None for value in row.values()):
-            raise ValueError(f'Malformed PTAC {feed} row {line}')
-        if not any((value or '').strip() for value in row.values()):
+        if not _row_has_values(feed, row, line):
             continue
         if len(records) >= MAX_ROWS:
             raise ValueError(f'PTAC {feed} exceeds row bound')
-        number = clean(row[config['record_number']])
-        # Kept exactly as published: e.g. 'NK-2016–029' (en dash), 'Pārpublikācija-3'.
-        if not number or not re.fullmatch(r'\w[\w./–-]{0,59}', number):
-            raise ValueError(f'Missing or unexpected PTAC record number in {feed} row {line}')
-        name = clean(row[NAME])
-        if not name:
-            raise ValueError(f'PTAC {feed} row {line} has no holder name')
-        label = clean(row[config['status']])
-        if label not in config['statuses']:
-            raise ValueError(f'Unexpected PTAC {feed} status {label!r}; review required')
-        identifier, country, personal = holder_identifier(row[IDENTIFIER])
-        if personal:
-            diagnostics['personal_identifier_withheld'] += 1
-        elif identifier is None:
-            diagnostics['without_identifier'] += 1
-        elif country is None:
-            diagnostics['foreign_or_other_identifier'] += 1
-        # Without a published registration number the holder may be a natural
-        # person: keep the published name, never a home address.
-        identified = identifier is not None
-        details = []
-        for column, display, kind in config['details']:
-            value = clean(row[column])
-            if value is None:
-                continue
-            if kind == 'date':
-                value = source_date(value, column).isoformat()
-            elif kind == 'eur':
-                try:
-                    value = float(value)
-                except ValueError:
-                    raise ValueError(f'Invalid PTAC amount in {column!r}') from None
-            details.append({'label': display, 'value': value, 'type': kind})
-        dates = {field: None for field in DATE_FIELDS}
-        dates.update(
-            {field: source_date(row[column], column) for field, column in config['dates'].items()}
-        )
-        records.append(
-            {
-                'id': f'{source_key}:{number}',
-                'source_key': source_key,
-                'register': REGISTER,
-                'family': feed,
-                'kind': config['kind'],
-                'record_number': number,
-                'source_row': line,
-                'holder_name': name,
-                'holder_identifier': identifier,
-                'holder_country': country,
-                'holder_address': clean(row[ADDRESS]) if identified else None,
-                'premises_address': (
-                    clean(row[config['premises_address']])
-                    if identified and config['premises_address']
-                    else None
-                ),
-                'status': config['statuses'][label],
-                'status_label': label,
-                **dates,
-                'scope': clean(row[config['scope']]) if config['scope'] else None,
-                'details': details,
-            }
-        )
+        records.append(_feed_record(feed, row, line, diagnostics))
     if not records:
         raise ValueError(f'Empty PTAC {feed} publication')
     return records, diagnostics

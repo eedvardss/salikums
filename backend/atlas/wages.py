@@ -253,9 +253,8 @@ def withhold_small_group_pay_taxes(row):
     return {**kept, PAY_TAXES_WITHHELD: True}
 
 
-def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
-    """Retain published unavailable periods; never bridge gaps or mix series."""
-    source_by_name = {source['name']: source for source in sources}
+def _group_points(annual_rows, quarterly_rows, snapshot_at, source_by_name):
+    """Points per (kind, year, quarter) period, plus the count of rows without a valid period."""
     grouped = defaultdict(list)
     invalid_period_records = 0
     for kind, rows, key in (
@@ -268,38 +267,54 @@ def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
                 invalid_period_records += 1
                 continue
             grouped[(kind, *period)].append(_point(row, kind, period, snapshot_at, source_by_name))
-    points = {}
-    for key, entries in grouped.items():
-        point = dict(entries[0])
-        inputs = {(entry['employees'], entry['social_insurance_paid_eur']) for entry in entries}
-        if len(inputs) > 1:
-            # Source IDs are occurrence IDs, not a reliable revision sequence.
-            point.update(
-                status='conflicting_records',
-                estimated_monthly_gross_eur=None,
-                employees=None,
-                social_insurance_paid_eur=None,
-            )
-        if point['status'] == 'small_group':
-            # Contributions / rate / employees would rebuild the hidden estimate.
-            point['social_insurance_paid_eur'] = None
-        points[key] = point
-    for (kind, year, quarter), point in points.items():
-        previous_key = (
-            ('annual', year - 1, None)
-            if kind == 'annual'
-            else ('quarter', year if quarter > 1 else year - 1, quarter - 1 if quarter > 1 else 4)
+    return grouped, invalid_period_records
+
+
+def _merged_point(entries):
+    """One point for a period; differing published inputs make it a conflict, never a pick."""
+    point = dict(entries[0])
+    inputs = {(entry['employees'], entry['social_insurance_paid_eur']) for entry in entries}
+    if len(inputs) > 1:
+        # Source IDs are occurrence IDs, not a reliable revision sequence.
+        point.update(
+            status='conflicting_records',
+            estimated_monthly_gross_eur=None,
+            employees=None,
+            social_insurance_paid_eur=None,
         )
-        previous = points.get(previous_key)
-        if previous is None:
-            continue
-        point['change_from'] = previous['period']
-        value, baseline = point['estimated_monthly_gross_eur'], previous['estimated_monthly_gross_eur']
-        if value is not None and baseline is not None:
-            change = Decimal(str(value)) - Decimal(str(baseline))
-            point['change_amount_eur'] = rounded(change)
-            if baseline > 0:
-                point['change_percent'] = rounded(change / Decimal(str(baseline)) * 100)
+    if point['status'] == 'small_group':
+        # Contributions / rate / employees would rebuild the hidden estimate.
+        point['social_insurance_paid_eur'] = None
+    return point
+
+
+def _previous_period(kind, year, quarter):
+    if kind == 'annual':
+        return ('annual', year - 1, None)
+    return ('quarter', year if quarter > 1 else year - 1, quarter - 1 if quarter > 1 else 4)
+
+
+def _add_change(point, previous):
+    """Change from the directly preceding period of the same series (no bridging of gaps)."""
+    point['change_from'] = previous['period']
+    value, baseline = point['estimated_monthly_gross_eur'], previous['estimated_monthly_gross_eur']
+    if value is None or baseline is None:
+        return
+    change = Decimal(str(value)) - Decimal(str(baseline))
+    point['change_amount_eur'] = rounded(change)
+    if baseline > 0:
+        point['change_percent'] = rounded(change / Decimal(str(baseline)) * 100)
+
+
+def wage_history(annual_rows, quarterly_rows, snapshot_at, sources=()):
+    """Retain published unavailable periods; never bridge gaps or mix series."""
+    source_by_name = {source['name']: source for source in sources}
+    grouped, invalid_period_records = _group_points(annual_rows, quarterly_rows, snapshot_at, source_by_name)
+    points = {key: _merged_point(entries) for key, entries in grouped.items()}
+    for key, point in points.items():
+        previous = points.get(_previous_period(*key))
+        if previous is not None:
+            _add_change(point, previous)
     history = sorted(
         points.values(), key=lambda p: (p['period_end'], p['period_kind'] == 'quarter'), reverse=True
     )

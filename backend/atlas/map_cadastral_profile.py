@@ -189,53 +189,19 @@ ELEMENT_ORDER = [
 
 
 def _building_detail(element, basic):
-    facts = {}
-    wear = _text(basic, 'BuildingDeprecation')
-    # Groups V1–V5 are MK 2020-02-18 Nr. 103, annex 6; a few objects carry a bare percentage.
-    if re.fullmatch(r'V[1-5]', wear):
-        facts['wearGroup'] = wear
-    elif _int(wear, 0, 100) is not None:
-        facts['wearPercent'] = int(wear)
-    if wear and _date(_text(basic, 'BuildingDepValDate')):
-        facts['wearDate'] = _date(_text(basic, 'BuildingDepValDate'))
+    facts = _wear(basic)
     count = _int(_text(basic, 'BuildingPregCount'))
     if count is not None:
         facts['premiseGroupCount'] = count
     kind = _text(element, 'BuildingTypeData/BuildingKind/BuildingKindName')
     if kind:
         facts['kindName'] = kind
-    elements = []
-    for row in element.findall(f'{NS}BuildingElementData/{NS}ConstructionDataList'):
-        name = _text(row, 'BuildingElementName')
-        materials = [
-            _text(m, 'MaterialKindName')
-            for m in row.findall(f'{NS}BuildingElementMaterialKindList/{NS}BuildingElementMaterialKind')
-        ]
-        year = _int(_text(row, 'BuildingElementExploitYear'), 1000, 2100)
-        if name and (any(materials) or year):
-            elements.append({'name': name, 'materials': [m for m in materials if m][:6], 'year': year})
-    if elements:
-        # Canonical order: duplicate source records list the same elements in varying order.
-        elements.sort(key=lambda e: (ELEMENT_ORDER.index(e['name']) if e['name'] in ELEMENT_ORDER else 99, e['name']))
-        facts['elements'] = elements[:20]
-    for row in element.findall(f'{NS}BuildingAmountList/{NS}BuildingAmountData'):
-        amount = _number(_text(row, 'BuildingAmountQuantity'))
-        if (
-            _text(row, 'BuildingAmountKind/AmountKindName') == 'Būvtilpums'
-            and _text(row, 'BuildingAmountMeasure/MeasureKindName') == 'kub.m.'
-            and amount
-        ):
-            facts['volumeM3'] = amount
-    explication = element.find(f'{NS}BuildingOrPremiseGroupExplicationData')
-    if explication is not None:
-        areas = {}
-        for tag, target in AREAS.items():
-            found = explication.find(f'.//{NS}{tag}')
-            number = _number((found.text or '').strip()) if found is not None else None
-            if number is not None:
-                areas[target] = number
-        if areas:
-            facts['areas'] = areas
+    if elements := _construction_elements(element):
+        facts['elements'] = elements
+    if volume := _volume(element):
+        facts['volumeM3'] = volume
+    if areas := _explication_areas(element):
+        facts['areas'] = areas
     improvements = [
         _text(row, 'ImprovementTypeName')
         for row in element.findall(f'{NS}ImprovementItemData/{NS}ImprovementList/{NS}ImprovementData')
@@ -246,6 +212,62 @@ def _building_detail(element, basic):
     if 'patvaļīga būvniecība' in _text(basic, 'BuildingName').lower():
         facts['unauthorised'] = True
     return facts
+
+
+def _wear(basic):
+    facts = {}
+    wear = _text(basic, 'BuildingDeprecation')
+    # Groups V1–V5 are MK 2020-02-18 Nr. 103, annex 6; a few objects carry a bare percentage.
+    if re.fullmatch(r'V[1-5]', wear):
+        facts['wearGroup'] = wear
+    elif _int(wear, 0, 100) is not None:
+        facts['wearPercent'] = int(wear)
+    if wear and _date(_text(basic, 'BuildingDepValDate')):
+        facts['wearDate'] = _date(_text(basic, 'BuildingDepValDate'))
+    return facts
+
+
+def _construction_elements(element):
+    elements = []
+    for row in element.findall(f'{NS}BuildingElementData/{NS}ConstructionDataList'):
+        name = _text(row, 'BuildingElementName')
+        materials = [
+            _text(m, 'MaterialKindName')
+            for m in row.findall(f'{NS}BuildingElementMaterialKindList/{NS}BuildingElementMaterialKind')
+        ]
+        year = _int(_text(row, 'BuildingElementExploitYear'), 1000, 2100)
+        if name and (any(materials) or year):
+            elements.append({'name': name, 'materials': [m for m in materials if m][:6], 'year': year})
+    # Canonical order: duplicate source records list the same elements in varying order.
+    elements.sort(key=lambda e: (ELEMENT_ORDER.index(e['name']) if e['name'] in ELEMENT_ORDER else 99, e['name']))
+    return elements[:20]
+
+
+def _volume(element):
+    """The last published construction volume in cubic metres, or None."""
+    volume = None
+    for row in element.findall(f'{NS}BuildingAmountList/{NS}BuildingAmountData'):
+        amount = _number(_text(row, 'BuildingAmountQuantity'))
+        if (
+            _text(row, 'BuildingAmountKind/AmountKindName') == 'Būvtilpums'
+            and _text(row, 'BuildingAmountMeasure/MeasureKindName') == 'kub.m.'
+            and amount
+        ):
+            volume = amount
+    return volume
+
+
+def _explication_areas(element):
+    explication = element.find(f'{NS}BuildingOrPremiseGroupExplicationData')
+    if explication is None:
+        return {}
+    areas = {}
+    for tag, target in AREAS.items():
+        found = explication.find(f'.//{NS}{tag}')
+        number = _number((found.text or '').strip()) if found is not None else None
+        if number is not None:
+            areas[target] = number
+    return areas
 
 
 PERSONS = ('fiziska persona', 'juridiska persona', 'valsts', 'pašvaldība', 'cits')
@@ -268,126 +290,174 @@ def _relation(element, allowed):
     return None
 
 
+def _premisegroup_rows(element):
+    basic = element.find(f'{NS}PremiseGroupBasicData')
+    relation = _relation(element, ('building',))
+    if basic is None or relation is None:
+        return None
+    reference = _text(basic, 'PremiseGroupCadastreNr')
+    if not re.fullmatch(r'\d{17}', reference):
+        return None
+    facts = {'reference': reference}
+    for target, field in [
+        ('name', 'PremiseGroupName'),
+        ('useCode', 'PremiseGroupUseKind/PremiseGroupUseKindId'),
+        ('use', 'PremiseGroupUseKind/PremiseGroupUseKindName'),
+        ('acceptedYears', 'PremiseGroupAcceptionYears'),
+    ]:
+        if value := _text(basic, field):
+            facts[target] = value[:200]
+    floor = _int(_text(basic, 'PremiseGroupBuildingFloor'), -10, 200)
+    premises = _int(_text(basic, 'PremiseGroupPremiseCount'))
+    area = _number(_text(basic, 'PremiseGroupArea'))
+    facts.update({k: v for k, v in [('floor', floor), ('premises', premises), ('areaM2', area)] if v is not None})
+    # Child rows are keyed "<building>:<group>" for an indexed range lookup.
+    return [('premisegroup', f'{relation[1]}:{reference}', facts)]
+
+
+def _property_rows(element):
+    reference = _text(element, 'CadastreObjectIdData/ProCadastreNr')
+    kind = _text(element, 'CadastreObjectIdData/PropertyKind')
+    if not re.fullmatch(r'\d{11}', reference) or not kind:
+        return None
+    objects = _property_objects(element)
+    facts = {'reference': reference, 'kind': kind, 'objects': objects[:500]}
+    if division := _text(element, 'CadastreObjectIdData/ShareFlatProperty'):
+        facts['division'] = division
+    # One summary row plus "<object>:<property>" index rows for reverse lookup.
+    return [('property', reference, facts)] + [('property', f'{o["reference"]}:{reference}', {}) for o in objects[:500]]
+
+
+def _property_objects(element):
+    objects = []
+    for row in element.findall(f'{NS}PropertyContentData/{NS}ObjectList/{NS}ObjectData'):
+        typ = PROPERTY_OBJECTS.get(_text(row, 'ObjectKindData'))
+        ref = _text(row, 'ObjectCadastreNrData')
+        if typ and re.fullmatch(OBJECT_PATTERNS[typ], ref):
+            parts, total = _int(_text(row, 'ShareParts'), 0, 10**9), _int(_text(row, 'NrOfShares'), 1, 10**9)
+            share = [parts, total] if parts is not None and total else None
+            objects.append({'type': typ, 'reference': ref, 'share': share})
+    return objects
+
+
+def _ownership_rows(element):
+    relation = _relation(element, ('property', 'building'))
+    if relation is None:
+        return None
+    owners = []
+    for row in element.findall(f'{NS}OwnershipStatusKindList/{NS}OwnershipStatusKind'):
+        status, person = _text(row, 'OwnershipStatus'), _text(row, 'PersonStatus')
+        # Only the public legal status and person type exist in the source; no names.
+        if status in STATUSES and person in PERSONS and [status, person] not in owners:
+            owners.append([status, person])
+    return [(*relation, {'owners': owners[:20]})]
+
+
+def _mark_rows(element):
+    relation = _relation(element, ('parcel', 'building', 'property'))
+    if relation is None:
+        return None
+    marks = []
+    for row in element.findall(f'{NS}MarkList/{NS}MarkRecData'):
+        code, name = _text(row, 'MarkType'), _text(row, 'MarkDescription')
+        if re.fullmatch(r'\d{2,4}', code) and name:
+            marks.append(
+                {'code': code, 'name': name, 'date': _date(_text(row, 'MarkDate')), 'area': _number(_text(row, 'MarkArea'))}
+            )
+    return [(*relation, {'marks': marks[:50]})] if marks else None
+
+
+# Resources whose items may yield several index rows each.
+NEW_RECORDS = {
+    'premisegroup': _premisegroup_rows,
+    'property': _property_rows,
+    'ownership': _ownership_rows,
+    'mark': _mark_rows,
+}
+
+
 def _new_record(resource, element):
-    if resource == 'premisegroup':
-        basic = element.find(f'{NS}PremiseGroupBasicData')
-        relation = _relation(element, ('building',))
-        if basic is None or relation is None:
-            return None
-        reference = _text(basic, 'PremiseGroupCadastreNr')
-        if not re.fullmatch(r'\d{17}', reference):
-            return None
-        facts = {'reference': reference}
-        for target, field in [
-            ('name', 'PremiseGroupName'),
-            ('useCode', 'PremiseGroupUseKind/PremiseGroupUseKindId'),
-            ('use', 'PremiseGroupUseKind/PremiseGroupUseKindName'),
-            ('acceptedYears', 'PremiseGroupAcceptionYears'),
-        ]:
-            if value := _text(basic, field):
-                facts[target] = value[:200]
-        floor = _int(_text(basic, 'PremiseGroupBuildingFloor'), -10, 200)
-        premises = _int(_text(basic, 'PremiseGroupPremiseCount'))
-        area = _number(_text(basic, 'PremiseGroupArea'))
-        facts.update({k: v for k, v in [('floor', floor), ('premises', premises), ('areaM2', area)] if v is not None})
-        # Child rows are keyed "<building>:<group>" for an indexed range lookup.
-        return [('premisegroup', f'{relation[1]}:{reference}', facts)]
-    if resource == 'property':
-        reference = _text(element, 'CadastreObjectIdData/ProCadastreNr')
-        kind = _text(element, 'CadastreObjectIdData/PropertyKind')
-        if not re.fullmatch(r'\d{11}', reference) or not kind:
-            return None
-        objects = []
-        for row in element.findall(f'{NS}PropertyContentData/{NS}ObjectList/{NS}ObjectData'):
-            typ = PROPERTY_OBJECTS.get(_text(row, 'ObjectKindData'))
-            ref = _text(row, 'ObjectCadastreNrData')
-            if typ and re.fullmatch(OBJECT_PATTERNS[typ], ref):
-                parts, total = _int(_text(row, 'ShareParts'), 0, 10**9), _int(_text(row, 'NrOfShares'), 1, 10**9)
-                share = [parts, total] if parts is not None and total else None
-                objects.append({'type': typ, 'reference': ref, 'share': share})
-        facts = {'reference': reference, 'kind': kind, 'objects': objects[:500]}
-        if division := _text(element, 'CadastreObjectIdData/ShareFlatProperty'):
-            facts['division'] = division
-        # One summary row plus "<object>:<property>" index rows for reverse lookup.
-        return [('property', reference, facts)] + [
-            ('property', f'{o["reference"]}:{reference}', {}) for o in objects[:500]
-        ]
-    if resource == 'ownership':
-        relation = _relation(element, ('property', 'building'))
-        if relation is None:
-            return None
-        owners = []
-        for row in element.findall(f'{NS}OwnershipStatusKindList/{NS}OwnershipStatusKind'):
-            status, person = _text(row, 'OwnershipStatus'), _text(row, 'PersonStatus')
-            # Only the public legal status and person type exist in the source; no names.
-            if status in STATUSES and person in PERSONS and [status, person] not in owners:
-                owners.append([status, person])
-        return [(*relation, {'owners': owners[:20]})]
-    if resource == 'mark':
-        relation = _relation(element, ('parcel', 'building', 'property'))
-        if relation is None:
-            return None
-        marks = []
-        for row in element.findall(f'{NS}MarkList/{NS}MarkRecData'):
-            code, name = _text(row, 'MarkType'), _text(row, 'MarkDescription')
-            if re.fullmatch(r'\d{2,4}', code) and name:
-                marks.append(
-                    {'code': code, 'name': name, 'date': _date(_text(row, 'MarkDate')), 'area': _number(_text(row, 'MarkArea'))}
-                )
-        return [(*relation, {'marks': marks[:50]})] if marks else None
-    raise ValueError('Unknown cadastral resource')
+    rows = NEW_RECORDS.get(resource)
+    if rows is None:
+        raise ValueError('Unknown cadastral resource')
+    return rows(element)
+
+
+def _object_relation(element):
+    """The (kind, reference) of a parcel or building relation, or None."""
+    kind = _text(element, 'ObjectRelation/ObjectType')
+    reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
+    if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference):
+        return None
+    return kind.lower(), reference
+
+
+def _encumbrance_record(element):
+    relation = _object_relation(element)
+    if relation is None:
+        return None
+    items = []
+    for row in element.findall(f'{NS}EncumbranceList/{NS}EncumbranceRowData'):
+        code = _text(row, 'EncumbranceKind/EncumbranceKindId')
+        name = _text(row, 'EncumbranceKind/EncumbranceKindName')
+        if not code or not name:
+            continue
+        items.append(
+            {
+                'code': code,
+                'name': name,
+                'date': _date(_text(row, 'EncumbranceEstablishDate')),
+                'area': _number(_text(row, 'EncumbranceArea')),
+                'unit': _text(row, 'EncumbranceMeasure'),
+                'number': _text(row, 'EncumbranceNr'),
+            }
+        )
+    return *relation, {'encumbrances': items[:100], 'encumbranceCount': len(items)}
+
+
+def _valuation_record(element):
+    relation = _object_relation(element)
+    if relation is None:
+        return None
+    values = []
+    for row in element.findall(f'{NS}ValuationDataList/{NS}ValuationRowData'):
+        typ = _text(row, 'ValueType')
+        amount = _number(_text(row, 'ObjectCadastralValue'))
+        dated = _date(_text(row, 'ObjectCadastralValueDate'))
+        # Forecast/projected values are deliberately not represented as current.
+        if typ in ('fisc', 'univ') and amount is not None and dated:
+            values.append({'kind': typ, 'amount': amount, 'date': dated, 'description': _text(row, 'ValDescription')})
+    return *relation, {'values': values}
+
+
+RELATION_RECORDS = {'encumbrance': _encumbrance_record, 'valuation': _valuation_record}
+
+BUILDING_TEXTS = [
+    ('name', 'BuildingName'),
+    ('useCode', 'BuildingUseKind/BuildingUseKindId'),
+    ('use', 'BuildingUseKind/BuildingUseKindName'),
+    ('useStartYear', 'BuildingExploitYear'),
+    ('acceptedYears', 'BuildingAcceptionYears'),
+    ('surveyDate', 'BuildingSurveyDate'),
+]
+BUILDING_FLAGS = [('Prereg', 'preregistered'), ('NotExist', 'notExisting'), ('NotForLandBook', 'notForLandBook')]
+BUILDING_NUMBERS = {
+    'footprintM2': 'BuildingConstrArea',
+    'floors': 'BuildingGroundFloors',
+    'undergroundFloors': 'BuildingUndergroundFloors',
+}
 
 
 def _record(resource, element):
-    if resource in ('premisegroup', 'property', 'ownership', 'mark'):
+    if resource in NEW_RECORDS:
         return _new_record(resource, element)
-    if resource == 'encumbrance':
-        kind = _text(element, 'ObjectRelation/ObjectType')
-        reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
-        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(
-            r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference
-        ):
-            return None
-        items = []
-        for row in element.findall(f'{NS}EncumbranceList/{NS}EncumbranceRowData'):
-            code = _text(row, 'EncumbranceKind/EncumbranceKindId')
-            name = _text(row, 'EncumbranceKind/EncumbranceKindName')
-            if not code or not name:
-                continue
-            items.append(
-                {
-                    'code': code,
-                    'name': name,
-                    'date': _date(_text(row, 'EncumbranceEstablishDate')),
-                    'area': _number(_text(row, 'EncumbranceArea')),
-                    'unit': _text(row, 'EncumbranceMeasure'),
-                    'number': _text(row, 'EncumbranceNr'),
-                }
-            )
-        return kind.lower(), reference, {'encumbrances': items[:100], 'encumbranceCount': len(items)}
-    if resource == 'valuation':
-        kind = _text(element, 'ObjectRelation/ObjectType')
-        reference = _text(element, 'ObjectRelation/ObjectCadastreNr')
-        if kind not in ('PARCEL', 'BUILDING') or not re.fullmatch(
-            r'\d{11}' if kind == 'PARCEL' else r'\d{14}', reference
-        ):
-            return None
-        values = []
-        for row in element.findall(f'{NS}ValuationDataList/{NS}ValuationRowData'):
-            typ = _text(row, 'ValueType')
-            amount = _number(_text(row, 'ObjectCadastralValue'))
-            dated = _date(_text(row, 'ObjectCadastralValueDate'))
-            # Forecast/projected values are deliberately not represented as current.
-            if typ in ('fisc', 'univ') and amount is not None and dated:
-                values.append(
-                    {
-                        'kind': typ,
-                        'amount': amount,
-                        'date': dated,
-                        'description': _text(row, 'ValDescription'),
-                    }
-                )
-        return kind.lower(), reference, {'values': values}
+    if resource in RELATION_RECORDS:
+        return RELATION_RECORDS[resource](element)
+    return _register_record(resource, element)
+
+
+def _register_record(resource, element):
+    """A parcel or building record from its own register resource."""
     stem = resource.title()
     basic = element.find(f'{NS}{stem}BasicData')
     if basic is None:
@@ -395,54 +465,12 @@ def _record(resource, element):
     reference = _text(basic, stem + 'CadastreNr')
     if not re.fullmatch(r'\d{11}' if resource == 'parcel' else r'\d{14}', reference):
         return None
-    facts = {}
     mappings = {'areaM2': stem + 'Area'}
     if resource == 'building':
-        mappings.update(
-            footprintM2='BuildingConstrArea',
-            floors='BuildingGroundFloors',
-            undergroundFloors='BuildingUndergroundFloors',
-        )
-        for target, field in [
-            ('name', 'BuildingName'),
-            ('useCode', 'BuildingUseKind/BuildingUseKindId'),
-            ('use', 'BuildingUseKind/BuildingUseKindName'),
-            ('useStartYear', 'BuildingExploitYear'),
-            ('acceptedYears', 'BuildingAcceptionYears'),
-            ('surveyDate', 'BuildingSurveyDate'),
-        ]:
-            value = _text(basic, field)
-            if value:
-                facts[target] = value
-        for field, target in [
-            ('Prereg', 'preregistered'),
-            ('NotExist', 'notExisting'),
-            ('NotForLandBook', 'notForLandBook'),
-        ]:
-            if _text(basic, field):
-                facts[target] = True
-        facts.update(_building_detail(element, basic))
-        # Explicit source relation only: not cadastral-prefix inference.
-        relations = []
-        for relation in element.findall(f'{NS}ObjectRelation'):
-            if _text(relation, 'ObjectType') == 'PARCEL':
-                cad = _text(relation, 'ObjectCadastreNr')
-                if re.fullmatch(r'\d{11}', cad):
-                    relations.append(cad)
-        if relations:
-            facts['parcelReferences'] = sorted(set(relations))
+        mappings.update(BUILDING_NUMBERS)
+        facts = _building_facts(element, basic)
     else:
-        purposes = []
-        for purpose in element.findall(f'{NS}LandPurposeList/{NS}LandPurposeData'):
-            name = _text(purpose, 'LandPurposeKind/LandPurposeKindName')
-            code = _text(purpose, 'LandPurposeKind/LandPurposeKindId')
-            area = _number(_text(purpose, 'LandPurposeArea'))
-            if name and code:
-                purposes.append({'code': code, 'name': name, 'areaM2': area})
-        facts['purposes'] = purposes[:30]
-        surveys = [_date(_text(e, 'SurveyDate')) for e in element.findall(f'{NS}SurveyList/{NS}SurveyData')]
-        if any(surveys):
-            facts['surveyDate'] = max(surveys)
+        facts = _parcel_facts(element)
     for target, field in mappings.items():
         number = _number(_text(basic, field))
         if number is not None:
@@ -450,72 +478,136 @@ def _record(resource, element):
     return resource, reference, facts
 
 
-def _parse_packet(compressed, info, resource, region, db):
-    parser = ET.XMLPullParser(events=('start', 'end'))
-    inflater = zlib.decompressobj(-15)
-    expanded = checksum = count = 0
-    started = time.monotonic()
-    stack = []
-    metadata = {}
-    prior_tail = b''
-    expected_item = RESOURCES[resource][1] + 'ItemData'
+def _building_facts(element, basic):
+    facts = {target: value for target, field in BUILDING_TEXTS if (value := _text(basic, field))}
+    facts.update({target: True for field, target in BUILDING_FLAGS if _text(basic, field)})
+    facts.update(_building_detail(element, basic))
+    # Explicit source relation only: not cadastral-prefix inference.
+    relations = [
+        _text(relation, 'ObjectCadastreNr')
+        for relation in element.findall(f'{NS}ObjectRelation')
+        if _text(relation, 'ObjectType') == 'PARCEL'
+    ]
+    relations = [cad for cad in relations if re.fullmatch(r'\d{11}', cad)]
+    if relations:
+        facts['parcelReferences'] = sorted(set(relations))
+    return facts
 
-    def feed(raw):
-        nonlocal expanded, checksum, count, prior_tail
-        expanded += len(raw)
-        checksum = zlib.crc32(raw, checksum)
-        if expanded > min(info.file_size, MAX_EXPANDED) or time.monotonic() - started > MAX_SECONDS:
+
+def _parcel_facts(element):
+    purposes = []
+    for purpose in element.findall(f'{NS}LandPurposeList/{NS}LandPurposeData'):
+        name = _text(purpose, 'LandPurposeKind/LandPurposeKindName')
+        code = _text(purpose, 'LandPurposeKind/LandPurposeKindId')
+        area = _number(_text(purpose, 'LandPurposeArea'))
+        if name and code:
+            purposes.append({'code': code, 'name': name, 'areaM2': area})
+    facts = {'purposes': purposes[:30]}
+    surveys = [_date(_text(e, 'SurveyDate')) for e in element.findall(f'{NS}SurveyList/{NS}SurveyData')]
+    if any(surveys):
+        facts['surveyDate'] = max(surveys)
+    return facts
+
+
+PACKET_METADATA = ('PreparedDate', 'PacketId', 'FilePartCount', 'FilePartNr', 'ATVK')
+MAX_RECORDS = 4_000_000
+
+
+class _PacketReader:
+    """Streams one inflated municipal XML packet into the facts table within its budgets."""
+
+    def __init__(self, info, resource, db):
+        self.info = info
+        self.resource = resource
+        self.db = db
+        self.parser = ET.XMLPullParser(events=('start', 'end'))
+        self.expanded = self.checksum = self.count = 0
+        self.started = time.monotonic()
+        self.stack = []
+        self.metadata = {}
+        self.prior_tail = b''
+        self.root_tag = NS + RESOURCES[resource][1] + 'FullData'
+        self.expected_item = RESOURCES[resource][1] + 'ItemData'
+
+    def feed(self, raw):
+        self._account(raw)
+        self.parser.feed(raw)
+        for event, element in self.parser.read_events():
+            if event == 'start':
+                self._open(element)
+            else:
+                self._close(element)
+
+    def _account(self, raw):
+        """Track size and CRC, enforce the expansion/time budgets and refuse DTDs."""
+        self.expanded += len(raw)
+        self.checksum = zlib.crc32(raw, self.checksum)
+        if self.expanded > min(self.info.file_size, MAX_EXPANDED) or time.monotonic() - self.started > MAX_SECONDS:
             raise ValueError('Municipal XML budget exceeded')
-        scan = prior_tail + raw
-        prior_tail = scan[-16:]
+        scan = self.prior_tail + raw
+        self.prior_tail = scan[-16:]
         if b'<!DOCTYPE' in scan or b'<!ENTITY' in scan:
             raise ValueError('DTD is not allowed')
-        parser.feed(raw)
-        for event, element in parser.read_events():
-            if event == 'start':
-                if not stack and element.tag != NS + RESOURCES[resource][1] + 'FullData':
-                    raise ValueError('Wrong source XML schema')
-                stack.append(element)
-                continue
-            tag = element.tag.removeprefix(NS)
-            if len(stack) == 2 and tag in ('PreparedDate', 'PacketId', 'FilePartCount', 'FilePartNr', 'ATVK'):
-                metadata[tag] = element.text or ''
-            if tag == expected_item:
-                record = _record(resource, element)
-                for kind, ref, facts in [record] if isinstance(record, tuple) else record or []:
-                    payload = json.dumps(facts, ensure_ascii=False, allow_nan=False)
-                    try:
-                        db.execute('INSERT INTO facts VALUES(?,?,?)', (kind, ref, payload))
-                    except sqlite3.IntegrityError:
-                        # VZD repeats a few identical building records in Riga.
-                        # Deduplicate exact public facts only; never pick a winner
-                        # when two source records disagree about the same object.
-                        prior = db.execute(
-                            'SELECT value FROM facts WHERE kind=? AND reference=?', (kind, ref)
-                        ).fetchone()
-                        if prior is None or json.loads(prior[0]) != facts:
-                            raise ValueError('Conflicting cadastral records') from None
-                    count += 1
-                    if count > 4_000_000:
-                        raise ValueError('Municipal record budget exceeded')
-                stack[-2].remove(element)
-                element.clear()
-            stack.pop()
 
+    def _open(self, element):
+        if not self.stack and element.tag != self.root_tag:
+            raise ValueError('Wrong source XML schema')
+        self.stack.append(element)
+
+    def _close(self, element):
+        tag = element.tag.removeprefix(NS)
+        if len(self.stack) == 2 and tag in PACKET_METADATA:
+            self.metadata[tag] = element.text or ''
+        if tag == self.expected_item:
+            record = _record(self.resource, element)
+            for kind, ref, facts in [record] if isinstance(record, tuple) else record or []:
+                self._store(kind, ref, facts)
+            self.stack[-2].remove(element)
+            element.clear()
+        self.stack.pop()
+
+    def _store(self, kind, ref, facts):
+        payload = json.dumps(facts, ensure_ascii=False, allow_nan=False)
+        try:
+            self.db.execute('INSERT INTO facts VALUES(?,?,?)', (kind, ref, payload))
+        except sqlite3.IntegrityError:
+            # VZD repeats a few identical building records in Riga.
+            # Deduplicate exact public facts only; never pick a winner
+            # when two source records disagree about the same object.
+            prior = self.db.execute('SELECT value FROM facts WHERE kind=? AND reference=?', (kind, ref)).fetchone()
+            if prior is None or json.loads(prior[0]) != facts:
+                raise ValueError('Conflicting cadastral records') from None
+        self.count += 1
+        if self.count > MAX_RECORDS:
+            raise ValueError('Municipal record budget exceeded')
+
+
+def _inflate(compressed, inflater, feed):
+    """Inflate raw-deflate bytes in bounded steps, passing each piece to feed."""
     for offset in range(0, len(compressed), 65536):
         chunk = compressed[offset : offset + 65536]
         while chunk:
             feed(inflater.decompress(chunk, 2 * 1024 * 1024))
             chunk = inflater.unconsumed_tail
     feed(inflater.flush())
-    parser.close()
-    if not inflater.eof or inflater.unused_data or expanded != info.file_size or checksum != info.CRC:
+
+
+def _parse_packet(compressed, info, resource, region, db):
+    reader = _PacketReader(info, resource, db)
+    inflater = zlib.decompressobj(-15)
+    _inflate(compressed, inflater, reader.feed)
+    reader.parser.close()
+    if not inflater.eof or inflater.unused_data or reader.expanded != info.file_size or reader.checksum != info.CRC:
         raise ValueError('Corrupt or truncated municipal packet')
+    _check_packet_identity(reader.metadata, region)
+    return reader.metadata
+
+
+def _check_packet_identity(metadata, region):
     if metadata.get('ATVK') != region or not _date(metadata.get('PreparedDate', '')):
         raise ValueError('Wrong municipal packet identity')
     if metadata.get('FilePartCount') != '1' or metadata.get('FilePartNr') != '1':
         raise ValueError('Multi-part municipal packet not supported')
-    return metadata
 
 
 def _cache_path(resource, region):

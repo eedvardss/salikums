@@ -75,8 +75,42 @@ def ensure_schema(conn, schema='public'):
     create_tables(conn, schema, TABLE_DEFINITIONS, INDEXES)
 
 
+def _check_record(register, record, counts, ids):
+    """Raise FactSnapshotError for a record outside its register, a misplaced or repeated ID, or bad fields."""
+    key = record['source_key']
+    if key not in counts or record['register'] != register:
+        raise FactSnapshotError('Record outside its register namespace')
+    if record['id'] != f"{key}:{record['record_number']}" or record['id'] in ids:
+        raise FactSnapshotError('Duplicate or misplaced record ID')
+    if not lv_identifier(record['company_number']):
+        raise FactSnapshotError('Record without a Latvian legal-entity number')
+    if not record['subject_name']:
+        raise FactSnapshotError('Record without a published name')
+
+
+def _check_source_counts(register, sources, counts):
+    for source in sources:
+        if source['register'] != register:
+            raise FactSnapshotError('Source outside its register namespace')
+        # An empty list can be genuine (e.g. no open commitments) but never for a whole register.
+        if source['row_count'] != counts[source['source_key']]:
+            raise FactSnapshotError('Source row count does not match its records')
+    if not any(counts.values()):
+        raise FactSnapshotError('Empty register publication')
+
+
 def validate_snapshot(register, snapshot):
-    """Structural checks before any database work; raises FactSnapshotError."""
+    """Structural checks before any database work; raises FactSnapshotError.
+
+    Malformed input (missing keys, None where text is expected, unsortable keys) is reported as
+    the same snapshot error instead of a raw Python exception."""
+    try:
+        return _validate(register, snapshot)
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise FactSnapshotError('Malformed register fact snapshot') from exc
+
+
+def _validate(register, snapshot):
     allowed = REGISTERS.get(register)
     if not allowed:
         raise FactSnapshotError('Unknown register')
@@ -87,25 +121,10 @@ def validate_snapshot(register, snapshot):
     counts = dict.fromkeys(keys, 0)
     ids = set()
     for record in records:
-        key = record['source_key']
-        if key not in counts or record['register'] != register:
-            raise FactSnapshotError('Record outside its register namespace')
-        if record['id'] != f"{key}:{record['record_number']}" or record['id'] in ids:
-            raise FactSnapshotError('Duplicate or misplaced record ID')
-        if not lv_identifier(record['company_number']):
-            raise FactSnapshotError('Record without a Latvian legal-entity number')
-        if not record['subject_name']:
-            raise FactSnapshotError('Record without a published name')
+        _check_record(register, record, counts, ids)
         ids.add(record['id'])
-        counts[key] += 1
-    for source in sources:
-        if source['register'] != register:
-            raise FactSnapshotError('Source outside its register namespace')
-        # An empty list can be genuine (e.g. no open commitments) but never for a whole register.
-        if source['row_count'] != counts[source['source_key']]:
-            raise FactSnapshotError('Source row count does not match its records')
-    if not any(counts.values()):
-        raise FactSnapshotError('Empty register publication')
+        counts[record['source_key']] += 1
+    _check_source_counts(register, sources, counts)
     return counts
 
 

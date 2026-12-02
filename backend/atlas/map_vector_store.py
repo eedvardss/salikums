@@ -11,6 +11,7 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager, suppress
+from functools import partial
 from pathlib import Path
 
 import mapbox_vector_tile
@@ -151,72 +152,14 @@ def publish_snapshot(path, layer_metadata, features):
     """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    if not layer_metadata or any(
-        not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,63}', kind) for kind in layer_metadata
-    ):
-        raise ValueError('Invalid vector layer names')
-    if any(meta.get('complete') is False for meta in layer_metadata.values()):
-        raise ValueError('Cannot publish an incomplete layer')
+    _check_layer_metadata(layer_metadata)
     stage = staging_file(path.parent, path.stem + '-stage-')
     db = sqlite3.connect(stage)
-    counts = dict.fromkeys(layer_metadata, 0)
-    repairs = dict.fromkeys(layer_metadata, 0)
-    extent = None
     digest = hashlib.sha256()
     try:
         db.execute('PRAGMA journal_mode=OFF')
         db.executescript(SCHEMA)
-        for item in features:
-            kind = item['kind']
-            if kind not in layer_metadata:
-                raise ValueError('Unlisted source layer')
-            source_id = str(item['source_id'])
-            if not source_id or len(source_id) > 160:
-                raise ValueError('Invalid source identity')
-            geom, repaired = _validated_geometry(item['geometry'])
-            repairs[kind] += repaired
-            bounds = geom.bounds
-            extent = (
-                bounds
-                if extent is None
-                else (
-                    min(extent[0], bounds[0]),
-                    min(extent[1], bounds[1]),
-                    max(extent[2], bounds[2]),
-                    max(extent[3], bounds[3]),
-                )
-            )
-            props = item.get('properties') or {}
-            if not isinstance(props, dict) or len(props) > 24:
-                raise ValueError('Too many tile properties')
-            if not all(_valid_property(key, value) for key, value in props.items()):
-                raise ValueError('Invalid tile property')
-            props = {k: v for k, v in props.items() if v is not None}
-            encoded = json.dumps(props, separators=(',', ':'), sort_keys=True)
-            visibility = item.get('visibility_area')
-            if visibility is not None and (
-                type(visibility) not in (int, float) or not math.isfinite(visibility) or visibility < 0
-            ):
-                raise ValueError('Invalid parent visibility area')
-            priority = max(geom.area, visibility) if visibility is not None else geom.area
-            raw = to_wkb(geom)
-            # This copy is only a national-scale drawing aid. Exact source WKB is
-            # always retained and used at detail scales and for object lookup.
-            overview = to_wkb(geom.simplify(60, preserve_topology=True))
-            cursor = db.execute(
-                'INSERT INTO features(kind,source_id,geometry,overview,area,properties) VALUES(?,?,?,?,?,?)',
-                (kind, source_id, raw, overview, priority, encoded),
-            )
-            db.execute(
-                'INSERT INTO spatial VALUES(?,?,?,?,?)',
-                (cursor.lastrowid, bounds[0], bounds[2], bounds[1], bounds[3]),
-            )
-            counts[kind] += 1
-            digest.update(kind.encode() + b'\0' + source_id.encode() + b'\0' + raw + encoded.encode())
-            if visibility is not None:
-                digest.update(b'visibility-area:' + repr(priority).encode())
-            if sum(counts.values()) % 5000 == 0:
-                db.commit()
+        counts, repairs, extent = _write_features(db, layer_metadata, features, digest)
         for kind, meta in layer_metadata.items():
             full = {
                 **meta,
@@ -239,10 +182,102 @@ def publish_snapshot(path, layer_metadata, features):
         db.close()
         stage.replace(path)
         return {'generation': snapshot, 'counts': counts, 'repairedGeometries': repairs}
-    except Exception:
+    except BaseException:  # Ctrl-C too: never leave the stage file behind
         db.close()
         stage.unlink(missing_ok=True)
         raise
+
+
+def _check_layer_metadata(layer_metadata):
+    if not layer_metadata or any(
+        not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,63}', kind) for kind in layer_metadata
+    ):
+        raise ValueError('Invalid vector layer names')
+    if any(meta.get('complete') is False for meta in layer_metadata.values()):
+        raise ValueError('Cannot publish an incomplete layer')
+
+
+def _write_features(db, layer_metadata, features, digest):
+    """Insert every feature; return per-kind counts and repairs and the overall extent."""
+    counts = dict.fromkeys(layer_metadata, 0)
+    repairs = dict.fromkeys(layer_metadata, 0)
+    extent = None
+    for item in features:
+        kind, repaired, bounds = _write_feature(db, item, layer_metadata, digest)
+        repairs[kind] += repaired
+        extent = _widened(extent, bounds)
+        counts[kind] += 1
+        if sum(counts.values()) % 5000 == 0:
+            db.commit()
+    return counts, repairs, extent
+
+
+def _widened(extent, bounds):
+    if extent is None:
+        return bounds
+    return (
+        min(extent[0], bounds[0]),
+        min(extent[1], bounds[1]),
+        max(extent[2], bounds[2]),
+        max(extent[3], bounds[3]),
+    )
+
+
+def _source_identity(item):
+    source_id = str(item['source_id'])
+    if not source_id or len(source_id) > 160:
+        raise ValueError('Invalid source identity')
+    return source_id
+
+
+def _encoded_properties(item):
+    """Validated tile properties without nulls, as compact sorted JSON."""
+    props = item.get('properties') or {}
+    if not isinstance(props, dict) or len(props) > 24:
+        raise ValueError('Too many tile properties')
+    if not all(_valid_property(key, value) for key, value in props.items()):
+        raise ValueError('Invalid tile property')
+    props = {k: v for k, v in props.items() if v is not None}
+    return json.dumps(props, separators=(',', ':'), sort_keys=True)
+
+
+def _visibility_area(item):
+    """Optional non-negative finite area that ranks a part as visibly as its parent."""
+    visibility = item.get('visibility_area')
+    if visibility is not None and (
+        type(visibility) not in (int, float) or not math.isfinite(visibility) or visibility < 0
+    ):
+        raise ValueError('Invalid parent visibility area')
+    return visibility
+
+
+def _write_feature(db, item, layer_metadata, digest):
+    """Validate and insert one feature and fold it into ``digest``; return (kind, repaired, bounds)."""
+    kind = item['kind']
+    if kind not in layer_metadata:
+        raise ValueError('Unlisted source layer')
+    source_id = _source_identity(item)
+    geom, repaired = _validated_geometry(item['geometry'])
+    bounds = geom.bounds
+    encoded = _encoded_properties(item)
+    visibility = _visibility_area(item)
+    priority = max(geom.area, visibility) if visibility is not None else geom.area
+    raw = to_wkb(geom)
+    # This copy is only a national-scale drawing aid. Exact source WKB is
+    # always retained and used at detail scales and for object lookup.
+    overview = to_wkb(geom.simplify(60, preserve_topology=True))
+    cursor = db.execute(
+        'INSERT INTO features(kind,source_id,geometry,overview,area,properties) VALUES(?,?,?,?,?,?)',
+        (kind, source_id, raw, overview, priority, encoded),
+    )
+    db.execute(
+        'INSERT INTO spatial VALUES(?,?,?,?,?)',
+        (cursor.lastrowid, bounds[0], bounds[2], bounds[1], bounds[3]),
+    )
+    digest.update(kind.encode() + b'\0' + source_id.encode() + b'\0' + raw + encoded.encode())
+    if visibility is not None:
+        digest.update(b'visibility-area:' + repr(priority).encode())
+    return kind, repaired, bounds
 
 
 def occupied_tiles(db, minzoom, maxzoom, limit=100000):
@@ -304,55 +339,62 @@ class TileDelivery:
                 raise HTTPException(503, 'Karte ir noslogota.')
             future = Future()
             self.flights[key] = future
-
-        def settle(source):
-            if future.done():
-                return
-            try:
-                future.set_result(source.result())
-            except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
-                future.set_exception(error)
-
-        def completed(result):
-            try:
-                self.cache.put(key, result.result())
-            except Exception:  # noqa: BLE001,S110 - the waiting request already holds this failure
-                pass  # The awaited future retains the failure for its callers.
-            finally:
-                with self.lock:
-                    self.flights.pop(key, None)
-
-        def encoded(result):
-            with self.lock:
-                self.encoding -= 1
-            settle(result)
-
-        def looked_up(result):
-            try:
-                if result.result() is not None:
-                    settle(result)
-                    return
-                with self.lock:
-                    if self.encoding >= self.MAX_ENCODING:
-                        raise HTTPException(503, 'Karte ir noslogota.')
-                    self.encoding += 1
-                try:
-                    generated = self.pool.submit(generate)
-                except Exception:
-                    with self.lock:
-                        self.encoding -= 1
-                    raise
-                generated.add_done_callback(encoded)
-            except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
-                if not future.done():
-                    future.set_exception(error)
-
-        future.add_done_callback(completed)
+        future.add_done_callback(partial(self._flight_completed, key))
         try:
-            _READ_POOL.submit(lookup).add_done_callback(looked_up)
+            _READ_POOL.submit(lookup).add_done_callback(partial(self._flight_looked_up, future, generate))
         except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
             future.set_exception(error)
         return future
+
+    @staticmethod
+    def _settle_flight(future, source):
+        """Hand ``source``'s result or failure to ``future`` unless it is already settled."""
+        if future.done():
+            return
+        try:
+            future.set_result(source.result())
+        except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
+            future.set_exception(error)
+
+    def _flight_completed(self, key, result):
+        """Remember a successful tile and end the flight either way."""
+        try:
+            self.cache.put(key, result.result())
+        except Exception:  # noqa: BLE001,S110 - the waiting request already holds this failure
+            pass  # The awaited future retains the failure for its callers.
+        finally:
+            with self.lock:
+                self.flights.pop(key, None)
+
+    def _flight_encoded(self, future, result):
+        with self.lock:
+            self.encoding -= 1
+        self._settle_flight(future, result)
+
+    def _flight_looked_up(self, future, generate, result):
+        """Settle from the cache lookup, or start encoding when it found nothing."""
+        try:
+            if result.result() is not None:
+                self._settle_flight(future, result)
+                return
+            self._start_encoding(future, generate)
+        except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
+            if not future.done():
+                future.set_exception(error)
+
+    def _start_encoding(self, future, generate):
+        """Admit one encoding (503 past MAX_ENCODING) and settle ``future`` when it ends."""
+        with self.lock:
+            if self.encoding >= self.MAX_ENCODING:
+                raise HTTPException(503, 'Karte ir noslogota.')
+            self.encoding += 1
+        try:
+            generated = self.pool.submit(generate)
+        except Exception:
+            with self.lock:
+                self.encoding -= 1
+            raise
+        generated.add_done_callback(partial(self._flight_encoded, future))
 
 
 class VectorStore(TileDelivery):

@@ -41,6 +41,8 @@ SOURCES = {
 }
 MAX_BYTES = 4_000_000
 TTL = 3600
+POLLUTION_CATEGORIES = frozenset({'Piesārņota vieta', 'Potenciāli piesārņota vieta'})
+KML = {'k': 'http://www.opengis.net/kml/2.2'}
 _LOCKS = {key: threading.Lock() for key in SOURCES}
 _DATA = {}
 _FAILURES = {}
@@ -89,81 +91,109 @@ def _record(id, title, category, coordinates, facts, holes=()):
     )
 
 
-def parse_records(kind, raw):
+def _pollution_record(row):
+    """One published contaminated-site point, or None for other categories."""
+    if row['Kategorija'] not in POLLUTION_CATEGORIES:
+        return None
+    point = (float(row['Koordinātas Ag']), float(row['Koordinātas Zpl']))
+    facts = [
+        ('Kategorija', row['Kategorija']),
+        ('Adrese', row['Pilna adrese']),
+        ('Vietas tips', row['Piesārņotās vietas tips']),
+        ('Datu periods', '2024. gada oktobris'),
+    ]
+    return _record(row['Vietas reģistrācijas numurs'], row['Vietas nosaukums'], row['Kategorija'], [point], facts)
+
+
+def _pollution_records(raw):
     records = []
-    if kind == "pollutionHistorical":
-        for i, row in enumerate(csv.DictReader(StringIO(raw.decode("utf-8-sig")), delimiter=";")):
-            if i >= 10000:
-                raise ValueError("Too many source records")
-            # Each published coordinate stays a point; CSV ordering is not a polygon contract.
-            try:
-                if row['Kategorija'] not in {'Piesārņota vieta', 'Potenciāli piesārņota vieta'}:
-                    continue
-                point = (float(row['Koordinātas Ag']), float(row['Koordinātas Zpl']))
-                facts = [
-                    ('Kategorija', row['Kategorija']),
-                    ('Adrese', row['Pilna adrese']),
-                    ('Vietas tips', row['Piesārņotās vietas tips']),
-                    ('Datu periods', '2024. gada oktobris'),
-                ]
-                records.append(
-                    _record(
-                        row['Vietas reģistrācijas numurs'],
-                        row['Vietas nosaukums'],
-                        row['Kategorija'],
-                        [point],
-                        facts,
-                    )
-                )
-            except (ValueError, KeyError):
-                continue
-    elif kind == "degradedBuildings":
-        if b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
-            raise ValueError("XML declarations are not allowed")
-        root = ET.fromstring(raw)
-        ns = {'k': 'http://www.opengis.net/kml/2.2'}
-        for i, item in enumerate(root.findall('.//k:Placemark', ns)):
-            if i >= 5000:
-                raise ValueError("Too many source records")
-            fields = {x.get('name'): x.text or '' for x in item.findall('.//k:SimpleData', ns)}
-            # Under review is not a confirmed degraded-building classification.
-            if fields.get('statuss') != 'Vidi degradējošs objekts':
-                continue
-            for polygon in item.findall('.//k:Polygon', ns):
-                ring = polygon.find('k:outerBoundaryIs/k:LinearRing/k:coordinates', ns)
-                if ring is None:
-                    continue
-                parts = (ring.text or '').split()
-                if not 4 <= len(parts) <= 5000:
-                    continue
-                try:
-                    points = [tuple(map(float, part.split(',')[:2])) for part in parts]
-                    holes = []
-                    for inner in polygon.findall('k:innerBoundaryIs/k:LinearRing/k:coordinates', ns):
-                        inner_parts = (inner.text or '').split()
-                        if not 4 <= len(inner_parts) <= 5000:
-                            raise ValueError('Invalid inner ring')
-                        holes.append([tuple(map(float, part.split(',')[:2])) for part in inner_parts])
-                    facts = [
-                        ('Klasifikācija', fields.get('klasifikacija')),
-                        ('Statuss', fields.get('statuss')),
-                        ('Kadastra apzīmējums', fields.get('cadastrename')),
-                        ('Datu tvērums', 'Rīga; pašvaldības klasificētās būves'),
-                    ]
-                    records.append(
-                        _record(
-                            fields.get('id', str(i)),
-                            fields.get('adrese', 'Būve'),
-                            fields.get('klasifikacija', ''),
-                            points,
-                            facts,
-                            holes,
-                        )
-                    )
-                except ValueError:
-                    continue
-    else:
+    for i, row in enumerate(csv.DictReader(StringIO(raw.decode("utf-8-sig")), delimiter=";")):
+        if i >= 10000:
+            raise ValueError("Too many source records")
+        # Each published coordinate stays a point; CSV ordering is not a polygon contract.
+        # A malformed row (bad number, missing column, or a truncated row whose missing
+        # cells csv fills with None) is skipped; an all-bad file fails in parse_records.
+        try:
+            record = _pollution_record(row)
+        except (ValueError, KeyError, TypeError):
+            continue
+        if record is not None:
+            records.append(record)
+    return records
+
+
+def _ring_parts(element):
+    return (element.text or '').split()
+
+
+def _ring_points(parts):
+    return [tuple(map(float, part.split(',')[:2])) for part in parts]
+
+
+def _polygon_holes(polygon):
+    holes = []
+    for inner in polygon.findall('k:innerBoundaryIs/k:LinearRing/k:coordinates', KML):
+        inner_parts = _ring_parts(inner)
+        if not 4 <= len(inner_parts) <= 5000:
+            raise ValueError('Invalid inner ring')
+        holes.append(_ring_points(inner_parts))
+    return holes
+
+
+def _polygon_record(polygon, fields, index):
+    """One classified building polygon, or None when its rings are unusable."""
+    ring = polygon.find('k:outerBoundaryIs/k:LinearRing/k:coordinates', KML)
+    if ring is None:
+        return None
+    parts = _ring_parts(ring)
+    if not 4 <= len(parts) <= 5000:
+        return None
+    try:
+        points = _ring_points(parts)
+        holes = _polygon_holes(polygon)
+        facts = [
+            ('Klasifikācija', fields.get('klasifikacija')),
+            ('Statuss', fields.get('statuss')),
+            ('Kadastra apzīmējums', fields.get('cadastrename')),
+            ('Datu tvērums', 'Rīga; pašvaldības klasificētās būves'),
+        ]
+        return _record(
+            fields.get('id', str(index)),
+            fields.get('adrese', 'Būve'),
+            fields.get('klasifikacija', ''),
+            points,
+            facts,
+            holes,
+        )
+    except ValueError:
+        return None
+
+
+def _degraded_records(raw):
+    if b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+        raise ValueError("XML declarations are not allowed")
+    root = ET.fromstring(raw)
+    records = []
+    for i, item in enumerate(root.findall('.//k:Placemark', KML)):
+        if i >= 5000:
+            raise ValueError("Too many source records")
+        fields = {x.get('name'): x.text or '' for x in item.findall('.//k:SimpleData', KML)}
+        # Under review is not a confirmed degraded-building classification.
+        if fields.get('statuss') != 'Vidi degradējošs objekts':
+            continue
+        polygons = (_polygon_record(polygon, fields, i) for polygon in item.findall('.//k:Polygon', KML))
+        records.extend(record for record in polygons if record is not None)
+    return records
+
+
+_PARSERS = {"pollutionHistorical": _pollution_records, "degradedBuildings": _degraded_records}
+
+
+def parse_records(kind, raw):
+    parser = _PARSERS.get(kind)
+    if parser is None:
         raise ValueError("Unknown layer")
+    records = parser(raw)
     if not records:
         raise ValueError("Source contained no usable records")
     return tuple(records)

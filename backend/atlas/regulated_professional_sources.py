@@ -116,13 +116,8 @@ def _empty_snapshot():
     return {table: [] for table in COLUMNS}
 
 
-def parse_vid_company(html, number, acquired_at=None):
-    """Parse the actual public company-result schema, fail closed on drift.
-
-    Returns an allowlisted snapshot and separate provider_licenses. Multi-part
-    names stay intact: the source supplies a combined name, not structured fields.
-    """
-    number = corporate_number(number)
+def _reject_unusable_response(html):
+    """Fail closed on oversized pages, human-verification challenges and redirect instructions."""
     if len(html) > 2 * 1024 * 1024:
         raise SourceUnavailable('VID response exceeds size limit')
     stripped = html.strip()
@@ -130,6 +125,132 @@ def parse_vid_company(html, number, acquired_at=None):
         raise HumanVerificationRequired('Official register requires human verification')
     if stripped.startswith('redirect'):
         raise SourceUnavailable('Unexpected VID redirect instruction')
+
+
+def _lookup_result(status, number, snapshot, licenses, acquired_at):
+    return {
+        'status': status,
+        'company_registration_number': number,
+        'scope_prefix': company_scope(number),
+        'snapshot': snapshot,
+        'provider_licenses': licenses,
+        'source_url': VID_URL,
+        'acquired_at': acquired_at,
+    }
+
+
+def _company_name(tables, number):
+    """The provider's name from the one two-column description table for the requested company."""
+    descriptions = [
+        dict(rows)
+        for rows in tables
+        if rows and all(len(row) == 2 for row in rows) and any(row[0] == 'Reģistrācijas kods' for row in rows)
+    ]
+    if len(descriptions) != 1 or descriptions[0].get('Reģistrācijas kods') != number:
+        raise SourceUnavailable('VID result does not identify the requested company')
+    company_name = descriptions[0].get('Nosaukums')
+    if not company_name:
+        raise SourceUnavailable('VID result is not a legal-person provider')
+    return company_name
+
+
+def _accountant_rows(tables):
+    """Data rows of the single accountant table."""
+    matched = [rows for rows in tables if rows and tuple(rows[0]) == HEADERS]
+    if len(matched) != 1 or len(matched[0]) < 2:
+        raise SourceUnavailable('VID accountant table is missing or changed')
+    return matched[0][1:]
+
+
+def _source_updated(text):
+    updated = re.search(r'Informācija atjaunota:\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2})', text)
+    if not updated:
+        return None
+    return datetime.strptime(updated[1], '%d.%m.%Y %H:%M:%S').replace(tzinfo=ZoneInfo('Europe/Riga'))
+
+
+def _checked_accountant_row(row):
+    """The row's seven fields, after rejecting anything that is not a person name and an AGL licence."""
+    if len(row) != len(HEADERS):
+        raise SourceUnavailable('VID accountant row shape changed')
+    full_name, licence, status = row[0], row[1], row[2]
+    # National identifiers/contact strings must never become person names.
+    if (
+        not full_name
+        or len(full_name) > 200
+        or any(c.isdigit() for c in full_name)
+        or '@' in full_name
+        or not re.fullmatch(r'AGL[0-9]{1,20}', licence)
+        or status not in ('Spēkā', 'Apturēta', 'Anulēta')
+    ):
+        raise SourceUnavailable('Unexpected VID accountant or licence fields')
+    return row
+
+
+def _accountant_affiliation(reference, number, company_name, provenance):
+    affiliation = {
+        'profile_reference': reference,
+        'employer_name': company_name,
+        'employer_country': 'LV',
+        'employer_registration_number': number,
+        'company_registration_number': number,
+        'scope_number': None,
+        'scope': 'Atbildīgais ārpakalpojuma grāmatvedis',
+        'started_on': None,
+        'ended_on': None,
+        **provenance,
+    }
+    affiliation['id'] = stable_id('vid-accountant-affiliation', affiliation)
+    return affiliation
+
+
+def _provider_licence(row, number, reference, provenance):
+    _, licence, status, issued, valid_from, expires, _ = row
+    return {
+        'company_registration_number': number,
+        'licence_number': licence,
+        'status': status,
+        'issued_on': _date(issued),
+        'valid_from': _date(valid_from),
+        'expires_on': _date(expires),
+        'responsible_profile_reference': reference,
+        **provenance,
+    }
+
+
+def _accountant_reference(number, full_name):
+    """(scoped profile reference, name key) for one accountant at one company."""
+    key = name_key(full_name)
+    name_hash = sha256(key.encode()).hexdigest()[:16]
+    return company_scope(number) + name_hash, key
+
+
+def _accountant_profile(reference, key, number, full_name, provenance):
+    # The source labels combined given-name/surname order but gives no
+    # boundary for multipart names. Do not invent structured components.
+    display_name = full_name.title() if full_name.isupper() else full_name
+    return profile_record(reference, 'responsible_accountant', number, display_name, [key], provenance)
+
+
+def _accountants_source(number, provenance, row_count):
+    return {
+        'source_slug': 'vid_' + number + '_accountants',
+        'resource_id': 'LAGR:company:' + number,
+        'title': VID_TITLE,
+        **provenance,
+        'row_count': row_count,
+        'license': 'Public lookup; no open bulk licence verified',
+    }
+
+
+def parse_vid_company(html, number, acquired_at=None):
+    """Parse the actual public company-result schema, fail closed on drift.
+
+    Returns an allowlisted snapshot and separate provider_licenses. Multi-part
+    names stay intact: the source supplies a combined name, not structured fields.
+    """
+    number = corporate_number(number)
+    _reject_unusable_response(html)
     parser = _Tables()
     parser.feed(html)
     text = clean(' '.join(parser.text)) or ''
@@ -139,105 +260,22 @@ def parse_vid_company(html, number, acquired_at=None):
     snapshot = _empty_snapshot()
     not_found = 'Ārpakalpojuma grāmatvedim nav izsniegta licence ārpakalpojuma grāmatveža darbībai'
     if not_found in text and not parser.tables:
-        return {
-            'status': 'not_found',
-            'company_registration_number': number,
-            'scope_prefix': company_scope(number),
-            'snapshot': snapshot,
-            'provider_licenses': [],
-            'source_url': VID_URL,
-            'acquired_at': acquired_at,
-        }
-    descriptions = [
-        dict(rows)
-        for rows in parser.tables
-        if rows and all(len(row) == 2 for row in rows) and any(row[0] == 'Reģistrācijas kods' for row in rows)
-    ]
-    if len(descriptions) != 1 or descriptions[0].get('Reģistrācijas kods') != number:
-        raise SourceUnavailable('VID result does not identify the requested company')
-    company_name = descriptions[0].get('Nosaukums')
-    if not company_name:
-        raise SourceUnavailable('VID result is not a legal-person provider')
-    matched = [rows for rows in parser.tables if rows and tuple(rows[0]) == HEADERS]
-    if len(matched) != 1 or len(matched[0]) < 2:
-        raise SourceUnavailable('VID accountant table is missing or changed')
-    updated = re.search(r'Informācija atjaunota:\s*(\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}:\d{2})', text)
-    source_updated = (
-        datetime.strptime(updated[1], '%d.%m.%Y %H:%M:%S').replace(tzinfo=ZoneInfo('Europe/Riga'))
-        if updated
-        else None
-    )
-    provenance = {'source_url': VID_URL, 'source_updated_at': source_updated, 'acquired_at': acquired_at}
+        return _lookup_result('not_found', number, snapshot, [], acquired_at)
+    company_name = _company_name(parser.tables, number)
+    rows = _accountant_rows(parser.tables)
+    provenance = {'source_url': VID_URL, 'source_updated_at': _source_updated(text), 'acquired_at': acquired_at}
     profiles, affiliations, licenses = {}, {}, {}
-    for row in matched[0][1:]:
-        if len(row) != len(HEADERS):
-            raise SourceUnavailable('VID accountant row shape changed')
-        full_name, licence, status, issued, valid_from, expires, _ = row
-        # National identifiers/contact strings must never become person names.
-        if (
-            not full_name
-            or len(full_name) > 200
-            or any(c.isdigit() for c in full_name)
-            or '@' in full_name
-            or not re.fullmatch(r'AGL[0-9]{1,20}', licence)
-            or status not in ('Spēkā', 'Apturēta', 'Anulēta')
-        ):
-            raise SourceUnavailable('Unexpected VID accountant or licence fields')
-        key = name_key(full_name)
-        name_hash = sha256(key.encode()).hexdigest()[:16]
-        reference = company_scope(number) + name_hash
-        # The source labels combined given-name/surname order but gives no
-        # boundary for multipart names. Do not invent structured components.
-        display_name = full_name.title() if full_name.isupper() else full_name
-        profiles[reference] = profile_record(
-            reference, 'responsible_accountant', number, display_name, [key], provenance
-        )
-        affiliation = {
-            'profile_reference': reference,
-            'employer_name': company_name,
-            'employer_country': 'LV',
-            'employer_registration_number': number,
-            'company_registration_number': number,
-            'scope_number': None,
-            'scope': 'Atbildīgais ārpakalpojuma grāmatvedis',
-            'started_on': None,
-            'ended_on': None,
-            **provenance,
-        }
-        affiliation['id'] = stable_id('vid-accountant-affiliation', affiliation)
+    for row in rows:
+        full_name, licence = _checked_accountant_row(row)[:2]
+        reference, key = _accountant_reference(number, full_name)
+        profiles[reference] = _accountant_profile(reference, key, number, full_name, provenance)
+        affiliation = _accountant_affiliation(reference, number, company_name, provenance)
         affiliations[affiliation['id']] = affiliation
-        provider_licence = {
-            'company_registration_number': number,
-            'licence_number': licence,
-            'status': status,
-            'issued_on': _date(issued),
-            'valid_from': _date(valid_from),
-            'expires_on': _date(expires),
-            'responsible_profile_reference': reference,
-            **provenance,
-        }
-        licenses[(licence, reference)] = provider_licence
+        licenses[(licence, reference)] = _provider_licence(row, number, reference, provenance)
     snapshot['professional_profiles'] = list(profiles.values())
     snapshot['professional_affiliations'] = list(affiliations.values())
-    snapshot['professional_sources'] = [
-        {
-            'source_slug': 'vid_' + number + '_accountants',
-            'resource_id': 'LAGR:company:' + number,
-            'title': VID_TITLE,
-            **provenance,
-            'row_count': len(profiles),
-            'license': 'Public lookup; no open bulk licence verified',
-        }
-    ]
-    return {
-        'status': 'found',
-        'company_registration_number': number,
-        'scope_prefix': company_scope(number),
-        'snapshot': snapshot,
-        'provider_licenses': list(licenses.values()),
-        'source_url': VID_URL,
-        'acquired_at': acquired_at,
-    }
+    snapshot['professional_sources'] = [_accountants_source(number, provenance, len(profiles))]
+    return _lookup_result('found', number, snapshot, list(licenses.values()), acquired_at)
 
 
 class _NoRedirect(HTTPRedirectHandler):

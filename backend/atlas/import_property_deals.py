@@ -30,6 +30,7 @@ SNAPSHOT = ROOT / "deals.sqlite"
 SCHEMA_VERSION = 1
 API_URL = "https://data.gov.lv/dati/api/3/action/"
 MAX_DOWNLOAD = 512 * 1024 * 1024
+DEAL_BATCH = 5000
 # kind: (dataset slug, data resource id, minimum plausible row count)
 DATASETS = {
     "apartment": (
@@ -372,76 +373,11 @@ def publish_snapshot(files, catalogues, destination=SNAPSHOT, *, minimum=None):
         uses, labels = use_names(files), {}
         evidence, next_id = [], 1
         for kind, resource in resources.items():
-            path = Path(files[kind])
-            if path.stat().st_size != int(resource["size"]):
-                raise ValueError(
-                    "Downloaded file is truncated or does not match metadata"
-                )
-            with path.open("rb") as stream:
-                digest = hashlib.file_digest(stream, "sha256").hexdigest()
-            count = kept = 0
-            first = last = None
-            deals, links = [], []
-            for row in _rows(path, kind):
-                count += 1
-                parsed = parse(kind, row, uses, labels)
-                if parsed is None:
-                    continue
-                record, refs = parsed
-                deals.append((next_id, *record))
-                links.extend((ref, next_id) for ref in refs)
-                first = min(first or record[2], record[2])
-                last = max(last or record[2], record[2])
-                next_id += 1
-                kept += 1
-                if len(deals) >= 5000:
-                    db.executemany(
-                        "INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?)", deals
-                    )
-                    db.executemany("INSERT OR IGNORE INTO links VALUES (?,?)", links)
-                    deals.clear()
-                    links.clear()
-            db.executemany("INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?)", deals)
-            db.executemany("INSERT OR IGNORE INTO links VALUES (?,?)", links)
-            floor = DATASETS[kind][2] if minimum is None else minimum
-            if kept < floor or kept < count * 0.95:
-                raise ValueError(
-                    f"{kind} deal resource is empty or unexpectedly incomplete"
-                )
-            evidence.append(
-                {
-                    "kind": kind,
-                    "id": resource["id"],
-                    "url": resource["url"],
-                    "dataset": "https://data.gov.lv/dati/dataset/" + DATASETS[kind][0],
-                    "source_modified_at": resource["last_modified"],
-                    "bytes": path.stat().st_size,
-                    "sha256": digest,
-                    "rows": count,
-                    "kept_rows": kept,
-                    "from": first,
-                    "to": last,
-                }
+            entry, next_id = _import_resource(
+                db, kind, resource, Path(files[kind]), uses, labels, next_id, minimum
             )
-        db.executemany(
-            "INSERT INTO labels VALUES (?,?)",
-            [(ident, label) for label, ident in labels.items()],
-        )
-        db.execute("CREATE INDEX deal_identity ON deals(deal)")
-        snapshot = {
-            "schema_version": SCHEMA_VERSION,
-            "imported_at": datetime.now(UTC).isoformat(),
-            "licence": "CC-BY-4.0",
-            "publisher": "Valsts zemes dienests",
-            "resources": evidence,
-        }
-        db.execute(
-            "INSERT INTO metadata VALUES (?,?)",
-            ("snapshot", json.dumps(snapshot, ensure_ascii=False)),
-        )
-        db.commit()
-        if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
-            raise ValueError("Deal snapshot integrity check failed")
+            evidence.append(entry)
+        snapshot = _finish_snapshot(db, labels, evidence)
         db.close()
         db = None
         with staging.open("rb") as stream:
@@ -452,6 +388,86 @@ def publish_snapshot(files, catalogues, destination=SNAPSHOT, *, minimum=None):
         if db is not None:
             db.close()
         staging.unlink(missing_ok=True)
+
+
+def _import_resource(db, kind, resource, path, uses, labels, next_id, minimum):
+    """Load one deal resource into staging; return (evidence entry, next row id)."""
+    if path.stat().st_size != int(resource["size"]):
+        raise ValueError("Downloaded file is truncated or does not match metadata")
+    with path.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    loaded = _load_deals(db, kind, path, uses, labels, next_id)
+    floor = DATASETS[kind][2] if minimum is None else minimum
+    if loaded["kept"] < floor or loaded["kept"] < loaded["count"] * 0.95:
+        raise ValueError(f"{kind} deal resource is empty or unexpectedly incomplete")
+    entry = {
+        "kind": kind,
+        "id": resource["id"],
+        "url": resource["url"],
+        "dataset": "https://data.gov.lv/dati/dataset/" + DATASETS[kind][0],
+        "source_modified_at": resource["last_modified"],
+        "bytes": path.stat().st_size,
+        "sha256": digest,
+        "rows": loaded["count"],
+        "kept_rows": loaded["kept"],
+        "from": loaded["first"],
+        "to": loaded["last"],
+    }
+    return entry, loaded["next_id"]
+
+
+def _load_deals(db, kind, path, uses, labels, next_id):
+    """Parse and insert one CSV's deals in batches; return row counts and the date span."""
+    count = kept = 0
+    first = last = None
+    deals, links = [], []
+    for row in _rows(path, kind):
+        count += 1
+        parsed = parse(kind, row, uses, labels)
+        if parsed is None:
+            continue
+        record, refs = parsed
+        deals.append((next_id, *record))
+        links.extend((ref, next_id) for ref in refs)
+        first = min(first or record[2], record[2])
+        last = max(last or record[2], record[2])
+        next_id += 1
+        kept += 1
+        if len(deals) >= DEAL_BATCH:
+            _insert_deals(db, deals, links)
+            deals.clear()
+            links.clear()
+    _insert_deals(db, deals, links)
+    return {"count": count, "kept": kept, "first": first, "last": last, "next_id": next_id}
+
+
+def _insert_deals(db, deals, links):
+    db.executemany("INSERT INTO deals VALUES (?,?,?,?,?,?,?,?,?,?)", deals)
+    db.executemany("INSERT OR IGNORE INTO links VALUES (?,?)", links)
+
+
+def _finish_snapshot(db, labels, evidence):
+    """Write labels, index and snapshot metadata, commit and verify the staged DB."""
+    db.executemany(
+        "INSERT INTO labels VALUES (?,?)",
+        [(ident, label) for label, ident in labels.items()],
+    )
+    db.execute("CREATE INDEX deal_identity ON deals(deal)")
+    snapshot = {
+        "schema_version": SCHEMA_VERSION,
+        "imported_at": datetime.now(UTC).isoformat(),
+        "licence": "CC-BY-4.0",
+        "publisher": "Valsts zemes dienests",
+        "resources": evidence,
+    }
+    db.execute(
+        "INSERT INTO metadata VALUES (?,?)",
+        ("snapshot", json.dumps(snapshot, ensure_ascii=False)),
+    )
+    db.commit()
+    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok":
+        raise ValueError("Deal snapshot integrity check failed")
+    return snapshot
 
 
 def main():

@@ -134,6 +134,67 @@ def _plain(value):
     return value if finite(value) else None
 
 
+def _known(get, *names):
+    return all(get.get(name) is not None for name in names)
+
+
+def _direct(get, name):
+    return (get[name], None) if _known(get, name) else (None, 'missing_input')
+
+
+def _ratio(get, numerator, denominator, factor=1.0, nonnegative_numerator=False):
+    if not _known(get, numerator, denominator):
+        return None, 'missing_input'
+    if get[denominator] <= 0:
+        return None, 'invalid_denominator'
+    if nonnegative_numerator and get[numerator] < 0:
+        return None, 'invalid_input'
+    return get[numerator] / get[denominator] * factor, None
+
+
+def _receivables_vs_turnover_growth(get, has_previous, unit):
+    """Receivables growth minus turnover growth, both against the previous calendar year."""
+    if not has_previous:
+        return None, 'missing_previous'
+    if not _known(get, 'receivables', 'previous_receivables', 'turnover', 'previous_turnover'):
+        return None, 'missing_input'
+    if min(get['previous_receivables'], get['previous_turnover']) < unit * GROWTH_BASE_UNITS:
+        return None, 'base_too_small'
+    receivables = get['receivables'] / get['previous_receivables'] - 1
+    turnover = get['turnover'] / get['previous_turnover'] - 1
+    return (receivables - turnover) * 100, None
+
+
+def _gross_margin_change(get, has_previous):
+    """Gross margin is defined only for the income statement by function, and
+    only when a cost of sales is reported: a zero cost of sales makes gross
+    profit equal turnover (a 100% margin that reflects the filing layout)."""
+    if not has_previous:
+        return None, 'missing_previous'
+    if not _known(get, 'gross_profit', 'previous_gross_profit'):
+        return None, 'no_gross_profit'
+    if not _known(get, 'turnover', 'previous_turnover', 'cost_of_sales', 'previous_cost_of_sales'):
+        return None, 'missing_input'
+    if get['turnover'] <= 0 or get['previous_turnover'] <= 0:
+        return None, 'invalid_denominator'
+    if get['cost_of_sales'] <= 0 or get['previous_cost_of_sales'] <= 0:
+        return None, 'no_cost_of_sales'
+    current = get['gross_profit'] / get['turnover']
+    previous = get['previous_gross_profit'] / get['previous_turnover']
+    return (current - previous) * 100, None
+
+
+def _cash_conversion(get):
+    """Operating cash flow per euro of positive profit after tax."""
+    if not _known(get, 'operating_cash_flow'):
+        return None, 'no_cash_flow'
+    if not _known(get, 'profit_after_tax'):
+        return None, 'missing_input'
+    if get['profit_after_tax'] <= 0:
+        return None, 'non_positive_profit'
+    return get['operating_cash_flow'] / get['profit_after_tax'], None
+
+
 def metric_values(row):
     """{metric: (value, reason)}: value None exactly when reason explains why."""
     get = {key: _plain(value) for key, value in row.items() if key not in ('registration_number', 'status')}
@@ -141,75 +202,20 @@ def metric_values(row):
         return dict.fromkeys(KEYS, (None, 'missing_report'))
     has_previous = bool(row.get('previous_report_id'))
     unit = max(get.get('unit') or 1, get.get('previous_unit') or 1)
-
-    def known(*names):
-        return all(get.get(name) is not None for name in names)
-
-    def ratio(numerator, denominator, factor=1.0, nonnegative_numerator=False):
-        if not known(numerator, denominator):
-            return None, 'missing_input'
-        if get[denominator] <= 0:
-            return None, 'invalid_denominator'
-        if nonnegative_numerator and get[numerator] < 0:
-            return None, 'invalid_input'
-        return get[numerator] / get[denominator] * factor, None
-
-    def direct(name):
-        return (get[name], None) if known(name) else (None, 'missing_input')
-
-    values = {
-        'turnover': direct('turnover'),
-        'profit_after_tax': direct('profit_after_tax'),
-        'employees': direct('employees'),
-        'margin': ratio('profit_after_tax', 'turnover', 100),
-        'return_on_assets': ratio('profit_after_tax', 'assets', 100),
-        'current_ratio': ratio('current_assets', 'current_liabilities'),
+    return {
+        'turnover': _direct(get, 'turnover'),
+        'profit_after_tax': _direct(get, 'profit_after_tax'),
+        'employees': _direct(get, 'employees'),
+        'margin': _ratio(get, 'profit_after_tax', 'turnover', 100),
+        'return_on_assets': _ratio(get, 'profit_after_tax', 'assets', 100),
+        'current_ratio': _ratio(get, 'current_assets', 'current_liabilities'),
         # A negative cash balance is not a cash holding.
-        'cash_ratio': ratio('cash', 'current_liabilities', nonnegative_numerator=True),
-        'equity_ratio': ratio('equity', 'assets', 100),
+        'cash_ratio': _ratio(get, 'cash', 'current_liabilities', nonnegative_numerator=True),
+        'equity_ratio': _ratio(get, 'equity', 'assets', 100),
+        'receivables_vs_turnover_growth': _receivables_vs_turnover_growth(get, has_previous, unit),
+        'gross_margin_change': _gross_margin_change(get, has_previous),
+        'cash_conversion': _cash_conversion(get),
     }
-
-    # Receivables growth minus turnover growth, both against the previous calendar year.
-    names = ('receivables', 'previous_receivables', 'turnover', 'previous_turnover')
-    if not has_previous:
-        values['receivables_vs_turnover_growth'] = (None, 'missing_previous')
-    elif not known(*names):
-        values['receivables_vs_turnover_growth'] = (None, 'missing_input')
-    elif min(get['previous_receivables'], get['previous_turnover']) < unit * GROWTH_BASE_UNITS:
-        values['receivables_vs_turnover_growth'] = (None, 'base_too_small')
-    else:
-        receivables = get['receivables'] / get['previous_receivables'] - 1
-        turnover = get['turnover'] / get['previous_turnover'] - 1
-        values['receivables_vs_turnover_growth'] = ((receivables - turnover) * 100, None)
-
-    # Gross margin is defined only for the income statement by function, and
-    # only when a cost of sales is reported: a zero cost of sales makes gross
-    # profit equal turnover (a 100% margin that reflects the filing layout).
-    if not has_previous:
-        values['gross_margin_change'] = (None, 'missing_previous')
-    elif not known('gross_profit', 'previous_gross_profit'):
-        values['gross_margin_change'] = (None, 'no_gross_profit')
-    elif not known('turnover', 'previous_turnover', 'cost_of_sales', 'previous_cost_of_sales'):
-        values['gross_margin_change'] = (None, 'missing_input')
-    elif get['turnover'] <= 0 or get['previous_turnover'] <= 0:
-        values['gross_margin_change'] = (None, 'invalid_denominator')
-    elif get['cost_of_sales'] <= 0 or get['previous_cost_of_sales'] <= 0:
-        values['gross_margin_change'] = (None, 'no_cost_of_sales')
-    else:
-        current = get['gross_profit'] / get['turnover']
-        previous = get['previous_gross_profit'] / get['previous_turnover']
-        values['gross_margin_change'] = ((current - previous) * 100, None)
-
-    # Operating cash flow per euro of positive profit after tax.
-    if not known('operating_cash_flow'):
-        values['cash_conversion'] = (None, 'no_cash_flow')
-    elif not known('profit_after_tax'):
-        values['cash_conversion'] = (None, 'missing_input')
-    elif get['profit_after_tax'] <= 0:
-        values['cash_conversion'] = (None, 'non_positive_profit')
-    else:
-        values['cash_conversion'] = (get['operating_cash_flow'] / get['profit_after_tax'], None)
-    return values
 
 
 def distribution(values, own, population):

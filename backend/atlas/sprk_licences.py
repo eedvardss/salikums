@@ -14,6 +14,7 @@ register number and registration date. It is a current list, so no status beyond
 
 import io
 import re
+from contextlib import contextmanager
 from datetime import UTC, date, datetime
 
 from openpyxl import load_workbook
@@ -49,75 +50,107 @@ UNNUMBERED = {'Elektroniskie sakari': 'electronic_communications', 'Pasts': 'pos
 LABEL = 'Reģistrēts'
 
 
+@contextmanager
+def _sheet_rows(body):
+    """(column index by name, remaining rows) of the first sheet, after checking the header.
+
+    A read-only workbook keeps its archive open until closed, so the rows are only valid inside the block."""
+    book = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
+    try:
+        rows = book.worksheets[0].iter_rows(values_only=True)
+        header = [clean(str(v)) if v is not None else '' for v in next(rows, ())]
+        missing = [column for column in COLUMNS if column not in header]
+        if missing:
+            raise ValueError(f'SPRK register schema changed; missing {missing}')
+        yield {column: header.index(column) for column in COLUMNS}, rows
+    finally:
+        book.close()
+
+
+def _registered_on(value, line):
+    """The registration date cell: an Excel date, an ISO date string or empty."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, str):
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
+            raise ValueError(f'Invalid SPRK date on row {line}')
+        return date.fromisoformat(value)
+    if value is not None:
+        raise ValueError(f'Invalid SPRK date on row {line}')
+    return None
+
+
+def _provider_family(number, sector, line):
+    """Numbered entries are utility licences; unnumbered ones must be a known registration sector."""
+    family = 'utilities' if number else UNNUMBERED.get(sector)
+    if family is None:
+        raise ValueError(f'SPRK sector {sector!r} has no licence number on row {line}; review required')
+    return family
+
+
+def _provider_record(family, record_number, line, name, identifier, registered, sector):
+    source_key = f'{REGISTER}:{family}'
+    return {
+        'id': f'{source_key}:{record_number}',
+        'source_key': source_key,
+        'register': REGISTER,
+        'family': family,
+        'kind': FAMILIES[family]['kind'],
+        'record_number': record_number,
+        'source_row': line,
+        'holder_name': name,
+        'holder_identifier': identifier,
+        'holder_country': 'LV',
+        'holder_address': None,
+        'premises_address': None,
+        'status': 'registered',
+        'status_label': LABEL,
+        'granted_on': registered,
+        'valid_until': None,
+        'suspended_on': None,
+        'cancelled_on': None,
+        'restored_on': None,
+        'removed_on': None,
+        'scope': sector,
+        'details': [],
+    }
+
+
+def _row_record(cell, line, diagnostics):
+    """One provider in one sector, or None for a provider without a Latvian legal-entity number."""
+    name, sector = (clean(str(cell['Komersants'] or '')), clean(str(cell['Nozare'] or '')))
+    identifier = legal_entity_number_from(cell['Reģistrācijas numurs'])
+    if not name or not sector:
+        raise ValueError(f'SPRK row {line} has no provider name or sector')
+    number = clean(str(cell['Licence/Reģistra numurs'] or ''))
+    family = _provider_family(number, sector, line)
+    if not identifier:
+        diagnostics['foreign_or_other_identifier'] += 1
+        return None
+    registered = _registered_on(cell['Reģistrācijas datums'], line)
+    return _provider_record(family, number or identifier, line, name, identifier, registered, sector)
+
+
 def parse_register(body):
     """Validated records for the three families, plus diagnostics."""
-    book = load_workbook(io.BytesIO(body), read_only=True, data_only=True)
-    rows = book.worksheets[0].iter_rows(values_only=True)
-    header = [clean(str(v)) if v is not None else '' for v in next(rows, ())]
-    missing = [column for column in COLUMNS if column not in header]
-    if missing:
-        raise ValueError(f'SPRK register schema changed; missing {missing}')
-    index = {column: header.index(column) for column in COLUMNS}
     records, seen = [], set()
     diagnostics = {'rows': 0, 'foreign_or_other_identifier': 0}
-    for line, row in enumerate(rows, start=2):
-        if not any(row):
-            continue
-        diagnostics['rows'] += 1
-        if diagnostics['rows'] > MAX_ROWS:
-            raise ValueError('SPRK register exceeds row bound')
-        cell = {column: row[i] if i < len(row) else None for column, i in index.items()}
-        name, sector = (clean(str(cell['Komersants'] or '')), clean(str(cell['Nozare'] or '')))
-        identifier = legal_entity_number_from(cell['Reģistrācijas numurs'])
-        if not name or not sector:
-            raise ValueError(f'SPRK row {line} has no provider name or sector')
-        number = clean(str(cell['Licence/Reģistra numurs'] or ''))
-        family = 'utilities' if number else UNNUMBERED.get(sector)
-        if family is None:
-            raise ValueError(f'SPRK sector {sector!r} has no licence number on row {line}; review required')
-        if not identifier:
-            diagnostics['foreign_or_other_identifier'] += 1
-            continue
-        registered = cell['Reģistrācijas datums']
-        if isinstance(registered, datetime):
-            registered = registered.date()
-        elif isinstance(registered, str):
-            if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', registered):
-                raise ValueError(f'Invalid SPRK date on row {line}')
-            registered = date.fromisoformat(registered)
-        elif registered is not None:
-            raise ValueError(f'Invalid SPRK date on row {line}')
-        record_number = number or identifier
-        source_key = f'{REGISTER}:{family}'
-        if (source_key, record_number) in seen:
-            raise ValueError(f'Duplicate SPRK record number {record_number}')
-        seen.add((source_key, record_number))
-        records.append(
-            {
-                'id': f'{source_key}:{record_number}',
-                'source_key': source_key,
-                'register': REGISTER,
-                'family': family,
-                'kind': FAMILIES[family]['kind'],
-                'record_number': record_number,
-                'source_row': line,
-                'holder_name': name,
-                'holder_identifier': identifier,
-                'holder_country': 'LV',
-                'holder_address': None,
-                'premises_address': None,
-                'status': 'registered',
-                'status_label': LABEL,
-                'granted_on': registered,
-                'valid_until': None,
-                'suspended_on': None,
-                'cancelled_on': None,
-                'restored_on': None,
-                'removed_on': None,
-                'scope': sector,
-                'details': [],
-            }
-        )
+    with _sheet_rows(body) as (index, rows):
+        for line, row in enumerate(rows, start=2):
+            if not any(row):
+                continue
+            diagnostics['rows'] += 1
+            if diagnostics['rows'] > MAX_ROWS:
+                raise ValueError('SPRK register exceeds row bound')
+            cell = {column: row[i] if i < len(row) else None for column, i in index.items()}
+            record = _row_record(cell, line, diagnostics)
+            if record is None:
+                continue
+            key = (record['source_key'], record['record_number'])
+            if key in seen:
+                raise ValueError(f'Duplicate SPRK record number {record["record_number"]}')
+            seen.add(key)
+            records.append(record)
     if not records:
         raise ValueError('Empty SPRK register publication')
     return records, diagnostics

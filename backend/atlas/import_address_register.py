@@ -30,6 +30,8 @@ from .crawler import USER_AGENT
 RESOURCES = {BUILDING_RESOURCE: ('aw_eka.csv', '108'), PREMISES_RESOURCE: ('aw_dziv.csv', '109')}
 FIELDS = ('KODS', 'TIPS_CD', 'STATUSS', 'STD', 'DAT_MOD', 'DAT_BEIG', 'VKUR_CD', 'VKUR_TIPS', 'DD_N', 'DD_E')
 MAX_DOWNLOAD = 512 * 1024 * 1024
+REQUIRED_FIELDS = frozenset({'KODS', 'TIPS_CD', 'STATUSS', 'STD', 'DAT_MOD', 'DAT_BEIG', 'VKUR_CD', 'VKUR_TIPS'})
+INSERT_BATCH = 5000
 
 
 def catalogue():
@@ -104,71 +106,12 @@ def publish_snapshot(files, metadata, destination, *, min_rows=100_000):
                                    PRIMARY KEY(resource,code)) WITHOUT ROWID;
             CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         ''')
-        evidence = []
-        for rid, resource in resources.items():
-            path = Path(files[rid])
-            if path.stat().st_size != int(resource['size']):
-                raise ValueError('Downloaded file is truncated or does not match metadata')
-            with path.open('rb') as stream:
-                digest = hashlib.file_digest(stream, 'sha256').hexdigest()
-            count = active = 0
-            with path.open(encoding='utf-8-sig', newline='') as stream:
-                rows = csv.DictReader(stream, strict=True)
-                required = {
-                    'KODS',
-                    'TIPS_CD',
-                    'STATUSS',
-                    'STD',
-                    'DAT_MOD',
-                    'DAT_BEIG',
-                    'VKUR_CD',
-                    'VKUR_TIPS',
-                }
-                if rid == BUILDING_RESOURCE:
-                    required |= {'DD_N', 'DD_E'}
-                if not required <= set(rows.fieldnames or []):
-                    raise ValueError('Address CSV schema changed')
-                batch = []
-                for row in rows:
-                    if None in row or any(row.get(key) is None for key in required):
-                        raise ValueError('Incomplete address CSV row')
-                    if not re.fullmatch(r'[0-9]{9}', row['KODS']) or row['TIPS_CD'] != RESOURCES[rid][1]:
-                        raise ValueError('Invalid address identity or type')
-                    if not row['STATUSS'] or not row['STD'].strip():
-                        raise ValueError('Missing address status or label')
-                    data = {key: row[key] for key in FIELDS if key in row}
-                    batch.append((rid, row['KODS'], json.dumps(data, ensure_ascii=False)))
-                    count += 1
-                    active += row['STATUSS'] == 'EKS' and not row['DAT_BEIG']
-                    if len(batch) == 5000:
-                        db.executemany('INSERT INTO addresses VALUES (?,?,?)', batch)
-                        batch.clear()
-                db.executemany('INSERT INTO addresses VALUES (?,?,?)', batch)
-            if count < min_rows or active < min_rows:
-                raise ValueError('Address resource is empty or unexpectedly small')
-            evidence.append(
-                {
-                    'id': rid,
-                    'url': resource['url'],
-                    'source_modified_at': resource['last_modified'],
-                    'bytes': path.stat().st_size,
-                    'sha256': digest,
-                    'rows': count,
-                    'active_rows': active,
-                }
-            )
+        evidence = [
+            _import_resource(db, rid, resource, Path(files[rid]), min_rows)
+            for rid, resource in resources.items()
+        ]
         build_spatial_index(db)
-        snapshot = {
-            'schema_version': SCHEMA_VERSION,
-            'imported_at': datetime.now(UTC).isoformat(),
-            'source_url': DATASET_URL,
-            'licence': 'CC-BY-4.0',
-            'resources': evidence,
-        }
-        db.execute('INSERT INTO metadata VALUES (?,?)', ('snapshot', json.dumps(snapshot)))
-        db.commit()
-        if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
-            raise ValueError('Address snapshot integrity check failed')
+        snapshot = _write_snapshot_metadata(db, evidence)
         db.close()
         db = None
         with staging.open('rb') as stream:
@@ -179,6 +122,80 @@ def publish_snapshot(files, metadata, destination, *, min_rows=100_000):
         if db is not None:
             db.close()
         staging.unlink(missing_ok=True)
+
+
+def _required_fields(rid):
+    return REQUIRED_FIELDS | {'DD_N', 'DD_E'} if rid == BUILDING_RESOURCE else set(REQUIRED_FIELDS)
+
+
+def _file_sha256(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def _import_resource(db, rid, resource, path, min_rows):
+    """Load one catalogue resource into staging and return its evidence entry."""
+    if path.stat().st_size != int(resource['size']):
+        raise ValueError('Downloaded file is truncated or does not match metadata')
+    digest = _file_sha256(path)
+    with path.open(encoding='utf-8-sig', newline='') as stream:
+        count, active = _insert_rows(db, rid, csv.DictReader(stream, strict=True))
+    if count < min_rows or active < min_rows:
+        raise ValueError('Address resource is empty or unexpectedly small')
+    return {
+        'id': rid,
+        'url': resource['url'],
+        'source_modified_at': resource['last_modified'],
+        'bytes': path.stat().st_size,
+        'sha256': digest,
+        'rows': count,
+        'active_rows': active,
+    }
+
+
+def _insert_rows(db, rid, rows):
+    """Insert validated CSV rows in batches; return (rows, active rows)."""
+    required = _required_fields(rid)
+    if not required <= set(rows.fieldnames or []):
+        raise ValueError('Address CSV schema changed')
+    count = active = 0
+    batch = []
+    for row in rows:
+        _check_address_row(rid, row, required)
+        data = {key: row[key] for key in FIELDS if key in row}
+        batch.append((rid, row['KODS'], json.dumps(data, ensure_ascii=False)))
+        count += 1
+        active += row['STATUSS'] == 'EKS' and not row['DAT_BEIG']
+        if len(batch) == INSERT_BATCH:
+            db.executemany('INSERT INTO addresses VALUES (?,?,?)', batch)
+            batch.clear()
+    db.executemany('INSERT INTO addresses VALUES (?,?,?)', batch)
+    return count, active
+
+
+def _check_address_row(rid, row, required):
+    if None in row or any(row.get(key) is None for key in required):
+        raise ValueError('Incomplete address CSV row')
+    if not re.fullmatch(r'[0-9]{9}', row['KODS']) or row['TIPS_CD'] != RESOURCES[rid][1]:
+        raise ValueError('Invalid address identity or type')
+    if not row['STATUSS'] or not row['STD'].strip():
+        raise ValueError('Missing address status or label')
+
+
+def _write_snapshot_metadata(db, evidence):
+    """Record the snapshot description, commit and verify the staged DB."""
+    snapshot = {
+        'schema_version': SCHEMA_VERSION,
+        'imported_at': datetime.now(UTC).isoformat(),
+        'source_url': DATASET_URL,
+        'licence': 'CC-BY-4.0',
+        'resources': evidence,
+    }
+    db.execute('INSERT INTO metadata VALUES (?,?)', ('snapshot', json.dumps(snapshot)))
+    db.commit()
+    if db.execute('PRAGMA quick_check').fetchone()[0] != 'ok':
+        raise ValueError('Address snapshot integrity check failed')
+    return snapshot
 
 
 def main():

@@ -115,6 +115,19 @@ def _record(resource, code, reader):
 
 
 def _validated_record(rows, total, resource, code):
+    _check_lookup_shape(rows, total)
+    if total == 0:
+        return None, "not_found"
+    if total != 1:
+        return None, "ambiguous"
+    row = rows[0]
+    if not {"KODS", "TIPS_CD", "STATUSS", "STD"} <= row.keys():
+        raise AddressSourceUnavailable("Changed address schema")
+    problem = _row_problem(row, resource, code)
+    return (None, problem) if problem else (row, None)
+
+
+def _check_lookup_shape(rows, total):
     if (
         not isinstance(rows, list)
         or isinstance(total, bool)
@@ -124,23 +137,20 @@ def _validated_record(rows, total, resource, code):
         or any(not isinstance(row, dict) for row in rows)
     ):
         raise AddressSourceUnavailable("Changed lookup schema")
-    if total == 0:
-        return None, "not_found"
-    if total != 1:
-        return None, "ambiguous"
-    row = rows[0]
-    if not {"KODS", "TIPS_CD", "STATUSS", "STD"} <= row.keys():
-        raise AddressSourceUnavailable("Changed address schema")
+
+
+def _row_problem(row, resource, code):
+    """Why a single matched register row cannot be shown, or None when it can."""
     if _code(row["KODS"]) != code:
-        return None, "different_code"
+        return "different_code"
     expected_type = "108" if resource == BUILDING_RESOURCE else "109"
     if str(row["TIPS_CD"]) != expected_type:
-        return None, "different_type"
+        return "different_type"
     if row["STATUSS"] != "EKS" or row.get("DAT_BEIG") not in (None, ""):
-        return None, "inactive"
+        return "inactive"
     if not isinstance(row["STD"], str) or not row["STD"].strip():
-        return None, "missing_label"
-    return row, None
+        return "missing_label"
+    return None
 
 
 def _public_address(row):

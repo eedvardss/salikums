@@ -13,6 +13,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from datetime import UTC, date, datetime
+from functools import partial
 from io import BufferedReader, RawIOBase, TextIOWrapper
 from typing import Literal
 from urllib.parse import urlencode, urlsplit
@@ -460,6 +461,31 @@ async def new_buildings(
     parse_bbox(bbox)  # Reject malformed requests before entering the bounded queue.
     key = (kind, bbox, limit, zoom)
     retry = {"Retry-After": "1"}
+    future = _join_point_request(key, retry)
+    future.add_done_callback(partial(_forget_point_request, key))
+    delivery = asyncio.shield(asyncio.wrap_future(future))
+    monitor = asyncio.create_task(_disconnected(request)) if request is not None else None
+    try:
+        return await _deliver_unless_disconnected(delivery, monitor)
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
+        raise HTTPException(
+            503, "Kartes dati šobrīd nav pieejami. Mēģiniet vēlreiz.", headers=retry
+        ) from None
+    finally:
+        await _stop_monitor(monitor)
+        _settle_delivery(delivery)
+        remaining = _leave_point_request(key, future)
+        # Do not cancel shared active work, but discard stale queued viewport jobs
+        # after the last browser requester goes away. cancel invokes callbacks.
+        if not remaining:
+            future.cancel()
+
+
+def _join_point_request(key, retry):
+    """Attach to the queued or running job for this viewport, queueing one when needed."""
+    kind, bbox, limit, zoom = key
     with _LOCK:
         future = _POINT_PENDING.get(key)
         if future is None:
@@ -468,57 +494,58 @@ async def new_buildings(
             future = _POINT_POOL.submit(_property_response, kind, bbox, limit, zoom)
             _POINT_PENDING[key] = future
         _POINT_WAITERS[future] = _POINT_WAITERS.get(future, 0) + 1
+    return future
 
-    def finished(completed):
-        with _LOCK:
-            if _POINT_PENDING.get(key) is completed:
-                _POINT_PENDING.pop(key, None)
 
-    future.add_done_callback(finished)
-    delivery = asyncio.shield(asyncio.wrap_future(future))
+def _forget_point_request(key, completed):
+    with _LOCK:
+        if _POINT_PENDING.get(key) is completed:
+            _POINT_PENDING.pop(key, None)
 
-    async def disconnected():
-        while (await request.receive())['type'] != 'http.disconnect':
-            pass
 
-    monitor = asyncio.create_task(disconnected()) if request is not None else None
-    try:
-        if monitor is not None:
-            done, _ = await asyncio.wait((delivery, monitor), return_when=asyncio.FIRST_COMPLETED)
-            if monitor in done:
-                # Uvicorn delivers disconnect through ASGI; it need not cancel
-                # the route task. Release this waiter without sending data.
-                return Response(status_code=499)
-        return await delivery
-    except HTTPException:
-        raise
-    except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
-        raise HTTPException(
-            503, "Kartes dati šobrīd nav pieejami. Mēģiniet vēlreiz.", headers=retry
-        ) from None
-    finally:
-        if monitor is not None:
-            monitor.cancel()
-            with suppress(asyncio.CancelledError, Exception):
-                await monitor
-        if delivery.done() and not delivery.cancelled():
-            delivery.exception()
+async def _disconnected(request):
+    while (await request.receive())['type'] != 'http.disconnect':
+        pass
+
+
+async def _deliver_unless_disconnected(delivery, monitor):
+    if monitor is not None:
+        done, _ = await asyncio.wait((delivery, monitor), return_when=asyncio.FIRST_COMPLETED)
+        if monitor in done:
+            # Uvicorn delivers disconnect through ASGI; it need not cancel
+            # the route task. Release this waiter without sending data.
+            return Response(status_code=499)
+    return await delivery
+
+
+async def _stop_monitor(monitor):
+    if monitor is not None:
+        monitor.cancel()
+        with suppress(asyncio.CancelledError, Exception):
+            await monitor
+
+
+def _settle_delivery(delivery):
+    """Consume a finished delivery's exception, or cancel this waiter's pending view of it."""
+    if delivery.done() and not delivery.cancelled():
+        delivery.exception()
+    else:
+        delivery.cancel()
+
+
+def _leave_point_request(key, future):
+    """Drop one waiter from the shared job; return how many waiters remain."""
+    with _LOCK:
+        remaining = _POINT_WAITERS.get(future, 1) - 1
+        if remaining:
+            _POINT_WAITERS[future] = remaining
         else:
-            delivery.cancel()
-        with _LOCK:
-            remaining = _POINT_WAITERS.get(future, 1) - 1
-            if remaining:
-                _POINT_WAITERS[future] = remaining
-            else:
-                _POINT_WAITERS.pop(future, None)
-                # Detach queued work before cancellation callbacks run: a new
-                # requester must never attach to the future we are cancelling.
-                if not future.running() and _POINT_PENDING.get(key) is future:
-                    _POINT_PENDING.pop(key, None)
-        # Do not cancel shared active work, but discard stale queued viewport jobs
-        # after the last browser requester goes away. cancel invokes callbacks.
-        if not remaining:
-            future.cancel()
+            _POINT_WAITERS.pop(future, None)
+            # Detach queued work before cancellation callbacks run: a new
+            # requester must never attach to the future we are cancelling.
+            if not future.running() and _POINT_PENDING.get(key) is future:
+                _POINT_PENDING.pop(key, None)
+    return remaining
 
 
 def _property_response(kind, bbox, limit, zoom):
@@ -539,6 +566,15 @@ def _property_response(kind, bbox, limit, zoom):
     overview_lock = _OVERVIEW_LOCKS[kind] if overview else None
     if overview_lock and not overview_lock.acquire(timeout=25):
         raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
+    try:
+        return _load_layer(key, kind, bounds, limit, grid, overview)
+    finally:
+        if overview_lock:
+            overview_lock.release()
+
+
+def _load_layer(key, kind, bounds, limit, grid, overview):
+    """Fetch and cache a layer response within a fetch slot; upstream failures become 502."""
     acquired = False
     try:
         if overview:
@@ -548,12 +584,7 @@ def _property_response(kind, bbox, limit, zoom):
         acquired = _FETCHES.acquire(timeout=20 if overview else 0.1)
         if not acquired:
             raise HTTPException(503, "Datu avots aizņemts. Mēģiniet vēlreiz.")
-        if overview:
-            records = _fetch_sql(_overview_query(kind, grid), _OVERVIEW_MAX + 1, timeout=20)
-            result = _overview_collection(records, kind, grid)
-        else:
-            result = _collection(_fetch(bounds, limit, kind), bounds, limit, kind)
-            result["mode"] = "detail"
+        result = _layer_result(kind, bounds, limit, grid, overview)
         return _save_response(key, result, _OVERVIEW_TTL if overview else _TTL)
     except HTTPException:
         raise
@@ -562,8 +593,15 @@ def _property_response(kind, bbox, limit, zoom):
     finally:
         if acquired:
             _FETCHES.release()
-        if overview_lock:
-            overview_lock.release()
+
+
+def _layer_result(kind, bounds, limit, grid, overview):
+    if overview:
+        records = _fetch_sql(_overview_query(kind, grid), _OVERVIEW_MAX + 1, timeout=20)
+        return _overview_collection(records, kind, grid)
+    result = _collection(_fetch(bounds, limit, kind), bounds, limit, kind)
+    result["mode"] = "detail"
+    return result
 
 
 # Certificate CSV has no CKAN datastore. Fetch once lazily, retaining an index of

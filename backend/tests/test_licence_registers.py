@@ -463,3 +463,8 @@ def test_paged_company_read_summarises_families_and_orders_current_first(tmp_pat
             conn.rollback()
             conn.execute(f'DROP SCHEMA {schema} CASCADE')
             conn.commit()
+
+
+def test_malformed_licence_snapshot_is_a_snapshot_error():
+    with pytest.raises(LicenceSnapshotError, match='Malformed'):
+        validate_snapshot('zva', {'sources': [{'source_key': None}, {'source_key': 'zva:pharmacy'}]})

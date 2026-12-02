@@ -40,6 +40,21 @@ WHOLE_BUILDINGS = frozenset(
 ENERGY_CLASSES = frozenset(("A+", "A", "B", "C", "D", "E", "F"))
 TO_WGS84 = Transformer.from_crs(3857, 4326, always_xy=True).transform
 LATVIA_BOUNDS = (20.8, 55.6, 28.4, 58.2)
+CERTIFICATE_FIELDS = frozenset(
+    (
+        "Dokumenta_numurs",
+        "Dokumenta_veids",
+        "Statuss",
+        "Izdosanas_datums",
+        "Deriguma_termins",
+        "Objekta_veids",
+        "Objektu_identificejosie_kadastra_apzimejumi",
+        "Ekas_energoefektivitates_klase",
+        "Energoefektivitates_novertesanas_veids",
+    )
+)
+LINK_FIELDS = frozenset(("Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums"))
+ENERGY_NOTE = "Pagaidu, projektēšanas, ēkas daļas, neskaidri un spēku zaudējuši sertifikāti nav iekrāsoti. Krāsojums rāda jaunāko atbilstošo sertifikātu, nevis pašreizējo rēķinu vai faktisko patēriņu."
 
 
 def _text(value):
@@ -103,127 +118,152 @@ def _collection(features, source, **metadata):
     }
 
 
-def building_energy_collection(energy_stream, object_stream, cadastre_path, source, today=None):
-    """Latest current non-temporary whole-building certificate, exact VZD join."""
-    today = today or date.today()
+def _certificate_links(object_stream):
+    """Certificate number -> {(cadastral object kind, cadastral designation)}."""
     links = defaultdict(set)
-    for row in _rows(
-        object_stream, {"Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums"}
-    ):
+    for row in _rows(object_stream, LINK_FIELDS):
         document = _text(row["Energosertifikata_numurs"])
         links[document].add((_text(row["Kadastra_objekta_veids"]), _text(row["Kadastra_objekta_apzimejums"])))
-    excluded = Counter()
+    return links
+
+
+def _exclusion(row, issued, expiry, today):
+    """Why a certificate cannot colour a whole existing building, or None."""
+    if row["Statuss"].casefold() != "ir spēkā" or not expiry or expiry < today or not issued or issued > today:
+        return "notCurrent"
+    if (
+        "pagaidu" in _text(row["Dokumenta_veids"]).casefold()
+        or "projekt" in row["Energoefektivitates_novertesanas_veids"].casefold()
+    ):
+        return "temporaryOrDesign"
+    if row["Objekta_veids"] not in WHOLE_BUILDINGS:
+        return "notExplicitWholeBuilding"
+    if _text(row["Ekas_energoefektivitates_klase"]) not in ENERGY_CLASSES:
+        return "missingClass"
+    return None
+
+
+def _certified_building(row, relations):
+    """The single building both the link file and the certificate declare, or None."""
+    ids = {ident for kind, ident in relations if kind == "Ēka" and re.fullmatch(r"\d{14}", ident)}
+    declared = {
+        v.strip()
+        for v in row["Objektu_identificejosie_kadastra_apzimejumi"].split(";")
+        if re.fullmatch(r"\d{14}", v.strip())
+    }
+    if len(ids) != 1 or ids != declared or any(kind == "Telpu grupa" for kind, _ in relations):
+        return None
+    return next(iter(ids))
+
+
+def _certificate_facts(row, reference, document, issued, expiry):
+    return {
+        "cadastralReference": reference,
+        "energyClass": _text(row["Ekas_energoefektivitates_klase"]),
+        "documentNumber": document,
+        "documentType": _text(row["Dokumenta_veids"]),
+        "sourceStatus": _text(row["Statuss"]),
+        "validity": "current",
+        "issuedAt": issued.isoformat(),
+        "expiresAt": expiry.isoformat(),
+        "assessmentType": _text(row.get("Novertejuma_veids")),
+        "assessmentPurpose": _text(row["Energoefektivitates_novertesanas_veids"]),
+        "buildingType": _text(row.get("Ekas_veids")),
+        "address": _text(row.get("Objekta_adrese")),
+        "heatingKwhM2Year": _number(row.get("Energija_apkurei_kwh_m_2_gada")),
+        "referenceAreaM2": _number(row.get("References_platiba_m2")),
+    }
+
+
+def _current_certificates(energy_stream, links, today, excluded):
+    """Eligible certificates per building, conflicting duplicates and the row count."""
     candidates = defaultdict(dict)
     conflicts = set()
-    required = {
-        "Dokumenta_numurs",
-        "Dokumenta_veids",
-        "Statuss",
-        "Izdosanas_datums",
-        "Deriguma_termins",
-        "Objekta_veids",
-        "Objektu_identificejosie_kadastra_apzimejumi",
-        "Ekas_energoefektivitates_klase",
-        "Energoefektivitates_novertesanas_veids",
-    }
     scanned = 0
-    for row in _rows(energy_stream, required):
+    for row in _rows(energy_stream, CERTIFICATE_FIELDS):
         scanned += 1
         issued, expiry = _date(row["Izdosanas_datums"]), _date(row["Deriguma_termins"])
-        if (
-            row["Statuss"].casefold() != "ir spēkā"
-            or not expiry
-            or expiry < today
-            or not issued
-            or issued > today
-        ):
-            excluded["notCurrent"] += 1
-            continue
-        document_type = _text(row["Dokumenta_veids"])
-        if (
-            "pagaidu" in document_type.casefold()
-            or "projekt" in row["Energoefektivitates_novertesanas_veids"].casefold()
-        ):
-            excluded["temporaryOrDesign"] += 1
-            continue
-        if row["Objekta_veids"] not in WHOLE_BUILDINGS:
-            excluded["notExplicitWholeBuilding"] += 1
-            continue
-        energy_class = _text(row["Ekas_energoefektivitates_klase"])
-        if energy_class not in ENERGY_CLASSES:
-            excluded["missingClass"] += 1
+        reason = _exclusion(row, issued, expiry, today)
+        if reason:
+            excluded[reason] += 1
             continue
         document = _text(row["Dokumenta_numurs"])
-        relations = links.get(document, set())
-        ids = {ident for kind, ident in relations if kind == "Ēka" and re.fullmatch(r"\d{14}", ident)}
-        declared = {
-            v.strip()
-            for v in row["Objektu_identificejosie_kadastra_apzimejumi"].split(";")
-            if re.fullmatch(r"\d{14}", v.strip())
-        }
-        if len(ids) != 1 or ids != declared or any(kind == "Telpu grupa" for kind, _ in relations):
+        reference = _certified_building(row, links.get(document, set()))
+        if reference is None:
             excluded["ambiguousBuildingRelation"] += 1
             continue
-        reference = next(iter(ids))
-        facts = {
-            "cadastralReference": reference,
-            "energyClass": energy_class,
-            "documentNumber": document,
-            "documentType": document_type,
-            "sourceStatus": _text(row["Statuss"]),
-            "validity": "current",
-            "issuedAt": issued.isoformat(),
-            "expiresAt": expiry.isoformat(),
-            "assessmentType": _text(row.get("Novertejuma_veids")),
-            "assessmentPurpose": _text(row["Energoefektivitates_novertesanas_veids"]),
-            "buildingType": _text(row.get("Ekas_veids")),
-            "address": _text(row.get("Objekta_adrese")),
-            "heatingKwhM2Year": _number(row.get("Energija_apkurei_kwh_m_2_gada")),
-            "referenceAreaM2": _number(row.get("References_platiba_m2")),
-        }
+        facts = _certificate_facts(row, reference, document, issued, expiry)
         previous = candidates[reference].get(document)
         if previous is not None and previous != facts:
             conflicts.add((reference, document))
         candidates[reference][document] = facts
+    return candidates, conflicts, scanned
 
+
+def _unconflicted(reference, records, conflicts):
+    """Non-conflicting certificates for a building, latest first."""
+    available = [r for doc, r in records.items() if (reference, doc) not in conflicts]
+    available.sort(key=lambda r: (r["issuedAt"], r["documentNumber"]), reverse=True)
+    return available
+
+
+def _cadastre_metadata(db):
+    return dict(db.execute("SELECT key,value FROM metadata"))
+
+
+def _footprint(db, reference):
+    """The building's WGS84 footprint from local VZD geometry, or None."""
+    raw = db.execute("SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)).fetchall()
+    if not raw:
+        return None
+    # A source building can consist of multiple footprint pieces.
+    return _geometry(transform(TO_WGS84, unary_union([from_wkb(r[0]) for r in raw])))
+
+
+def _energy_feature(reference, facts, certificate_count, geometry):
+    ident = "energy:" + reference
+    properties = {
+        "id": ident,
+        "kind": "buildingEnergy",
+        "title": facts["address"] or "Ēka " + reference,
+        **facts,
+        "certificateCount": certificate_count,
+    }
+    return {
+        "type": "Feature",
+        "id": ident,
+        "geometry": geometry,
+        "properties": {k: v for k, v in properties.items() if v is not None and v != ""},
+    }
+
+
+def _energy_features(db, candidates, conflicts, excluded):
     features = []
+    for reference, records in sorted(candidates.items()):
+        available = _unconflicted(reference, records, conflicts)
+        if not available:
+            excluded["conflictingAssessments"] += 1
+            continue
+        geometry = _footprint(db, reference)
+        if geometry is None:
+            excluded["missingFootprint"] += 1
+            continue
+        features.append(_energy_feature(reference, available[0], len(available), geometry))
+    return features
+
+
+def building_energy_collection(energy_stream, object_stream, cadastre_path, source, today=None):
+    """Latest current non-temporary whole-building certificate, exact VZD join."""
+    today = today or date.today()
+    links = _certificate_links(object_stream)
+    excluded = Counter()
+    candidates, conflicts, scanned = _current_certificates(energy_stream, links, today, excluded)
     path = Path(cadastre_path).resolve()
     with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
-        if dict(db.execute("SELECT key,value FROM metadata")).get("complete") != "true":
+        if _cadastre_metadata(db).get("complete") != "true":
             raise ValueError("Local cadastral geometry is incomplete")
-        for reference, records in sorted(candidates.items()):
-            available = [r for doc, r in records.items() if (reference, doc) not in conflicts]
-            if not available:
-                excluded["conflictingAssessments"] += 1
-                continue
-            available.sort(key=lambda r: (r["issuedAt"], r["documentNumber"]), reverse=True)
-            facts = available[0]
-            raw = db.execute(
-                "SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)
-            ).fetchall()
-            if not raw:
-                excluded["missingFootprint"] += 1
-                continue
-            # A source building can consist of multiple footprint pieces.
-            geom = transform(TO_WGS84, unary_union([from_wkb(r[0]) for r in raw]))
-            geometry = _geometry(geom)
-            ident = "energy:" + reference
-            properties = {
-                "id": ident,
-                "kind": "buildingEnergy",
-                "title": facts["address"] or "Ēka " + reference,
-                **facts,
-                "certificateCount": len(available),
-            }
-            features.append(
-                {
-                    "type": "Feature",
-                    "id": ident,
-                    "geometry": geometry,
-                    "properties": {k: v for k, v in properties.items() if v is not None and v != ""},
-                }
-            )
-        geometry_generation = dict(db.execute("SELECT key,value FROM metadata")).get("generation")
+        features = _energy_features(db, candidates, conflicts, excluded)
+        geometry_generation = _cadastre_metadata(db).get("generation")
     return _collection(
         features,
         source,
@@ -237,7 +277,7 @@ def building_energy_collection(energy_stream, object_stream, cadastre_path, sour
             "licence": "CC BY 4.0",
             "generation": geometry_generation,
         },
-        note="Pagaidu, projektēšanas, ēkas daļas, neskaidri un spēku zaudējuši sertifikāti nav iekrāsoti. Krāsojums rāda jaunāko atbilstošo sertifikātu, nevis pašreizējo rēķinu vai faktisko patēriņu.",
+        note=ENERGY_NOTE,
     )
 
 

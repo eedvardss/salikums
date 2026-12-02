@@ -41,32 +41,30 @@ COVERAGE_NOTE = (
 )
 
 
-def build_history(anchor, candidates, *, truncated=False):
-    """Pure lineage/projection step, also used by regression tests."""
-    anchor_id = anchor["id"]
-    candidates = [
-        item
-        for item in candidates
-        if (
-            item["procurement_id"] == anchor["procurement_id"]
-            and (item["lot_number"] or "") == (anchor["lot_number"] or "")
-            and item["buyer"] == anchor["buyer"]
-            and item["supplier"] == anchor["supplier"]
-        )
-    ]
-    by_occurrence = {item["id"]: item for item in candidates}
-    by_occurrence[anchor_id] = anchor
-    rows = list(by_occurrence.values())
-    has_context = bool(
-        anchor["procurement_id"] and anchor["document_id"] and anchor["buyer"] and anchor["supplier"]
+TRUNCATED_WARNING = "Avota konteksts pārsniedz 5 000 ierakstus; pilnu dokumentu saiti nevar apstiprināt."
+NO_CONTEXT_WARNING = "Nav visu pārbaudīto pušu vai dokumenta identifikatoru; parādīts tikai izvēlētais avota ieraksts."
+CONFLICT_WARNING = (
+    "Dokumentam ir pretrunīgi saistītie ID; saite nav droši nosakāma "
+    "un parādīts tikai izvēlētais ieraksts."
+)
+STATES_WARNING = (
+    "Vienam dokumenta ID ir vairāki publicēti stāvokļi; "
+    "tie saglabāti atsevišķi bez pieņēmuma par gala summu."
+)
+
+
+def _same_context(item, anchor):
+    """Same procurement, lot, buyer and supplier as the anchor occurrence."""
+    return (
+        item["procurement_id"] == anchor["procurement_id"]
+        and (item["lot_number"] or "") == (anchor["lot_number"] or "")
+        and item["buyer"] == anchor["buyer"]
+        and item["supplier"] == anchor["supplier"]
     )
-    warnings = []
-    if truncated:
-        warnings.append("Avota konteksts pārsniedz 5 000 ierakstus; pilnu dokumentu saiti nevar apstiprināt.")
-    if not has_context:
-        warnings.append(
-            "Nav visu pārbaudīto pušu vai dokumenta identifikatoru; parādīts tikai izvēlētais avota ieraksts."
-        )
+
+
+def _document_graph(rows):
+    """Undirected document -> related-document links, plus documents with conflicting parents."""
     by_document = defaultdict(list)
     for item in rows:
         if item["document_id"]:
@@ -83,25 +81,45 @@ def build_history(anchor, candidates, *, truncated=False):
             if parent != document and parent in by_document:
                 graph[document].add(parent)
                 graph[parent].add(document)
-    connected = {anchor["document_id"]}
-    if has_context and not truncated:
-        pending = list(connected)
-        while pending:
-            document = pending.pop()
-            for neighbour in graph[document]:
-                if neighbour not in connected:
-                    connected.add(neighbour)
-                    pending.append(neighbour)
-        if connected & conflicting:
-            warnings.append(
-                "Dokumentam ir pretrunīgi saistītie ID; saite nav droši nosakāma "
-                "un parādīts tikai izvēlētais ieraksts."
-            )
-            rows = [anchor]
-        else:
-            rows = [item for item in rows if item["document_id"] in connected]
-    else:
-        rows = [anchor]
+    return graph, conflicting
+
+
+def _connected(start, graph):
+    """Documents reachable from ``start`` through the graph (including ``start``)."""
+    connected = {start}
+    pending = [start]
+    while pending:
+        document = pending.pop()
+        for neighbour in graph[document]:
+            if neighbour not in connected:
+                connected.add(neighbour)
+                pending.append(neighbour)
+    return connected
+
+
+def _lineage_rows(anchor, rows, warnings):
+    """Occurrences linked to the anchor's document; only the anchor when the links conflict."""
+    graph, conflicting = _document_graph(rows)
+    connected = _connected(anchor["document_id"], graph)
+    if connected & conflicting:
+        warnings.append(CONFLICT_WARNING)
+        return [anchor]
+    return [item for item in rows if item["document_id"] in connected]
+
+
+def _occurrence(item):
+    return {
+        "id": item["id"],
+        "role": item["role"],
+        "company": item["company"],
+        "source_id": item["source_id"],
+        "source_file": item["source_file"],
+        "source_url": item["source_url"],
+    }
+
+
+def _state_events(rows):
+    """Distinct published document states (role copies collapsed), in date order."""
     states = {}
     for item in rows:
         # Do not collapse an amount/date/identifier difference. A source role
@@ -114,17 +132,8 @@ def build_history(anchor, candidates, *, truncated=False):
                 "id": hashlib.sha256(fingerprint.encode()).hexdigest()[:24],
                 "source_occurrences": [],
             }
-        states[fingerprint]["source_occurrences"].append(
-            {
-                "id": item["id"],
-                "role": item["role"],
-                "company": item["company"],
-                "source_id": item["source_id"],
-                "source_file": item["source_file"],
-                "source_url": item["source_url"],
-            }
-        )
-    events = sorted(
+        states[fingerprint]["source_occurrences"].append(_occurrence(item))
+    return sorted(
         states.values(),
         key=lambda item: (
             item["published_on"] or item["signed_on"] or "9999-12-31",
@@ -132,14 +141,33 @@ def build_history(anchor, candidates, *, truncated=False):
             item["id"],
         ),
     )
+
+
+def _has_repeated_document(events):
     state_counts = defaultdict(int)
     for event in events:
         state_counts[event["document_id"]] += 1
-    if any(count > 1 for count in state_counts.values()):
-        warnings.append(
-            "Vienam dokumenta ID ir vairāki publicēti stāvokļi; "
-            "tie saglabāti atsevišķi bez pieņēmuma par gala summu."
-        )
+    return any(count > 1 for count in state_counts.values())
+
+
+def build_history(anchor, candidates, *, truncated=False):
+    """Pure lineage/projection step, also used by regression tests."""
+    anchor_id = anchor["id"]
+    by_occurrence = {item["id"]: item for item in candidates if _same_context(item, anchor)}
+    by_occurrence[anchor_id] = anchor
+    rows = list(by_occurrence.values())
+    has_context = bool(
+        anchor["procurement_id"] and anchor["document_id"] and anchor["buyer"] and anchor["supplier"]
+    )
+    warnings = []
+    if truncated:
+        warnings.append(TRUNCATED_WARNING)
+    if not has_context:
+        warnings.append(NO_CONTEXT_WARNING)
+    rows = _lineage_rows(anchor, rows, warnings) if has_context and not truncated else [anchor]
+    events = _state_events(rows)
+    if _has_repeated_document(events):
+        warnings.append(STATES_WARNING)
     return {
         "reference": anchor_id,
         "anchor": anchor,

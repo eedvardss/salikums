@@ -110,25 +110,40 @@ def source(package, url):
     }
 
 
-def plan_downloads():
-    """{local file name: source} for every file the build needs, or ValueError."""
+def _offered_files():
+    """{file name: [(package, url), ...]} across the register and EIS publishers' datasets."""
     offered = {}
     for publisher in (*REGISTER_PUBLISHERS, EIS_PUBLISHER):
         for package in ckan("package_search", fq=f"organization:{publisher}", rows=1000)["results"]:
             for name, url in published_files(package).items():
                 offered.setdefault(name, []).append((package, url))
+    return offered
+
+
+def _register_plan(offered):
+    """Each register table's CSV, which must be published exactly once."""
     plan = {}
     for table in REGISTER_TABLES:
         matches = offered.get(f"{table}.csv", [])
         if len(matches) != 1:
             raise ValueError(f"{table}.csv is published {len(matches)} times in the register catalogue, expected once")
         plan[f"{table}.csv"] = source(*matches[0])
+    return plan
+
+
+def _eis_plan(offered):
+    """Every yearly EIS procurement result file, each published exactly once."""
     years = sorted(name for name in offered if EIS_FILE.fullmatch(name))
     if not years:
         raise ValueError("No EIS procurement result files in the catalogue")
     if twice := [name for name in years if len(offered[name]) != 1]:
         raise ValueError(f"{', '.join(twice)} published more than once in the EIS catalogue, expected once")
-    plan.update({name: source(*offered[name][0]) for name in years})
+    return {name: source(*offered[name][0]) for name in years}
+
+
+def _eu_fund_plan():
+    """The EU-fund files of every programme period, from each period's own dataset."""
+    plan = {}
     for period, (_, dataset) in PROGRAMS.items():
         package = ckan("package_show", id=dataset)
         files = published_files(package)
@@ -136,6 +151,15 @@ def plan_downloads():
             if name not in files:
                 raise ValueError(f"{package['name']}: {name} is no longer published")
             plan[f"es_fondi_{kind}_{period}.csv"] = source(package, files[name])
+    return plan
+
+
+def plan_downloads():
+    """{local file name: source} for every file the build needs, or ValueError."""
+    offered = _offered_files()
+    plan = _register_plan(offered)
+    plan.update(_eis_plan(offered))
+    plan.update(_eu_fund_plan())
     return plan
 
 

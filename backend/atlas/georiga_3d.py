@@ -197,29 +197,47 @@ def iter_city_objects(stream):
     for _, element in ET.iterparse(stream):
         if not element.tag.endswith("}cityObjectMember"):
             continue
-        attributes = {}
-        for node in element.iter():
-            tag = node.tag.rsplit("}", 1)[-1]
-            if tag in _ATTRIBUTE_TAGS and node.get("name"):
-                attributes[node.get("name")] = _number(node.findtext("{*}value"))
-        triangles = []
-        for polygon in element.iter(GML + "Polygon"):
-            rings = []
-            for ring in polygon.iter(GML + "posList"):
-                values = np.array(ring.text.split(), dtype=np.float64)
-                if values.size % 3:
-                    raise ValueError("posList must hold 3D coordinates")
-                rings.append(values.reshape(-1, 3))
-            if not rings:
-                continue
-            if swap is None:
-                swap = _axis_swap(rings[0])
-            if swap:
-                rings = [r[:, [1, 0, 2]] for r in rings]
-            triangles.extend(triangulate(rings[0], rings[1:]))
+        attributes = _member_attributes(element)
+        triangles, swap = _member_triangles(element, swap)
         element.clear()
         if triangles:
             yield CityObject(attributes, np.asarray(triangles, dtype=np.float64))
+
+
+def _member_attributes(element):
+    """Generic string/int/double attributes of one city object member."""
+    attributes = {}
+    for node in element.iter():
+        tag = node.tag.rsplit("}", 1)[-1]
+        if tag in _ATTRIBUTE_TAGS and node.get("name"):
+            attributes[node.get("name")] = _number(node.findtext("{*}value"))
+    return attributes
+
+
+def _polygon_rings(polygon):
+    """The 3D coordinate rings of one gml:Polygon, in document axis order."""
+    rings = []
+    for ring in polygon.iter(GML + "posList"):
+        values = np.array(ring.text.split(), dtype=np.float64)
+        if values.size % 3:
+            raise ValueError("posList must hold 3D coordinates")
+        rings.append(values.reshape(-1, 3))
+    return rings
+
+
+def _member_triangles(element, swap):
+    """Triangles of a member's polygons and the (possibly newly detected) axis swap."""
+    triangles = []
+    for polygon in element.iter(GML + "Polygon"):
+        rings = _polygon_rings(polygon)
+        if not rings:
+            continue
+        if swap is None:
+            swap = _axis_swap(rings[0])
+        if swap:
+            rings = [r[:, [1, 0, 2]] for r in rings]
+        triangles.extend(triangulate(rings[0], rings[1:]))
+    return triangles, swap
 
 
 def _axis_swap(points):

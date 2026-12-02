@@ -88,26 +88,43 @@ def _in_latvia(bounds):
     return not (east < _LATVIA[0] or west > _LATVIA[2] or north < _LATVIA[1] or south > _LATVIA[3])
 
 
+def _point_snapshot_path(kind):
+    path = _SNAPSHOT_DIR / (kind + "-v3.json")
+    # Existing exact tree snapshots can be reused; never interpret polygon
+    # centres as exact point sources.
+    if not path.exists() and kind == "notableTrees":
+        path = _SNAPSHOT_DIR / (kind + "-v2.json")
+    return path
+
+
+def _snapshot_age(raw):
+    """Seconds since the snapshot's finite fetch timestamp; None when unusable or in the future."""
+    fetched = raw["fetched_at"]
+    if isinstance(fetched, bool) or not isinstance(fetched, (int, float)) or not math.isfinite(fetched):
+        return None
+    age = time.time() - fetched
+    return None if age < 0 else age
+
+
+def _point_snapshot_matches(path, raw, kind):
+    """A bounded point list; v3 snapshots must also name this layer's source and representation."""
+    if not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
+        return False
+    if not path.name.endswith('-v3.json'):
+        return True
+    return raw.get('source') == f"{_BASE}/{LAYERS[kind][0]}" and raw.get('representation') == (
+        'exact-points' if kind == 'notableTrees' else 'overview-centres'
+    )
+
+
 def _read_point_snapshot(kind):
     try:
-        path = _SNAPSHOT_DIR / (kind + "-v3.json")
-        # Existing exact tree snapshots can be reused; never interpret polygon
-        # centres as exact point sources.
-        if not path.exists() and kind == "notableTrees":
-            path = _SNAPSHOT_DIR / (kind + "-v2.json")
+        path = _point_snapshot_path(kind)
         if path.stat().st_size > 4 * 1024 * 1024:
             return None
         raw = json.loads(path.read_bytes())
-        fetched = raw["fetched_at"]
-        if isinstance(fetched, bool) or not isinstance(fetched, (int, float)) or not math.isfinite(fetched):
-            return None
-        age = time.time() - fetched
-        if age < 0 or not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
-            return None
-        if path.name.endswith('-v3.json') and (
-            raw.get('source') != f"{_BASE}/{LAYERS[kind][0]}"
-            or raw.get('representation') != ('exact-points' if kind == 'notableTrees' else 'overview-centres')
-        ):
+        age = _snapshot_age(raw)
+        if age is None or not _point_snapshot_matches(path, raw, kind):
             return None
         points = tuple(
             _representative_point({"x": point[0], "y": point[1]})
@@ -116,7 +133,7 @@ def _read_point_snapshot(kind):
         )
         if len(points) != len(raw["points"]):
             return None
-        _OVERVIEW_FETCHED[kind] = fetched
+        _OVERVIEW_FETCHED[kind] = raw["fetched_at"]
         return time.monotonic() + _TTL - age, points
     except (OSError, ValueError, KeyError, TypeError, IndexError):
         return None
@@ -266,58 +283,81 @@ def _load_overview_points(kind, *, only_if_missing=False):
         if only_if_missing and cached:
             return cached[1]
         layer, _ = _kind(kind)
-        points, seen = [], set()
-        deadline = time.monotonic() + 20
-        for offset in range(0, _OVERVIEW_LIMIT, 3000):
-            if time.monotonic() > deadline:
-                raise ValueError("Overview source deadline exceeded")
-            params = {
-                "f": "json",
-                "where": "1=1",
-                "outFields": "OBJECTID",
-                "returnGeometry": "true",
-                "outSR": 3857,
-                "maxAllowableOffset": 2500,
-                "geometryPrecision": 0,
-                "resultRecordCount": 3000,
-                "resultOffset": offset,
-                "orderByFields": "OBJECTID ASC",
-            }
-            if kind == "notableTrees":
-                # Point geometry is already cheap. Preserve exact source positions
-                # at building zoom rather than rounding them for an overview.
-                params.pop("maxAllowableOffset")
-                params.pop("geometryPrecision")
-            raw = json.loads(_download(f"{_BASE}/{layer}/query?{urlencode(params)}"))
-            features = raw.get("features") if isinstance(raw, dict) else None
-            if not isinstance(features, list) or "error" in raw or len(features) > 3000:
-                raise ValueError("Invalid overview response")
-            for feature in features:
-                object_id = feature.get("attributes", {}).get("OBJECTID")
-                if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id in seen:
-                    raise ValueError("Unstable overview pagination")
-                seen.add(object_id)
-                geometry = feature.get("geometry")
-                if geometry is not None:
-                    if kind == "notableTrees" and (
-                        not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry
-                    ):
-                        raise ValueError("Tree source must contain exact point geometry")
-                    points.append(_representative_point(geometry))
-            if not raw.get("exceededTransferLimit"):
-                result = tuple(points)
-                fetched = time.time()
-                _write_point_snapshot(kind, result, fetched)
-                _OVERVIEWS[kind] = (time.monotonic() + _TTL, result)
-                _OVERVIEW_FETCHED[kind] = fetched
-                _OVERVIEW_RETRY_AFTER.pop(kind, None)
-                _POINT_INDEXES.pop(kind, None)
-                return result
-            if not features:
-                raise ValueError("Incomplete overview response")
-        raise ValueError("Overview source exceeds feature budget")
+        return _fetch_overview_points(kind, layer)
     finally:
         lock.release()
+
+
+def _overview_params(kind, offset):
+    params = {
+        "f": "json",
+        "where": "1=1",
+        "outFields": "OBJECTID",
+        "returnGeometry": "true",
+        "outSR": 3857,
+        "maxAllowableOffset": 2500,
+        "geometryPrecision": 0,
+        "resultRecordCount": 3000,
+        "resultOffset": offset,
+        "orderByFields": "OBJECTID ASC",
+    }
+    if kind == "notableTrees":
+        # Point geometry is already cheap. Preserve exact source positions
+        # at building zoom rather than rounding them for an overview.
+        params.pop("maxAllowableOffset")
+        params.pop("geometryPrecision")
+    return params
+
+
+def _overview_features(raw):
+    features = raw.get("features") if isinstance(raw, dict) else None
+    if not isinstance(features, list) or "error" in raw or len(features) > 3000:
+        raise ValueError("Invalid overview response")
+    return features
+
+
+def _page_points(kind, features, seen):
+    """Representative points of one page; object ids must be new integers."""
+    points = []
+    for feature in features:
+        object_id = feature.get("attributes", {}).get("OBJECTID")
+        if isinstance(object_id, bool) or not isinstance(object_id, int) or object_id in seen:
+            raise ValueError("Unstable overview pagination")
+        seen.add(object_id)
+        geometry = feature.get("geometry")
+        if geometry is None:
+            continue
+        if kind == "notableTrees" and (not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry):
+            raise ValueError("Tree source must contain exact point geometry")
+        points.append(_representative_point(geometry))
+    return points
+
+
+def _store_overview(kind, result):
+    fetched = time.time()
+    _write_point_snapshot(kind, result, fetched)
+    _OVERVIEWS[kind] = (time.monotonic() + _TTL, result)
+    _OVERVIEW_FETCHED[kind] = fetched
+    _OVERVIEW_RETRY_AFTER.pop(kind, None)
+    _POINT_INDEXES.pop(kind, None)
+    return result
+
+
+def _fetch_overview_points(kind, layer):
+    """Page through the whole layer within the deadline and publish the points."""
+    points, seen = [], set()
+    deadline = time.monotonic() + 20
+    for offset in range(0, _OVERVIEW_LIMIT, 3000):
+        if time.monotonic() > deadline:
+            raise ValueError("Overview source deadline exceeded")
+        raw = json.loads(_download(f"{_BASE}/{layer}/query?{urlencode(_overview_params(kind, offset))}"))
+        features = _overview_features(raw)
+        points.extend(_page_points(kind, features, seen))
+        if not raw.get("exceededTransferLimit"):
+            return _store_overview(kind, tuple(points))
+        if not features:
+            raise ValueError("Incomplete overview response")
+    raise ValueError("Overview source exceeds feature budget")
 
 
 def _detail_key(kind, z, x, y):
@@ -469,6 +509,31 @@ def _crop_detail(data, dx, dy):
     return out.getvalue()
 
 
+def _raster_meta_identifies(meta, kind, z):
+    return (
+        meta.get("source") == _BASE + "/export"
+        and meta.get("kind") == kind
+        and meta.get("z") == z
+        and bool(re.fullmatch(r"[a-f0-9]{16}", meta.get("generation", "")))
+    )
+
+
+def _raster_meta_fetched_ok(meta):
+    return (
+        isinstance(meta.get("fetched_at"), (int, float))
+        and math.isfinite(meta["fetched_at"])
+        and 0 <= meta["fetched_at"] <= time.time()
+    )
+
+
+def _raster_meta_extent_ok(meta, z):
+    """Integer tile bounds inside zoom ``z``, spanning fewer than 12 tiles each way."""
+    for name in ("minX", "maxX", "minY", "maxY"):
+        if isinstance(meta.get(name), bool) or not isinstance(meta.get(name), int) or not 0 <= meta[name] < 2**z:
+            return False
+    return 0 <= meta['maxX'] - meta['minX'] < 12 and 0 <= meta['maxY'] - meta['minY'] < 12
+
+
 def _raster_snapshot(kind, z):
     key = (kind, z)
     if key in _RASTER_SNAPSHOTS:
@@ -480,27 +545,9 @@ def _raster_snapshot(kind, z):
         if path.stat().st_size > 4096:
             return None
         meta = json.loads(path.read_bytes())
-        if (
-            meta.get("source") != _BASE + "/export"
-            or meta.get("kind") != kind
-            or meta.get("z") != z
-            or not re.fullmatch(r"[a-f0-9]{16}", meta.get("generation", ""))
+        if not (
+            _raster_meta_identifies(meta, kind, z) and _raster_meta_fetched_ok(meta) and _raster_meta_extent_ok(meta, z)
         ):
-            return None
-        if (
-            not isinstance(meta.get("fetched_at"), (int, float))
-            or not math.isfinite(meta["fetched_at"])
-            or not 0 <= meta["fetched_at"] <= time.time()
-        ):
-            return None
-        for name in ("minX", "maxX", "minY", "maxY"):
-            if (
-                isinstance(meta.get(name), bool)
-                or not isinstance(meta.get(name), int)
-                or not 0 <= meta[name] < 2**z
-            ):
-                return None
-        if not 0 <= meta['maxX'] - meta['minX'] < 12 or not 0 <= meta['maxY'] - meta['minY'] < 12:
             return None
         _RASTER_SNAPSHOTS[key] = meta
         return meta
@@ -635,6 +682,33 @@ def _overview_tile(kind, bounds):
     return out.getvalue()
 
 
+def _tile_version(kind, is_overview, raster, detail):
+    if is_overview:
+        return _OVERVIEW_FETCHED.get(kind)
+    if raster:
+        return raster['generation']
+    return detail[0] if detail else "blank"
+
+
+def _tile_headers(kind, z, raster, detail):
+    """Cache and freshness headers for the source that drew the tile."""
+    status = overview_status(kind)
+    headers = {"Cache-Control": "public, max-age=3600"}
+    if kind == "notableTrees" or z < _DETAIL_ZOOM[kind]:
+        headers["X-Data-Stale"] = str(status["stale"]).lower()
+        if status["fetchedAt"] is not None:
+            headers["X-Data-Fetched-At"] = str(status["fetchedAt"])
+    elif raster:
+        headers["X-Data-Fetched-At"] = str(raster['fetched_at'])
+        headers["X-Data-Stale"] = str(time.time() - raster['fetched_at'] >= _TTL).lower()
+    elif detail:
+        headers["X-Data-Fetched-At"] = str(detail[0])
+        headers["X-Data-Stale"] = str(time.time() - detail[0] >= _TTL).lower()
+    if headers.get("X-Data-Stale") == "true":
+        headers["Cache-Control"] = "public, max-age=60"
+    return headers
+
+
 def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
     _, minzoom = _kind(kind)
     if not minzoom <= z <= 18 or not 0 <= x < 2**z or not 0 <= y < 2**z:
@@ -652,11 +726,7 @@ def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
         detail = None
         if not is_overview and not raster and in_latvia:
             detail = detail_override or _detail_metatile(kind, z, x - x % 2, y - y % 2)
-        version = (
-            _OVERVIEW_FETCHED.get(kind)
-            if is_overview
-            else (raster['generation'] if raster else (detail[0] if detail else "blank"))
-        )
+        version = _tile_version(kind, is_overview, raster, detail)
         data = _cached(
             f"tile:{kind}:{version}:{z}:{x}:{y}",
             (lambda: _crop_detail(detail[1], x % 2, y % 2)) if detail else (lambda: _tile(kind, z, x, y)),
@@ -666,21 +736,7 @@ def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
         raise
     except Exception as exc:
         raise HTTPException(502, "DAP kartes avots pašlaik nav pieejams") from exc
-    status = overview_status(kind)
-    headers = {"Cache-Control": "public, max-age=3600"}
-    if kind == "notableTrees" or z < _DETAIL_ZOOM[kind]:
-        headers["X-Data-Stale"] = str(status["stale"]).lower()
-        if status["fetchedAt"] is not None:
-            headers["X-Data-Fetched-At"] = str(status["fetchedAt"])
-    elif raster:
-        headers["X-Data-Fetched-At"] = str(raster['fetched_at'])
-        headers["X-Data-Stale"] = str(time.time() - raster['fetched_at'] >= _TTL).lower()
-    elif detail:
-        headers["X-Data-Fetched-At"] = str(detail[0])
-        headers["X-Data-Stale"] = str(time.time() - detail[0] >= _TTL).lower()
-    if headers.get("X-Data-Stale") == "true":
-        headers["Cache-Control"] = "public, max-age=60"
-    return Response(data, media_type="image/png", headers=headers)
+    return Response(data, media_type="image/png", headers=_tile_headers(kind, z, raster, detail))
 
 
 @router.get("/{kind}/{z}/{x}/{y}.png")

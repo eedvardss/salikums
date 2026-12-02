@@ -143,7 +143,13 @@ def parse_feature(kind, feature):
     ordinal = source.get(sort)
     if isinstance(ordinal, bool) or not isinstance(ordinal, int):
         raise ValueError('Invalid ordered source identity')
-    geom = shape(feature['geometry'])
+    geom, repaired = _repaired_geometry(_checked_geometry(feature['geometry']))
+    return source_id, ordinal, geom, _feature_properties(kind, source), repaired
+
+
+def _checked_geometry(geometry):
+    """Shape a WFS geometry, refusing non-polygons and coordinates outside Latvia's Mercator box."""
+    geom = shape(geometry)
     if geom.geom_type not in ('Polygon', 'MultiPolygon') or geom.is_empty:
         raise ValueError('Source geometry is not polygonal')
     if not all(math.isfinite(v) for v in geom.bounds):
@@ -151,16 +157,22 @@ def parse_feature(kind, feature):
     west, south, east, north = geom.bounds
     if not (1_500_000 <= west <= east <= 4_000_000 and 6_000_000 <= south <= north <= 10_000_000):
         raise ValueError('Source coordinates outside expected Mercator coverage')
-    repaired = 0
-    if not geom.is_valid:
-        valid = polygonal_parts(make_valid(geom))
-        repaired = 1
-        if valid is None or valid.is_empty:
-            # Retain the original record in the source archive. A zero-area
-            # degenerate polygon cannot honestly be turned into a visible area.
-            repaired = 2
-        else:
-            geom = valid
+    return geom
+
+
+def _repaired_geometry(geom):
+    """Return (geometry, repaired) where repaired is 0 valid, 1 repaired, 2 unrepairable."""
+    if geom.is_valid:
+        return geom, 0
+    valid = polygonal_parts(make_valid(geom))
+    if valid is None or valid.is_empty:
+        # Retain the original record in the source archive. A zero-area
+        # degenerate polygon cannot honestly be turned into a visible area.
+        return geom, 2
+    return valid, 1
+
+
+def _feature_properties(kind, source):
     properties = {
         'code': str(source.get('kods', '')),
         'plan_id': source.get('dok_id'),
@@ -173,8 +185,7 @@ def parse_feature(kind, feature):
     if kind == 'zoning' and str(source.get('grupa_kods')) in ZONE_COLORS:
         properties['color'] = ZONE_COLORS[str(source['grupa_kods'])]
         properties['category_code'] = str(source['grupa_kods'])
-    properties = {key: value for key, value in properties.items() if value is not None}
-    return source_id, ordinal, geom, properties, repaired
+    return {key: value for key, value in properties.items() if value is not None}
 
 
 def warm_layer(kind, root=None):

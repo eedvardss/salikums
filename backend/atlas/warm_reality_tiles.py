@@ -39,63 +39,90 @@ def bake(scene, node_id, kind):
     r.cached(key, make)
 
 
-def main(argv=None):
+def _parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("--max-level", type=int, default=7)
     parser.add_argument("--min-level", type=int, default=0)
     parser.add_argument("--workers", type=int, default=12)
     parser.add_argument("--scene", action="append", help="limit to scene ids")
     parser.add_argument("--nearest", type=int, help="only the N scenes nearest the old town")
-    args = parser.parse_args(argv)
+    return parser
+
+
+def _selected_scenes(args):
+    """Scenes to bake, nearest the old town first."""
     scenes = sorted((s for s in r.SCENES.values() if not args.scene or s["id"] in args.scene), key=distance)
     if args.nearest:
         scenes = scenes[: args.nearest]
+    return scenes
+
+
+def _node(scene, node_id):
+    return scene, node_id, r.source_json(scene["id"], f"nodes/{node_id}")
+
+
+def _walk_level(pool, scenes, frontier):
+    """Node metadata for the whole level (cheap, parallel); return nodes, next frontier, failures."""
+    walk = [pool.submit(_node, s, n) for s in scenes for n in frontier[s["id"]]]
+    next_frontier = {s["id"]: [] for s in scenes}
+    nodes = []
+    failed = 0
+    for future in as_completed(walk):
+        try:
+            scene, node_id, node = future.result()
+        except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
+            failed += 1
+            print(f"metadata failed: {exc}", file=sys.stderr, flush=True)
+            continue
+        nodes.append((scene, node_id, node))
+        next_frontier[scene["id"]] += [c["id"] for c in node["children"]]
+    return nodes, next_frontier, failed
+
+
+def _submit_bakes(pool, nodes, entry_level):
+    """Submit every file a level's nodes need; map each future to its (scene id, node id)."""
+    jobs = {}
+    for scene, node_id, node in sorted(nodes, key=lambda item: distance(item[0])):
+        if node.get("geometryData"):
+            jobs[pool.submit(bake, scene, node_id, "b3dm")] = (scene["id"], node_id)
+        if node_id == "root" and r.overview_sources(scene["id"]):
+            jobs[pool.submit(bake, scene, node_id, "lod")] = (scene["id"], node_id)
+        if entry_level:
+            jobs[pool.submit(bake, scene, node_id, "json")] = (scene["id"], node_id)
+    return jobs
+
+
+def _await_bakes(jobs, done, failed, started):
+    """Wait for a level's files with progress lines; return the updated done and failed totals."""
+    for future in as_completed(jobs):
+        try:
+            future.result()
+        except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
+            failed += 1
+            print(f"failed {jobs[future]}: {exc}", file=sys.stderr, flush=True)
+        done += 1
+        if done % 250 == 0:
+            print(
+                f"  {done} files, {failed} failed, {done / (time.monotonic() - started):.1f}/s",
+                flush=True,
+            )
+    return done, failed
+
+
+def main(argv=None):
+    args = _parser().parse_args(argv)
+    scenes = _selected_scenes(args)
     frontier = {s["id"]: ["root"] for s in scenes}
     entries = entry_levels(args.max_level)
     started = time.monotonic()
     done = failed = 0
     with ThreadPoolExecutor(args.workers) as pool:
         for level in range(args.max_level + 1):
-            jobs = {}
-            next_frontier = {s["id"]: [] for s in scenes}
-
-            # Walk node metadata for the whole level first (cheap, parallel).
-            def children(scene, node_id):
-                node = r.source_json(scene["id"], f"nodes/{node_id}")
-                return scene, node_id, node
-
-            walk = [pool.submit(children, s, n) for s in scenes for n in frontier[s["id"]]]
-            nodes = []
-            for future in as_completed(walk):
-                try:
-                    scene, node_id, node = future.result()
-                except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
-                    failed += 1
-                    print(f"metadata failed: {exc}", file=sys.stderr, flush=True)
-                    continue
-                nodes.append((scene, node_id, node))
-                next_frontier[scene["id"]] += [c["id"] for c in node["children"]]
-            if level >= args.min_level:
-                for scene, node_id, node in sorted(nodes, key=lambda item: distance(item[0])):
-                    if node.get("geometryData"):
-                        jobs[pool.submit(bake, scene, node_id, "b3dm")] = (scene["id"], node_id)
-                    if node_id == "root" and r.overview_sources(scene["id"]):
-                        jobs[pool.submit(bake, scene, node_id, "lod")] = (scene["id"], node_id)
-                    if level in entries:
-                        jobs[pool.submit(bake, scene, node_id, "json")] = (scene["id"], node_id)
+            nodes, next_frontier, walk_failed = _walk_level(pool, scenes, frontier)
+            failed += walk_failed
+            jobs = _submit_bakes(pool, nodes, level in entries) if level >= args.min_level else {}
             print(f"level {level}: {len(nodes)} nodes, {len(jobs)} files to ensure", flush=True)
-            for future in as_completed(jobs):
-                try:
-                    future.result()
-                except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
-                    failed += 1
-                    print(f"failed {jobs[future]}: {exc}", file=sys.stderr, flush=True)
-                done += 1
-                if done % 250 == 0:
-                    print(
-                        f"  {done} files, {failed} failed, {done / (time.monotonic() - started):.1f}/s",
-                        flush=True,
-                    )
+            done, failed = _await_bakes(jobs, done, failed, started)
             frontier = next_frontier
     print(f"done: {done} files, {failed} failed in {time.monotonic() - started:.0f}s")
     return 1 if failed else 0

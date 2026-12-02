@@ -111,121 +111,151 @@ def _query(lng, lat, kind, use_code, today):
     return f'SELECT c."{cad}" AS "reference", c."DdE", c."DdN", {fields} {scope}{condition} ORDER BY d."DeaDate" DESC, d."DeaId" LIMIT {_LIMIT + 1}'
 
 
+def _position(row):
+    """Sale coordinates inside Latvia; ValueError/TypeError when unusable."""
+    x, y = float(row.get('DdE')), float(row.get('DdN'))
+    if not all(math.isfinite(n) for n in (x, y)) or not 20.9 <= x <= 28.3 or not 55.6 <= y <= 58.15:
+        raise ValueError
+    return x, y
+
+
+def _land_terms(row, ref, use_code):
+    eligible = (
+        row.get('ParCount') == 1
+        and str(row.get('ParCadNrList', '')).replace(' ', '') == ref
+        and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
+    )
+    eligible = eligible and (not use_code or row.get('PurCode') == use_code)
+    return eligible, _positive(row.get('ParTotalArea'))
+
+
+def _house_terms(row, ref, use_code):
+    eligible = (
+        row.get('BuiCount') == 1
+        and row.get('ParCount') == 1
+        and row.get('BuiUtCode') == 1110
+        and _whole(row.get('BuiShareParts'), row.get('BuiNrOfShares'))
+        and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
+    )
+    return eligible, _positive(row.get('BuiTotalArea'))
+
+
+def _apartment_terms(row, ref, use_code):
+    # Apartment ownership in shared land/building is normal; the apartment
+    # itself must be sold whole. On a flat deal PregCount counts the extra non-flat
+    # premises groups sold with it (garage, storage), so it must be 0.
+    eligible = (
+        row.get('FlatCount') == 1
+        and row.get('PregCount') == 0
+        and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
+    )
+    return eligible, _positive(row.get('FlatTotalArea'))
+
+
+# Whole-ownership/single-object test and the sold area, per transaction kind.
+_TERMS = {'land': _land_terms, 'house': _house_terms}
+_REFERENCES = {'land': r'\d{11}', 'house': r'\d{14}'}
+
+
+def _comparable(row, lng, lat, kind, use_code, start, today):
+    """Return (sale, None) for a comparable sale, else (None, exclusion reason)."""
+    try:
+        x, y = _position(row)
+        distance = _distance(lng, lat, x, y)
+        sold = date.fromisoformat(str(row.get('DeaDate', ''))[:10])
+    except (ValueError, TypeError):
+        return None, 'invalid'
+    if distance > _RADIUS:
+        return None, 'outsideRadius'
+    if not start <= sold <= today:
+        return None, 'invalid'
+    amount = _positive(row.get('DeaAmount'))
+    ref = str(row.get('reference', '')).strip()
+    ident = str(row.get('DeaId', ''))
+    if not amount or not ident.isdigit() or not re.fullmatch(_REFERENCES.get(kind, r'\d{17}'), ref):
+        return None, 'invalid'
+    eligible, area = _TERMS.get(kind, _apartment_terms)(row, ref, use_code)
+    if not eligible or area is None:
+        return None, 'ownershipOrBundle'
+    sale = {
+        'id': ident,
+        'reference': ref,
+        'address': str(row.get('Std', '')).strip()[:300],
+        'date': sold.isoformat(),
+        'amount': round(amount, 2),
+        'areaM2': area,
+        'priceM2': round(amount / area, 2),
+        'distanceM': round(distance),
+        'lng': x,
+        'lat': y,
+    }
+    return sale, None
+
+
+def _unique_sales(rows, lng, lat, kind, use_code, start, today, excluded):
+    """Comparable sales by deal ID; a deal whose repeated rows disagree is dropped."""
+    sales = {}
+    conflicts = set()
+    for row in rows:
+        sale, reason = _comparable(row, lng, lat, kind, use_code, start, today)
+        if reason:
+            excluded[reason] += 1
+            continue
+        ident = sale['id']
+        if ident not in sales:
+            sales[ident] = sale
+            continue
+        excluded['duplicateRows'] += 1
+        old = sales[ident]
+        if any(old[k] != sale[k] for k in ('reference', 'amount', 'areaM2', 'date')):
+            conflicts.add(ident)
+    for ident in conflicts:
+        sales.pop(ident, None)
+    return sales
+
+
+def _percentile(prices, p):
+    position = (len(prices) - 1) * p
+    low = math.floor(position)
+    return round(prices[low] + (prices[min(low + 1, len(prices) - 1)] - prices[low]) * (position - low), 2)
+
+
+def _sample_statistics(items, limited):
+    if len(items) < 5 or limited:
+        return None
+    prices = sorted(x['priceM2'] for x in items)
+    # Interpolated observed quartiles describe sample variation, not a property
+    # confidence interval or predicted sale price.
+    return {
+        'medianPriceM2': round(statistics.median(prices), 2),
+        'middleHalfLowM2': _percentile(prices, 0.25),
+        'middleHalfHighM2': _percentile(prices, 0.75),
+        'medianAmount': round(statistics.median(x['amount'] for x in items), 2),
+    }
+
+
+def _annual(items, limited):
+    if limited:
+        return []
+    annual = []
+    for year in sorted({int(x['date'][:4]) for x in items}):
+        group = [x['priceM2'] for x in items if x['date'].startswith(str(year))]
+        annual.append(
+            {
+                'year': year,
+                'count': len(group),
+                'medianPriceM2': round(statistics.median(group), 2) if len(group) >= 5 else None,
+            }
+        )
+    return annual
+
+
 def summarize(records, lng, lat, kind, use_code, today, source):
     start = _start(today)
     limited = len(records) > _LIMIT
-    sales = {}
-    conflicts = set()
     excluded = {'outsideRadius': 0, 'invalid': 0, 'ownershipOrBundle': 0, 'duplicateRows': 0}
-    for row in records[:_LIMIT]:
-        try:
-            x, y = float(row.get('DdE')), float(row.get('DdN'))
-            if not all(math.isfinite(n) for n in (x, y)) or not 20.9 <= x <= 28.3 or not 55.6 <= y <= 58.15:
-                raise ValueError
-            distance = _distance(lng, lat, x, y)
-            sold = date.fromisoformat(str(row.get('DeaDate', ''))[:10])
-        except (ValueError, TypeError):
-            excluded['invalid'] += 1
-            continue
-        if distance > _RADIUS:
-            excluded['outsideRadius'] += 1
-            continue
-        if not start <= sold <= today:
-            excluded['invalid'] += 1
-            continue
-        amount = _positive(row.get('DeaAmount'))
-        ref = str(row.get('reference', '')).strip()
-        ident = str(row.get('DeaId', ''))
-        if (
-            not amount
-            or not ident.isdigit()
-            or not re.fullmatch(
-                r'\d{11}' if kind == 'land' else r'\d{14}' if kind == 'house' else r'\d{17}', ref
-            )
-        ):
-            excluded['invalid'] += 1
-            continue
-        if kind == 'land':
-            eligible = (
-                row.get('ParCount') == 1
-                and str(row.get('ParCadNrList', '')).replace(' ', '') == ref
-                and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
-            )
-            eligible = eligible and (not use_code or row.get('PurCode') == use_code)
-            area = _positive(row.get('ParTotalArea'))
-        elif kind == 'house':
-            eligible = (
-                row.get('BuiCount') == 1
-                and row.get('ParCount') == 1
-                and row.get('BuiUtCode') == 1110
-                and _whole(row.get('BuiShareParts'), row.get('BuiNrOfShares'))
-                and _whole(row.get('ParShareParts'), row.get('ParNrOfShares'))
-            )
-            area = _positive(row.get('BuiTotalArea'))
-        else:
-            # Apartment ownership in shared land/building is normal; the apartment
-            # itself must be sold whole. On a flat deal PregCount counts the extra non-flat
-            # premises groups sold with it (garage, storage), so it must be 0.
-            eligible = (
-                row.get('FlatCount') == 1
-                and row.get('PregCount') == 0
-                and _whole(row.get('PregShareParts'), row.get('PregNrOfShares'))
-            )
-            area = _positive(row.get('FlatTotalArea'))
-        if not eligible or area is None:
-            excluded['ownershipOrBundle'] += 1
-            continue
-        sale = {
-            'id': ident,
-            'reference': ref,
-            'address': str(row.get('Std', '')).strip()[:300],
-            'date': sold.isoformat(),
-            'amount': round(amount, 2),
-            'areaM2': area,
-            'priceM2': round(amount / area, 2),
-            'distanceM': round(distance),
-            'lng': x,
-            'lat': y,
-        }
-        if ident in sales:
-            excluded['duplicateRows'] += 1
-            old = sales[ident]
-            if any(old[k] != sale[k] for k in ('reference', 'amount', 'areaM2', 'date')):
-                conflicts.add(ident)
-        else:
-            sales[ident] = sale
-    for ident in conflicts:
-        sales.pop(ident, None)
+    sales = _unique_sales(records[:_LIMIT], lng, lat, kind, use_code, start, today, excluded)
     items = sorted(sales.values(), key=lambda s: (s['date'], s['id']), reverse=True)
-    prices = sorted(x['priceM2'] for x in items)
-    statistics_ = None
-    if len(items) >= 5 and not limited:
-        # Interpolated observed quartiles describe sample variation, not a property
-        # confidence interval or predicted sale price.
-        def percentile(p):
-            position = (len(prices) - 1) * p
-            low = math.floor(position)
-            return round(
-                prices[low] + (prices[min(low + 1, len(prices) - 1)] - prices[low]) * (position - low), 2
-            )
-
-        statistics_ = {
-            'medianPriceM2': round(statistics.median(prices), 2),
-            'middleHalfLowM2': percentile(0.25),
-            'middleHalfHighM2': percentile(0.75),
-            'medianAmount': round(statistics.median(x['amount'] for x in items), 2),
-        }
-    annual = []
-    if not limited:
-        for year in sorted({int(x['date'][:4]) for x in items}):
-            group = [x['priceM2'] for x in items if x['date'].startswith(str(year))]
-            annual.append(
-                {
-                    'year': year,
-                    'count': len(group),
-                    'medianPriceM2': round(statistics.median(group), 2) if len(group) >= 5 else None,
-                }
-            )
     return {
         'kind': kind,
         'useCode': use_code,
@@ -233,8 +263,8 @@ def summarize(records, lng, lat, kind, use_code, today, source):
         'period': {'from': start.isoformat(), 'to': today.isoformat()},
         'count': len(items),
         'limited': limited,
-        'statistics': statistics_,
-        'annual': annual,
+        'statistics': _sample_statistics(items, limited),
+        'annual': _annual(items, limited),
         'items': items[:12],
         'source': source,
         'excluded': excluded,

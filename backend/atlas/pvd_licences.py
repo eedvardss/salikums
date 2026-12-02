@@ -82,16 +82,54 @@ def site_name(value):
     return clean(value.split(';')[0]) if value else None
 
 
-def parse_register(stream):
-    """One validated record per establishment with a Latvian legal-entity holder."""
+def _register_reader(stream):
+    """A tab-separated dict reader, after checking every expected column is present."""
     reader = csv.DictReader(stream, delimiter='\t')
-    header = [h.lstrip('﻿') for h in reader.fieldnames or []]
+    header = [h.lstrip('\ufeff') for h in reader.fieldnames or []]
     reader.fieldnames = header
     missing = [column for column in COLUMNS if column not in header]
     if missing:
         raise ValueError(f'PVD register schema changed; missing {missing}')
+    return reader
+
+
+def _establishment_number(row, line):
+    number = clean(row['ObjektaPvdNr'])
+    if not number or not re.fullmatch(r'\d{1,10}', number):
+        raise ValueError(f'Unexpected PVD establishment number on row {line}')
+    return number
+
+
+def _establishment(objects, number, row, line, holder, diagnostics):
+    """The establishment collected so far, started from its first row."""
+    item = objects.get(number)
+    if item is None:
+        item = objects[number] = {
+            'line': line, 'holder': holder, 'name': clean(row['Nosaukums']),
+            'site': site_name(row['ObjektaNosaukums']), 'address': text(row['ObjektaAdrese']),
+            'activities': {}, 'approved': {}, 'until': None,
+        }  # fmt: skip
+    elif (item['holder'], item['name']) != (holder, clean(row['Nosaukums'])):
+        diagnostics['conflicting_rows'] += 1
+    return item
+
+
+def _add_activity(item, row, approval):
+    """Add one row's activity type, approval and approval-with-condition end date."""
+    code, activity = (clean(row['DarbibasVeidaKods']) or '', text(row['DarbibasVeidaNosaukums']))
+    # Activity types are hierarchical ("07." and "07.1."); the top level names the activity.
+    if activity and code.count('.') <= 1:
+        item['activities'].setdefault(code, activity)
+    if approval in APPROVED and activity:
+        item['approved'][code] = (activity, approval)
+        until = pvd_date(row['DarbibasVeidaAtzinumsArNosacijumuSpekaLidzDatums'])
+        if until and (item['until'] is None or until > item['until']):
+            item['until'] = until
+
+
+def _collect_establishments(reader, diagnostics):
+    """Rows grouped by establishment number, in first-seen order."""
     objects = {}
-    diagnostics = {'rows': 0, 'rows_without_latvian_legal_entity': 0, 'conflicting_rows': 0, 'unknown_approval': 0}
     for line, row in enumerate(reader, start=2):
         if None in row or any(value is None for value in row.values()):
             raise ValueError(f'Malformed PVD row {line}')
@@ -104,78 +142,81 @@ def parse_register(stream):
             # Natural persons are published without a number; others cannot be linked.
             diagnostics['rows_without_latvian_legal_entity'] += 1
             continue
-        number = clean(row['ObjektaPvdNr'])
-        if not number or not re.fullmatch(r'\d{1,10}', number):
-            raise ValueError(f'Unexpected PVD establishment number on row {line}')
+        number = _establishment_number(row, line)
         approval = clean(row['DarbibasVeidaAtzisanasVertiba'])
         if approval not in ('-', '', None, *APPROVED):
             diagnostics['unknown_approval'] += 1
-        item = objects.get(number)
-        if item is None:
-            item = objects[number] = {
-                'line': line, 'holder': holder, 'name': clean(row['Nosaukums']),
-                'site': site_name(row['ObjektaNosaukums']), 'address': text(row['ObjektaAdrese']),
-                'activities': {}, 'approved': {}, 'until': None,
-            }  # fmt: skip
-        elif (item['holder'], item['name']) != (holder, clean(row['Nosaukums'])):
-            diagnostics['conflicting_rows'] += 1
-        code, activity = (clean(row['DarbibasVeidaKods']) or '', text(row['DarbibasVeidaNosaukums']))
-        # Activity types are hierarchical ("07." and "07.1."); the top level names the activity.
-        if activity and code.count('.') <= 1:
-            item['activities'].setdefault(code, activity)
-        if approval in APPROVED and activity:
-            item['approved'][code] = (activity, approval)
-            until = pvd_date(row['DarbibasVeidaAtzinumsArNosacijumuSpekaLidzDatums'])
-            if until and (item['until'] is None or until > item['until']):
-                item['until'] = until
-    records = []
-    for number, item in objects.items():
-        if not item['name']:
-            raise ValueError(f'PVD establishment {number} has no holder name')
-        approvals = {approval for _, approval in item['approved'].values()}
-        status = 'approved' if approvals else 'registered'
-        label = APPROVED['A'] if 'A' in approvals else APPROVED['PA'] if approvals else 'Reģistrēts'
-        details = []
-        if item['site']:
-            details.append({'label': 'Objekta nosaukums', 'value': item['site'], 'type': 'text'})
-        names = list(dict.fromkeys(item['activities'].values()))
-        if names:
-            shown = '; '.join(names[:MAX_ACTIVITIES]) + ('; …' if len(names) > MAX_ACTIVITIES else '')
-            details.append({'label': 'Darbības veidi', 'value': shown, 'type': 'text'})
-        approved_names = list(dict.fromkeys(name for name, _ in item['approved'].values()))
-        if approved_names:
-            shown = '; '.join(approved_names[:MAX_ACTIVITIES]) + ('; …' if len(approved_names) > MAX_ACTIVITIES else '')
-            details.append({'label': 'Atzītās darbības', 'value': shown, 'type': 'text'})
-        if item['until']:
-            details.append(
-                {'label': 'Atzinums ar nosacījumu spēkā līdz', 'value': item['until'].isoformat(), 'type': 'date'}
-            )
-        records.append(
-            {
-                'id': f'{SOURCE_KEY}:{number}',
-                'source_key': SOURCE_KEY,
-                'register': REGISTER,
-                'family': 'establishments',
-                'kind': 'registration',
-                'record_number': number,
-                'source_row': item['line'],
-                'holder_name': item['name'],
-                'holder_identifier': item['holder'],
-                'holder_country': 'LV',
-                'holder_address': None,
-                'premises_address': item['address'],
-                'status': status,
-                'status_label': label,
-                'granted_on': None,
-                'valid_until': None,
-                'suspended_on': None,
-                'cancelled_on': None,
-                'restored_on': None,
-                'removed_on': None,
-                'scope': None,
-                'details': details,
-            }
+        item = _establishment(objects, number, row, line, holder, diagnostics)
+        _add_activity(item, row, approval)
+    return objects
+
+
+def _shown_names(names):
+    """At most MAX_ACTIVITIES names, with an ellipsis when more were cut."""
+    return '; '.join(names[:MAX_ACTIVITIES]) + ('; …' if len(names) > MAX_ACTIVITIES else '')
+
+
+def _establishment_status(item):
+    """(status, label): approved when any activity is approved, outright approval first."""
+    approvals = {approval for _, approval in item['approved'].values()}
+    status = 'approved' if approvals else 'registered'
+    label = APPROVED['A'] if 'A' in approvals else APPROVED['PA'] if approvals else 'Reģistrēts'
+    return status, label
+
+
+def _establishment_details(item):
+    details = []
+    if item['site']:
+        details.append({'label': 'Objekta nosaukums', 'value': item['site'], 'type': 'text'})
+    names = list(dict.fromkeys(item['activities'].values()))
+    if names:
+        details.append({'label': 'Darbības veidi', 'value': _shown_names(names), 'type': 'text'})
+    approved_names = list(dict.fromkeys(name for name, _ in item['approved'].values()))
+    if approved_names:
+        details.append({'label': 'Atzītās darbības', 'value': _shown_names(approved_names), 'type': 'text'})
+    if item['until']:
+        details.append(
+            {'label': 'Atzinums ar nosacījumu spēkā līdz', 'value': item['until'].isoformat(), 'type': 'date'}
         )
+    return details
+
+
+def _establishment_record(number, item):
+    if not item['name']:
+        raise ValueError(f'PVD establishment {number} has no holder name')
+    status, label = _establishment_status(item)
+    return {
+        'id': f'{SOURCE_KEY}:{number}',
+        'source_key': SOURCE_KEY,
+        'register': REGISTER,
+        'family': 'establishments',
+        'kind': 'registration',
+        'record_number': number,
+        'source_row': item['line'],
+        'holder_name': item['name'],
+        'holder_identifier': item['holder'],
+        'holder_country': 'LV',
+        'holder_address': None,
+        'premises_address': item['address'],
+        'status': status,
+        'status_label': label,
+        'granted_on': None,
+        'valid_until': None,
+        'suspended_on': None,
+        'cancelled_on': None,
+        'restored_on': None,
+        'removed_on': None,
+        'scope': None,
+        'details': _establishment_details(item),
+    }
+
+
+def parse_register(stream):
+    """One validated record per establishment with a Latvian legal-entity holder."""
+    reader = _register_reader(stream)
+    diagnostics = {'rows': 0, 'rows_without_latvian_legal_entity': 0, 'conflicting_rows': 0, 'unknown_approval': 0}
+    objects = _collect_establishments(reader, diagnostics)
+    records = [_establishment_record(number, item) for number, item in objects.items()]
     if not records:
         raise ValueError('Empty PVD register publication')
     diagnostics['establishments'] = len(records)

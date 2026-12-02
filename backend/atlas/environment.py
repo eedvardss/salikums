@@ -122,18 +122,19 @@ def ensure_schema(conn, schema="public"):
         )
 
 
-def validate_snapshot(group, snapshot):
-    """Structural checks before any database work; raises EnvironmentSnapshotError."""
-    _, _, _, _, parents_key, children_key = GROUPS[group]
-    keys = [source["source_key"] for source in snapshot["sources"]]
+def _check_sources(group, sources, keys):
     # A group publishes all of its sources together; a partial payload must never erase one.
     if sorted(keys) != sorted(GROUP_SOURCES[group]):
         raise EnvironmentSnapshotError("Snapshot must contain every source of its group")
-    for source in snapshot["sources"]:
+    for source in sources:
         if source["register"] != group_register(source["source_key"]) or source["row_count"] <= 0:
             raise EnvironmentSnapshotError("Empty or misplaced source")
+
+
+def _check_parents(group, records, keys):
+    """Parent IDs (permits or installations), each unique and inside its source namespace."""
     ids = set()
-    for record in snapshot[parents_key]:
+    for record in records:
         # Permit IDs carry their source key; installations are identified by register (ets:7, eprtr:LV...).
         prefix = record["source_key"] if group == "vvd" else group_register(record["source_key"])
         if record["source_key"] not in keys or not record["id"].startswith(prefix + ":"):
@@ -143,21 +144,39 @@ def validate_snapshot(group, snapshot):
         if group == "vvd" and record["status"] not in STATUSES:
             raise EnvironmentSnapshotError("Unexpected permit status")
         ids.add(record["id"])
+    return ids
+
+
+def _child_identity(child):
+    parent = child.get("permit_id") or child.get("installation_id")
+    return (
+        parent,
+        child.get("item_key"),
+        child.get("year"),
+        child.get("medium"),
+        child.get("metric"),
+        child.get("substance"),
+        child.get("qualifier"),
+    )
+
+
+def _check_children(rows, ids, keys):
+    """Every child row belongs to a known parent and source, and appears once."""
     children = set()
-    for child in snapshot[children_key]:
-        parent = child.get("permit_id") or child.get("installation_id")
-        identity = (
-            parent,
-            child.get("item_key"),
-            child.get("year"),
-            child.get("medium"),
-            child.get("metric"),
-            child.get("substance"),
-            child.get("qualifier"),
-        )
-        if parent not in ids or child["source_key"] not in keys or identity in children:
+    for child in rows:
+        identity = _child_identity(child)
+        if identity[0] not in ids or child["source_key"] not in keys or identity in children:
             raise EnvironmentSnapshotError("Orphan or duplicate child row")
         children.add(identity)
+
+
+def validate_snapshot(group, snapshot):
+    """Structural checks before any database work; raises EnvironmentSnapshotError."""
+    _, _, _, _, parents_key, children_key = GROUPS[group]
+    keys = [source["source_key"] for source in snapshot["sources"]]
+    _check_sources(group, snapshot["sources"], keys)
+    ids = _check_parents(group, snapshot[parents_key], keys)
+    _check_children(snapshot[children_key], ids, keys)
     counts = dict.fromkeys(keys, 0)
     for record in snapshot[parents_key]:
         counts[record["source_key"]] += 1

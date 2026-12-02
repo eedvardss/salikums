@@ -221,3 +221,15 @@ def test_concurrent_requests_only_refresh_one_provider_once(isolated_snapshots):
         values = list(pool.map(lambda _: utilities._cached("tariffs", source), range(16)))
     assert len(calls) == 1
     assert all(len(value["records"]) == 2 for value in values)
+
+
+def test_redirects_are_followed_only_on_the_same_official_https_host():
+    from urllib.request import HTTPRedirectHandler, Request
+
+    handler = next(h for h in utilities._HTTP.handlers if isinstance(h, HTTPRedirectHandler))
+    request = Request(utilities.RU_PAGE)
+    # rigasudens.lv now answers the old debt page with 301 -> its own home page.
+    followed = handler.redirect_request(request, None, 301, "Moved", {}, "https://www.rigasudens.lv/")
+    assert followed is not None and followed.full_url == "https://www.rigasudens.lv/"
+    for target in ("http://www.rigasudens.lv/", "https://rigasudens.example/", "https://www.rs.lv/saturs/x"):
+        assert handler.redirect_request(request, None, 301, "Moved", {}, target) is None

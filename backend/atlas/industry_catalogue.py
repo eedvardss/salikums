@@ -66,20 +66,25 @@ def _reworded(a, b, threshold=0.4):
     return bool(x | y) and len(x & y) / len(x | y) >= threshold
 
 
+def _name_in_both(new, old, year):
+    """(name, revision) for a code present in both revisions: same or reworded names, told apart by year."""
+    if _same(new, old):
+        return new, CLASSIFICATION
+    if not _reworded(new, old):
+        return None, None
+    try:
+        year = int(str(year)[:4])
+    except (TypeError, ValueError):
+        return None, None
+    return (new, CLASSIFICATION) if year >= FIRST_NACE21_YEAR else (old, PREVIOUS)
+
+
 def industry_name(code, year=None):
     """(name, revision) for a VID NACE code, or (None, None) where the revision cannot be told."""
     code = (code or '').replace('.', '').strip()
     new, old = catalogue().get(code), previous_catalogue().get(code)
     if new and old:
-        if _same(new['name'], old['name']):
-            return new['name'], CLASSIFICATION
-        if not _reworded(new['name'], old['name']):
-            return None, None
-        try:
-            year = int(str(year)[:4])
-        except (TypeError, ValueError):
-            return None, None
-        return (new['name'], CLASSIFICATION) if year >= FIRST_NACE21_YEAR else (old['name'], PREVIOUS)
+        return _name_in_both(new['name'], old['name'], year)
     if new:
         return new['name'], CLASSIFICATION
     if old:

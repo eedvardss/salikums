@@ -238,65 +238,95 @@ def excise_scope(value):
     return match.group(2) if match else value
 
 
+def _excise_number(row, line):
+    number = clean(row['Licences_serija_un_numurs'])
+    if not number or not re.fullmatch(r'[A-Z0-9]{1,4} ?[0-9A-Z/-]{1,30}', number):
+        raise ValueError(f'Unexpected VID excise permit number on row {line}')
+    return number
+
+
+def _new_permit(row, line, code):
+    """A permit as described by its first row: holder, status, type and dates."""
+    label = clean(row['Statuss'])
+    if label not in EXCISE['statuses']:
+        raise ValueError(f'Unexpected VID excise status {label!r}; review required')
+    return {
+        'line': line, 'code': code, 'name': clean(row['Nodoklu_maksatajs']), 'label': label,
+        'scope': excise_scope(row['Licences_veids']),
+        'issued': vid_date(row['Licence_izsniegta'], 'Licence_izsniegta'),
+        'dates': {field: vid_date(row[column], column) for field, column in EXCISE['dates'].items()},
+        'sites': set(), 'goods': set(),
+    }  # fmt: skip
+
+
+def _add_excise_row(permits, row, line, diagnostics):
+    """Fold one permit-and-site row into its permit."""
+    number = _excise_number(row, line)
+    code = vid_code(row['NMR_kods'])
+    permit = permits.get(number)
+    if permit is None:
+        permit = permits[number] = _new_permit(row, line, code)
+    elif (code, clean(row['Statuss'])) != (permit['code'], permit['label']):
+        diagnostics['conflicting_rows'] += 1
+    site = clean(row['Darbibas_vietas_adrese'])
+    if site:
+        permit['sites'].add(site)
+    goods = clean(row['Akcizes_precu_veidi_ar_kuriem_atlauta_darbiba_LV1_LV2_LV3'])
+    if goods:
+        permit['goods'].add(goods)
+
+
+def _withheld_identifier_key(code):
+    """The diagnostics counter for a holder code that is not stored, or None for a Latvian legal entity."""
+    if lv_identifier(code):
+        return None
+    # Personal codes (natural persons) and anything else unrecognised are not stored.
+    return 'personal_identifier_withheld' if code and code[0] in '0123' else 'other_identifier'
+
+
+def _permit_details(permit):
+    details = []
+    if permit['issued']:
+        details.append({'label': 'Izsniegta', 'value': permit['issued'].isoformat(), 'type': 'date'})
+    if len(permit['sites']) > 1:
+        details.append({'label': 'Darbības vietas', 'value': f"{len(permit['sites'])}", 'type': 'text'})
+    if permit['goods']:
+        details.append({'label': 'Akcīzes preces', 'value': '; '.join(sorted(permit['goods'])), 'type': 'text'})
+    return details
+
+
+def _permit_record(number, permit):
+    source_key = f'{REGISTER}:excise'
+    code = permit['code']
+    return {
+        'id': f'{source_key}:{number}', 'source_key': source_key, 'register': REGISTER, 'family': 'excise',
+        'kind': 'licence', 'record_number': number, 'source_row': permit['line'],
+        'holder_name': permit['name'] or code, 'holder_identifier': code, 'holder_country': 'LV',
+        'holder_address': None,
+        'premises_address': next(iter(permit['sites'])) if len(permit['sites']) == 1 else None,
+        'status': EXCISE['statuses'][permit['label']], 'status_label': permit['label'],
+        'removed_on': None, **permit['dates'], 'scope': permit['scope'], 'details': _permit_details(permit),
+    }  # fmt: skip
+
+
 def parse_excise(stream):
     """Licence records from the excise CSV text stream (one row per permit and site)."""
     reader = csv.DictReader(stream)
     missing = [column for column in EXCISE['columns'] if column not in (reader.fieldnames or [])]
     if missing:
         raise ValueError(f'VID excise schema changed; missing {missing}')
-    source_key = f'{REGISTER}:excise'
     permits = {}
     diagnostics = {'rows': 0, 'personal_identifier_withheld': 0, 'other_identifier': 0, 'conflicting_rows': 0}
     for line, row in enumerate(reader, start=2):
         diagnostics['rows'] += 1
-        number = clean(row['Licences_serija_un_numurs'])
-        if not number or not re.fullmatch(r'[A-Z0-9]{1,4} ?[0-9A-Z/-]{1,30}', number):
-            raise ValueError(f'Unexpected VID excise permit number on row {line}')
-        code = vid_code(row['NMR_kods'])
-        permit = permits.get(number)
-        if permit is None:
-            label = clean(row['Statuss'])
-            if label not in EXCISE['statuses']:
-                raise ValueError(f'Unexpected VID excise status {label!r}; review required')
-            permit = permits[number] = {
-                'line': line, 'code': code, 'name': clean(row['Nodoklu_maksatajs']), 'label': label,
-                'scope': excise_scope(row['Licences_veids']),
-                'issued': vid_date(row['Licence_izsniegta'], 'Licence_izsniegta'),
-                'dates': {field: vid_date(row[column], column) for field, column in EXCISE['dates'].items()},
-                'sites': set(), 'goods': set(),
-            }  # fmt: skip
-        elif (code, clean(row['Statuss'])) != (permit['code'], permit['label']):
-            diagnostics['conflicting_rows'] += 1
-        site = clean(row['Darbibas_vietas_adrese'])
-        if site:
-            permit['sites'].add(site)
-        goods = clean(row['Akcizes_precu_veidi_ar_kuriem_atlauta_darbiba_LV1_LV2_LV3'])
-        if goods:
-            permit['goods'].add(goods)
+        _add_excise_row(permits, row, line, diagnostics)
     records = []
     for number, permit in permits.items():
-        code = permit['code']
-        if not lv_identifier(code):
-            # Personal codes (natural persons) and anything else unrecognised are not stored.
-            key = 'personal_identifier_withheld' if code and code[0] in '0123' else 'other_identifier'
-            diagnostics[key] += 1
+        withheld = _withheld_identifier_key(permit['code'])
+        if withheld:
+            diagnostics[withheld] += 1
             continue
-        details = []
-        if permit['issued']:
-            details.append({'label': 'Izsniegta', 'value': permit['issued'].isoformat(), 'type': 'date'})
-        if len(permit['sites']) > 1:
-            details.append({'label': 'Darbības vietas', 'value': f"{len(permit['sites'])}", 'type': 'text'})
-        if permit['goods']:
-            details.append({'label': 'Akcīzes preces', 'value': '; '.join(sorted(permit['goods'])), 'type': 'text'})
-        records.append({
-            'id': f'{source_key}:{number}', 'source_key': source_key, 'register': REGISTER, 'family': 'excise',
-            'kind': 'licence', 'record_number': number, 'source_row': permit['line'],
-            'holder_name': permit['name'] or code, 'holder_identifier': code, 'holder_country': 'LV',
-            'holder_address': None,
-            'premises_address': next(iter(permit['sites'])) if len(permit['sites']) == 1 else None,
-            'status': EXCISE['statuses'][permit['label']], 'status_label': permit['label'],
-            'removed_on': None, **permit['dates'], 'scope': permit['scope'], 'details': details,
-        })  # fmt: skip
+        records.append(_permit_record(number, permit))
     if not records:
         raise ValueError('Empty VID excise publication')
     diagnostics['permits'] = len(permits)

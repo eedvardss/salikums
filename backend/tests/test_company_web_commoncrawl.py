@@ -1,4 +1,5 @@
 import io
+from urllib.error import HTTPError
 
 import pytest
 
@@ -113,3 +114,19 @@ def test_archive_throttle_waits_then_retries_without_caching_failure(tmp_path, m
     monkeypatch.setattr(cc,'urlopen',fetch)
     assert cc.download('test',tmp_path/'record',0,3)==b'abc'
     assert calls==[100.0,160.0]
+
+
+def test_a_host_that_keeps_refusing_fails_after_the_cooldown_limit(tmp_path, monkeypatch):
+    calls = []
+
+    def refuse(*args):
+        calls.append(args)
+        raise HTTPError('https://data.commoncrawl.org/x', 503, 'Slow Down', {}, None)
+
+    monkeypatch.setattr(cc, '_fetch', refuse)
+    monkeypatch.setattr(cc, '_wait_for_cooldown', lambda: None)
+    monkeypatch.setattr(cc, '_back_off', lambda status: None)
+    with pytest.raises(HTTPError):
+        cc.download('crawl-data/x.gz', tmp_path / 'x.gz')
+    assert len(calls) == cc.MAX_THROTTLED + 1
+    assert not (tmp_path / 'x.gz').exists()

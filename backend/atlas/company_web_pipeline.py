@@ -88,44 +88,51 @@ def owner_evidence_allowed(evidence):
     )
 
 
+def _address_evidence(company, page):
+    """Owner evidence from the registry address printed in full on a permitted page, else None.
+
+    Trading brands can differ from the registered name. Require the registry address as
+    extra corroboration; a number on an arbitrary page is insufficient."""
+    address = set(re.findall(r'[a-z0-9]+', base.normalized(company.get('address') or '')))
+    text = base.normalized(page.text)
+    if (
+        not base.permitted_candidate(page.url)
+        or len(address) < 4
+        or not any(w.isdigit() for w in address)
+        or not address.issubset(set(re.findall(r'[a-z0-9]+', text)))
+    ):
+        return None
+    return {
+        'registration_number': company['registration_number'],
+        'source_url': page.url,
+        'page_sha256': hashlib.sha256(page.text.encode()).hexdigest(),
+        'corroboration': 'registry_address',
+    }
+
+
+def _names_legal_owner(company, number, before):
+    """Whether the text just before an exact identifier names this company as a legal entity."""
+    clean = re.sub(r'https?://\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu)\b', '', base.normalized(before))
+    words = set(re.findall(r'[a-z0-9]+', clean))
+    return (
+        set(base.tokens(company['name'])).issubset(words)
+        and bool(re.search(r'\b(?:sia|as|ik|ltd|limited|akciju sabiedriba|kooperativa sabiedriba)\b', clean))
+        and bool(base.LEGAL.search(base.normalized(before[-100:])))
+        and not re.search(r'klient|partner|piegadataj|supplier|customer|paraugs|piemers', clean)
+        and not any(n != number for n in re.findall(r'(?<!\d)(\d{11})(?!\d)', before))
+    )
+
+
 def strict_verify(company, page, homepage):
     if not base.tokens(company["name"]):
         return None
-    evidence = base.verify_page(company, page, homepage)
+    evidence = base.verify_page(company, page, homepage) or _address_evidence(company, page)
     if not evidence:
-        # Trading brands can differ from the registered name. Require the registry
-        # address as extra corroboration; a number on an arbitrary page is insufficient.
-        address = set(re.findall(r'[a-z0-9]+', base.normalized(company.get('address') or '')))
-        text = base.normalized(page.text)
-        if (
-            not base.permitted_candidate(page.url)
-            or len(address) < 4
-            or not any(w.isdigit() for w in address)
-            or not address.issubset(set(re.findall(r'[a-z0-9]+', text)))
-        ):
-            return None
-        evidence = {
-            'registration_number': company['registration_number'],
-            'source_url': page.url,
-            'page_sha256': hashlib.sha256(page.text.encode()).hexdigest(),
-            'corroboration': 'registry_address',
-        }
+        return None
     number = company['registration_number']
     for match in re.finditer(r'(?<!\d)(?:LV\s*)?' + number + r'(?!\d)', page.text, re.IGNORECASE):
         before = page.text[max(0, match.start() - 220) : match.start()]
-        clean = re.sub(
-            r'https?://\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu)\b', '', base.normalized(before)
-        )
-        words = set(re.findall(r'[a-z0-9]+', clean))
-        if not set(base.tokens(company['name'])).issubset(words):
-            continue
-        if not re.search(r'\b(?:sia|as|ik|ltd|limited|akciju sabiedriba|kooperativa sabiedriba)\b', clean):
-            continue
-        if not base.LEGAL.search(base.normalized(before[-100:])):
-            continue
-        if re.search(r'klient|partner|piegadataj|supplier|customer|paraugs|piemers', clean):
-            continue
-        if any(n != number for n in re.findall(r'(?<!\d)(\d{11})(?!\d)', before)):
+        if not _names_legal_owner(company, number, before):
             continue
         evidence['excerpt'] = page.text[max(0, match.start() - 220) : match.end() + 180]
         evidence['rule'] = 'named_legal_owner_before_exact_identifier'
@@ -381,7 +388,7 @@ def select_companies(args, parser):
     return {'selection': selection, 'companies': selected}
 
 
-def main():
+def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         '--queue', type=Path, help='Assigned registration numbers; preserves the full manifest.'
@@ -396,16 +403,18 @@ def main():
     parser.add_argument('--provider', choices=['domains', 'brave'], default='domains')
     parser.add_argument('--workers', type=int, choices=range(1, 33), default=16)
     parser.add_argument('--timeout', type=int, default=60)
-    args = parser.parse_args()
-    if args.worker:
-        worker(args.worker)
-        return
+    return parser
+
+
+def _check_run_arguments(args, parser):
     if not args.output or args.offset < 0 or args.limit < 1 or not 10 <= args.timeout <= 180:
         parser.error('Provide output, nonnegative offset, positive limit and timeout 10–180 seconds.')
     if args.provider == 'brave' and not os.environ.get('BRAVE_SEARCH_API_KEY'):
         parser.error('Set BRAVE_SEARCH_API_KEY before choosing brave. No paid search is used by default.')
-    output = args.output.resolve()
-    output.mkdir(parents=True, exist_ok=True)
+
+
+def _lock_output(output, parser):
+    """Exclusive run lock on the output directory (keep the returned file open for the run)."""
     import fcntl
 
     lock = (output / 'run.lock').open('w')
@@ -413,6 +422,11 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         parser.error('A run already owns this output directory.')
+    return lock
+
+
+def _run_sample(args, parser, output):
+    """The saved sample when resuming with the same configuration, else a newly selected one."""
     manifest = output / 'sample.json'
     config = {
         'provider': args.provider,
@@ -422,65 +436,86 @@ def main():
         'all': args.all,
         'timeout': args.timeout,
     }
-    if manifest.exists():
-        if not args.resume:
-            parser.error('Output already has a sample; use --resume or a new directory.')
-        sample = json.loads(manifest.read_text())
-        if sample['config'] != config:
-            parser.error('Resume configuration differs from the saved run.')
-    else:
+    if not manifest.exists():
         sample = {'config': config, **select_companies(args, parser)}
         base.save_json(manifest, sample)
-    pending = select_pending(sample, output, args.queue)
+        return sample
+    if not args.resume:
+        parser.error('Output already has a sample; use --resume or a new directory.')
+    sample = json.loads(manifest.read_text())
+    if sample['config'] != config:
+        parser.error('Resume configuration differs from the saved run.')
+    return sample
+
+
+def _order_pending(pending, candidate_directory):
+    """Companies with saved archive candidates first, then a stable hash order."""
     pending.sort(
         key=lambda c: (
-            not bool(
-                args.candidate_directory
-                and (args.candidate_directory / (c['registration_number'] + '.json')).exists()
-            ),
+            not bool(candidate_directory and (candidate_directory / (c['registration_number'] + '.json')).exists()),
             hashlib.sha256(c['registration_number'].encode()).hexdigest(),
         )
     )
-    print(
-        json.dumps(
-            {'selected': len(sample['companies']), 'pending': len(pending), 'provider': args.provider}
-        ),
-        flush=True,
-    )
+
+
+def _record_results(stream, output, sample):
+    """Print each result and keep summary.json current; stop on a search-provider stop reason."""
     initial = summarize(output, sample)
     counts = Counter(initial['statuses'])
     phone_count, icon_count, processed = initial['with_phone'], initial['with_icon'], initial['processed']
-    workers = 1 if args.provider == 'brave' else args.workers
-    stream = scheduled_results(
-        pending,
-        workers,
-        lambda c: execute(
-            c, output, args.provider, args.timeout, candidates=known_candidates(c, args.candidate_directory)
-        ),
-    )
-    try:
-        for r in stream:
-            counts[r['status']] += 1
-            processed += 1
-            phone_count += bool(r['phones'])
-            icon_count += any(w.get('favicon') for w in r['websites'])
-            print(json.dumps({'company': r['name'], 'status': r['status']}, ensure_ascii=False), flush=True)
-            base.save_json(
-                output / 'summary.json',
-                {
-                    'selected': len(sample['companies']),
-                    'processed': processed,
-                    'statuses': dict(counts),
-                    'with_phone': phone_count,
-                    'with_icon': icon_count,
-                    'updated_at': base.now(),
-                },
-            )
-            if r.get('reason') in SEARCH_STOP_REASONS:
-                break
-    finally:
-        stream.close()
-    print(json.dumps(summarize(output, sample)), flush=True)
+    for r in stream:
+        counts[r['status']] += 1
+        processed += 1
+        phone_count += bool(r['phones'])
+        icon_count += any(w.get('favicon') for w in r['websites'])
+        print(json.dumps({'company': r['name'], 'status': r['status']}, ensure_ascii=False), flush=True)
+        base.save_json(
+            output / 'summary.json',
+            {
+                'selected': len(sample['companies']),
+                'processed': processed,
+                'statuses': dict(counts),
+                'with_phone': phone_count,
+                'with_icon': icon_count,
+                'updated_at': base.now(),
+            },
+        )
+        if r.get('reason') in SEARCH_STOP_REASONS:
+            break
+
+
+def main():
+    parser = _parser()
+    args = parser.parse_args()
+    if args.worker:
+        worker(args.worker)
+        return
+    _check_run_arguments(args, parser)
+    output = args.output.resolve()
+    output.mkdir(parents=True, exist_ok=True)
+    with _lock_output(output, parser):  # The lock is held for the whole run.
+        sample = _run_sample(args, parser, output)
+        pending = select_pending(sample, output, args.queue)
+        _order_pending(pending, args.candidate_directory)
+        print(
+            json.dumps(
+                {'selected': len(sample['companies']), 'pending': len(pending), 'provider': args.provider}
+            ),
+            flush=True,
+        )
+        workers = 1 if args.provider == 'brave' else args.workers
+        stream = scheduled_results(
+            pending,
+            workers,
+            lambda c: execute(
+                c, output, args.provider, args.timeout, candidates=known_candidates(c, args.candidate_directory)
+            ),
+        )
+        try:
+            _record_results(stream, output, sample)
+        finally:
+            stream.close()
+        print(json.dumps(summarize(output, sample)), flush=True)
 
 
 if __name__ == '__main__':

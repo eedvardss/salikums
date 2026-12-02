@@ -137,8 +137,44 @@ def publish_sources(conn, sources_table, snapshots_table, sources, published_at)
         )
 
 
+def _check_record(register, record, counts, ids, numbers):
+    """Raise LicenceSnapshotError for a record outside its register, a repeated ID or number, or bad fields."""
+    key = record['source_key']
+    if key not in counts or record['register'] != register:
+        raise LicenceSnapshotError('Licence record outside its register namespace')
+    if not record['id'].startswith(key + ':') or record['id'] in ids:
+        raise LicenceSnapshotError('Duplicate or misplaced licence record ID')
+    if (key, record['record_number']) in numbers:
+        raise LicenceSnapshotError('Duplicate source record number')
+    if record['kind'] not in KINDS or record['status'] not in STATUSES:
+        raise LicenceSnapshotError('Unexpected licence kind or status')
+    if not record['holder_name']:
+        raise LicenceSnapshotError('Licence holder without a published name')
+    if record['holder_country'] == 'LV' and not lv_identifier(record['holder_identifier']):
+        raise LicenceSnapshotError('Invalid Latvian holder identifier')
+
+
+def _check_source_counts(register, sources, counts):
+    """Every source belongs to the register, has records and states their number."""
+    for source in sources:
+        if source['register'] != register or not counts[source['source_key']]:
+            raise LicenceSnapshotError('Empty licence source')
+        if source['row_count'] != counts[source['source_key']]:
+            raise LicenceSnapshotError('Licence source row count does not match its records')
+
+
 def validate_snapshot(register, snapshot):
-    """Structural checks before any database work; raises LicenceSnapshotError."""
+    """Structural checks before any database work; raises LicenceSnapshotError.
+
+    Malformed input (missing keys, None where text is expected, unsortable keys) is reported as
+    the same snapshot error instead of a raw Python exception."""
+    try:
+        return _validate(register, snapshot)
+    except (AttributeError, KeyError, TypeError) as exc:
+        raise LicenceSnapshotError('Malformed licence snapshot') from exc
+
+
+def _validate(register, snapshot):
     allowed = REGISTERS.get(register)
     if not allowed:
         raise LicenceSnapshotError('Unknown licence register')
@@ -151,27 +187,11 @@ def validate_snapshot(register, snapshot):
     counts = dict.fromkeys(keys, 0)
     ids, numbers = set(), set()
     for record in records:
-        key = record['source_key']
-        if key not in counts or record['register'] != register:
-            raise LicenceSnapshotError('Licence record outside its register namespace')
-        if not record['id'].startswith(key + ':') or record['id'] in ids:
-            raise LicenceSnapshotError('Duplicate or misplaced licence record ID')
-        if (key, record['record_number']) in numbers:
-            raise LicenceSnapshotError('Duplicate source record number')
-        if record['kind'] not in KINDS or record['status'] not in STATUSES:
-            raise LicenceSnapshotError('Unexpected licence kind or status')
-        if not record['holder_name']:
-            raise LicenceSnapshotError('Licence holder without a published name')
-        if record['holder_country'] == 'LV' and not lv_identifier(record['holder_identifier']):
-            raise LicenceSnapshotError('Invalid Latvian holder identifier')
+        _check_record(register, record, counts, ids, numbers)
         ids.add(record['id'])
-        numbers.add((key, record['record_number']))
-        counts[key] += 1
-    for source in sources:
-        if source['register'] != register or not counts[source['source_key']]:
-            raise LicenceSnapshotError('Empty licence source')
-        if source['row_count'] != counts[source['source_key']]:
-            raise LicenceSnapshotError('Licence source row count does not match its records')
+        numbers.add((record['source_key'], record['record_number']))
+        counts[record['source_key']] += 1
+    _check_source_counts(register, sources, counts)
     return counts
 
 

@@ -96,75 +96,109 @@ def fine(value):
     return amount
 
 
-def parse_feed(feed, body):
-    """Facts for one feed's CSV bytes, plus diagnostics."""
-    config = FEEDS[feed]
+def _feed_reader(feed, body):
+    """A dict reader over one feed's CSV, after checking every expected column is present."""
     reader = csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
-    header = reader.fieldnames or []
-    missing = [column for column in config['columns'] if column not in header]
+    missing = [column for column in FEEDS[feed]['columns'] if column not in (reader.fieldnames or [])]
     if missing:
         raise ValueError(f'PTAC {feed} schema changed; missing {missing}')
+    return reader
+
+
+def _row_has_values(feed, row, line):
+    """False for a blank row; malformed rows (too many or too few cells) are rejected."""
+    if None in row or any(value is None for value in row.values()):
+        raise ValueError(f'Malformed PTAC {feed} row {line}')
+    return any((value or '').strip() for value in row.values())
+
+
+def _company_number(row, diagnostics):
+    """The trader's Latvian legal-entity number; other traders are counted and give None."""
+    identifier = clean(row[IDENTIFIER])
+    if row.get('Komersanta veids') == 'Fiziska persona' or not identifier or identifier == '-':
+        diagnostics['natural_person_or_unnumbered'] += 1
+        return None
+    identifier = legal_entity_number_from(identifier)
+    if not identifier:
+        diagnostics['foreign_or_other_identifier'] += 1
+    return identifier
+
+
+def _title_and_amount(feed, row):
+    """(title, fine): a decision's area and fine, a commitment's type; blacklist rows have neither."""
+    if feed == 'decisions':
+        area = clean(row['Joma'])
+        return AREAS.get(area, area), fine(row['Soda nauda'])
+    if feed == 'commitments':
+        return clean(row['Apņemšanās veids']), None
+    return None, None
+
+
+def _fact(feed, number, identifier, name, on, status, title, amount, details):
     source_key = f'{REGISTER}:{feed}'
+    return {
+        'id': f'{source_key}:{number}',
+        'source_key': source_key,
+        'register': REGISTER,
+        'family': feed,
+        'record_number': number,
+        'company_number': identifier,
+        'subject_name': name,
+        'role': None,
+        'event_on': on,
+        'start_on': None,
+        'end_on': None,
+        'status': None,
+        'status_label': status,
+        'title': title,
+        'amount': amount,
+        'currency': 'EUR' if amount is not None else None,
+        'url': None,
+        'details': {key: value for key, value in details.items() if value},
+    }
+
+
+def _row_fact(feed, row, line, numbers, diagnostics):
+    """One company fact, or None for a dropped trader or an exact repeat of an earlier row."""
+    config = FEEDS[feed]
+    identifier = _company_number(row, diagnostics)
+    if not identifier:
+        return None
+    name = clean(row[NAME])
+    if not name:
+        raise ValueError(f'PTAC {feed} row {line} has no name')
+    on = iso_date(row[config['date']], config['date'])
+    reference = clean(row[config['number']])
+    status = clean(row[config['status']]) if config['status'] else None
+    details = {'reference': reference, 'description': text_value(row.get('Notikuma apraksts'))}
+    title, amount = _title_and_amount(feed, row)
+    number = ':'.join(filter(None, (on.isoformat() if on else None, reference, identifier)))
+    signature = (name, status, title, amount, details['description'])
+    if number in numbers:
+        if numbers[number] == signature:
+            diagnostics['duplicates'] += 1
+            return None
+        # Same date, reference and company but different content: keep both rows apart.
+        number = f'{number}:{line}'
+    numbers[number] = signature
+    return _fact(feed, number, identifier, name, on, status, title, amount, details)
+
+
+def parse_feed(feed, body):
+    """Facts for one feed's CSV bytes, plus diagnostics."""
+    reader = _feed_reader(feed, body)
     facts, numbers = [], {}
     diagnostics = {'natural_person_or_unnumbered': 0, 'foreign_or_other_identifier': 0, 'duplicates': 0}
+    rows = 0
     for line, row in enumerate(reader, start=2):
-        if None in row or any(value is None for value in row.values()):
-            raise ValueError(f'Malformed PTAC {feed} row {line}')
-        if not any((value or '').strip() for value in row.values()):
+        if not _row_has_values(feed, row, line):
             continue
-        if line > MAX_ROWS:
+        rows += 1  # data rows, like the other register parsers; header and blank lines don't count
+        if rows > MAX_ROWS:
             raise ValueError(f'PTAC {feed} exceeds row bound')
-        identifier = clean(row[IDENTIFIER])
-        if row.get('Komersanta veids') == 'Fiziska persona' or not identifier or identifier == '-':
-            diagnostics['natural_person_or_unnumbered'] += 1
-            continue
-        identifier = legal_entity_number_from(identifier)
-        if not identifier:
-            diagnostics['foreign_or_other_identifier'] += 1
-            continue
-        name = clean(row[NAME])
-        if not name:
-            raise ValueError(f'PTAC {feed} row {line} has no name')
-        on = iso_date(row[config['date']], config['date'])
-        reference = clean(row[config['number']])
-        status = clean(row[config['status']]) if config['status'] else None
-        details = {'reference': reference, 'description': text_value(row.get('Notikuma apraksts'))}
-        title = None
-        amount = None
-        if feed == 'decisions':
-            area = clean(row['Joma'])
-            title = AREAS.get(area, area)
-            amount = fine(row['Soda nauda'])
-        elif feed == 'commitments':
-            title = clean(row['Apņemšanās veids'])
-        number = ':'.join(filter(None, (on.isoformat() if on else None, reference, identifier)))
-        signature = (name, status, title, amount, details['description'])
-        if number in numbers:
-            if numbers[number] == signature:
-                diagnostics['duplicates'] += 1
-                continue
-            number = f'{number}:{line}'
-        numbers[number] = signature
-        facts.append({
-            'id': f'{source_key}:{number}',
-            'source_key': source_key,
-            'register': REGISTER,
-            'family': feed,
-            'record_number': number,
-            'company_number': identifier,
-            'subject_name': name,
-            'role': None,
-            'event_on': on,
-            'start_on': None,
-            'end_on': None,
-            'status': None,
-            'status_label': status,
-            'title': title,
-            'amount': amount,
-            'currency': 'EUR' if amount is not None else None,
-            'url': None,
-            'details': {key: value for key, value in details.items() if value},
-        })  # fmt: skip
+        fact = _row_fact(feed, row, line, numbers, diagnostics)
+        if fact is not None:
+            facts.append(fact)
     return facts, diagnostics
 
 

@@ -246,22 +246,28 @@ def _geometry(value):
     if not isinstance(value, dict) or value.get("type") not in ("Polygon", "MultiPolygon"):
         return None
     polygons = [value.get("coordinates")] if value["type"] == "Polygon" else value.get("coordinates")
-    if not isinstance(polygons, list) or not polygons:
+    if not isinstance(polygons, list) or not polygons or not _valid_polygons(polygons):
         return None
+    return {"type": value["type"], "coordinates": value["coordinates"]}
+
+
+def _valid_polygons(polygons, max_points=20000):
+    """Closed rings of finite [x, y] pairs, at most max_points coordinates in all."""
     count = 0
     for polygon in polygons:
         if not isinstance(polygon, list) or not polygon:
-            return None
+            return False
         for ring in polygon:
             if not isinstance(ring, list) or len(ring) < 4 or ring[0] != ring[-1]:
-                return None
-            for point in ring:
-                count += 1
-                if count > 20000 or not isinstance(point, list) or len(point) != 2:
-                    return None
-                if not all(_coordinate(v) for v in point):
-                    return None
-    return {"type": value["type"], "coordinates": value["coordinates"]}
+                return False
+            count += len(ring)
+            if count > max_points or not all(_valid_point(point) for point in ring):
+                return False
+    return True
+
+
+def _valid_point(point):
+    return isinstance(point, list) and len(point) == 2 and all(_coordinate(v) for v in point)
 
 
 def _inspect(kind, lng, lat):

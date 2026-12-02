@@ -150,6 +150,60 @@ def reachable_segments(edges, start, distances, budget):
     return [points[i : i + 2] for i in range(0, len(points), 2)]
 
 
+def _arrival(dest, start, distances):
+    """Cheapest (minutes, graph node) to a snapped place; node None means the start edge."""
+    gap, fraction, _at, edge = dest
+    _, u, v, _, _, _, _, _, cost, direction = edge
+    options = []
+    if direction >= 0 or fraction == 0:
+        options.append((distances.get(u, math.inf) + fraction * cost + gap / SPEED, u))
+    if direction <= 0 or fraction == 1:
+        options.append((distances.get(v, math.inf) + (1 - fraction) * cost + gap / SPEED, v))
+    if edge[0] == start[3][0] and (direction == 0 or (fraction - start[1]) * direction >= 0):
+        options.append((start[0] / SPEED + abs(fraction - start[1]) * cost + gap / SPEED, None))
+    return min(options, key=lambda option: option[0])
+
+
+def _route(origin, start, node, previous, vertices, at, place):
+    """Origin -> snapped start -> graph path -> snapped place -> place, in WGS84."""
+    path = []
+    while node is not None:
+        path.append(wgs(vertices[node]))
+        node = previous.get(node)
+    return [list(origin), wgs(start[2]), *reversed(path), wgs(at), wgs(place)]
+
+
+def _reachable_places(pois, edges, spatial, start, traversal, minutes, origin):
+    distances, previous, vertices = traversal
+    items, seen = [], set()
+    for _ident, osm_id, category, title, x, y in pois:
+        dest = snap((x, y), [edges[int(spatial.nearest(Point(x, y)))]])
+        if dest is None or dest[0] > 80:
+            continue
+        total, node = _arrival(dest, start, distances)
+        if total > minutes:
+            continue
+        # Adjacent platform/node and outline mappings shouldn't inflate place counts.
+        key = (category, title.casefold(), round(x / 25), round(y / 25))
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(
+            {
+                "id": osm_id,
+                "category": category,
+                "title": title,
+                "minutes": round(total, 1),
+                "coordinates": wgs((x, y)),
+                "route": _route(origin, start, node, previous, vertices, dest[2], (x, y)),
+                "connectorMeters": round(dest[0]),
+                "url": f"https://www.openstreetmap.org/{osm_id}",
+            }
+        )
+    items.sort(key=lambda item: (item["minutes"], item["title"]))
+    return items
+
+
 def calculate(path, lng, lat, minutes=15, mode="foot"):
     point = project(lng, lat)
     radius = minutes * (100000 / 60 if mode == "car" else SPEED) + 200
@@ -165,52 +219,13 @@ def calculate(path, lng, lat, minutes=15, mode="foot"):
         start = snap_indexed(point, edges, spatial)
         if start is None or start[0] > 100:
             raise ValueError("Šeit nav tuvumā atbilstoša ceļa. Atzīmē sākumu tuvāk ielai.")
-        distances, previous, vertices = traverse(edges, start, minutes)
+        traversal = traverse(edges, start, minutes)
         pois = db.execute(
             "SELECT p.* FROM places p JOIN place_bounds r ON r.id=p.id WHERE r.maxx>=? AND r.minx<=? AND r.maxy>=? AND r.miny<=?",
             bounds,
         ).fetchall()
         metadata = json.loads(db.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0])
-    items, seen = [], set()
-    for _ident, osm_id, category, title, x, y in pois:
-        dest = snap((x, y), [edges[int(spatial.nearest(Point(x, y)))]])
-        if dest is None or dest[0] > 80:
-            continue
-        gap, fraction, at, edge = dest
-        _, u, v, _, _, _, _, _, cost, direction = edge
-        options = []
-        if direction >= 0 or fraction == 0:
-            options.append((distances.get(u, math.inf) + fraction * cost + gap / SPEED, u))
-        if direction <= 0 or fraction == 1:
-            options.append((distances.get(v, math.inf) + (1 - fraction) * cost + gap / SPEED, v))
-        if edge[0] == start[3][0] and (direction == 0 or (fraction - start[1]) * direction >= 0):
-            options.append((start[0] / SPEED + abs(fraction - start[1]) * cost + gap / SPEED, None))
-        total, node = min(options, key=lambda option: option[0])
-        if total > minutes:
-            continue
-        # Adjacent platform/node and outline mappings shouldn't inflate place counts.
-        key = (category, title.casefold(), round(x / 25), round(y / 25))
-        if key in seen:
-            continue
-        seen.add(key)
-        route = []
-        while node is not None:
-            route.append(wgs(vertices[node]))
-            node = previous.get(node)
-        route = [[lng, lat], wgs(start[2]), *reversed(route), wgs(at), wgs((x, y))]
-        items.append(
-            {
-                "id": osm_id,
-                "category": category,
-                "title": title,
-                "minutes": round(total, 1),
-                "coordinates": wgs((x, y)),
-                "route": route,
-                "connectorMeters": round(gap),
-                "url": f"https://www.openstreetmap.org/{osm_id}",
-            }
-        )
-    items.sort(key=lambda item: (item["minutes"], item["title"]))
+    items = _reachable_places(pois, edges, spatial, start, traversal, minutes, (lng, lat))
     counts = {key: sum(i["category"] == key for i in items) for key in CATEGORIES}
     return {
         "origin": [lng, lat],
@@ -228,7 +243,7 @@ def calculate(path, lng, lat, minutes=15, mode="foot"):
             "properties": {},
             "geometry": {
                 "type": "MultiLineString",
-                "coordinates": reachable_segments(edges, start, distances, minutes),
+                "coordinates": reachable_segments(edges, start, traversal[0], minutes),
             },
         },
     }

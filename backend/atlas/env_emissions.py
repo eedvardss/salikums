@@ -104,25 +104,32 @@ def lv_sheet(body, country_column, header_row):
     return header, [r for r in rows if r[country_column] == "LV"]
 
 
-def parse_ets(verified, operators):
-    """(installations, emissions, diagnostics) from the Union Registry workbooks."""
-    header, rows = lv_sheet(verified, 0, 2)
+HOLDER_COLUMNS = (
+    "Account Holder Name",
+    "Company Registration Nr of Account Holder",
+    "Installation ID",
+    "Installation Name",
+    "Activity Type",
+    "Permit ID",
+    "PERMIT_REVOCATION_DATE",
+)
+ETS_KINDS = {"AIRCRAFT": "ets_aircraft", "MARITIME": "ets_maritime"}
+
+
+def _ets_holders(operators):
+    """Operator-list rows keyed by installation ID; fails loudly when a needed column is gone."""
     holders_header, holder_rows = lv_sheet(operators, 3, 0)
-    for column in (
-        "Account Holder Name",
-        "Company Registration Nr of Account Holder",
-        "Installation ID",
-        "Installation Name",
-        "Activity Type",
-        "Permit ID",
-        "PERMIT_REVOCATION_DATE",
-    ):
+    for column in HOLDER_COLUMNS:
         if column not in holders_header:
             raise ValueError(f"EU ETS operator list schema changed; missing {column!r}")
-    holders = {
+    return {
         ident(r[holders_header.index("Installation ID")]): dict(zip(holders_header, r, strict=False))
         for r in holder_rows
     }
+
+
+def _ets_year_columns(header):
+    """Column index -> (metric, year) for the allocation and verified-emissions columns."""
     years = {}
     for index, name in enumerate(header):
         match = re.fullmatch(r"(ALLOCATION|VERIFIED_EMISSIONS)_?(\d{4})", name or "")
@@ -130,67 +137,84 @@ def parse_ets(verified, operators):
             years[index] = ("free_allocation" if match[1] == "ALLOCATION" else "verified_emissions", int(match[2]))
     if not years or "ACCOUNT_TYPE" not in header:
         raise ValueError("EU ETS verified emissions schema changed")
-    kinds = {"AIRCRAFT": "ets_aircraft", "MARITIME": "ets_maritime"}
+    return years
+
+
+def _ets_values(row, years):
+    """The row's numeric yearly values, oldest year first."""
+    return [
+        {"year": year, "metric": metric, "value": value}
+        for index, (metric, year) in sorted(years.items(), key=lambda kv: kv[1][1])
+        if (value := number(row[index])) is not None
+    ]
+
+
+def _ets_installation(row, header, key, holder, values):
+    account_type = row[header.index("ACCOUNT_TYPE")] or ""
+    # Latvia anonymises most installation names ("Installation 7"); keep only real names.
+    names = (clean(holder.get("Installation Name")), clean(row[2]))
+    verified_years = [v["year"] for v in values if v["metric"] == "verified_emissions"]
+    closure = clean(row[header.index("ACCOUNT_CLOSURE")])
+    return {
+        "id": f"ets:{key}",
+        "source_key": "ets:verified_emissions",
+        "kind": next((k for word, k in ETS_KINDS.items() if word in account_type), "ets_stationary"),
+        "source_ref": key,
+        "name": next((n for n in names if n and not GENERIC_NAME.fullmatch(n)), None),
+        "holder_name": clean(holder.get("Account Holder Name")) or clean(row[1]),
+        "holder_identifier": clean(holder.get("Company Registration Nr of Account Holder")),
+        "sector": clean(holder.get("Activity Type")),
+        "activity_code": clean(row[5]),
+        "site": None,
+        "latitude": None,
+        "longitude": None,
+        "permit_number": clean(holder.get("Permit ID")) or clean(row[4]),
+        "permit_status": clean(holder.get("Permit Expiry/Revocation Date ")),
+        "permit_ended_on": short_date(holder.get("PERMIT_REVOCATION_DATE")),
+        "first_year": min(verified_years, default=None),
+        "last_year": max(verified_years, default=None),
+        "company_number": None,
+        "match_method": None,
+        "match_evidence": None,
+        "details": {"account_type": clean(account_type), "account_closure": closure},
+    }
+
+
+def _ets_emissions(installation_id, values):
+    return [
+        {
+            "installation_id": installation_id,
+            "source_key": "ets:verified_emissions",
+            "year": v["year"],
+            "medium": "ets",
+            "metric": v["metric"],
+            "substance": "",
+            "qualifier": "",
+            "value": v["value"],
+            "unit": "tCO2e" if v["metric"] == "verified_emissions" else "EUA",
+        }
+        for v in values
+    ]
+
+
+def parse_ets(verified, operators):
+    """(installations, emissions, diagnostics) from the Union Registry workbooks."""
+    header, rows = lv_sheet(verified, 0, 2)
+    holders = _ets_holders(operators)
+    years = _ets_year_columns(header)
     installations, emissions = [], []
     diagnostics = {"rows": len(rows), "without_numeric_values": 0, "operators_without_registration_number": 0}
     for row in rows:
         key = ident(row[3])
-        holder = holders.get(key, {})
-        account_type = row[header.index("ACCOUNT_TYPE")] or ""
-        values = [
-            {"year": year, "metric": metric, "value": value}
-            for index, (metric, year) in sorted(years.items(), key=lambda kv: kv[1][1])
-            if (value := number(row[index])) is not None
-        ]
+        values = _ets_values(row, years)
         if not values:
             diagnostics["without_numeric_values"] += 1
             continue
-        # Latvia anonymises most installation names ("Installation 7"); keep only real names.
-        names = (clean(holder.get("Installation Name")), clean(row[2]))
-        installation_name = next((n for n in names if n and not GENERIC_NAME.fullmatch(n)), None)
-        declared = clean(holder.get("Company Registration Nr of Account Holder"))
-        if not registration_number(declared):
+        installation = _ets_installation(row, header, key, holders.get(key, {}), values)
+        if not registration_number(installation["holder_identifier"]):
             diagnostics["operators_without_registration_number"] += 1
-        verified_years = [v["year"] for v in values if v["metric"] == "verified_emissions"]
-        closure = clean(row[header.index("ACCOUNT_CLOSURE")])
-        installation = {
-            "id": f"ets:{key}",
-            "source_key": "ets:verified_emissions",
-            "kind": next((k for word, k in kinds.items() if word in account_type), "ets_stationary"),
-            "source_ref": key,
-            "name": installation_name,
-            "holder_name": clean(holder.get("Account Holder Name")) or clean(row[1]),
-            "holder_identifier": declared,
-            "sector": clean(holder.get("Activity Type")),
-            "activity_code": clean(row[5]),
-            "site": None,
-            "latitude": None,
-            "longitude": None,
-            "permit_number": clean(holder.get("Permit ID")) or clean(row[4]),
-            "permit_status": clean(holder.get("Permit Expiry/Revocation Date ")),
-            "permit_ended_on": short_date(holder.get("PERMIT_REVOCATION_DATE")),
-            "first_year": min(verified_years, default=None),
-            "last_year": max(verified_years, default=None),
-            "company_number": None,
-            "match_method": None,
-            "match_evidence": None,
-            "details": {"account_type": clean(account_type), "account_closure": closure},
-        }
         installations.append(installation)
-        for v in values:
-            emissions.append(
-                {
-                    "installation_id": installation["id"],
-                    "source_key": "ets:verified_emissions",
-                    "year": v["year"],
-                    "medium": "ets",
-                    "metric": v["metric"],
-                    "substance": "",
-                    "qualifier": "",
-                    "value": v["value"],
-                    "unit": "tCO2e" if v["metric"] == "verified_emissions" else "EUA",
-                }
-            )
+        emissions.extend(_ets_emissions(installation["id"], values))
     if not installations:
         raise ValueError("No Latvian EU ETS installations found")
     diagnostics["installations"] = len(installations)

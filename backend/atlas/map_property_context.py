@@ -88,52 +88,23 @@ def property_context(lng, lat):
         metadata = dict(db.execute("SELECT key,value FROM metadata"))
         if metadata.get("complete") != "true":
             raise HTTPException(503, "Kadastra dati vēl tiek sagatavoti.")
-        candidates = _rows(db, point.bounds, limit=257)
-        if len(candidates) > 256:
-            raise HTTPException(503, "Punktā ir pārāk daudz objektu; izvēlies tuvāku skatu.")
-        hits = [item for item in _objects(candidates) if item["geometry"].covers(point)]
-        # Prefer the exact footprint, never a nearby house or a bounding-box hit.
-        hits.sort(key=lambda item: (item["kind"] != "buildings", item["geometry"].area, item["reference"]))
+        hits = _point_hits(db, point)
         hit = hits[0] if hits else None
         parcel = _complete_object(db, next((item for item in hits if item["kind"] == "parcels"), None))
         building = _complete_object(db, next((item for item in hits if item["kind"] == "buildings"), None))
         if building:
-            parcel_reference = str(building["properties"].get("parcel_reference", ""))
-            if re.fullmatch(r"\d{11}", parcel_reference):
-                linked = db.execute(
-                    "SELECT kind,reference,geometry,properties,region FROM features WHERE kind='parcels' AND reference=?",
-                    (parcel_reference,),
-                ).fetchall()
-                if linked:
-                    parcel = _objects(linked)[0]
-        buildings, limited = [], False
-        if parcel:
-            nearby = _rows(db, parcel["geometry"].bounds, "buildings")
-            limited = len(nearby) > 2048
-            for item in _objects(nearby[:2048]):
-                source_ref = str(item["properties"].get("parcel_reference", ""))
-                # Prefer the publisher's parcel crosswalk. Geometry is a labelled
-                # fallback, not evidence of ownership or legal property composition.
-                linked = source_ref == parcel["reference"]
-                spatial = not source_ref and item["geometry"].intersection(parcel["geometry"]).area > 0
-                if linked or spatial:
-                    item["relation"] = "source" if linked else "spatial"
-                    buildings.append(item)
+            parcel = _source_parcel(db, building) or parcel
+        buildings, limited = _parcel_buildings(db, parcel) if parcel else ([], False)
         if building and not any(item["reference"] == building["reference"] for item in buildings):
             buildings.append(building)
         buildings.sort(
             key=lambda item: (item["reference"] != (building or {}).get("reference"), item["reference"])
         )
         limited = limited or len(buildings) > 60
-        features = []
-        for item in buildings[:60]:
-            feature = _feature(_complete_object(db, item))
-            feature["properties"]["relation"] = item.get("relation", "point")
-            features.append(feature)
         return {
             "point": {"lng": lng, "lat": lat},
             "parcel": _feature(parcel) if parcel else None,
-            "buildings": features,
+            "buildings": _building_features(db, buildings[:60]),
             "hit": {"kind": hit["kind"], "reference": hit["reference"]} if hit else None,
             "limited": limited,
             "source": {
@@ -143,6 +114,54 @@ def property_context(lng, lat):
                 "generation": store.public_generation(metadata.get("generation", "")),
             },
         }
+
+
+def _point_hits(db, point):
+    """Objects whose geometry covers the point: buildings first, then smallest."""
+    candidates = _rows(db, point.bounds, limit=257)
+    if len(candidates) > 256:
+        raise HTTPException(503, "Punktā ir pārāk daudz objektu; izvēlies tuvāku skatu.")
+    hits = [item for item in _objects(candidates) if item["geometry"].covers(point)]
+    # Prefer the exact footprint, never a nearby house or a bounding-box hit.
+    hits.sort(key=lambda item: (item["kind"] != "buildings", item["geometry"].area, item["reference"]))
+    return hits
+
+
+def _source_parcel(db, building):
+    """The parcel the publisher links the building to, or None."""
+    parcel_reference = str(building["properties"].get("parcel_reference", ""))
+    if not re.fullmatch(r"\d{11}", parcel_reference):
+        return None
+    linked = db.execute(
+        "SELECT kind,reference,geometry,properties,region FROM features WHERE kind='parcels' AND reference=?",
+        (parcel_reference,),
+    ).fetchall()
+    return _objects(linked)[0] if linked else None
+
+
+def _parcel_buildings(db, parcel):
+    """Buildings linked to the parcel by source crosswalk or geometry; (buildings, limited)."""
+    nearby = _rows(db, parcel["geometry"].bounds, "buildings")
+    buildings = []
+    for item in _objects(nearby[:2048]):
+        source_ref = str(item["properties"].get("parcel_reference", ""))
+        # Prefer the publisher's parcel crosswalk. Geometry is a labelled
+        # fallback, not evidence of ownership or legal property composition.
+        linked = source_ref == parcel["reference"]
+        spatial = not source_ref and item["geometry"].intersection(parcel["geometry"]).area > 0
+        if linked or spatial:
+            item["relation"] = "source" if linked else "spatial"
+            buildings.append(item)
+    return buildings, len(nearby) > 2048
+
+
+def _building_features(db, buildings):
+    features = []
+    for item in buildings:
+        feature = _feature(_complete_object(db, item))
+        feature["properties"]["relation"] = item.get("relation", "point")
+        features.append(feature)
+    return features
 
 
 @router.get("")

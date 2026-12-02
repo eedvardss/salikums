@@ -428,82 +428,123 @@ def _newest(versions):
     return max(heads, key=lambda v: (v["day"] or datetime.min.date(), v["position"]))
 
 
-def open_tenders(eis, changes, iub, now, cpv_labels=None):
-    """Open tenders from EIS (authoritative for its procedures) and IUB-only notices."""
-    cpv_labels = cpv_labels or {}
-    tenders = []
-    for procurement_id, item in eis.items():
-        change = changes.get(procurement_id)
-        deadline = change["deadline_at"] if change else item["deadline_at"]
-        if item["status"] != OPEN_STATUS or not deadline or deadline <= now:
-            continue
-        if item["divided"] and not item["open_lots"]:
-            continue
-        buyer = organisation(item["buyer_number"])
-        if not buyer or not item["title"] or not item["buyer_name"]:
-            continue
-        tenders.append({
-            **{k: v for k, v in item.items() if k not in ("status", "divided", "open_lots", "procurement_id")},
-            "id": f"eis:{procurement_id}",
-            "source": "eis",
-            "eis_procurement_id": procurement_id,
-            "iub_notice_id": None,
-            "buyer_number": buyer,
-            "lot_count": item["open_lots"] if item["divided"] else None,
-            "deadline_at": deadline,
-            "deadline_changed_on": change["amended_on"] if change else None,
-            "iub_url": (change or {}).get("iub_url") or item["iub_url"],
-        })  # fmt: skip
+def _eis_tender(procurement_id, item, change, now):
+    """An open EIS tender (deadline possibly moved by an amendment), or None when closed or unnamed."""
+    deadline = change["deadline_at"] if change else item["deadline_at"]
+    if item["status"] != OPEN_STATUS or not deadline or deadline <= now:
+        return None
+    if item["divided"] and not item["open_lots"]:
+        return None
+    buyer = organisation(item["buyer_number"])
+    if not buyer or not item["title"] or not item["buyer_name"]:
+        return None
+    return {
+        **{k: v for k, v in item.items() if k not in ("status", "divided", "open_lots", "procurement_id")},
+        "id": f"eis:{procurement_id}",
+        "source": "eis",
+        "eis_procurement_id": procurement_id,
+        "iub_notice_id": None,
+        "buyer_number": buyer,
+        "lot_count": item["open_lots"] if item["divided"] else None,
+        "deadline_at": deadline,
+        "deadline_changed_on": change["amended_on"] if change else None,
+        "iub_url": (change or {}).get("iub_url") or item["iub_url"],
+    }
+
+
+def _by_procedure(iub):
     by_procedure = defaultdict(list)
     for notice in iub:
         by_procedure[notice["procedure_id"]].append(notice)
-    for procedure_id, versions in by_procedure.items():
-        if any(v["form"] == "result" for v in versions):
-            continue  # Awarded, cancelled or closed without a winner.
-        competition = [v for v in versions if v["form"] == "competition"]
-        if not competition:
-            continue
-        notice = _newest(competition)
-        linked = notice["eis_id"] or next((v["eis_id"] for v in versions if v["eis_id"]), None)
-        if linked and linked in eis:
-            continue  # EIS publishes this procedure and its status.
-        deadlines = [lot["deadline_at"] for lot in notice["lots"] if lot["deadline_at"]]
-        buyer = organisation(notice["buyer_number"])
-        if not deadlines or max(deadlines) <= now or not buyer or not notice["title"] or not notice["buyer_name"]:
-            continue
-        estimates = [lot["estimated"] for lot in notice["lots"]]
-        value = _no_value()
-        if estimates and all(e is not None for e in estimates):
-            # eForms BT-27 values in Latvian notices are published in euro.
-            kind = "estimated" if len(estimates) == 1 else "lots_sum"
-            value = {**value, "value_kind": kind, "value": sum(estimates), "currency": "EUR"}
-        tenders.append({
-            "id": f"iub:{procedure_id}",
-            "source": "iub",
-            "eis_procurement_id": linked,
-            "iub_notice_id": notice["identifier"],
-            "title": notice["title"],
-            "reference": notice["reference"],
-            "buyer_number": buyer,
-            "buyer_name": notice["buyer_name"],
-            "cpv_code": notice["cpv_code"],
-            "cpv_label": cpv_labels.get(notice["cpv_code"]),
-            "cpv_additional": [{"code": c, "label": cpv_labels.get(c)} for c in notice["cpv_additional"]],
-            "subject_type": notice["subject_type"],
-            "procedure": notice["procedure"],
-            "legal_framework": notice["legal_framework"],
-            "published_on": min(v["day"] for v in competition if v["day"]) if any(v["day"] for v in competition) else None,
-            "deadline_at": max(deadlines),
-            "deadline_changed_on": notice["day"] if len(competition) > 1 else None,
-            "lot_count": len(notice["lots"]) if len(notice["lots"]) > 1 else None,
-            "eis_url": eis_url(linked) if linked else None,
-            "iub_url": iub_url(notice["identifier"]),
-            **value,
-        })  # fmt: skip
+    return by_procedure
+
+
+def _iub_value(notice):
+    """Estimated value fields: the single estimate or the lots' sum, only when every lot has one."""
+    estimates = [lot["estimated"] for lot in notice["lots"]]
+    value = _no_value()
+    if estimates and all(e is not None for e in estimates):
+        # eForms BT-27 values in Latvian notices are published in euro.
+        kind = "estimated" if len(estimates) == 1 else "lots_sum"
+        value = {**value, "value_kind": kind, "value": sum(estimates), "currency": "EUR"}
+    return value
+
+
+def _first_published(competition):
+    days = [v["day"] for v in competition if v["day"]]
+    return min(days) if days else None
+
+
+def _open_competition(versions, eis):
+    """(newest competition notice, all competition versions, linked EIS ID) for an IUB-only open procedure.
+
+    None when the procedure has a result notice, no competition notice, or EIS publishes it."""
+    if any(v["form"] == "result" for v in versions):
+        return None  # Awarded, cancelled or closed without a winner.
+    competition = [v for v in versions if v["form"] == "competition"]
+    if not competition:
+        return None
+    notice = _newest(competition)
+    linked = notice["eis_id"] or next((v["eis_id"] for v in versions if v["eis_id"]), None)
+    if linked and linked in eis:
+        return None  # EIS publishes this procedure and its status.
+    return notice, competition, linked
+
+
+def _iub_tender(procedure_id, versions, eis, now, cpv_labels):
+    """An open tender known only from IUB notices, or None."""
+    found = _open_competition(versions, eis)
+    if found is None:
+        return None
+    notice, competition, linked = found
+    deadlines = [lot["deadline_at"] for lot in notice["lots"] if lot["deadline_at"]]
+    buyer = organisation(notice["buyer_number"])
+    if not deadlines or max(deadlines) <= now or not buyer or not notice["title"] or not notice["buyer_name"]:
+        return None
+    return {
+        "id": f"iub:{procedure_id}",
+        "source": "iub",
+        "eis_procurement_id": linked,
+        "iub_notice_id": notice["identifier"],
+        "title": notice["title"],
+        "reference": notice["reference"],
+        "buyer_number": buyer,
+        "buyer_name": notice["buyer_name"],
+        "cpv_code": notice["cpv_code"],
+        "cpv_label": cpv_labels.get(notice["cpv_code"]),
+        "cpv_additional": [{"code": c, "label": cpv_labels.get(c)} for c in notice["cpv_additional"]],
+        "subject_type": notice["subject_type"],
+        "procedure": notice["procedure"],
+        "legal_framework": notice["legal_framework"],
+        "published_on": _first_published(competition),
+        "deadline_at": max(deadlines),
+        "deadline_changed_on": notice["day"] if len(competition) > 1 else None,
+        "lot_count": len(notice["lots"]) if len(notice["lots"]) > 1 else None,
+        "eis_url": eis_url(linked) if linked else None,
+        "iub_url": iub_url(notice["identifier"]),
+        **_iub_value(notice),
+    }
+
+
+def _tender_search_text(tender):
+    return search_text(
+        " ".join(filter(None, [tender["title"], tender["reference"], tender["buyer_name"], tender["buyer_number"]]))
+    )
+
+
+def open_tenders(eis, changes, iub, now, cpv_labels=None):
+    """Open tenders from EIS (authoritative for its procedures) and IUB-only notices."""
+    cpv_labels = cpv_labels or {}
+    tenders = [
+        _eis_tender(procurement_id, item, changes.get(procurement_id), now) for procurement_id, item in eis.items()
+    ]
+    tenders += [
+        _iub_tender(procedure_id, versions, eis, now, cpv_labels)
+        for procedure_id, versions in _by_procedure(iub).items()
+    ]
+    tenders = [tender for tender in tenders if tender is not None]
     for tender in tenders:
-        tender["search_text"] = search_text(
-            " ".join(filter(None, [tender["title"], tender["reference"], tender["buyer_name"], tender["buyer_number"]]))
-        )
+        tender["search_text"] = _tender_search_text(tender)
     return sorted(tenders, key=lambda t: (t["deadline_at"], t["id"]))
 
 

@@ -66,6 +66,10 @@ def download_resource(resource):
     return resource, dest
 
 
+SHAPEFILE_KINDS = {'KKParcel.shp': 'parcels', 'KKBuilding.shp': 'buildings'}
+REFERENCE_PATTERNS = {'parcels': r'\d{11}', 'buildings': r'\d{14}'}
+
+
 def import_archive(db, resource, path):
     code = path.stem
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -78,71 +82,10 @@ def import_archive(db, resource, path):
     db.execute('DELETE FROM spatial WHERE id IN (SELECT id FROM features WHERE region=?)', (code,))
     db.execute('DELETE FROM features WHERE region=?', (code,))
     with ZipFile(path) as archive:
-        infos = archive.infolist()
-        if len(infos) > 100000 or sum(i.file_size for i in infos) > 500 * 1024 * 1024:
-            raise ValueError('ZIP expansion budget exceeded')
-        for info in infos:
-            name = info.filename
-            if '..' in Path(name).parts or name.startswith('/'):
-                raise ValueError('Unsafe ZIP member')
-            kind = {'KKParcel.shp': 'parcels', 'KKBuilding.shp': 'buildings'}.get(Path(name).name)
-            if not kind:
-                continue
-            stem = name[:-4]
-            crs = latvia_tm(archive.read(stem + '.prj').decode())
-            if crs is None:
-                raise ValueError('Unexpected source projection')
-            project = Transformer.from_crs(crs, 3857, always_xy=True).transform
-            reader = shapefile.Reader(
-                shp=BytesIO(archive.read(name)),
-                dbf=BytesIO(archive.read(stem + '.dbf')),
-                shx=BytesIO(archive.read(stem + '.shx')),
-                encoding='utf-8',
-                encodingErrors='strict',
-            )
+        for kind, name in _shapefile_members(archive):
+            project, reader = _open_layer(archive, name)
             for record in reader.iterShapeRecords():
-                attrs = record.record.as_dict()
-                reference = str(attrs.get('CODE', '')).strip()
-                if not re.fullmatch(r'\d{11}' if kind == 'parcels' else r'\d{14}', reference):
-                    counts['rejected'] += 1
-                    continue
-                geom = shape(record.shape.__geo_interface__)
-                repaired = not geom.is_valid
-                if repaired:
-                    geom = make_valid(geom)
-                    counts['repaired'] += 1
-                if geom.is_empty or geom.geom_type not in ('Polygon', 'MultiPolygon'):
-                    counts['rejected'] += 1
-                    continue
-                geom = transform(project, geom)
-                b = geom.bounds
-                if not (2000000 < b[0] <= b[2] < 3300000 and 7300000 < b[1] <= b[3] < 8200000):
-                    raise ValueError('Geometry outside Latvia import extent')
-                props = {
-                    k: v
-                    for k, v in {
-                        'geometry_repaired': repaired,
-                        'parcel_reference': attrs.get('PARCELCODE'),
-                        'source_geometry_date': str(attrs.get('GEOM_ACT_D') or ''),
-                        'area_m2': attrs.get('AREA_SCALE'),
-                        'source_modified': resource.get('last_modified') or resource.get('metadata_modified'),
-                    }.items()
-                    if v is not None and v != ''
-                }
-                cur = db.execute(
-                    'INSERT INTO features(region,kind,reference,geometry,overview,area,properties) VALUES(?,?,?,?,?,?,?)',
-                    (
-                        code,
-                        kind,
-                        reference,
-                        to_wkb(geom),
-                        to_wkb(geom.simplify(40, preserve_topology=True)),
-                        geom.area,
-                        json.dumps(props),
-                    ),
-                )
-                db.execute('INSERT INTO spatial VALUES(?,?,?,?,?)', (cur.lastrowid, b[0], b[2], b[1], b[3]))
-                counts[kind] += 1
+                _import_record(db, code, kind, record, project, resource, counts)
     result = {
         'code': code,
         'name': resource['name'],
@@ -152,6 +95,92 @@ def import_archive(db, resource, path):
         **counts,
         'seconds': round(time.monotonic() - started, 2),
     }
+    _record_region(db, code, result)
+    print(json.dumps(result, ensure_ascii=False), flush=True)
+    return result
+
+
+def _shapefile_members(archive):
+    """Yield (kind, member name) for the parcel/building layers, refusing unsafe archives."""
+    infos = archive.infolist()
+    if len(infos) > 100000 or sum(i.file_size for i in infos) > 500 * 1024 * 1024:
+        raise ValueError('ZIP expansion budget exceeded')
+    for info in infos:
+        name = info.filename
+        if '..' in Path(name).parts or name.startswith('/'):
+            raise ValueError('Unsafe ZIP member')
+        kind = SHAPEFILE_KINDS.get(Path(name).name)
+        if kind:
+            yield kind, name
+
+
+def _open_layer(archive, name):
+    """Return the Web Mercator projection and a shapefile reader for one layer."""
+    stem = name[:-4]
+    crs = latvia_tm(archive.read(stem + '.prj').decode())
+    if crs is None:
+        raise ValueError('Unexpected source projection')
+    project = Transformer.from_crs(crs, 3857, always_xy=True).transform
+    reader = shapefile.Reader(
+        shp=BytesIO(archive.read(name)),
+        dbf=BytesIO(archive.read(stem + '.dbf')),
+        shx=BytesIO(archive.read(stem + '.shx')),
+        encoding='utf-8',
+        encodingErrors='strict',
+    )
+    return project, reader
+
+
+def _import_record(db, code, kind, record, project, resource, counts):
+    attrs = record.record.as_dict()
+    reference = str(attrs.get('CODE', '')).strip()
+    if not re.fullmatch(REFERENCE_PATTERNS[kind], reference):
+        counts['rejected'] += 1
+        return
+    geom = shape(record.shape.__geo_interface__)
+    repaired = not geom.is_valid
+    if repaired:
+        geom = make_valid(geom)
+        counts['repaired'] += 1
+    if geom.is_empty or geom.geom_type not in ('Polygon', 'MultiPolygon'):
+        counts['rejected'] += 1
+        return
+    geom = transform(project, geom)
+    b = geom.bounds
+    if not (2000000 < b[0] <= b[2] < 3300000 and 7300000 < b[1] <= b[3] < 8200000):
+        raise ValueError('Geometry outside Latvia import extent')
+    cur = db.execute(
+        'INSERT INTO features(region,kind,reference,geometry,overview,area,properties) VALUES(?,?,?,?,?,?,?)',
+        (
+            code,
+            kind,
+            reference,
+            to_wkb(geom),
+            to_wkb(geom.simplify(40, preserve_topology=True)),
+            geom.area,
+            json.dumps(_feature_properties(attrs, repaired, resource)),
+        ),
+    )
+    db.execute('INSERT INTO spatial VALUES(?,?,?,?,?)', (cur.lastrowid, b[0], b[2], b[1], b[3]))
+    counts[kind] += 1
+
+
+def _feature_properties(attrs, repaired, resource):
+    return {
+        k: v
+        for k, v in {
+            'geometry_repaired': repaired,
+            'parcel_reference': attrs.get('PARCELCODE'),
+            'source_geometry_date': str(attrs.get('GEOM_ACT_D') or ''),
+            'area_m2': attrs.get('AREA_SCALE'),
+            'source_modified': resource.get('last_modified') or resource.get('metadata_modified'),
+        }.items()
+        if v is not None and v != ''
+    }
+
+
+def _record_region(db, code, result):
+    """Store the region summary, refresh the generation hash and commit."""
     db.execute('INSERT OR REPLACE INTO regions VALUES(?,?)', (code, json.dumps(result)))
     hashes = ''.join(r[0] for r in db.execute('SELECT value FROM regions ORDER BY code'))
     db.execute(
@@ -160,8 +189,6 @@ def import_archive(db, resource, path):
     )
     db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)', ('complete', 'false'))
     db.commit()
-    print(json.dumps(result, ensure_ascii=False), flush=True)
-    return result
 
 
 def main():

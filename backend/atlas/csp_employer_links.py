@@ -351,24 +351,38 @@ def classify(row, index):
     """
     employer = (row.get('emp') or '').strip()
     if row['src'] == 4:
-        number = names.stated_registration_number(row.get('ss_reg'))
-        if not number or number not in index.active:
-            return 'skip', None, 'no_employer'
-        return ('agency', number, None) if index.is_agency(number) else ('registration', number, None)
+        return _classify_stated_number(row, index)
     if not employer:
         return 'skip', None, 'no_employer'
     if is_abroad(employer):
         return 'skip', None, 'abroad'
+    return _classify_employer_name(employer, index)
+
+
+def _classify_stated_number(row, index):
+    """An ss.lv ad: the registration number it states, when that is an active company."""
+    number = names.stated_registration_number(row.get('ss_reg'))
+    if not number or number not in index.active:
+        return 'skip', None, 'no_employer'
+    return ('agency', number, None) if index.is_agency(number) else ('registration', number, None)
+
+
+def _classify_employer_name(employer, index):
+    """An ad's employer string resolved to a company, or recognised as an unnamed staffing agency."""
     resolution = index.resolve(employer)
     if resolution.number:
-        if index.is_agency(resolution.number):
-            return 'agency', resolution.number, resolution
-        if resolution.confidence >= MIN_ALIAS_CONFIDENCE:
-            return 'alias', resolution.number, resolution
-        return 'skip', None, 'weak_alias'
+        return _classify_resolution(resolution, index)
     if is_agency_label(employer):
         return 'agency', None, None
     return 'skip', None, resolution.reason
+
+
+def _classify_resolution(resolution, index):
+    if index.is_agency(resolution.number):
+        return 'agency', resolution.number, resolution
+    if resolution.confidence >= MIN_ALIAS_CONFIDENCE:
+        return 'alias', resolution.number, resolution
+    return 'skip', None, 'weak_alias'
 
 
 def alias_rows(rows, decisions):
@@ -502,33 +516,18 @@ def known_direct_hirers(conn):
     return {row[0] for row in conn.execute("SELECT company_number FROM csp_agencies WHERE reason = 'direct'")}
 
 
-def make_plan(client, conn, index, *, progress=None):
-    """Resolve the unlinked ads and the agency ads; nothing is written to the database."""
+def _unlinked_ads(client):
+    """The ads CSP left unlinked, from the run cache or fetched (and cached) now."""
     unlinked = load_json('unlinked.json')
     if unlinked is None:
         unlinked = fetch_unlinked(client)
         save_json('unlinked.json', unlinked)
-    index.direct = known_direct_hirers(conn)
-    existing = agency_ads_in_db(conn, index)
-    texts = ensure_texts(client, [int(n) for n, _ in existing], load_texts(), progress)
-    direct = direct_hirers(existing, texts)
-    index.direct |= direct
-    existing = [(n, agency) for n, agency in existing if agency not in direct]
-    decisions = [classify(row, index) for row in unlinked]
-    rows_by_id = {row['id']: row for row in unlinked}
-    fresh = [(row['id'], d[1]) for row, d in zip(unlinked, decisions, strict=True) if d[0] == 'agency']
-    texts = ensure_texts(client, [i for i, _ in fresh], texts, progress)
-    generic, common = generic_keys(texts.values(), index), common_tokens(texts.values())
-    outcome, judged = attribute(
-        [(int(n), a) for n, a in existing] + fresh,
-        texts,
-        index,
-        generic,
-        common,
-        caps_block=caps_blocklist(texts.values()),
-    )
+    return unlinked
 
-    links, agencies, skipped = [], {}, Counter()
+
+def _decision_links(unlinked, decisions):
+    """(links of alias- and registration-resolved ads, skipped ads counted by reason)."""
+    links, skipped = [], Counter()
     for row, (action, number, detail) in zip(unlinked, decisions, strict=True):
         if action == 'alias':
             links.append(
@@ -550,24 +549,38 @@ def make_plan(client, conn, index, *, progress=None):
             )
         elif action == 'skip':
             skipped[detail] += 1
+    return links, skipped
+
+
+def _agency_ad_link(ad_id, agency, label, got):
+    """The client found in an agency ad's text, else the known agency itself as intermediary, else None."""
+    if got:
+        return {'id': ad_id, 'number': got[0], 'method': METHOD_TEXT, 'confidence': got[1], 'via_agency': agency,
+                'via_label': label}  # fmt: skip
+    if agency:  # a known agency, no confirmed client
+        return {'id': ad_id, 'number': agency, 'method': METHOD_ALIAS, 'confidence': 1.0, 'via_label': label,
+                'intermediated': True}  # fmt: skip
+    return None
+
+
+def _fresh_agency_links(fresh, rows_by_id, outcome, index, skipped):
+    """(links of unlinked agency ads, the agencies seen with their reasons)."""
+    links, agencies = [], {}
     for ad_id, agency in fresh:
         label = (rows_by_id[ad_id].get('emp') or '').strip()[:120] or None
         if agency:
             agencies[agency] = index.agency_reason(agency)
-        got = outcome.get(ad_id)
-        if got:
-            links.append(
-                {'id': ad_id, 'number': got[0], 'method': METHOD_TEXT, 'confidence': got[1], 'via_agency': agency,
-                 'via_label': label}
-            )  # fmt: skip
-        elif agency:  # a known agency, no confirmed client
-            links.append(
-                {'id': ad_id, 'number': agency, 'method': METHOD_ALIAS, 'confidence': 1.0, 'via_label': label,
-                 'intermediated': True}
-            )  # fmt: skip
+        link = _agency_ad_link(ad_id, agency, label, outcome.get(ad_id))
+        if link:
+            links.append(link)
         else:
             skipped['agency_label_without_client'] += 1
-    updates = []
+    return links, agencies
+
+
+def _stored_agency_updates(existing, outcome, index):
+    """(updates of stored agency ads: the client found, else intermediated; the agencies with their reasons)."""
+    updates, agencies = [], {}
     for record_number, agency in existing:
         agencies[agency] = index.agency_reason(agency)
         label = short_name(index.display.get(agency, ''))
@@ -585,9 +598,38 @@ def make_plan(client, conn, index, *, progress=None):
                     'via_label': label,
                 }
             )
+    return updates, agencies
+
+
+def make_plan(client, conn, index, *, progress=None):
+    """Resolve the unlinked ads and the agency ads; nothing is written to the database."""
+    unlinked = _unlinked_ads(client)
+    index.direct = known_direct_hirers(conn)
+    existing = agency_ads_in_db(conn, index)
+    texts = ensure_texts(client, [int(n) for n, _ in existing], load_texts(), progress)
+    direct = direct_hirers(existing, texts)
+    index.direct |= direct
+    existing = [(n, agency) for n, agency in existing if agency not in direct]
+    decisions = [classify(row, index) for row in unlinked]
+    rows_by_id = {row['id']: row for row in unlinked}
+    fresh = [(row['id'], d[1]) for row, d in zip(unlinked, decisions, strict=True) if d[0] == 'agency']
+    texts = ensure_texts(client, [i for i, _ in fresh], texts, progress)
+    generic, common = generic_keys(texts.values(), index), common_tokens(texts.values())
+    outcome, judged = attribute(
+        [(int(n), a) for n, a in existing] + fresh,
+        texts,
+        index,
+        generic,
+        common,
+        caps_block=caps_blocklist(texts.values()),
+    )
+    links, skipped = _decision_links(unlinked, decisions)
+    fresh_links, fresh_agencies = _fresh_agency_links(fresh, rows_by_id, outcome, index, skipped)
+    updates, stored_agencies = _stored_agency_updates(existing, outcome, index)
+    agencies = {**fresh_agencies, **stored_agencies}
     return {
         'aliases': alias_rows(unlinked, decisions),
-        'links': links,
+        'links': links + fresh_links,
         'updates': updates,
         'agencies': [
             {'company_number': n, 'reason': r, 'industry': index.industry.get(n)}

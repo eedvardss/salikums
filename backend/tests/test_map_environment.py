@@ -149,3 +149,9 @@ def test_failed_environment_refresh_preserves_old_data_and_date(monkeypatch):
     assert env.snapshot_status('degradedBuildings')['fetchedAt']==fetched
     assert env.snapshot_status('degradedBuildings')['stale']
     assert (env._SNAPSHOT_DIR/'degradedBuildings-v1.json').read_bytes()==before
+
+
+def test_truncated_pollution_row_is_skipped_like_other_malformed_rows():
+    # csv fills a short row's missing columns with None; float(None) is a TypeError.
+    short = CSV + '124;Īsā rinda;Adrese;Piesārņota vieta\n'.encode()
+    assert [record.id for record in env.parse_records('pollutionHistorical', short)] == ['123']

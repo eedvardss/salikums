@@ -147,6 +147,16 @@ _SADDLES = {
 }
 
 
+# Edge -> (row offset, column offset, vertical) of the edge's first corner.
+# Horizontal edges run to the corner on the right, vertical ones to the corner below.
+_EDGES = {
+    0: (0, 0, False),
+    1: (0, 1, True),
+    2: (1, 0, False),
+    3: (0, 0, True),
+}
+
+
 def contour_lines(values, level):
     """Polylines of ``values == level`` in (row, col) grid coordinates.
 
@@ -157,6 +167,16 @@ def contour_lines(values, level):
     if rows < 2 or cols < 2:
         return []
     v = values.astype(np.float64)
+    cells = _contour_cells(v, level)
+    if cells is None:
+        return []
+    points, segments, links = _cell_segments(v, level, cells)
+    chains = _chain_segments(segments, links)
+    return [np.array([points[key] for key in chain], dtype=np.float64) for chain in chains]
+
+
+def _contour_cells(v, level):
+    """(rows, cols, case, centre above level) of every cell the level crosses, or None."""
     finite = np.isfinite(v)
     above = np.where(finite, v > level, False)
     tl, tr, br, bl = above[:-1, :-1], above[:-1, 1:], above[1:, 1:], above[1:, :-1]
@@ -166,36 +186,37 @@ def contour_lines(values, level):
     case[case == 15] = 0
     ci, cj = np.nonzero(case)
     if not len(ci):
-        return []
+        return None
     cases = case[ci, cj]
     centre = (v[ci, cj] + v[ci, cj + 1] + v[ci + 1, cj] + v[ci + 1, cj + 1]) / 4 > level
+    return ci.tolist(), cj.tolist(), cases.tolist(), centre.tolist()
 
-    def edge(i, j, e):
-        """Global key and (row, col) of the crossing on edge ``e`` of cell (i, j)."""
-        if e == 0:
-            a, b, key = v[i, j], v[i, j + 1], 2 * (i * cols + j)
-            t = (level - a) / (b - a)
-            return key, (i, j + t)
-        if e == 2:
-            a, b, key = v[i + 1, j], v[i + 1, j + 1], 2 * ((i + 1) * cols + j)
-            t = (level - a) / (b - a)
-            return key, (i + 1, j + t)
-        if e == 3:
-            a, b, key = v[i, j], v[i + 1, j], 2 * (i * cols + j) + 1
-            t = (level - a) / (b - a)
-            return key, (i + t, j)
-        a, b, key = v[i, j + 1], v[i + 1, j + 1], 2 * (i * cols + j + 1) + 1
+
+def _edge_crossing(v, level, i, j, e):
+    """Global key and (row, col) of the crossing on edge ``e`` of cell (i, j)."""
+    cols = v.shape[1]
+    row_offset, col_offset, vertical = _EDGES[e]
+    r, c = i + row_offset, j + col_offset
+    a = v[r, c]
+    if vertical:
+        b = v[r + 1, c]
         t = (level - a) / (b - a)
-        return key, (i + t, j + 1)
+        return 2 * (r * cols + c) + 1, (r + t, c)
+    b = v[r, c + 1]
+    t = (level - a) / (b - a)
+    return 2 * (r * cols + c), (r, c + t)
 
+
+def _cell_segments(v, level, cells):
+    """Crossing points by key, segments as key pairs, and key -> segment indexes."""
     points = {}
     links = {}
     segments = []
-    for i, j, c, mid in zip(ci.tolist(), cj.tolist(), cases.tolist(), centre.tolist(), strict=True):
+    for i, j, c, mid in zip(*cells, strict=True):
         pairs = _SADDLES[(c, mid)] if c in (5, 10) else _SEGMENTS[c]
         for e1, e2 in pairs:
-            k1, p1 = edge(i, j, e1)
-            k2, p2 = edge(i, j, e2)
+            k1, p1 = _edge_crossing(v, level, i, j, e1)
+            k2, p2 = _edge_crossing(v, level, i, j, e2)
             if k1 == k2:
                 continue
             points[k1], points[k2] = p1, p2
@@ -203,8 +224,12 @@ def contour_lines(values, level):
             segments.append((k1, k2))
             links.setdefault(k1, []).append(index)
             links.setdefault(k2, []).append(index)
+    return points, segments, links
+
+
+def _chain_segments(segments, links):
+    """Join segments into key chains: open lines from their endpoints, then rings."""
     used = [False] * len(segments)
-    lines = []
 
     def walk(start_key, first):
         chain = [start_key]
@@ -219,14 +244,15 @@ def contour_lines(values, level):
                 return chain
             index = following[0]
 
+    chains = []
     # Open lines start at an endpoint used once; then whatever remains is rings.
     for key, members in links.items():
         if len(members) == 1 and not used[members[0]]:
-            lines.append(walk(key, members[0]))
+            chains.append(walk(key, members[0]))
     for index, (a, _) in enumerate(segments):
         if not used[index]:
-            lines.append(walk(a, index))
-    return [np.array([points[key] for key in chain], dtype=np.float64) for chain in lines]
+            chains.append(walk(a, index))
+    return chains
 
 
 def contour_levels(minimum, maximum, interval):

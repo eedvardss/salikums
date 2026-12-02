@@ -216,8 +216,8 @@ def _split_organizations(value):
     return result
 
 
-def parse_lmb(body):
-    """Return allowlisted rows, rejecting changed/incomplete table schemas."""
+def _lmb_tables(body):
+    """The four panel tables (all people plus one per scope), parsed from complete HTML."""
     parser = _LmbTables()
     parser.feed(body.decode('utf-8-sig'))
     parser.close()
@@ -226,33 +226,40 @@ def parse_lmb(body):
     tables = [t for t in parser.tables if t['panel'] is not None]
     if len(tables) != 4 or {t['panel'] for t in tables} != {*SCOPES, 'pills-all'}:
         raise ValueError('Surveyor table schema changed')
-    normalized = []
-    for table in tables:
-        detailed = table['panel'] != 'pills-all'
-        headers = DETAIL_HEADERS if detailed else HEADERS
-        if table['headers'] != headers or not table['rows'] or len(table['rows']) > 10000:
-            raise ValueError('Surveyor table schema changed or empty')
-        for row in table['rows']:
-            if not re.fullmatch(r'[0-9]{1,12}', row['source_id'] or '') or len(row['cells']) != len(headers):
-                raise ValueError('Invalid surveyor source row')
-            cells = dict(zip(headers, row['cells'], strict=True))
-            expires = source_date(cells['Termiņš']['text']) if detailed else None
-            certificates = _certificate(cells['Sertifikāta nr.'])
-            if detailed and len(certificates) != 1:
-                raise ValueError('Unexpected multiple certificates in surveyor scope row')
-            normalized.append(
-                {
-                    'source_id': row['source_id'],
-                    'given_name': _name(cells['Vārds']['text']),
-                    'surname': _name(cells['Uzvārds']['text']),
-                    'certificates': certificates,
-                    'scope': SCOPES.get(table['panel']),
-                    'expires_on': expires,
-                    'organizations': cells['Komersants']['text'],
-                    'organization_numbers': cells['Komersanta reģistrācijas nr.']['text'],
-                }
-            )
-    # Every detailed certificate must appear in the all-people table, and vice versa.
+    return tables
+
+
+def _lmb_row(row, headers, panel):
+    """One allowlisted person row; scope tables carry an expiry date and exactly one certificate."""
+    detailed = panel != 'pills-all'
+    if not re.fullmatch(r'[0-9]{1,12}', row['source_id'] or '') or len(row['cells']) != len(headers):
+        raise ValueError('Invalid surveyor source row')
+    cells = dict(zip(headers, row['cells'], strict=True))
+    expires = source_date(cells['Termiņš']['text']) if detailed else None
+    certificates = _certificate(cells['Sertifikāta nr.'])
+    if detailed and len(certificates) != 1:
+        raise ValueError('Unexpected multiple certificates in surveyor scope row')
+    return {
+        'source_id': row['source_id'],
+        'given_name': _name(cells['Vārds']['text']),
+        'surname': _name(cells['Uzvārds']['text']),
+        'certificates': certificates,
+        'scope': SCOPES.get(panel),
+        'expires_on': expires,
+        'organizations': cells['Komersants']['text'],
+        'organization_numbers': cells['Komersanta reģistrācijas nr.']['text'],
+    }
+
+
+def _lmb_table_rows(table):
+    headers = DETAIL_HEADERS if table['panel'] != 'pills-all' else HEADERS
+    if table['headers'] != headers or not table['rows'] or len(table['rows']) > 10000:
+        raise ValueError('Surveyor table schema changed or empty')
+    return [_lmb_row(row, headers, table['panel']) for row in table['rows']]
+
+
+def _check_scope_tables_agree(normalized):
+    """Every detailed certificate must appear in the all-people table, and vice versa."""
     general, detailed = set(), set()
     for row in normalized:
         target = detailed if row['scope'] else general
@@ -260,7 +267,97 @@ def parse_lmb(body):
             target.add((row['source_id'], row['given_name'], row['surname'], certificate, status))
     if general != detailed:
         raise ValueError('Surveyor summary and scope tables disagree')
+
+
+def parse_lmb(body):
+    """Return allowlisted rows, rejecting changed/incomplete table schemas."""
+    normalized = []
+    for table in _lmb_tables(body):
+        normalized += _lmb_table_rows(table)
+    _check_scope_tables_agree(normalized)
     return normalized
+
+
+def _lmb_reference(row, names):
+    """The profile reference; a source ID shared by different names is split by a name hash."""
+    reference = 'lmb:surveyor:' + row['source_id']
+    if len(names[row['source_id']]) > 1:
+        name = row['given_name'] + ' ' + row['surname']
+        reference += ':' + hashlib.sha256(name_key(name).encode()).hexdigest()[:12]
+    return reference
+
+
+def _lmb_profile(row, reference, provenance):
+    first, last = row['given_name'], row['surname']
+    return profile_record(
+        reference, 'surveyor', row['source_id'], first + ' ' + last, structured_name_keys(first, last), provenance,
+        given_name=first, surname=last,
+    )  # fmt: skip
+
+
+def _lmb_credentials(row, reference, provenance):
+    credentials = []
+    for number, status in row['certificates'].items():
+        credential = {
+            'profile_reference': reference,
+            'scope_number': number,
+            'scope': row['scope'],
+            'status': status,
+            'issued_on': None,
+            'valid_until': row['expires_on'],
+            'issuer_name': 'Latvijas Mērnieku biedrības Sertifikācijas centrs',
+            'issuer_registration_number': '40008004744',
+            'certificate_status': status,
+            'certificate_issued_on': None,
+            **provenance,
+        }
+        credential['id'] = stable_id('lmb:credential', credential)
+        credentials.append(credential)
+    return credentials
+
+
+def _lmb_affiliation(reference, organization, number, provenance):
+    record = {
+        'profile_reference': reference,
+        'employer_name': organization,
+        'employer_country': 'LV',
+        'employer_registration_number': number,
+        'company_registration_number': number,
+        'scope_number': None,
+        'scope': 'Reģistrā norādītais komersants',
+        'started_on': None,
+        'ended_on': None,
+        **provenance,
+    }
+    record['id'] = stable_id('lmb:affiliation', record)
+    return record
+
+
+def _lmb_affiliations(row, reference, provenance):
+    """(company affiliations, count of omitted entries) for one row's employer lists."""
+    organizations = _split_organizations(row['organizations'])
+    numbers = [clean(n) for n in row['organization_numbers'].split(',')]
+    if len(organizations) != len(numbers) or not all(organizations):
+        return [], 1
+    records, dropped = [], 0
+    for organization, number in zip(organizations, numbers, strict=True):
+        # Strict allowlist: no personal-code-shaped IDs, placeholders or guesses.
+        if not legal_entity_number(number):
+            dropped += 1
+            continue
+        records.append(_lmb_affiliation(reference, organization, number, provenance))
+    return records, dropped
+
+
+def _lmb_source(provenance, row_count):
+    return {
+        'source_slug': 'lmb_certified_surveyors',
+        'resource_id': 'public-register-html',
+        'title': 'LMB sertificēto personu reģistrs',
+        **provenance,
+        'row_count': row_count,
+        'license': SOURCE_LICENSE,
+    }
 
 
 def normalize_lmb(rows, acquired_at=None):
@@ -277,60 +374,15 @@ def normalize_lmb(rows, acquired_at=None):
     dropped = 0
     for row in rows:
         if not row['scope']:
-            continue
-        name = row['given_name'] + ' ' + row['surname']
-        reference = 'lmb:surveyor:' + row['source_id']
-        if len(names[row['source_id']]) > 1:
-            reference += ':' + hashlib.sha256(name_key(name).encode()).hexdigest()[:12]
-        first, last = row['given_name'], row['surname']
-        profiles.setdefault(
-            reference,
-            profile_record(
-                reference, 'surveyor', row['source_id'], name, structured_name_keys(first, last), provenance,
-                given_name=first, surname=last,
-            ),
-        )  # fmt: skip
-        for number, status in row['certificates'].items():
-            states[reference].add(status)
-            credential = {
-                'profile_reference': reference,
-                'scope_number': number,
-                'scope': row['scope'],
-                'status': status,
-                'issued_on': None,
-                'valid_until': row['expires_on'],
-                'issuer_name': 'Latvijas Mērnieku biedrības Sertifikācijas centrs',
-                'issuer_registration_number': '40008004744',
-                'certificate_status': status,
-                'certificate_issued_on': None,
-                **provenance,
-            }
-            credential['id'] = stable_id('lmb:credential', credential)
+            continue  # The all-people table repeats the scope tables' certificates.
+        reference = _lmb_reference(row, names)
+        profiles.setdefault(reference, _lmb_profile(row, reference, provenance))
+        for credential in _lmb_credentials(row, reference, provenance):
+            states[reference].add(credential['status'])
             credentials[credential['id']] = credential
-        organizations = _split_organizations(row['organizations'])
-        numbers = [clean(n) for n in row['organization_numbers'].split(',')]
-        if len(organizations) != len(numbers) or not all(organizations):
-            dropped += 1
-            continue
-        for organization, number in zip(organizations, numbers, strict=True):
-            # Strict allowlist: no personal-code-shaped IDs, placeholders or guesses.
-            if not legal_entity_number(number):
-                dropped += 1
-                continue
-            record = {
-                'profile_reference': reference,
-                'employer_name': organization,
-                'employer_country': 'LV',
-                'employer_registration_number': number,
-                'company_registration_number': number,
-                'scope_number': None,
-                'scope': 'Reģistrā norādītais komersants',
-                'started_on': None,
-                'ended_on': None,
-                **provenance,
-            }
-            record['id'] = stable_id('lmb:affiliation', record)
-            affiliations[record['id']] = record
+        row_affiliations, row_dropped = _lmb_affiliations(row, reference, provenance)
+        affiliations.update((record['id'], record) for record in row_affiliations)
+        dropped += row_dropped
     for reference, profile in profiles.items():
         profile['status'] = next(iter(states[reference])) if len(states[reference]) == 1 else None
     if not profiles or not credentials:
@@ -338,16 +390,7 @@ def normalize_lmb(rows, acquired_at=None):
     snapshot['professional_profiles'] = list(profiles.values())
     snapshot['professional_credentials'] = list(credentials.values())
     snapshot['professional_affiliations'] = list(affiliations.values())
-    snapshot['professional_sources'] = [
-        {
-            'source_slug': 'lmb_certified_surveyors',
-            'resource_id': 'public-register-html',
-            'title': 'LMB sertificēto personu reģistrs',
-            **provenance,
-            'row_count': len(profiles),
-            'license': SOURCE_LICENSE,
-        }
-    ]
+    snapshot['professional_sources'] = [_lmb_source(provenance, len(profiles))]
     snapshot['diagnostics'] = {
         'source_rows': len(rows),
         'ambiguous_source_ids': sum(len(v) > 1 for v in names.values()),

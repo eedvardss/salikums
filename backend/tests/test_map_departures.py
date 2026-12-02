@@ -164,3 +164,9 @@ def test_service_day_starts_at_noon_minus_twelve_hours_on_dst_days():
     # Spring change 2026-03-29: noon EEST is 09:00Z, so the service day starts 21:00Z.
     assert departures._midnight(date(2026, 3, 29)) == datetime(2026, 3, 28, 21, tzinfo=UTC)
     assert departures._midnight(date(2026, 10, 9)) == datetime(2026, 10, 8, 21, tzinfo=UTC)
+
+
+def test_route_without_short_or_long_name_is_labelled_by_its_identifier():
+    routes = "route_id,route_short_name,route_type\nr1,,3\nr2,R,2\n"
+    parsed, *_ = departures.read_feed(archive(**{"routes.txt": routes}))
+    assert parsed["r1"][0] == "r1" and parsed["r2"][0] == "R"

@@ -21,7 +21,7 @@ from io import BytesIO
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin, urlsplit
-from urllib.request import Request
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from fastapi import APIRouter, HTTPException, Query
 from fastapi.responses import JSONResponse
@@ -29,7 +29,7 @@ from pypdf import PdfReader
 
 from . import map_tariff_areas
 from .crawler import USER_AGENT
-from .map_cache import no_redirect_opener, write_atomic
+from .map_cache import write_atomic
 from .map_tiles import parse_bbox
 from .publication import source_approved
 
@@ -51,7 +51,19 @@ _LOCKS = {key: threading.Lock() for key in ("tariffs", "rs", "ru")}
 _POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="utility-source")
 
 
-_HTTP = no_redirect_opener()
+class _SameHostRedirect(HTTPRedirectHandler):
+    """Follow a provider's own https redirect; never to another host or to plain http."""
+
+    max_redirections = 3
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urlsplit(urljoin(req.full_url, newurl))
+        if target.scheme != "https" or target.hostname != urlsplit(req.full_url).hostname:
+            return None  # urllib then raises the redirect itself as an HTTPError
+        return super().redirect_request(req, fp, code, msg, headers, target.geturl())
+
+
+_HTTP = build_opener(_SameHostRedirect())
 
 
 def _fetch(url):
@@ -61,8 +73,9 @@ def _fetch(url):
     req = Request(
         url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/pdf"}
     )
-    # A single bounded retry handles transient timeouts/5xx. Access denials,
-    # redirects and other 4xx responses are never worked around or retried.
+    # A single bounded retry handles transient timeouts/5xx. Access denials and
+    # other 4xx are never worked around or retried; redirects are followed only
+    # within the same allowlisted https host (see _SameHostRedirect).
     for attempt in range(2):
         try:
             with _HTTP.open(req, timeout=6) as response:
@@ -176,52 +189,72 @@ def _safe_link(value):
     return None
 
 
-def parse_tariffs(html):
-    marker = "window.infographicData="
-    payload = json.JSONDecoder().raw_decode(html.split(marker, 1)[1])[0]
+def _publication_date(payload):
     updated = payload.get("updatedAt")
     if not isinstance(updated, str) or not re.match(r"^20\d\d-\d\d-\d\dT", updated):
         raise ValueError("Tariff publication has no date")
+    return updated
+
+
+def _chart_rows(payload):
+    """Every candidate table row across the infographic's chart sheets."""
     entities = payload["elements"]["content"]["content"]["entities"]
-    records = []
     for entity in entities.values():
         sheets = entity.get("props", {}).get("chartData", {}).get("data", [])
         for rows in sheets:
             for row in rows:
-                if not isinstance(row, list) or len(row) < 7:
-                    continue
-                try:
-                    amount = float(_cell(row, 1).replace(",", "."))
-                except ValueError:
-                    continue
-                provider, scope = _cell(row, 0), _cell(row, 6)
-                if not scope.startswith("Darbības teritorija:") or not provider or not 0 < amount < 2000:
-                    continue
-                territory = scope.split(":", 1)[1].strip()
-                if len(territory) > 500:
-                    continue
-                # These coordinates represent a service area, not connected buildings.
-                coords = re.fullmatch(r"\s*([0-9]+\.[0-9]+)[, ]+([0-9]+\.[0-9]+),?\s*", _cell(row, 3))
-                geometry = None
-                if coords:
-                    lat, lng = map(float, coords.groups())
-                    if 55.5 <= lat <= 58.2 and 20.8 <= lng <= 28.4:
-                        geometry = {"type": "Point", "coordinates": [lng, lat]}
-                record = {
-                    "id": f"heat-{len(records)}",
-                    "provider": provider,
-                    "territory": territory,
-                    "tariff": amount,
-                    "unit": "EUR/MWh",
-                    "vat": "excluded" if "bez PVN" in _cell(row, 5) else "unspecified",
-                    "title": territory + " · " + f"{amount:.2f}".replace(".", ",") + " €/MWh",
-                    "sourceUpdatedAt": updated,
-                    "sourceUrl": TARIFF_PAGE,
-                    "decisionUrl": _safe_link(row[1].get("href")) if isinstance(row[1], dict) else None,
-                    "scope": "service-area",
-                    "geometry": geometry,
-                }
-                records.append(record)
+                if isinstance(row, list) and len(row) >= 7:
+                    yield row
+
+
+def _service_point(value):
+    # These coordinates represent a service area, not connected buildings.
+    coords = re.fullmatch(r"\s*([0-9]+\.[0-9]+)[, ]+([0-9]+\.[0-9]+),?\s*", value)
+    if not coords:
+        return None
+    lat, lng = map(float, coords.groups())
+    if 55.5 <= lat <= 58.2 and 20.8 <= lng <= 28.4:
+        return {"type": "Point", "coordinates": [lng, lat]}
+    return None
+
+
+def _tariff_record(row, index, updated):
+    """One service-area heat tariff, or None for header/invalid rows."""
+    try:
+        amount = float(_cell(row, 1).replace(",", "."))
+    except ValueError:
+        return None
+    provider, scope = _cell(row, 0), _cell(row, 6)
+    if not scope.startswith("Darbības teritorija:") or not provider or not 0 < amount < 2000:
+        return None
+    territory = scope.split(":", 1)[1].strip()
+    if len(territory) > 500:
+        return None
+    return {
+        "id": f"heat-{index}",
+        "provider": provider,
+        "territory": territory,
+        "tariff": amount,
+        "unit": "EUR/MWh",
+        "vat": "excluded" if "bez PVN" in _cell(row, 5) else "unspecified",
+        "title": territory + " · " + f"{amount:.2f}".replace(".", ",") + " €/MWh",
+        "sourceUpdatedAt": updated,
+        "sourceUrl": TARIFF_PAGE,
+        "decisionUrl": _safe_link(row[1].get("href")) if isinstance(row[1], dict) else None,
+        "scope": "service-area",
+        "geometry": _service_point(_cell(row, 3)),
+    }
+
+
+def parse_tariffs(html):
+    marker = "window.infographicData="
+    payload = json.JSONDecoder().raw_decode(html.split(marker, 1)[1])[0]
+    updated = _publication_date(payload)
+    records = []
+    for row in _chart_rows(payload):
+        record = _tariff_record(row, len(records), updated)
+        if record is not None:
+            records.append(record)
     if not records or len(records) > 2000:
         raise ValueError("No valid tariff records")
     return {
@@ -314,46 +347,62 @@ def _building_key(value, require_riga=False):
     return value
 
 
-def parse_debts(text, source_url, provider, kind="reported-debt"):
-    header = text[:1200]
-    match = re.search(r"(?:uz\s*)?(\d{2})[._](\d{2})[._](20\d{2})", header)
+def _report_date(text):
+    match = re.search(r"(?:uz\s*)?(\d{2})[._](\d{2})[._](20\d{2})", text[:1200])
     if not match:
         raise ValueError("Debt report has no source date")
     as_of = date(int(match[3]), int(match[2]), int(match[1]))
     if as_of > date.today():
         raise ValueError("Future debt snapshot")
+    return as_of
+
+
+def _debt_line_pattern(provider, kind):
+    # Require whitespace between the address and an amount with exactly cents.
+    pattern = r"\s*(.+?)\s{2,}([0-9][0-9  ]*[.,][0-9]{2})"
+    if provider == "ru" and kind == "repayment-agreement":
+        pattern += r"(?:\s{2,}(kavē))?"
+    return pattern + r"\s*"
+
+
+def _debt_record(line, pattern, source_url, provider, kind, as_of):
+    """Return (building key, record) for one report line, or None."""
+    row = re.fullmatch(pattern, line)
+    if not row:
+        return None
+    address = row[1].strip()
+    key = _building_key(address, require_riga=provider == "ru")
+    if not key:
+        return None
+    amount = float(re.sub(r"[  ]", "", row[2]).replace(",", "."))
+    if amount <= 0 or not math.isfinite(amount):
+        return None
+    record = {
+        "provider": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
+        "kind": kind,
+        "amount": amount,
+        "currency": "EUR",
+        "asOf": as_of.isoformat(),
+        "address": address,
+        "sourceUrl": source_url,
+        "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total",
+    }
+    if kind == "repayment-agreement":
+        record["repaymentDelayed"] = bool(row.lastindex == 3 and row[3])
+    return key, record
+
+
+def parse_debts(text, source_url, provider, kind="reported-debt"):
+    as_of = _report_date(text)
+    pattern = _debt_line_pattern(provider, kind)
     records = {}
     for line in text.splitlines():
-        # Require whitespace between the address and an amount with exactly cents.
-        pattern = r"\s*(.+?)\s{2,}([0-9][0-9 \u00a0]*[.,][0-9]{2})"
-        if provider == "ru" and kind == "repayment-agreement":
-            pattern += r"(?:\s{2,}(kavē))?"
-        row = re.fullmatch(pattern + r"\s*", line)
-        if not row:
+        parsed = _debt_record(line, pattern, source_url, provider, kind, as_of)
+        if parsed is None:
             continue
-        address = row[1].strip()
-        key = _building_key(address, require_riga=provider == "ru")
-        if not key:
-            continue
-        amount = float(re.sub(r"[ \u00a0]", "", row[2]).replace(",", "."))
-        if amount <= 0 or not math.isfinite(amount):
-            continue
-        record = {
-            "provider": "Rīgas Siltums" if provider == "rs" else "Rīgas ūdens",
-            "kind": kind,
-            "amount": amount,
-            "currency": "EUR",
-            "asOf": as_of.isoformat(),
-            "address": address,
-            "sourceUrl": source_url,
-            "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total",
-        }
-        if kind == "repayment-agreement":
-            record["repaymentDelayed"] = bool(row.lastindex == 3 and row[3])
-        if key in records:
-            records[key] = None  # Ambiguous duplicate; never sum or pick one.
-        else:
-            records[key] = record
+        key, record = parsed
+        # An ambiguous duplicate is never summed or resolved by picking one.
+        records[key] = None if key in records else record
     if not records:
         raise ValueError("Debt report contained no safely parsed building records")
     return {"records": records, "asOf": as_of.isoformat()}

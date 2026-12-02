@@ -324,64 +324,103 @@ def _named(registration, names):
     return {"registration_number": reg if _REG.fullmatch(reg) else None, "code": reg, "name": names.get(reg)}
 
 
+def _joined(separator, *values):
+    """Non-empty cleaned values joined by ``separator``; None when nothing is left."""
+    return separator.join(filter(None, (clean(value) for value in values))) or None
+
+
+def _capital_events(reg, table, source_id, record, names):
+    return [event("capital", table, source_id, [("effective", record.get("date_from"))],
+                  detail=clean(record.get("equity_capital_type_text")),
+                  amount=number(record.get("amount")), currency=clean(record.get("currency")))]  # fmt: skip
+
+
+def _name_change_events(reg, table, source_id, record, names):
+    return [event("name_change", table, source_id, [("until", record.get("date_to"))],
+                  detail=clean(record.get("name")))]  # fmt: skip
+
+
+def _memorandum_events(reg, table, source_id, record, names):
+    return [event("memorandum", table, source_id,
+                  [("document", record.get("document_date")), ("registered", record.get("registered_on"))])]  # fmt: skip
+
+
+def _reorganization_events(reg, table, source_id, record, names):
+    before, after = clean(record.get("source_entity_regcode")), clean(record.get("final_entity_regcode"))
+    if reg not in (before, after):
+        return None
+    return [event("reorganization", table, source_id, [("registered", record.get("registered"))],
+                  detail=clean(record.get("reorganization_type_text")),
+                  flow={"from": _named(before, names), "to": _named(after, names)})]  # fmt: skip
+
+
+def _liquidation_events(reg, table, source_id, record, names):
+    detail = _joined(" — ", record.get("liquidation_type_text"), record.get("grounds_for_liquidation"))
+    return [event("liquidation", table, source_id,
+                  [("effective", record.get("date_from")), ("registered", record.get("registered_on"))],
+                  detail=detail)]  # fmt: skip
+
+
+def _insolvency_events(reg, table, source_id, record, names):
+    if clean(record.get("debtor_registration_number")) not in (None, reg):
+        return None
+    form = clean(record.get("proceeding_form"))
+    process = PROCEEDINGS.get(form, form)
+    court = clean(record.get("court_name"))
+    return [
+        event("insolvency_started", table, source_id, [("started", record.get("proceeding_started_on"))],
+              role=process, detail=court),
+        event("insolvency_ended", table, source_id, [("ended", record.get("proceeding_ended_on"))],
+              role=process, detail=clean(record.get("proceeding_resolution_name"))),
+    ]  # fmt: skip
+
+
+def _suspension_events(reg, table, source_id, record, names):
+    detail = _joined(" — ", record.get("suspension_code_text"), record.get("ground_for"))
+    return [event("suspension", table, source_id, [("effective", record.get("date_from"))], detail=detail)]
+
+
+def _securing_measure_events(reg, table, source_id, record, names):
+    detail = _joined(" — ", record.get("securing_measure_type_text"), record.get("type_details"))
+    return [event("securing_measure", table, source_id, [("effective", record.get("date_from"))],
+                  detail=detail, role=clean(record.get("institution_name")))]  # fmt: skip
+
+
+def _sanction_events(reg, table, source_id, record, names):
+    detail = _joined(" · ", record.get("list_text"), record.get("program"))
+    return [event("sanction", table, source_id,
+                  [("listed", record.get("entry_date")), ("registered", record.get("registered_on"))],
+                  detail=detail)]  # fmt: skip
+
+
+def _vat_events(reg, table, source_id, record, names):
+    number_ = clean(record.get("Numurs"))
+    return [
+        event("vat_registered", table, source_id, [("registered", record.get("Registrets"))], detail=number_),
+        event("vat_excluded", table, source_id, [("effective", record.get("Izslegts"))], detail=number_),
+    ]
+
+
+# Register table -> builder of that record's events (None: the row is not about this company).
+RECORD_EVENTS = {
+    "equity_capitals": _capital_events,
+    "register_name_history": _name_change_events,
+    "memorandum_date": _memorandum_events,
+    "reorganizations": _reorganization_events,
+    "liquidations": _liquidation_events,
+    "insolvency_legal_person_proceeding": _insolvency_events,
+    "suspensions_prohibitions": _suspension_events,
+    "securing_measures": _securing_measure_events,
+    "sanctions": _sanction_events,
+    "pdb_pvnmaksataji_odata": _vat_events,
+}
+
+
 def _record_events(reg, table, source_id, record, resolutions, names):
     if table in PERSON_TABLES:
         return [role_event(table, record, role_party(table, reg, record, resolutions))]
-    if table == "equity_capitals":
-        return [event("capital", table, source_id, [("effective", record.get("date_from"))],
-                      detail=clean(record.get("equity_capital_type_text")),
-                      amount=number(record.get("amount")), currency=clean(record.get("currency")))]  # fmt: skip
-    if table == "register_name_history":
-        return [event("name_change", table, source_id, [("until", record.get("date_to"))],
-                      detail=clean(record.get("name")))]  # fmt: skip
-    if table == "memorandum_date":
-        return [event("memorandum", table, source_id,
-                      [("document", record.get("document_date")), ("registered", record.get("registered_on"))])]  # fmt: skip
-    if table == "reorganizations":
-        before, after = clean(record.get("source_entity_regcode")), clean(record.get("final_entity_regcode"))
-        if reg not in (before, after):
-            return None
-        return [event("reorganization", table, source_id, [("registered", record.get("registered"))],
-                      detail=clean(record.get("reorganization_type_text")),
-                      flow={"from": _named(before, names), "to": _named(after, names)})]  # fmt: skip
-    if table == "liquidations":
-        detail = " — ".join(filter(None, (clean(record.get("liquidation_type_text")),
-                                          clean(record.get("grounds_for_liquidation")))))  # fmt: skip
-        return [event("liquidation", table, source_id,
-                      [("effective", record.get("date_from")), ("registered", record.get("registered_on"))],
-                      detail=detail or None)]  # fmt: skip
-    if table == "insolvency_legal_person_proceeding":
-        if clean(record.get("debtor_registration_number")) not in (None, reg):
-            return None
-        form = clean(record.get("proceeding_form"))
-        process = PROCEEDINGS.get(form, form)
-        court = clean(record.get("court_name"))
-        return [
-            event("insolvency_started", table, source_id, [("started", record.get("proceeding_started_on"))],
-                  role=process, detail=court),
-            event("insolvency_ended", table, source_id, [("ended", record.get("proceeding_ended_on"))],
-                  role=process, detail=clean(record.get("proceeding_resolution_name"))),
-        ]  # fmt: skip
-    if table == "suspensions_prohibitions":
-        detail = " — ".join(filter(None, (clean(record.get("suspension_code_text")), clean(record.get("ground_for")))))
-        return [event("suspension", table, source_id, [("effective", record.get("date_from"))], detail=detail or None)]
-    if table == "securing_measures":
-        detail = " — ".join(filter(None, (clean(record.get("securing_measure_type_text")),
-                                          clean(record.get("type_details")))))  # fmt: skip
-        return [event("securing_measure", table, source_id, [("effective", record.get("date_from"))],
-                      detail=detail or None, role=clean(record.get("institution_name")))]  # fmt: skip
-    if table == "sanctions":
-        detail = " · ".join(filter(None, (clean(record.get("list_text")), clean(record.get("program")))))
-        return [event("sanction", table, source_id,
-                      [("listed", record.get("entry_date")), ("registered", record.get("registered_on"))],
-                      detail=detail or None)]  # fmt: skip
-    if table == "pdb_pvnmaksataji_odata":
-        number_ = clean(record.get("Numurs"))
-        return [
-            event("vat_registered", table, source_id, [("registered", record.get("Registrets"))], detail=number_),
-            event("vat_excluded", table, source_id, [("effective", record.get("Izslegts"))], detail=number_),
-        ]
-    return None
+    builder = RECORD_EVENTS.get(table)
+    return builder(reg, table, source_id, record, names) if builder else None
 
 
 FACT_TYPES = {

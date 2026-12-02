@@ -257,3 +257,9 @@ def test_source_refresh_preserves_other_registers_and_failed_refresh_is_atomic(n
                 importer.publish_source_snapshot(conn, {key: [] for key in importer.COLUMNS}, (namespace,), schema)
         finally:
             conn.execute(sql.SQL('DROP SCHEMA {} CASCADE').format(sql.Identifier(schema)))
+
+
+@pytest.mark.parametrize('value', ['2028-02-30', '2026-13-01'])
+def test_impossible_source_dates_get_the_source_error(value):
+    with pytest.raises(ValueError, match='Invalid professional source date'):
+        importer.source_date(value)

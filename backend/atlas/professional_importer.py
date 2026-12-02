@@ -113,7 +113,10 @@ def source_date(value):
         return None
     if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', value):
         raise ValueError('Invalid professional source date')
-    return date.fromisoformat(value)
+    try:
+        return date.fromisoformat(value)
+    except ValueError as exc:  # 2028-02-30, month 13: the same source error as a malformed value
+        raise ValueError('Invalid professional source date') from exc
 
 
 def timestamp(value):
@@ -352,12 +355,9 @@ def single(values):
     return next(iter(values)) if len(values) == 1 else None
 
 
-def normalize_feeds(feeds):
-    if set(feeds) != set(FEEDS):
-        raise ValueError('All seven BIS feeds are required before publication')
-    profiles, credentials, affiliations, history = {}, {}, {}, {}
+def _names_by_number(feeds):
+    """(family, certificate number) -> name keys published under it; every feed must have rows."""
     names = defaultdict(set)
-    excluded_drafts = 0
     for key, feed in feeds.items():
         if not feed['rows']:
             raise ValueError('Empty professional source')
@@ -366,60 +366,88 @@ def normalize_feeds(feeds):
             if identity:
                 family, number, first, last = identity
                 names[(family, number)].add(name_key(first + ' ' + last))
-    states = defaultdict(set)
-    issued = defaultdict(set)
+    return names
+
+
+class _BisSnapshot:
+    """Profiles and their credentials, employers and status history collected from the BIS feeds."""
+
+    def __init__(self, names):
+        self.names = names
+        self.profiles, self.credentials, self.affiliations, self.history = {}, {}, {}, {}
+        self.states, self.issued = defaultdict(set), defaultdict(set)
+        self.excluded_drafts = 0
+
+    def add(self, key, row, provenance):
+        identity = row_identity(key, row)
+        if identity is None:
+            self.excluded_drafts += 1
+            return
+        family, number, first, last = identity
+        full_name = first + ' ' + last
+        reference = _bis_reference(family, number, name_key(full_name), self.names)
+        profile = self.profiles.setdefault(
+            reference,
+            profile_record(
+                reference, KINDS[family], number, full_name, structured_name_keys(first, last), provenance,
+                given_name=first, surname=last,
+            ),
+        )  # fmt: skip
+        if key in PRIMARY_FEEDS:
+            self._add_register_status(row, family, reference, profile)
+        self._add_child(key, row, family, reference, provenance)
+
+    def _add_register_status(self, row, family, reference, profile):
+        """A primary register row: its current status, grant date and any exclusion date."""
+        inspector = family == 'inspector'
+        self.states[reference].add(row.get('Statuss' if inspector else 'Sertifikata_aktualais_statuss'))
+        self.issued[reference].add(
+            source_date(row.get('Registrets' if inspector else 'Sertifikata_pieskirsanas_datums'))
+        )
+        profile['ended_on'] = source_date(row.get('Izslegts'))
+
+    def _add_child(self, key, row, family, reference, provenance):
+        if key in ('specialists', 'energy_experts'):
+            self.credentials.update(
+                (record['id'], record) for record in _credentials(row, family, reference, provenance)
+            )
+        elif key.endswith('_employment'):
+            record = _affiliation(row, family, reference, provenance)
+            self.affiliations[record['id']] = record
+        elif key.endswith('_history'):
+            record = _status_change(row, reference, provenance)
+            self.history[record['id']] = record
+
+    def result(self, feeds):
+        for reference, profile in self.profiles.items():
+            profile['status'] = single(self.states[reference])
+            profile['issued_on'] = single(self.issued[reference])
+        return {
+            'professional_profiles': list(self.profiles.values()),
+            'professional_credentials': list(self.credentials.values()),
+            'professional_affiliations': list(self.affiliations.values()),
+            'professional_status_history': list(self.history.values()),
+            'professional_sources': [
+                {k: feed[k] for k in COLUMNS['professional_sources']} for feed in feeds.values()
+            ],
+            'diagnostics': {
+                'excluded_draft_rows': self.excluded_drafts,
+                'ambiguous_certificate_numbers': sum(len(v) > 1 for v in self.names.values()),
+                'conflicting_current_statuses': sum(len(v) > 1 for v in self.states.values()),
+            },
+        }
+
+
+def normalize_feeds(feeds):
+    if set(feeds) != set(FEEDS):
+        raise ValueError('All seven BIS feeds are required before publication')
+    snapshot = _BisSnapshot(_names_by_number(feeds))
     for key in FEEDS:  # Primary registers precede employment/history.
         feed = feeds[key]
         provenance = {k: feed[k] for k in PROVENANCE}
         for row in feed['rows']:
-            identity = row_identity(key, row)
-            if identity is None:
-                excluded_drafts += 1
-                continue
-            family, number, first, last = identity
-            full_name = first + ' ' + last
-            reference = _bis_reference(family, number, name_key(full_name), names)
-            profile = profiles.setdefault(
-                reference,
-                profile_record(
-                    reference, KINDS[family], number, full_name, structured_name_keys(first, last), provenance,
-                    given_name=first, surname=last,
-                ),
-            )  # fmt: skip
-            if key in PRIMARY_FEEDS:
-                inspector = family == 'inspector'
-                states[reference].add(row.get('Statuss' if inspector else 'Sertifikata_aktualais_statuss'))
-                issued[reference].add(
-                    source_date(row.get('Registrets' if inspector else 'Sertifikata_pieskirsanas_datums'))
-                )
-                profile['ended_on'] = source_date(row.get('Izslegts'))
-            if key in ('specialists', 'energy_experts'):
-                credentials.update(
-                    (record['id'], record) for record in _credentials(row, family, reference, provenance)
-                )
-            elif key.endswith('_employment'):
-                record = _affiliation(row, family, reference, provenance)
-                affiliations[record['id']] = record
-            elif key.endswith('_history'):
-                record = _status_change(row, reference, provenance)
-                history[record['id']] = record
-    for reference, profile in profiles.items():
-        profile['status'] = single(states[reference])
-        profile['issued_on'] = single(issued[reference])
-    return {
-        'professional_profiles': list(profiles.values()),
-        'professional_credentials': list(credentials.values()),
-        'professional_affiliations': list(affiliations.values()),
-        'professional_status_history': list(history.values()),
-        'professional_sources': [
-            {k: feed[k] for k in COLUMNS['professional_sources']} for feed in feeds.values()
-        ],
-        'diagnostics': {
-            'excluded_draft_rows': excluded_drafts,
-            'ambiguous_certificate_numbers': sum(len(v) > 1 for v in names.values()),
-            'conflicting_current_statuses': sum(len(v) > 1 for v in states.values()),
-        },
-    }
+            snapshot.add(key, row, provenance)
+    return snapshot.result(feeds)
 
 
 _PROVENANCE_COLUMNS = (
@@ -498,19 +526,27 @@ def publish_snapshot(conn, snapshot, schema='public'):
     return publish_source_snapshot(conn, snapshot, ('bis:',), schema)
 
 
-def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
-    """Replace only declared source namespaces, preserving other professional feeds.
+# Source-metadata slug prefix per profile namespace; a VID accountant namespace uses 'vid_<company>'.
+SOURCE_PREFIXES = {
+    'bis:': 'bis_',
+    'lmb:surveyor:': 'lmb_',
+    'lzra:auditor:': 'lzra_',
+    'lad:livestock:': 'lopkopiba-',
+}
 
-    Adapters validate completeness before calling; empty source refreshes fail
-    closed. The caller supplies fixed namespaces, never an end-user parameter.
-    """
-    allowed = {'bis:', 'lmb:surveyor:', 'lzra:auditor:', 'lad:livestock:'}
+
+def _check_namespace(prefixes):
+    """Exactly one fixed namespace (or one VID company's accountants)."""
     # Each independently complete feed is published in its own transaction.
     # A partial multi-source payload must never erase an absent namespace.
     if len(prefixes) != 1 or any(
-        p not in allowed and not re.fullmatch(r'vid:accountant:[4-9][0-9]{10}:', p) for p in prefixes
+        p not in SOURCE_PREFIXES and not re.fullmatch(r'vid:accountant:[4-9][0-9]{10}:', p) for p in prefixes
     ):
         raise ValueError('Invalid professional namespace')
+
+
+def _check_snapshot_namespace(snapshot, prefixes):
+    """Profiles, their child rows and the source metadata all belong to the namespace."""
     profiles = snapshot['professional_profiles']
     sources = snapshot['professional_sources']
     if not profiles or not sources:
@@ -521,49 +557,61 @@ def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
     for table in CHILD_TABLES:
         if any(row['profile_reference'] not in references for row in snapshot[table]):
             raise ValueError('Professional child outside snapshot')
-    source_slugs = [row['source_slug'] for row in sources]
-    source_prefixes = {
-        'bis:': 'bis_',
-        'lmb:surveyor:': 'lmb_',
-        'lzra:auditor:': 'lzra_',
-        'lad:livestock:': 'lopkopiba-',
-    }
     metadata_prefixes = tuple(
-        source_prefixes[p] if p in source_prefixes else 'vid_' + p.split(':')[2] for p in prefixes
+        SOURCE_PREFIXES[p] if p in SOURCE_PREFIXES else 'vid_' + p.split(':')[2] for p in prefixes
     )
-    if any(not slug.startswith(metadata_prefixes) for slug in source_slugs):
+    if any(not row['source_slug'].startswith(metadata_prefixes) for row in sources):
         raise ValueError('Source metadata outside namespace')
+
+
+def _delete_namespace(conn, schema, patterns, source_slugs):
+    for table in CHILD_TABLES:
+        conn.execute(
+            sql.SQL('DELETE FROM {} WHERE profile_reference LIKE ANY(%s)').format(
+                sql.Identifier(schema, table)
+            ),
+            (patterns,),
+        )
+    conn.execute(
+        sql.SQL('DELETE FROM {} WHERE reference LIKE ANY(%s)').format(
+            sql.Identifier(schema, 'professional_profiles')
+        ),
+        (patterns,),
+    )
+    conn.execute(
+        sql.SQL('DELETE FROM {} WHERE source_slug=ANY(%s)').format(
+            sql.Identifier(schema, 'professional_sources')
+        ),
+        (source_slugs,),
+    )
+
+
+def _copy_snapshot(conn, schema, snapshot):
+    for table, columns in COLUMNS.items():
+        with conn.cursor().copy(
+            sql.SQL('COPY {} ({}) FROM STDIN').format(
+                sql.Identifier(schema, table), sql.SQL(',').join(map(sql.Identifier, columns))
+            )
+        ) as copy:
+            for record in snapshot[table]:
+                copy.write_row(tuple(record.get(column) for column in columns))
+
+
+def publish_source_snapshot(conn, snapshot, prefixes, schema='public'):
+    """Replace only declared source namespaces, preserving other professional feeds.
+
+    Adapters validate completeness before calling; empty source refreshes fail
+    closed. The caller supplies fixed namespaces, never an end-user parameter.
+    """
+    _check_namespace(prefixes)
+    _check_snapshot_namespace(snapshot, prefixes)
+    source_slugs = [row['source_slug'] for row in snapshot['professional_sources']]
     patterns = [prefix + '%' for prefix in prefixes]
     with conn.transaction():
         conn.execute('SELECT pg_advisory_xact_lock(621914)')
         ensure_schema(conn, schema)
-        for table in CHILD_TABLES:
-            conn.execute(
-                sql.SQL('DELETE FROM {} WHERE profile_reference LIKE ANY(%s)').format(
-                    sql.Identifier(schema, table)
-                ),
-                (patterns,),
-            )
-        conn.execute(
-            sql.SQL('DELETE FROM {} WHERE reference LIKE ANY(%s)').format(
-                sql.Identifier(schema, 'professional_profiles')
-            ),
-            (patterns,),
-        )
-        conn.execute(
-            sql.SQL('DELETE FROM {} WHERE source_slug=ANY(%s)').format(
-                sql.Identifier(schema, 'professional_sources')
-            ),
-            (source_slugs,),
-        )
-        for table, columns in COLUMNS.items():
-            with conn.cursor().copy(
-                sql.SQL('COPY {} ({}) FROM STDIN').format(
-                    sql.Identifier(schema, table), sql.SQL(',').join(map(sql.Identifier, columns))
-                )
-            ) as copy:
-                for record in snapshot[table]:
-                    copy.write_row(tuple(record.get(column) for column in columns))
+        _delete_namespace(conn, schema, patterns, source_slugs)
+        _copy_snapshot(conn, schema, snapshot)
         # Rights requests: a re-import must not restore a suppressed professional.
         apply_professionals(conn, schema)
         for table in COLUMNS:
