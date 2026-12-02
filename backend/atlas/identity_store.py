@@ -18,7 +18,7 @@ from .db import create_indexes, psycopg_url, rename_staged_indexes
 from .domain import clean, public_record
 from .people import PERSON_TABLES, parse_reference
 from .person_identity import Evidence, extract_evidence, resolve_records
-from .person_search import PERSON_SEARCH_SQL
+from .person_search import SEARCH_NAMES, search_names_sql
 from .suppress import drop_staged
 
 STAGING = '_staging'
@@ -42,13 +42,70 @@ EVIDENCE_INDEXES = (
     ('person_evidence_resolved_ref_idx', 'atlas_private.person_evidence', '(resolved_ref)'),
     # Same-name candidates (name_keys && ...).
     ('person_evidence_name_keys_idx', 'atlas_private.person_evidence', 'USING gin (name_keys)'),
-    # Accent-folded person search (LIKE '%...%').
-    (
-        'person_evidence_search_name_idx',
-        'atlas_private.person_evidence',
-        f'USING gin (({PERSON_SEARCH_SQL}) gin_trgm_ops)',
-    ),
 )
+
+
+EVIDENCE = 'atlas_private.person_evidence'
+SEARCH_NAME_INDEXES = (
+    # Accent-folded person search (LIKE '%...%') over one row per group spelling.
+    ('person_search_names_search_idx', SEARCH_NAMES, 'USING gin (search_name gin_trgm_ops)'),
+    # Groups reached through a professional affiliation.
+    ('person_search_names_ref_idx', SEARCH_NAMES, '(resolved_ref)'),
+)
+# Statement triggers recompute only the groups an edit touches (rights-request
+# deletions, display-label backfills), so search never shows a removed or renamed
+# person. Bulk builds stage the table without them and install them on publication.
+SEARCH_NAMES_REFRESH = f'''CREATE OR REPLACE FUNCTION atlas_private.refresh_person_search_names()
+RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE refs text[];
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        SELECT array_agg(DISTINCT resolved_ref) INTO refs FROM new_rows;
+    ELSIF TG_OP = 'DELETE' THEN
+        SELECT array_agg(DISTINCT resolved_ref) INTO refs FROM old_rows;
+    ELSE
+        SELECT array_agg(DISTINCT resolved_ref) INTO refs
+        FROM (SELECT resolved_ref FROM old_rows UNION ALL SELECT resolved_ref FROM new_rows) changed;
+    END IF;
+    DELETE FROM {SEARCH_NAMES} WHERE resolved_ref = ANY(refs);
+    INSERT INTO {SEARCH_NAMES} (resolved_ref, search_name, name, sort_name)
+    {search_names_sql(EVIDENCE, 'refs')};
+    RETURN NULL;
+END $$'''
+# PostgreSQL allows transition tables on single-event triggers only.
+SEARCH_NAMES_TRIGGERS = {
+    'INSERT': 'REFERENCING NEW TABLE AS new_rows',
+    'UPDATE': 'REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows',
+    'DELETE': 'REFERENCING OLD TABLE AS old_rows',
+}
+
+
+def stage_search_names(conn, evidence):
+    """Build ``SEARCH_NAMES`` + STAGING from ``evidence`` (staged or published) with its indexes."""
+    conn.execute(f'DROP TABLE IF EXISTS {SEARCH_NAMES}{STAGING}')
+    conn.execute(f'CREATE TABLE {SEARCH_NAMES}{STAGING} AS {search_names_sql(evidence)}')
+    create_indexes(conn, SEARCH_NAME_INDEXES, STAGING)
+
+
+def publish_search_names(conn):
+    """Swap the staged search names in and keep them in step with the published evidence."""
+    conn.execute(f'DROP TABLE IF EXISTS {SEARCH_NAMES}')
+    conn.execute(f'ALTER TABLE {SEARCH_NAMES}{STAGING} RENAME TO {SEARCH_NAMES.partition(".")[2]}')
+    rename_staged_indexes(conn, SEARCH_NAME_INDEXES, STAGING)
+    conn.execute(SEARCH_NAMES_REFRESH)
+    conn.execute('REVOKE ALL ON FUNCTION atlas_private.refresh_person_search_names() FROM PUBLIC')
+    for event, transition in SEARCH_NAMES_TRIGGERS.items():
+        conn.execute(f'''CREATE OR REPLACE TRIGGER person_search_names_{event.lower()}
+            AFTER {event} ON {EVIDENCE} {transition}
+            FOR EACH STATEMENT EXECUTE FUNCTION atlas_private.refresh_person_search_names()''')
+    conn.execute(f'REVOKE ALL ON {SEARCH_NAMES} FROM PUBLIC')
+    conn.execute(f'ANALYZE {SEARCH_NAMES}')
+
+
+def rebuild_search_names(conn):
+    """Rebuild search names from the published evidence (``python -m atlas.person_index``)."""
+    stage_search_names(conn, EVIDENCE)
+    publish_search_names(conn)
 
 
 def stage_identity(conn, src, source_table='source_records'):
@@ -128,11 +185,14 @@ def stage_identity(conn, src, source_table='source_records'):
         + ', '.join(f'ALTER COLUMN {column} SET NOT NULL' for column in RESOLUTION_COLUMNS)
     )
     create_indexes(conn, EVIDENCE_INDEXES, STAGING)
-    conn.execute('DROP TABLE IF EXISTS atlas_private.person_evidence')
-    conn.execute('ALTER TABLE atlas_private.person_evidence_staging RENAME TO person_evidence')
+    # Search names come from the same staged evidence and are published with it.
+    stage_search_names(conn, f'{EVIDENCE}{STAGING}')
+    conn.execute(f'DROP TABLE IF EXISTS {EVIDENCE}')
+    conn.execute(f'ALTER TABLE {EVIDENCE}{STAGING} RENAME TO person_evidence')
     rename_staged_indexes(conn, EVIDENCE_INDEXES, STAGING)
+    publish_search_names(conn)
     conn.execute('REVOKE ALL ON ALL TABLES IN SCHEMA atlas_private FROM PUBLIC')
-    conn.execute('ANALYZE atlas_private.person_evidence')
+    conn.execute(f'ANALYZE {EVIDENCE}')
     return {
         'records': len(records),
         'groups': len({r['resolved_ref'] for r in resolutions.values()}),

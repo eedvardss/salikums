@@ -130,3 +130,48 @@ def test_matched_spelling_does_not_filter_other_evidence_in_group(monkeypatch):
             assert groups['test-person-search-c']['role_count'] == 1
         finally:
             transaction.rollback()
+
+
+@integration
+def test_search_names_match_a_full_rebuild_from_published_evidence():
+    # Built with person_evidence and kept in step by triggers: never stale.
+    rebuilt = person_search.search_names_sql('atlas_private.person_evidence')
+    with engine().connect() as conn:
+        for left, right in ((person_search.SEARCH_NAMES, f'({rebuilt}) rebuilt'),
+                            (f'({rebuilt}) rebuilt', person_search.SEARCH_NAMES)):
+            assert conn.execute(text(f'''SELECT count(*) FROM (
+                SELECT resolved_ref,search_name,name,sort_name FROM {left}
+                EXCEPT ALL SELECT resolved_ref,search_name,name,sort_name FROM {right}) diff''')).scalar_one() == 0
+
+
+@integration
+def test_evidence_edits_refresh_search_names_in_the_same_transaction(monkeypatch):
+    # Rights-request deletions and label backfills edit published evidence in place.
+    with engine().connect() as conn:
+        transaction = conn.begin()
+        try:
+            for reference, name in (('test-search-names-a', 'Triggertest Ābele'), ('test-search-names-b', 'Triggertest Zzz')):
+                conn.execute(text('''INSERT INTO atlas_private.person_evidence
+                    (reference,resolved_ref,display_name,table_name,company_number,source_id,source_name,
+                     forename,surname,invalid_evidence,name_keys,match_method,resolution_reason,resolver_version)
+                    VALUES (:reference,'test-search-names-a',:name,'officers','40103900008','test','test','test',
+                            'test',false,ARRAY['test'],'source_record','test','test')'''),
+                    {'reference': reference, 'name': name})
+            class ExistingConnection:
+                @contextmanager
+                def connect(self):
+                    yield conn
+            monkeypatch.setattr(person_search, 'engine', lambda: ExistingConnection())
+            # Either spelling finds the group, which shows its whole-group name.
+            for query in ('Triggertest Abele', 'triggertest zzz'):
+                result = services.search_people(query)
+                assert result['total'] == 1 and result['items'][0]['name'] == 'Triggertest Zzz'
+                assert result['items'][0]['role_count'] == 2
+            conn.execute(text("UPDATE atlas_private.person_evidence SET display_name='Triggertest Renamed' WHERE reference='test-search-names-b'"))
+            assert services.search_people('Triggertest Zzz')['total'] == 0
+            assert services.search_people('Triggertest')['items'][0]['name'] == 'Triggertest Renamed'
+            conn.execute(text("DELETE FROM atlas_private.person_evidence WHERE reference LIKE 'test-search-names-%'"))
+            assert services.search_people('Triggertest')['total'] == 0
+            assert conn.execute(text("SELECT count(*) FROM atlas_private.person_search_names WHERE resolved_ref='test-search-names-a'")).scalar_one() == 0
+        finally:
+            transaction.rollback()

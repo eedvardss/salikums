@@ -28,6 +28,9 @@ def test_private_store_roundtrip_mismatched_snapshot_rollback_and_public_redacti
                 counts=stage_identity(conn,src,'source_records_staging')
                 assert counts['records']==2 and counts['groups']==1
                 assert conn.execute('SELECT count(DISTINCT resolved_ref) FROM atlas_private.person_evidence').fetchone()[0]==1
+                # Search names are published from the same staged evidence, in the same transaction.
+                assert conn.execute('SELECT search_name,name,sort_name FROM atlas_private.person_search_names').fetchall()==[('anna testina','Anna Testiņa','anna testina')]
+                assert conn.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid='atlas_private.person_evidence'::regclass AND tgname LIKE 'person_search_names_%'").fetchone()[0]==3
                 assert conn.execute("SELECT count(*) FROM source_records_staging WHERE data ? 'latvian_identity_number_masked'").fetchone()[0]==0
                 raise RuntimeError('rollback successful fixture publication')
         except RuntimeError:
@@ -37,5 +40,6 @@ def test_private_store_roundtrip_mismatched_snapshot_rollback_and_public_redacti
             stage_identity(conn,src,'source_records_staging')
         # Neither a test import nor the rejected stale snapshot replaces real data.
         assert conn.execute('SELECT count(*) FROM atlas_private.person_evidence').fetchone()[0]>600000
+        assert conn.execute('SELECT count(*) FROM atlas_private.person_search_names').fetchone()[0]>200000
         conn.rollback()
     src.close()

@@ -35,6 +35,16 @@ immutable input and never reintroduced to API/MCP raw payloads. Public IDs conta
 source references, not hashes of private evidence. Direct SQL access requires backend
 credentials; the API provides no arbitrary SQL or private-evidence endpoint.
 
+`atlas_private.person_search_names` holds one narrow row per resolved group and
+distinct folded spelling (`resolved_ref`, `search_name`, the whole group's `name` =
+min display name, and its folded `sort_name`), so person search and the unified
+directory match and rank groups without aggregating evidence per query. It holds no
+codes, birth or country fields. It is built from the staged evidence and swapped in
+the same transaction as `person_evidence`; statement triggers on `person_evidence`
+recompute the touched groups after any later insert, update or delete (rights-request
+suppression, `atlas.person_labels`), so it cannot drift from the evidence.
+`python -m atlas.person_index` rebuilds it (and the triggers) for an existing snapshot.
+
 The backfill command in `backend/README.md` locks against other imports, checks exact
 public source payload equality, verifies coverage, builds indexes and publishes in one
 transaction. Future full imports publish public and private tables together. A stale

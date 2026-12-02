@@ -16,8 +16,26 @@ _LATVIAN = str.maketrans('āčēģīķļņšūž', 'acegiklnsuz')
 GROUP_SUMMARY = '''resolved_ref AS reference, min(display_name) AS name, min(match_method) AS match_method,
     count(DISTINCT company_number) AS company_count, count(*) AS role_count,
     array_agg(DISTINCT table_name ORDER BY table_name) AS role_kinds'''
-# Folded display name, matching PERSON_SEARCH_SQL, for ranking grouped rows.
-FOLDED_GROUP_NAME = PERSON_SEARCH_SQL.replace('display_name', 'min(e.display_name)')
+# Search reads one narrow row per resolved group and distinct search spelling instead of
+# aggregating wide evidence rows per query. atlas.identity_store builds it with
+# person_evidence in the same transaction, and a trigger keeps it in step with later
+# edits (suppression, label backfills). Every row of a group repeats the group's name.
+SEARCH_NAMES = 'atlas_private.person_search_names'
+
+
+def search_names_sql(evidence, refs_sql=None):
+    """SELECT of SEARCH_NAMES rows from ``evidence``; ``refs_sql`` (an SQL text[] expression) limits groups.
+
+    ``name`` is min(display_name) over the WHOLE group, not the matching spelling;
+    ``sort_name`` is that name folded and whitespace-collapsed for exact-match ranking.
+    """
+    where = f'WHERE resolved_ref = ANY({refs_sql})' if refs_sql else ''
+    return f'''WITH groups AS (
+            SELECT resolved_ref, min(display_name) AS name FROM {evidence} {where} GROUP BY resolved_ref)
+        SELECT DISTINCT e.resolved_ref, {PERSON_SEARCH_SQL} AS search_name,
+               g.name, regexp_replace(btrim({PERSON_SEARCH_SQL.replace('display_name', 'g.name')}),
+                                      '[[:space:]]+', ' ', 'g') AS sort_name
+        FROM (SELECT resolved_ref, display_name FROM {evidence} {where}) e JOIN groups g USING (resolved_ref)'''
 
 
 MIN_QUERY_WORD = 3
@@ -54,28 +72,24 @@ def search_people(q, limit=20, offset=0):
         return result
     words = person_query_words(q)
     params = {'limit': limit, 'offset': offset, 'exact_names': name_orders(words)}
-    matched = f'''SELECT DISTINCT resolved_ref FROM atlas_private.person_evidence
-                  WHERE {all_like(PERSON_SEARCH_SQL, words, 'token', params)}'''
+    # A group matches when any of its spellings contains every word.
+    matched = f'''SELECT DISTINCT resolved_ref, name, sort_name FROM {SEARCH_NAMES}
+                  WHERE {all_like('search_name', words, 'token', params)}'''
     with engine().connect() as conn:
         result['total'] = conn.execute(text(f'SELECT count(*) FROM ({matched}) matched'), params).scalar_one()
         if not result['total'] or offset >= result['total']:
             return result
-        # Rejoin ALL evidence in each matched group: a spelling match must not
-        # truncate the person's other companies/roles or merge namesakes.
-        rows = (
-            conn.execute(
-                text(f'''WITH matched AS ({matched})
-            SELECT {GROUP_SUMMARY} FROM atlas_private.person_evidence e JOIN matched USING (resolved_ref)
-            GROUP BY resolved_ref
-            ORDER BY regexp_replace(btrim({FOLDED_GROUP_NAME}), '[[:space:]]+', ' ', 'g')=ANY(:exact_names) DESC,
-                     {FOLDED_GROUP_NAME}, min(e.display_name), resolved_ref
+        references = conn.execute(
+            text(f'''SELECT resolved_ref FROM ({matched}) matched
+            ORDER BY sort_name=ANY(:exact_names) DESC, {PERSON_SEARCH_SQL.replace('display_name', 'name')},
+                     name, resolved_ref
             LIMIT :limit OFFSET :offset'''),
-                params,
-            )
-            .mappings()
-            .all()
-        )
-        result['items'] = add_company_context(conn, rows)
+            params,
+        ).scalars().all()
+        # Summaries rejoin ALL evidence in each group: a spelling match must not
+        # truncate the person's other companies/roles or merge namesakes.
+        summaries = {item['reference']: item for item in person_summaries(conn, references)}
+        result['items'] = [summaries[reference] for reference in references]
     return result
 
 

@@ -1,21 +1,22 @@
 """Bring an existing import's read-path indexes in line with the importer, without reimporting.
 
 Run: python -m atlas.person_index
-Creates the importer's named indexes concurrently (including the private person
-search indexes), then drops the unnamed copies older imports created and the
-retired person-name expression index. Future snapshot imports build the same set.
+Creates the importer's named indexes concurrently, then drops the unnamed copies
+older imports created and the retired indexes in LEGACY_INDEXES, and rebuilds the person search-name table
+(with its refresh triggers) from the published evidence. Future snapshot imports
+build the same set.
 """
 
 import psycopg
 
 from .db import psycopg_url
-from .identity_store import EVIDENCE_INDEXES
+from .identity_store import EVIDENCE_INDEXES, rebuild_search_names
 from .importer import INDEXES
 
 SPECS = (*INDEXES, *EVIDENCE_INDEXES)
-# Expression index for a retired source_records person-name lookup (no query uses it).
-LEGACY_INDEXES = {"source_records_person_name_idx"}
-SEARCH_INDEX = "person_evidence_search_name_idx"
+# Retired indexes no query uses: a source_records person-name lookup, and the trigram index on
+# every evidence row that person search used before it moved to person_search_names.
+LEGACY_INDEXES = {"source_records_person_name_idx", "person_evidence_search_name_idx"}
 
 
 def superseded_indexes(conn):
@@ -39,20 +40,16 @@ def superseded_indexes(conn):
 
 def main():
     with psycopg.connect(psycopg_url(), autocommit=True) as conn:
-        # Older installations used lower() in a C locale, leaving uppercase
-        # Latvian letters unfolded. Retire only that obsolete search expression.
-        existing = conn.execute(
-            "SELECT indexdef FROM pg_indexes WHERE schemaname='atlas_private' AND indexname=%s",
-            (SEARCH_INDEX,),
-        ).fetchone()
-        if existing and "ĀČĒĢĪĶĻŅŠŪŽ" not in existing[0]:
-            conn.execute(f"DROP INDEX CONCURRENTLY atlas_private.{SEARCH_INDEX}")
         for name, table, definition in SPECS:
             conn.execute(f"CREATE INDEX CONCURRENTLY IF NOT EXISTS {name} ON {table} {definition}")
         for index in superseded_indexes(conn):
             conn.execute(f"DROP INDEX CONCURRENTLY IF EXISTS {index}")
         for table in sorted({table for _, table, _ in SPECS}):
             conn.execute(f"ANALYZE {table}")
+        # Waits for a running import; the swap is one short transaction.
+        with conn.transaction():
+            conn.execute("SELECT pg_advisory_xact_lock(621913)")
+            rebuild_search_names(conn)
     print("Read-path indexes match the importer.")
 
 

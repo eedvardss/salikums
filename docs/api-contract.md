@@ -25,8 +25,9 @@ Public response models discard unknown fields; private codes, birth information,
 matching keys and resolver internals are never selected or returned.
 
 MCP `search_people(query, limit=20, offset=0)` shares this service and safe response
-model. The private display-name trigram index is built during imports; existing
-snapshots can sync it with `python -m atlas.person_index` without reimporting data.
+model. The private search-name table and its trigram index are built during imports
+(see [person-resolution.md](person-resolution.md)); existing snapshots can sync them
+with `python -m atlas.person_index` without reimporting data.
 Both uppercase and lowercase Latvian accents are folded even in PostgreSQL's C
 locale; Unicode-decomposed query input is normalized to NFC.
 

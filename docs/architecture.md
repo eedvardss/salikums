@@ -40,6 +40,7 @@ are introduced into the import or response.
 Read-path indexes (including the private person-search trigram index) are declared
 once in the importer with stable names and created on staging tables. Existing
 installations can run `cd backend && .venv/bin/python -m atlas.person_index` to bring
-their indexes in line concurrently without reimporting the snapshot. The graph and people list use
+their indexes in line concurrently without reimporting the snapshot; it also rebuilds
+the private person search-name table in one short transaction. The graph and people list use
 `person_ref` to reach the same overview, preferring a structured-name role within
 the existing company-local presentation group.
