@@ -169,12 +169,12 @@ def test_export_counts_and_streams_with_the_list_selection(monkeypatch):
     rows = [source_row(registration_number=f'4000300000{i}', name=f'Uzņēmums {i}') for i in range(3)]
     conn = fake_database(monkeypatch, rows, len(rows))
     discovery.discover(**FILTERS, sort='employees', limit=25)
-    list_count, list_rows = conn.statements[0], conn.statements[1]
+    list_count, list_rows = conn.statements[-2:]
     conn.statements.clear()
     conn.closed = False
 
     total, filename, chunks, close = discovery_export.export(**FILTERS, sort='employees')
-    timeout, count, _source_date = conn.statements
+    timeout, _projection, count, _source_date = conn.statements
     assert 'statement_timeout' in timeout[0]
     assert count[:2] == list_count[:2]
     assert total == 3 and filename == 'uznemumu-atlase-2025-dati-2026-09-20.csv'

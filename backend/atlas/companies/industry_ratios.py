@@ -29,7 +29,7 @@ from sqlalchemy import text
 
 from ..core.db import engine
 from .discovery import INDUSTRY_CODE_SQL, ready
-from .discovery_signals import sql_amount
+from .filings import sql_amount
 from .peer_benchmarks import finite, midrank_percentile, quantile
 
 MIN_DISTRIBUTION = 4

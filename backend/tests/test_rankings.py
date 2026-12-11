@@ -100,7 +100,7 @@ def test_cohort_predicates_use_nace_prefix_and_the_atvk_code():
     industry, municipality, status, value, params = rankings.cohort_sql('profit_after_tax', '62', '039', 'all', 'a.code')
     assert "LIKE :industry" in industry and params['industry'] == '62%'
     assert municipality.startswith('a.code LIKE :municipality') and params['municipality'] == '039%'
-    assert status == 'TRUE' and 'income_after_income_taxes' in value
+    assert status == 'TRUE' and value == 'f.profit_after_tax'
     industry, municipality, status, _, params = rankings.cohort_sql('turnover')
     assert (industry, municipality, status, params) == ('TRUE', 'TRUE', "c.status='active'", {})
 
@@ -138,6 +138,8 @@ class Connection:
     def execute(self, statement, params=None):
         sql = ' '.join(str(statement).split())
         self.statements.append((sql, params))
+        if 'pg_attribute' in sql and 'discovery_financials' in sql:
+            return Result(scalar=3 if self.indexed else 0)
         if 'pg_attribute' in sql:
             return Result([(1,)] if self.indexed else [])
         if 'SELECT imported_at FROM discovery_state' in sql:
@@ -153,11 +155,17 @@ class Connection:
                             'no_municipality_reported': 1}])  # fmt: skip
         if 'LIMIT :fetch' in sql:
             return Result(self.top[: params['fetch']])
-        if 'SELECT y.year' in sql:
-            # Pre-2016 UR schemas have no profit-after-tax line.
-            return Result([(2024,), (2016,)] if 'income_after_income_taxes' in sql else [(2024,), (2016,), (2015,)])
-        if 'SELECT count(*)' in sql and ':boundary' in sql:
+        if ':boundary' in sql:
             return Result(scalar=3)
+        return self.year_results(sql)
+
+    @staticmethod
+    def year_results(sql):
+        if 'SELECT y.year' in sql:
+            return Result([(2024,), (2016,)] if 'f.profit_after_tax IS NOT NULL' in sql else [(2024,), (2016,), (2015,)])
+        if 'GROUP BY year' in sql:
+            return Result([dict.fromkeys(rankings.METRICS, 1) | {'year': year, 'profit_after_tax': int(year >= 2016)}
+                           for year in (2024, 2016, 2015)])
         return Result()
 
     def __enter__(self):
@@ -179,7 +187,7 @@ def fake(monkeypatch):
         conn = Connection(**kwargs)
         monkeypatch.setattr(rankings, 'engine', lambda: type('Engine', (), {'connect': lambda self: conn})())
         monkeypatch.setattr(rankings, 'ready', lambda _conn: AT)
-        monkeypatch.setattr(rankings, 'discovery_options', lambda: {'default_year': 2024})
+        monkeypatch.setattr(rankings, 'default_year', lambda _conn: 2024)
         rankings._catalogue_cache.clear()
         return conn
 
@@ -206,7 +214,7 @@ def test_rank_reports_ranks_coverage_and_a_continuing_tie(fake):
     top_sql, top_params = next(s for s in conn.statements if 'LIMIT :fetch' in s[0])
     assert top_params == {'industry': '62%', 'municipality': '039%', 'year': 2024, 'fetch': 4}
     assert 'c.municipality_code LIKE :municipality' in top_sql and 'source_records' not in top_sql
-    assert 'ORDER BY f.turnover DESC, c.registration_number' in top_sql
+    assert 'ORDER BY f.turnover DESC NULLS LAST, c.registration_number' in top_sql
     assert not any('source_records' in sql for sql, _ in conn.statements)
 
 
@@ -240,9 +248,10 @@ def test_shares_divide_by_the_non_negative_cohort_sum(fake):
     assert 'sum(f.turnover) FILTER (WHERE f.turnover >= 0) AS total' in stats_sql
 
 
-def test_each_metric_offers_only_years_it_can_rank(fake, monkeypatch):
-    fake()
-    monkeypatch.setattr(rankings, 'discovery_options', lambda: {
+@pytest.mark.parametrize('indexed', [True, False])
+def test_each_metric_offers_only_years_it_can_rank(fake, monkeypatch, indexed):
+    fake(indexed=indexed)
+    monkeypatch.setattr(rankings, 'options_for', lambda _conn: {
         'years': [2024, 2016, 2015], 'default_year': 2024, 'industries': [],
         'industry_classification': 'NACE 2.1', 'industry_source_url': 'https://example.test'})
     options = rankings.options()

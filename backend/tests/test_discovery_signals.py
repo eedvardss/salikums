@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from atlas import api
-from atlas.companies import discovery
+from atlas.companies import discovery, filings
 from atlas.companies.discovery_signals import SIGNALS, growth_predicates
 from atlas.core.db import engine
 
@@ -87,8 +87,33 @@ def fixture_query():
         add_report(key, 2025, 999999, 99, '999999', selected=False)
     cte = f'''WITH discovery_companies(registration_number) AS (VALUES {','.join(companies)}),
         discovery_financials(company_number,year,source_id,turnover,employees) AS (VALUES {','.join(finance)}),
-        financial_reports(company_number,year,source_id,metadata,income) AS (VALUES {','.join(reports)})'''
+        reports(company_number,year,source_id,metadata,income) AS (VALUES {','.join(reports)}),
+        financial_reports AS (SELECT *, '{{}}'::jsonb AS balance FROM reports)'''
     return cte, params
+
+
+@integration
+def test_projection_selects_one_revision_before_scaling_all_metrics():
+    query = f'''WITH revisions(company_number,source_id,kind,scale,profit) AS (VALUES
+        ('selected','9','UGP','ONES','99'),
+        ('selected','10','UGP','THOUSANDS','-1,5'),
+        ('selected','11','UKGP','ONES','77'),
+        ('unknown','1','individual','OTHER','0')),
+        financial_reports AS (
+            SELECT company_number, 2025 AS year, source_id,
+                jsonb_build_object('source_type',kind,'currency','EUR','employees','0',
+                    'year_started_on','2025-01-01','year_ended_on','2025-12-31',
+                    'rounded_to_nearest',scale) AS metadata,
+                jsonb_build_object('income_after_income_taxes',profit,'net_turnover','2') AS income,
+                jsonb_build_object('total_assets','3','equity','0') AS balance
+            FROM revisions), projected AS ({filings.PROJECTION})
+        SELECT company_number,source_id,turnover,employees,profit_after_tax,assets,equity
+        FROM projected ORDER BY company_number'''
+    with engine().connect() as conn:
+        assert conn.execute(text(query)).all() == [
+            ('selected', '10', 2000, 0, -1500, 3000, 0),
+            ('unknown', '1', None, 0, None, None, None),
+        ]
 
 
 @integration
@@ -106,9 +131,9 @@ def test_all_signal_combinations_use_exact_periods_selected_filings_and_and_sema
             enabled = [key for key, flag in zip(SIGNALS, flags) if flag]
             if not enabled:
                 continue
-            joins, predicates = growth_predicates(*flags)
+            joins, predicates = growth_predicates(*flags, source=filings.LEGACY_SOURCE)
             query = f'''{cte} SELECT c.registration_number FROM discovery_companies c
-                LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
+                LEFT JOIN {filings.LEGACY_SOURCE} f ON f.company_number=c.registration_number AND f.year=:year
                 {joins} WHERE {' AND '.join(f'({p})' for p in predicates)}'''
             actual = set(conn.execute(text(query), params).scalars())
             assert actual == set.intersection(*(expected[key] for key in enabled)), enabled

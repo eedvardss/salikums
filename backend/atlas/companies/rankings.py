@@ -24,9 +24,8 @@ from sqlalchemy import text
 
 from ..core.db import engine
 from ..core.domain import search_text
-from .discovery import INDUSTRY_CODE_SQL, LATEST_TAX, ready
-from .discovery import options as discovery_options
-from .discovery_signals import sql_amount, sql_profit
+from . import filings
+from .discovery import INDUSTRY_CODE_SQL, LATEST_TAX, default_year, options_for, ready
 from .industry_catalogue import catalogue, industry_name
 
 MAX_LIMIT = 100
@@ -43,24 +42,17 @@ ATVK_PATTERN = '^[0-9]{6}$'
 class Metric:
     label: str
     unit: str
-    sql: str
-    # Needs the selected financial_reports row (not only the discovery filing columns).
-    report: bool
     # Quantities whose cohort sum is meaningful (share of cohort). Sources still hold a
     # few negative values (turnover, assets); the total and shares use non-negative ones.
     additive: bool
 
 
 METRICS = {
-    'turnover': Metric('Apgrozījums', 'EUR', 'f.turnover', report=False, additive=True),
-    'profit_after_tax': Metric('Peļņa pēc nodokļiem', 'EUR', sql_profit('r'), report=True, additive=False),
-    'employees': Metric('Darbinieki', 'persons', 'f.employees', report=False, additive=True),
-    'assets': Metric(
-        'Aktīvi', 'EUR', sql_amount("r.balance->>'total_assets'", 'r.metadata'), report=True, additive=True
-    ),
-    'equity': Metric(
-        'Pašu kapitāls', 'EUR', sql_amount("r.balance->>'equity'", 'r.metadata'), report=True, additive=False
-    ),
+    'turnover': Metric('Apgrozījums', 'EUR', additive=True),
+    'profit_after_tax': Metric('Peļņa pēc nodokļiem', 'EUR', additive=False),
+    'employees': Metric('Darbinieki', 'persons', additive=True),
+    'assets': Metric('Aktīvi', 'EUR', additive=True),
+    'equity': Metric('Pašu kapitāls', 'EUR', additive=False),
 }
 STATUSES = ('active', 'all')
 
@@ -191,29 +183,31 @@ def _aggregate_catalogue(conn):
     return {
         'municipalities': municipality_catalogue(rows),
         'classification_years': [int(years['first']), int(years['last'])] if years['first'] else [],
-        'metric_years': {key: metric_years(conn, key) for key in METRICS},
+        'metric_years': metric_years(conn),
     }
 
 
-def metric_years(conn, metric):
-    """Filing years in which at least one company has a rankable value of `metric`, newest first.
-
-    Older UR schemas lack some lines (profit after tax before 2016), so a year with
-    filings is not necessarily a year with values.
-    """
-    report = ''
-    if METRICS[metric].report:
-        report = ''' JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year
-            AND r.source_id=f.source_id'''
+def _legacy_years(conn, metric):
+    """Stop at the first known value rather than parsing every historical report."""
+    source = filings.LEGACY_SOURCE if metric in filings.ADDITIONAL_METRICS else filings.TABLE
     return [
         row[0]
         for row in conn.execute(
             text(f'''SELECT y.year FROM (SELECT DISTINCT year FROM discovery_financials) y
-                WHERE EXISTS (SELECT 1 FROM discovery_financials f{report}
-                    WHERE f.year=y.year AND {METRICS[metric].sql} IS NOT NULL)
+                WHERE EXISTS (SELECT 1 FROM {source} f WHERE f.year=y.year AND f.{metric} IS NOT NULL)
                 ORDER BY y.year DESC''')
         ).all()
     ]
+
+
+def metric_years(conn):
+    """A filing year may have no known values for a particular metric."""
+    if filings.source(conn) == filings.LEGACY_SOURCE:
+        return {key: _legacy_years(conn, key) for key in METRICS}
+    columns = ', '.join(f'count({key}) AS {key}' for key in METRICS)
+    rows = conn.execute(text(f'''SELECT year, {columns} FROM discovery_financials
+        GROUP BY year ORDER BY year DESC''')).mappings().all()
+    return {key: [row['year'] for row in rows if row[key]] for key in METRICS}
 
 
 def _published_catalogue(conn):
@@ -232,7 +226,7 @@ def options():
         conn.execute(text('SET TRANSACTION READ ONLY'))
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at, cached = _published_catalogue(conn)
-    base = discovery_options()
+        base = options_for(conn)
     years = cached.pop('metric_years')
     return {
         # Each metric lists only the years it can rank; `years` keeps every filing year.
@@ -264,16 +258,13 @@ def cohort_sql(metric, industry='', municipality='', status='active', code='c.mu
         municipality_condition = f"{code} LIKE :municipality AND {code} ~ '{ATVK_PATTERN}'"
         params['municipality'] = municipality + '%'
     status_condition = "c.status='active'" if status == 'active' else 'TRUE'
-    return industry_condition, municipality_condition, status_condition, METRICS[metric].sql, params
+    return industry_condition, municipality_condition, status_condition, f'f.{metric}', params
 
 
-def _joins(metric, inner, code_join):
+def _joins(source, inner, code_join):
     kind = 'JOIN' if inner else 'LEFT JOIN'
     joins = f'''FROM discovery_companies c
-        {kind} discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'''
-    if METRICS[metric].report:
-        joins += f''' {kind} financial_reports r ON r.company_number=f.company_number AND r.year=f.year
-            AND r.source_id=f.source_id'''
+        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year'''
     return joins + (' ' + code_join if code_join else '')
 
 
@@ -296,13 +287,14 @@ def validate(metric, year, industry, municipality, status, limit):
 
 def rank(metric='turnover', year=None, industry='', municipality='', status='active', limit=MAX_LIMIT):
     industry, municipality = validate(metric, year, industry, municipality, status, limit)
-    if year is None:
-        year = discovery_options()['default_year']
     definition = METRICS[metric]
     with engine().connect() as conn:
         conn.execute(text('SET TRANSACTION READ ONLY'))
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at, cached = _published_catalogue(conn)
+        if year is None:
+            year = default_year(conn)
+        source = filings.source(conn) if metric in filings.ADDITIONAL_METRICS else filings.TABLE
         known = {row['code']: row for row in cached['municipalities']}
         if municipality and municipality not in known:
             raise RankingError('Nezināma pašvaldība.')
@@ -315,10 +307,11 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
         where = f'({status_condition}) AND ({industry_condition}) AND ({municipality_condition})'
         # Shares divide by the sum of non-negative values (a negative turnover or assets
         # figure would shrink the total and push listed shares above 100%).
+        total = f'sum({value}) FILTER (WHERE {value} >= 0)' if definition.additive else 'NULL'
         stats = conn.execute(
             text(f'''SELECT count(*) AS cohort, count(f.company_number) AS with_report,
-                    count({value}) AS ranked, sum({value}) FILTER (WHERE {value} >= 0) AS total
-                {_joins(metric, False, cohort_join)} WHERE {where}'''),
+                    count({value}) AS ranked, {total} AS total
+                {_joins(source, False, cohort_join)} WHERE {where}'''),
             params,
         ).mappings().first()
         has_code = f"coalesce({code} ~ '{ATVK_PATTERN}', false)"
@@ -339,9 +332,9 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
         rows = conn.execute(
             text(f'''SELECT c.registration_number, c.name, c.status, c.industry, c.industry_year,
                     c.municipality AS territory, f.source_id AS report_id, {value} AS value
-                {_joins(metric, True, cohort_join)}
+                {_joins(source, True, cohort_join)}
                 WHERE {where} AND {value} IS NOT NULL
-                ORDER BY {value} DESC, c.registration_number
+                ORDER BY {value} DESC NULLS LAST, c.registration_number
                 LIMIT :fetch'''),
             {**params, 'fetch': limit + 1},
         ).mappings().all()
@@ -349,7 +342,7 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
         boundary_ties = None
         if tie_continues:
             boundary_ties = conn.execute(
-                text(f'''SELECT count(*) {_joins(metric, True, cohort_join)}
+                text(f'''SELECT count(*) {_joins(source, True, cohort_join)}
                     WHERE {where} AND {value} = :boundary'''),
                 {**params, 'boundary': items[-1]['value']},
             ).scalar_one()

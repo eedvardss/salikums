@@ -11,14 +11,13 @@ from sqlalchemy import text
 from ..core.db import engine, psycopg_url
 from ..core.domain import contains_pattern, search_text
 from ..webpresence.publication import lookup as web_lookup
-from . import wage_index
+from . import filings, wage_index
 from .discovery_signals import (
     REGISTER_FLAGS,
     growth_predicates,
     register_flag_predicate,
-    sql_amount,
-    sql_number,
 )
+from .filings import sql_number
 from .industry_catalogue import (
     CLASSIFICATION,
     NACE_CODE_PATTERN,
@@ -76,23 +75,7 @@ def rebuild(conn):
     conn.execute('''CREATE TABLE discovery_companies_next AS
         SELECT b.*, coalesce(a.normalized, '') AS search_address
         FROM discovery_base b LEFT JOIN discovery_addresses a ON a.reg=b.registration_number''')
-    # Select the last filing for each exact calendar year, preserving zeros and unknowns.
-    conn.execute(f'''CREATE TABLE discovery_financials_next AS
-      WITH filings AS (SELECT DISTINCT ON (company_number,year) company_number,year,source_id,metadata,income
-        FROM financial_reports
-        WHERE coalesce(nullif(metadata->>'source_type',''), CASE
-          WHEN metadata->>'source_schema' LIKE '%%UKGP%%' THEN 'UKGP'
-          WHEN metadata->>'source_schema' LIKE '%%BNAGP%%' THEN 'BNAGP'
-          WHEN metadata->>'source_schema' LIKE '%%UGP%%' THEN 'UGP' END) IN ('UGP','individual')
-          AND metadata->>'currency'='EUR'
-          AND metadata->>'year_started_on'=year::text||'-01-01'
-          AND metadata->>'year_ended_on'=year::text||'-12-31'
-        ORDER BY company_number,year,coalesce(metadata->>'created_at','') DESC,
-          CASE WHEN source_id ~ '^[0-9]+$' THEN source_id::numeric END DESC NULLS LAST,source_id DESC)
-      SELECT company_number,year,source_id,
-        {sql_amount("income->>'net_turnover'")} AS turnover,
-        {sql_number("metadata->>'employees'")} AS employees
-      FROM filings''')
+    conn.execute(f'CREATE TABLE discovery_financials_next AS {filings.PROJECTION}')
     for definition in (
         'UNIQUE INDEX ON discovery_companies_next(registration_number)',
         # Industry equality/prefix filters (discovery, competitors) on dot-free codes.
@@ -176,25 +159,38 @@ def clear_options_cache():
     _options_cache.clear()
 
 
+def _cached_options(conn, state):
+    key = (state.imported_at, datetime.now(UTC).year)
+    cached = _options_cache.get(key)
+    if cached is None:
+        cached = _aggregate_options(conn)
+        _options_cache.clear()
+        _options_cache[key] = cached
+    return cached
+
+
+def default_year(conn):
+    return _cached_options(conn, _published_state(conn))['default_year']
+
+
+def options_for(conn):
+    state = _published_state(conn)
+    return copy.deepcopy(_cached_options(conn, state))
+
+
 def options():
     """Filter options; the aggregates are computed once per published snapshot and year."""
-    with engine().connect() as c:
-        state = _published_state(c)
-        flags = flag_options(c)
-        key = (state.imported_at, datetime.now(UTC).year)
-        cached = _options_cache.get(key)
-        if cached is None:
-            cached = _aggregate_options(c)
-            _options_cache.clear()
-            _options_cache[key] = cached
-    return {**copy.deepcopy(cached), 'flags': flags, 'snapshot_at': state.observed_at.isoformat()}
+    with engine().connect() as conn:
+        state = _published_state(conn)
+        cached = _cached_options(conn, state)
+        return {**copy.deepcopy(cached), 'flags': flag_options(conn), 'snapshot_at': state.observed_at.isoformat()}
 
 
-def _check_ranges(turnover_min, turnover_max, employees_min, employees_max):
-    if (turnover_min is not None and turnover_max is not None and turnover_min > turnover_max) or (
-        employees_min is not None and employees_max is not None and employees_min > employees_max
-    ):
-        raise HTTPException(422, 'Diapazona sākums pārsniedz beigas.')
+def check_ranges(filters):
+    for metric in ('turnover', 'employees'):
+        lower, upper = filters.get(f'{metric}_min'), filters.get(f'{metric}_max')
+        if lower is not None and upper is not None and lower > upper:
+            raise HTTPException(422, 'Diapazona sākums pārsniedz beigas.')
 
 
 def _text_conditions(status, q, location, industry, params):
@@ -281,6 +277,7 @@ class Selection:
 
 
 def build_selection(
+    conn,
     *,
     q='',
     location='',
@@ -299,9 +296,8 @@ def build_selection(
     flag='',
 ):
     """Compile the list and export filters once, before applying pagination."""
-    _check_ranges(turnover_min, turnover_max, employees_min, employees_max)
     if year is None:
-        year = options()['default_year']
+        year = default_year(conn)
     params = {'year': year}
     conditions = _text_conditions(status, q, location, industry, params)
     conditions += _range_conditions(
@@ -319,23 +315,26 @@ def build_selection(
         'employees_growing': employees_growing,
         'margin_falling': margin_falling,
     }
-    growth_joins, growth_conditions = growth_predicates(**signals)
+    source = filings.source(conn) if profitable_3y or margin_falling else filings.TABLE
+    growth_joins, growth_conditions = growth_predicates(**signals, source=source)
     conditions.extend(growth_conditions)
     conditions += _flag_conditions(flag)
     where = ' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
+    kind = 'JOIN' if growth_conditions else 'LEFT JOIN'
     join = (
-        '''FROM discovery_companies c
-        LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'''
+        f'''FROM discovery_companies c
+        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year'''
         + growth_joins
     )
     return Selection(join, where, params, year, sort, signals, flag)
 
 
 def discover(*, limit=25, offset=0, **filters):
-    selection = build_selection(**filters)
-    year = selection.year
+    check_ranges(filters)
     with engine().connect() as conn:
         at = ready(conn)
+        selection = build_selection(conn, **filters)
+        year = selection.year
         total = selection.count(conn)
         rows = selection.page(conn, limit, offset)
         items = [

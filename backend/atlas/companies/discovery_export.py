@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 
 from ..core.db import engine
-from .discovery import build_selection, ready
+from .discovery import build_selection, check_ranges, ready
 from .wages import latest_for_companies
 
 EXPORT_LIMIT = 50_000
@@ -162,12 +162,13 @@ def _financial_source_date(conn):
 
 def export(**filters):
     """Validate, count and open the selection; returns (total, filename, CSV chunks, close)."""
-    selection = build_selection(**filters)
-    year = selection.year
+    check_ranges(filters)
     conn = engine().connect()
     try:
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at = ready(conn)
+        selection = build_selection(conn, **filters)
+        year = selection.year
         total = selection.count(conn)
         if total > EXPORT_LIMIT:
             raise HTTPException(
