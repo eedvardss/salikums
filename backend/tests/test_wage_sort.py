@@ -75,11 +75,11 @@ def test_sort_index_is_ready_only_for_the_current_headcount_minimum(monkeypatch,
 def test_salary_sort_route_preserves_pagination_and_filters(monkeypatch):
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
     seen = []
-    monkeypatch.setattr(discovery, 'discover', lambda *args: seen.append(args) or {'items': []})
+    monkeypatch.setattr(discovery, 'discover', lambda **filters: seen.append(filters) or {'items': []})
     response = TestClient(app).get('/api/v1/discovery?sort=wage&year=2024&industry=6110&limit=10&offset=20')
     assert response.status_code == 200
-    assert seen[0][2:4] == ('6110', 2024)
-    assert seen[0][9:12] == ('wage', 10, 20)
+    assert seen[0]['industry'] == '6110' and seen[0]['year'] == 2024
+    assert seen[0]['sort'] == 'wage' and seen[0]['limit'] == 10 and seen[0]['offset'] == 20
 
 
 @pytest.mark.skipif(os.getenv('ATLAS_INTEGRATION') != '1', reason='requires local salary sorting index')

@@ -15,8 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 
 from ..core.db import engine
-from .discovery import build_selection, ready, require_flag, sorted_join
-from .discovery_signals import SIGNALS
+from .discovery import build_selection, ready
 from .wages import latest_for_companies
 
 EXPORT_LIMIT = 50_000
@@ -161,50 +160,30 @@ def _financial_source_date(conn):
     return csv_date(value)
 
 
-def export(
-    q='',
-    location='',
-    industry='',
-    year=None,
-    turnover_min=None,
-    turnover_max=None,
-    employees_min=None,
-    employees_max=None,
-    status='active',
-    sort='turnover',
-    profitable_3y=False,
-    turnover_growing=False,
-    employees_growing=False,
-    margin_falling=False,
-    flag='',
-):
+def export(**filters):
     """Validate, count and open the selection; returns (total, filename, CSV chunks, close)."""
-    flags = (profitable_3y, turnover_growing, employees_growing, margin_falling)
-    signals = dict(zip(SIGNALS, flags, strict=True))
-    join, where, params, year = build_selection(
-        q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max, status,
-        *signals.values(), flag,
-    )  # fmt: skip
+    selection = build_selection(**filters)
+    year = selection.year
     conn = engine().connect()
     try:
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at = ready(conn)
-        require_flag(conn, flag)
-        total = conn.execute(text(f'SELECT count(*) {join} WHERE {where}'), params).scalar_one()
+        total = selection.count(conn)
         if total > EXPORT_LIMIT:
             raise HTTPException(
                 422,
                 f'Atlasē ir {_grouped(total)} uzņēmumi. CSV var lejupielādēt līdz '
                 f'{_grouped(EXPORT_LIMIT)} uzņēmumiem — sašaurini filtrus.',
             )
-        join, ordering = sorted_join(conn, join, sort)
-        values = (q, location, industry, turnover_min, turnover_max, employees_min, employees_max)
-        filters = {**dict(zip(FILTERS, values, strict=True)), 'flag': flag}
+        join, ordering = selection.ordered_join(conn)
+        link_filters = {key: filters.get(key) for key in (*FILTERS, 'flag')}
         context = {
             'year': year,
             'snapshot_date': csv_date(at),
             'financial_source_date': _financial_source_date(conn),
-            'selection': selection_path(filters, year, status, sort, signals),
+            'selection': selection_path(
+                link_filters, year, filters.get('status', 'active'), selection.sort, selection.signals
+            ),
         }
     except BaseException:
         conn.close()
@@ -215,14 +194,14 @@ def export(
         {join}
         LEFT JOIN financial_reports r ON r.company_number=f.company_number AND r.year=f.year
             AND r.source_id=f.source_id
-        WHERE {where} ORDER BY {ordering} LIMIT :export_limit''').execution_options(
+        WHERE {selection.where} ORDER BY {ordering} LIMIT :export_limit''').execution_options(
         stream_results=True, yield_per=BATCH
     )
 
     def chunks():
         try:
             yield '﻿' + encode([COLUMNS])
-            result = conn.execute(query, {**params, 'export_limit': EXPORT_LIMIT}).mappings()
+            result = conn.execute(query, {**selection.params, 'export_limit': EXPORT_LIMIT}).mappings()
             for batch in result.partitions(BATCH):
                 # Wage estimates use the list's own per-company rule, one query per batch.
                 numbers = [row['registration_number'] for row in batch]

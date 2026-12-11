@@ -28,13 +28,12 @@ def test_internal_signal_validation(bad):
 def test_api_boolean_contract_and_existing_pagination_are_forwarded(monkeypatch):
     seen = []
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
-    monkeypatch.setattr(discovery, 'discover', lambda *args: seen.append(args) or {'items': [], 'total': 0})
+    monkeypatch.setattr(discovery, 'discover', lambda **filters: seen.append(filters) or {'items': [], 'total': 0})
     client = TestClient(api.app)
     response = client.get('/api/v1/discovery?year=2025&offset=25&limit=25&profitable_3y=1&turnover_growing=true&employees_growing=0&margin_falling=false')
     assert response.status_code == 200
-    assert seen[0][3] == 2025
-    assert seen[0][10:12] == (25, 25)
-    assert seen[0][12:] == (True, True, False, False, '')
+    expected = api.DiscoveryFilters(year=2025, profitable_3y=True, turnover_growing=True)
+    assert seen == [{**vars(expected), 'limit': 25, 'offset': 25}]
     seen.clear()
     assert client.get('/api/v1/discovery?profitable_3y=maybe').status_code == 422
     assert seen == []

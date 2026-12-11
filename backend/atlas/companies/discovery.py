@@ -1,6 +1,7 @@
 """Indexed company discovery. All financial filters use one calendar year, individual EUR reports."""
 
 import copy
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import psycopg
@@ -232,7 +233,55 @@ def _flag_conditions(flag):
     return [flag_condition] if flag_condition else []
 
 
+@dataclass(frozen=True)
+class Selection:
+    join: str
+    where: str
+    params: dict
+    year: int | None
+    sort: str
+    signals: dict[str, bool]
+    flag: str
+
+    def count(self, conn):
+        require_flag(conn, self.flag)
+        return conn.execute(
+            text(f'SELECT count(*) {self.join} WHERE {self.where}'), self.params
+        ).scalar_one()
+
+    def ordered_join(self, conn):
+        join = self.join
+        if self.sort == 'wage':
+            wage_index.ready(conn)
+            join += ' LEFT JOIN discovery_wages w ON w.company_number=c.registration_number'
+        return join, f'{ORDERING[self.sort]},c.registration_number'
+
+    def page(self, conn, limit, offset):
+        """A full page of known values is also the exact NULLS LAST page.
+
+        On broad listings the non-null predicate lets PostgreSQL walk the year/metric
+        index. For a short page, repeat with the original outer join to interleave
+        missing filings and missing values in registration-number order.
+        """
+        join, ordering = self.ordered_join(conn)
+        params = {**self.params, 'limit': limit, 'offset': offset}
+
+        def fetch(extra=''):
+            query = text(f'''SELECT c.*,f.turnover,f.employees,f.source_id AS report_id
+                {join} WHERE {self.where} {extra}
+                ORDER BY {ordering} LIMIT :limit OFFSET :offset''')
+            return list(conn.execute(query, params).mappings())
+
+        broad = not self.flag and not any(self.signals.values()) and self.params.keys() <= {'status', 'year'}
+        if broad and self.sort in ('turnover', 'employees') and self.year is not None:
+            rows = fetch(f'AND f.{self.sort} IS NOT NULL')
+            if len(rows) == limit:
+                return rows
+        return fetch()
+
+
 def build_selection(
+    *,
     q='',
     location='',
     industry='',
@@ -242,16 +291,14 @@ def build_selection(
     employees_min=None,
     employees_max=None,
     status='active',
+    sort='turnover',
     profitable_3y=False,
     turnover_growing=False,
     employees_growing=False,
     margin_falling=False,
     flag='',
 ):
-    """The shared discovery rules: (FROM/JOIN clause, WHERE clause, bind params, year).
-
-    The list endpoint and the CSV export both select through this one builder.
-    """
+    """Compile the list and export filters once, before applying pagination."""
     _check_ranges(turnover_min, turnover_max, employees_min, employees_max)
     if year is None:
         year = options()['default_year']
@@ -266,9 +313,13 @@ def build_selection(
         ],
         params,
     )
-    growth_joins, growth_conditions = growth_predicates(
-        profitable_3y, turnover_growing, employees_growing, margin_falling
-    )
+    signals = {
+        'profitable_3y': profitable_3y,
+        'turnover_growing': turnover_growing,
+        'employees_growing': employees_growing,
+        'margin_falling': margin_falling,
+    }
+    growth_joins, growth_conditions = growth_predicates(**signals)
     conditions.extend(growth_conditions)
     conditions += _flag_conditions(flag)
     where = ' AND '.join(f'({condition})' for condition in conditions) or 'TRUE'
@@ -277,55 +328,20 @@ def build_selection(
         LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year'''
         + growth_joins
     )
-    return join, where, params, year
+    return Selection(join, where, params, year, sort, signals, flag)
 
 
-def sorted_join(conn, join, sort):
-    """The ordered join for one sort key; the wage sort needs its published index."""
-    if sort == 'wage':
-        wage_index.ready(conn)
-        join += ' LEFT JOIN discovery_wages w ON w.company_number=c.registration_number'
-    return join, f'{ORDERING.get(sort, ORDERING["turnover"])},c.registration_number'
-
-
-def discover(
-    q='',
-    location='',
-    industry='',
-    year=None,
-    turnover_min=None,
-    turnover_max=None,
-    employees_min=None,
-    employees_max=None,
-    status='active',
-    sort='turnover',
-    limit=25,
-    offset=0,
-    profitable_3y=False,
-    turnover_growing=False,
-    employees_growing=False,
-    margin_falling=False,
-    flag='',
-):
-    join, where, params, year = build_selection(
-        q, location, industry, year, turnover_min, turnover_max, employees_min, employees_max, status,
-        profitable_3y, turnover_growing, employees_growing, margin_falling, flag,
-    )  # fmt: skip
-    params.update(limit=limit, offset=offset)
-    with engine().connect() as c:
-        at = ready(c)
-        require_flag(c, flag)
-        total = c.execute(text(f'SELECT count(*) {join} WHERE {where}'), params).scalar_one()
-        join, ordering = sorted_join(c, join, sort)
-        rows = c.execute(
-            text(f'''SELECT c.*,f.turnover,f.employees,f.source_id AS report_id {join} WHERE {where}
-                ORDER BY {ordering} LIMIT :limit OFFSET :offset'''),
-            params,
-        ).mappings()
+def discover(*, limit=25, offset=0, **filters):
+    selection = build_selection(**filters)
+    year = selection.year
+    with engine().connect() as conn:
+        at = ready(conn)
+        total = selection.count(conn)
+        rows = selection.page(conn, limit, offset)
         items = [
             {k: v for k, v in dict(r).items() if k not in ('search_name', 'search_address')} for r in rows
         ]
-        wages = latest_for_companies(c, [item['registration_number'] for item in items], at.isoformat())
+        wages = latest_for_companies(conn, [item['registration_number'] for item in items], at.isoformat())
         for item in items:
             item["web_presence"] = web_lookup(item["registration_number"])
             item['wage_estimate'] = wages[item['registration_number']]
@@ -336,13 +352,8 @@ def discover(
             'limit': limit,
             'offset': offset,
             'snapshot_at': at.isoformat(),
-            'growth_filters': {
-                'profitable_3y': profitable_3y,
-                'turnover_growing': turnover_growing,
-                'employees_growing': employees_growing,
-                'margin_falling': margin_falling,
-            },
-            'flag': flag or None,
+            'growth_filters': selection.signals,
+            'flag': selection.flag or None,
             'growth_basis': {
                 'report_type': 'individual',
                 'currency': 'EUR',

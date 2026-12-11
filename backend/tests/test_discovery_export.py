@@ -176,8 +176,7 @@ def test_export_counts_and_streams_with_the_list_selection(monkeypatch):
     total, filename, chunks, close = discovery_export.export(**FILTERS, sort='employees')
     timeout, count, _source_date = conn.statements
     assert 'statement_timeout' in timeout[0]
-    paging = {'limit': 25, 'offset': 0}
-    assert (count[0], {**count[1], **paging}) == (list_count[0], list_count[1])
+    assert count[:2] == list_count[:2]
     assert total == 3 and filename == 'uznemumu-atlase-2025-dati-2026-09-20.csv'
     assert not conn.closed
 
@@ -214,8 +213,8 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
     seen, closed = [], []
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
 
-    def export(*args):
-        seen.append(args)
+    def export(**filters):
+        seen.append(filters)
         return 2, 'uznemumu-atlase-2025-dati-2026-09-20.csv', iter(['﻿a\r\n', '1\r\n']), lambda: closed.append(1)
 
     monkeypatch.setattr(discovery_export, 'export', export)
@@ -226,8 +225,8 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
     assert response.headers['x-total-count'] == '2' and response.headers['cache-control'] == 'no-store'
     assert 'filename="uznemumu-atlase-2025-dati-2026-09-20.csv"' in response.headers['content-disposition']
     assert response.content.startswith(b'\xef\xbb\xbfa\r\n1')
-    assert seen[0][2:4] == ('62', 2025) and seen[0][8:10] == ('all', 'wage')
-    assert seen[0][10:] == (True, False, False, False, '') and closed == [1]
+    assert seen == [vars(api.DiscoveryFilters(industry='62', year=2025, status='all', sort='wage', profitable_3y=True))]
+    assert closed == [1]
 
 
 @pytest.mark.parametrize(
@@ -235,7 +234,7 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
 )
 def test_csv_endpoint_validates_like_the_list(monkeypatch, query):
     monkeypatch.setenv('ATLAS_PUBLIC_MODE', 'false')
-    monkeypatch.setattr(discovery_export, 'export', lambda *args: pytest.fail('export called'))
+    monkeypatch.setattr(discovery_export, 'export', lambda **filters: pytest.fail('export called'))
     assert TestClient(api.app).get('/api/v1/discovery.csv?' + query).status_code == 422
 
 

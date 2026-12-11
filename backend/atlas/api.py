@@ -3,6 +3,7 @@ import io
 import logging
 import re
 from contextlib import asynccontextmanager
+from dataclasses import asdict, dataclass
 from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
@@ -434,21 +435,22 @@ def discovery_options():
     return {**discovery.options(), "export_limit": discovery_export.EXPORT_LIMIT}
 
 
-def discovery_selection(
-    q: SearchText = "",
-    location: Annotated[str, Query(max_length=120)] = "",
-    industry: Annotated[str, Query(pattern=r"^[0-9.]{0,6}$")] = "",
-    year: Annotated[int | None, Query(ge=1900, le=2200)] = None,
-    turnover_min: Amount = None,
-    turnover_max: Amount = None,
-    employees_min: Headcount = None,
-    employees_max: Headcount = None,
-    status: Literal["active", "inactive", "all"] = "active",
-    sort: Literal["turnover", "employees", "wage", "name"] = "turnover",
-    profitable_3y: bool = False,
-    turnover_growing: bool = False,
-    employees_growing: bool = False,
-    margin_falling: bool = False,
+@dataclass(frozen=True, kw_only=True)
+class DiscoveryFilters:
+    q: SearchText = ""
+    location: Annotated[str, Query(max_length=120)] = ""
+    industry: Annotated[str, Query(pattern=r"^[0-9.]{0,6}$")] = ""
+    year: Annotated[int | None, Query(ge=1900, le=2200)] = None
+    turnover_min: Amount = None
+    turnover_max: Amount = None
+    employees_min: Headcount = None
+    employees_max: Headcount = None
+    status: Literal["active", "inactive", "all"] = "active"
+    sort: Literal["turnover", "employees", "wage", "name"] = "turnover"
+    profitable_3y: bool = False
+    turnover_growing: bool = False
+    employees_growing: bool = False
+    margin_falling: bool = False
     flag: Literal[
         "",
         "min_wage",
@@ -458,25 +460,10 @@ def discovery_selection(
         "interest_representative",
         "excise",
         "open_vacancies",
-    ] = "",
-):
-    """The discovery filters and sort shared by the list and its CSV export."""
-    filters = (
-        q,
-        location,
-        industry,
-        year,
-        turnover_min,
-        turnover_max,
-        employees_min,
-        employees_max,
-    )
-    # The official register flag follows the growth signals positionally.
-    growth = (profitable_3y, turnover_growing, employees_growing, margin_falling, flag)
-    return filters, status, sort, growth
+    ] = ""
 
 
-DiscoverySelection = Annotated[tuple, Depends(discovery_selection)]
+DiscoverySelection = Annotated[DiscoveryFilters, Depends()]
 
 
 @app.get("/api/v1/discovery")
@@ -486,17 +473,13 @@ def company_discovery(
     offset: Offset = 0,
 ):
     require_publication()
-    filters, status, sort, growth = selection
-    return discovery.discover(*filters, status, sort, limit, offset, *growth)
+    return discovery.discover(**asdict(selection), limit=limit, offset=offset)
 
 
 @app.get("/api/v1/discovery.csv")
 def company_discovery_export(selection: DiscoverySelection):
     require_publication()
-    filters, status, sort, growth = selection
-    total, filename, chunks, close = discovery_export.export(
-        *filters, status, sort, *growth
-    )
+    total, filename, chunks, close = discovery_export.export(**asdict(selection))
     return StreamingResponse(
         chunks,
         media_type="text/csv; charset=utf-8",
