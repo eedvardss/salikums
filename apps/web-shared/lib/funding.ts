@@ -1,3 +1,5 @@
+import { date } from "./format.ts";
+
 export type FundingCompany = { registration_number: string; name: string };
 /**
  * An organisation the publisher identifies by registration number that our
@@ -78,6 +80,8 @@ export const fundingPrograms = [
 ];
 export const unlinkedExplanation =
   "Nav saistīts ar UR uzņēmumu reģistra kopiju; dati kā publicēti.";
+export const unlinkedNote =
+  "Iestādes un citas organizācijas ar avotā publicēto reģistrācijas numuru un nosaukumu. Pēc nosaukuma tās ar uzņēmumiem netiek sasaistītas.";
 export function sourceEntityName(entity: FundingSourceEntity) {
   return entity.name?.trim() || "Nosaukums avotā nav norādīts";
 }
@@ -102,6 +106,16 @@ export function unlinkedParticipants(
   );
   return { items, total, hidden: total - items.length };
 }
+
+type Contract = FundingDetail["contracts"]["items"][number];
+/** When the contract's decision was published and by which procedure. */
+export const contractDecision = ({ date: day, procedure }: Contract) =>
+  [
+    day ? `Lēmums publicēts ${date(day)}` : "Lēmuma datums nav norādīts",
+    procedure,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
 /** Whose part in the project the search was about, and which part it was. */
 export function matchedRoles(

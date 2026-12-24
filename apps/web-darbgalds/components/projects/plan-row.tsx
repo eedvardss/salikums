@@ -1,7 +1,6 @@
 import Link from "next/link";
-import type { Fact } from "../facts";
+import { type Plan, planFacts } from "@shared/lib/plans";
 import { LedgerRow, RowWarning } from "../ledger/ledger";
-import type { Plan } from "./planned-procurements";
 
 export const planLinks = (item: Plan) => [
   { href: item.source_url, label: "CFLA avots" },
@@ -49,11 +48,3 @@ export function PlanRecipient({ item }: { item: Plan }) {
     </Link>
   );
 }
-
-/** The published fields of the plan entry. */
-export const planFacts = (item: Plan): Fact[] => [
-  ["Procedūra", item.procedure || "Nav norādīta"],
-  ["Regulējums", item.legal_framework || "Nav norādīts"],
-  ["Projekta numurs", item.project_number],
-  ["Avota ieraksts", `${item.source_row}. datu ieraksts CSV failā`],
-];

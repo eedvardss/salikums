@@ -5,6 +5,20 @@ export type RecordsTab = "payments" | "contracts";
 type PageRequest = { projectId: string; tab: RecordsTab; offset: number };
 const maximumOffset = 10_000;
 
+/** What each tab holds: its empty text, its name and how to read it. */
+export const recordKinds = {
+  payments: {
+    none: "maksājumu",
+    label: "Projekta maksājumi",
+    note: "Maksājumi reģistrēti projektam; tie nenorāda katra partnera vai izpildītāja saņemto summu.",
+  },
+  contracts: {
+    none: "līgumu",
+    label: "Projekta iepirkumu līgumi",
+    note: "Līgumu summas norādītas bez PVN un nav faktiskie maksājumi.",
+  },
+};
+
 const firstTab = (project: FundingDetail): RecordsTab =>
   project.payments.total ? "payments" : "contracts";
 

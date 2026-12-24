@@ -1,3 +1,4 @@
+import { date } from "./format.ts";
 import type { FundingDetail } from "./funding.ts";
 
 export type MoneyParticipant = {
@@ -79,3 +80,9 @@ export function companiesWithRoles(rows: FundingDetail["participants"]) {
   }
   return [...companies.values()];
 }
+
+/** "02.01.2025.–03.02.2026.": when the published payments were made. */
+export const paymentPeriod = (trail: MoneyTrail | null) =>
+  trail?.payments.first && trail.payments.last
+    ? `${date(trail.payments.first)}–${date(trail.payments.last)}`
+    : null;

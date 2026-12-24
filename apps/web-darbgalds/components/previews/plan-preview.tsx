@@ -1,7 +1,7 @@
 import { date } from "@shared/lib/format";
+import { type Plan, planFacts } from "@shared/lib/plans";
 import Facts from "../facts";
-import { PlanRecipient, planFacts, planLinks } from "../projects/plan-row";
-import type { Plan } from "../projects/planned-procurements";
+import { PlanRecipient, planLinks } from "../projects/plan-row";
 import Preview from "./preview";
 
 /** The marked plan entry: when it should be announced and by which project. */

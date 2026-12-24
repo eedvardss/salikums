@@ -1,26 +1,16 @@
 "use client";
 import Link from "next/link";
 import { date, money, number } from "@shared/lib/format";
-import type { FundingDetail } from "@shared/lib/funding";
+import { contractDecision, type FundingDetail } from "@shared/lib/funding";
 import ScrollResults from "../scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import { PaneEmpty, PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";
 import table from "../workbench/table.module.css";
-import type { ProjectRecordsState } from "@shared/components/projects/use-project-records";
-
-const recordKinds = {
-  payments: {
-    none: "maksājumu",
-    label: "Projekta maksājumi",
-    note: "Maksājumi reģistrēti projektam; tie nenorāda katra partnera vai izpildītāja saņemto summu.",
-  },
-  contracts: {
-    none: "līgumu",
-    label: "Projekta iepirkumu līgumi",
-    note: "Līgumu summas norādītas bez PVN un nav faktiskie maksājumi.",
-  },
-};
+import {
+  type ProjectRecordsState,
+  recordKinds,
+} from "@shared/components/projects/use-project-records";
 
 /** The project's published payments or contract records. */
 export default function ProjectRecords({
@@ -111,12 +101,7 @@ function ContractList({ contracts }: { contracts: Contract[] }) {
           }
         >
           <Contractor contract={contract} />
-          <p>
-            {contract.date
-              ? `Lēmums publicēts ${date(contract.date)}`
-              : "Lēmuma datums nav norādīts"}
-            {contract.procedure ? ` · ${contract.procedure}` : ""}
-          </p>
+          <p>{contractDecision(contract)}</p>
         </RecordRow>
       ))}
     </RecordList>
