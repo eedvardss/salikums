@@ -3,7 +3,7 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { splitCompanyTitle } from "@shared/lib/company-title";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import type { SearchHit } from "@shared/components/use-universal-search";
 import OverlayScrollFrame from "./overlay-scroll-frame";
 import SlidingHighlight from "./sliding-highlight";

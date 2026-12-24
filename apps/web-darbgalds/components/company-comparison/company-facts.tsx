@@ -1,34 +1,11 @@
 import type { Profile } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
+import { pairFacts } from "@shared/lib/company-pair";
 import { companyInsightName } from "@shared/lib/financial-insights";
-import { AboutData } from "@design/company-tab-ui";
+import { AboutData } from "@shared/components/company-tab-ui";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody } from "../workbench/pane-parts";
 import PairTable from "./pair-table";
-
-const facts: [label: string, value: (profile: Profile) => string][] = [
-  ["Reģistrēts", (p) => date(p.company.registered_on)],
-  ["Juridiskā forma", (p) => p.company.legal_form || "—"],
-  [
-    "Darbības joma",
-    (p) => p.company.industry_label || p.company.industry || "—",
-  ],
-  ["Juridiskā adrese", (p) => p.company.address || "—"],
-  [
-    "PVN statuss",
-    (p) =>
-      p.vat
-        ? p.vat.active
-          ? "PVN maksātājs"
-          : "Izslēgts no PVN reģistra"
-        : "Dati nav pieejami",
-  ],
-  [
-    "VID reitings",
-    (p) => (p.rating ? `${p.rating.value} · ${p.rating.description}` : "—"),
-  ],
-  ["Reitinga datums", (p) => date(p.rating?.date)],
-];
 
 type Pair = { left: Profile; right: Profile };
 
@@ -43,7 +20,7 @@ export function CompanyFacts({ left, right }: Pair) {
           companyInsightName(left.company),
           companyInsightName(right.company),
         ]}
-        rows={facts.map(([label, value]) => ({
+        rows={pairFacts.map(([label, value]) => ({
           label,
           values: [value(left), value(right)],
         }))}

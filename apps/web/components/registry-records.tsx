@@ -1,31 +1,14 @@
 "use client";
 
 import type { Profile } from "@shared/lib/types";
-import { date, money, number } from "@shared/lib/format";
 import {
-  numeric,
-  recentRecords,
+  fieldText,
+  projectAmountsNote,
   safeUrl,
-  sectionFields,
-  textValue,
-  visibleFields,
-  type Row,
 } from "@shared/lib/supplemental";
-import ScrollResults from "./scroll-results";
-import { useShownRows } from "@shared/components/use-shown-rows";
+import { useRegistryRecords } from "@shared/components/registry/use-registry-records";
+import ScrollResults from "@shared/components/scroll-results";
 
-type Field = ReturnType<typeof visibleFields>[number];
-function value(field: Field, row: Row) {
-  return field.format === "date"
-    ? date(field.value)
-    : field.format === "eur"
-      ? money(numeric(field.value))
-      : field.format === "money"
-        ? money(numeric(field.value), textValue(row.currency) || "")
-        : field.format === "number"
-          ? number(numeric(field.value), 2)
-          : field.value;
-}
 export default function RegistryRecords({
   section,
   showSource = true,
@@ -33,24 +16,8 @@ export default function RegistryRecords({
   section: Profile["sections"][number];
   showSource?: boolean;
 }) {
-  const rows = recentRecords(section.rows);
-  const { shown, hasMore, loadMore } = useShownRows(rows, [
-    section.id,
-    section.rows,
-  ]);
-  const records = shown.map((row) => ({
-    row,
-    fields: visibleFields(section.id, row),
-  }));
-  const schema = sectionFields[section.id] || [];
-  const columns = schema.filter(([key]) =>
-    records.some((r) => r.fields.some((f) => f.key === key)),
-  );
-  const prose =
-    section.id === "area_of_activity" ||
-    section.id === "areas_of_activity_of_associations_foundations";
-  const history =
-    !prose && rows.length > 1 && columns.length > 0 && columns.length <= 4;
+  const { records, columns, prose, history, hasMore, loadMore } =
+    useRegistryRecords(section);
   const url = safeUrl(section.source);
   return (
     <div className="registry-records">
@@ -82,7 +49,7 @@ export default function RegistryRecords({
                         data-label={label}
                         data-format={field?.format}
                       >
-                        {field ? value(field, row) : "—"}
+                        {field ? fieldText(field, row) : "—"}
                       </td>
                     );
                   })}
@@ -97,7 +64,7 @@ export default function RegistryRecords({
                 <div className="registry-prose" key={i}>
                   {fields.length ? (
                     fields.map((field) => (
-                      <p key={field.key}>{value(field, row)}</p>
+                      <p key={field.key}>{fieldText(field, row)}</p>
                     ))
                   ) : (
                     <p>Detalizēta informācija pieejama avotā.</p>
@@ -116,10 +83,10 @@ export default function RegistryRecords({
               <article key={i} className="registry-entry">
                 {title && (
                   <header>
-                    <h3>{value(title, row)}</h3>
+                    <h3>{fieldText(title, row)}</h3>
                     {amount && (
                       <strong aria-label={amount.label}>
-                        {value(amount, row)}
+                        {fieldText(amount, row)}
                       </strong>
                     )}
                   </header>
@@ -131,7 +98,7 @@ export default function RegistryRecords({
                     {remaining.map((field) => (
                       <div key={field.key}>
                         <dt>{field.label}</dt>
-                        <dd>{value(field, row)}</dd>
+                        <dd>{fieldText(field, row)}</dd>
                       </div>
                     ))}
                   </dl>
@@ -148,9 +115,7 @@ export default function RegistryRecords({
       {showSource && url && (
         <details className="registry-source">
           <summary>Par datiem</summary>
-          {section.id === "eu_projects" && (
-            <p>Finansējuma un līgumu summas nav faktiskie maksājumi.</p>
-          )}
+          {section.id === "eu_projects" && <p>{projectAmountsNote}</p>}
           <a href={url} target="_blank" rel="noreferrer">
             Atvērt datu avotu ↗
           </a>

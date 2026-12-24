@@ -1,5 +1,10 @@
 import type { Profile } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
+import {
+  copyDateNote,
+  copyDates,
+  readingNotes,
+} from "@shared/lib/source-notes";
 import { groupedSources, safeUrl } from "@shared/lib/supplemental";
 import styles from "./source-dates.module.css";
 
@@ -14,14 +19,11 @@ export default function SourceDates({
   return (
     <>
       <p>
-        Datu kopija {date(snapshot)} Kopijas datums nenorāda, kad mainījies
-        katrs ieraksts. Aktuālo informāciju pārbaudi pirmavotā.
+        Datu kopija {date(snapshot)} {copyDateNote}
       </p>
       <ul className={styles.sources}>
         {groupedSources(sources).map((source, index) => {
           const url = safeUrl(source.url);
-          const first = date(source.first);
-          const last = date(source.last);
           return (
             <li key={`${source.name}:${index}`}>
               {url ? (
@@ -31,21 +33,14 @@ export default function SourceDates({
               ) : (
                 source.name
               )}
-              <span>{first === last ? first : `${first} – ${last}`}</span>
+              <span>{copyDates(source)}</span>
             </li>
           );
         })}
       </ul>
-      <p>
-        — nozīmē, ka avotā nav datu; 0 ir publicēta nulle. Individuālie un
-        konsolidētie pārskati netiek summēti. LVL pārskati netiek pārrēķināti
-        EUR.
-      </p>
-      <p>
-        VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir
-        atšķirīgi rādītāji. Saistība ar uzņēmumu pati par sevi nenorāda uz
-        risku; ieraksta neesamība nav apliecinājums riska neesamībai.
-      </p>
+      {readingNotes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
     </>
   );
 }

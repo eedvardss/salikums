@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { date, money, number } from "@shared/lib/format";
 import { contractDecision, type FundingDetail } from "@shared/lib/funding";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import { PaneEmpty, PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";

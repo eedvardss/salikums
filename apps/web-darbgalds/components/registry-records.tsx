@@ -1,56 +1,24 @@
 "use client";
 
 import type { Profile } from "@shared/lib/types";
-import { date, money, number } from "@shared/lib/format";
 import {
-  numeric,
-  recentRecords,
-  sectionFields,
-  textValue,
-  visibleFields,
+  fieldText,
+  type RecordField,
   type Row,
 } from "@shared/lib/supplemental";
+import { useRegistryRecords } from "@shared/components/registry/use-registry-records";
+import ScrollResults from "@shared/components/scroll-results";
 import Facts from "./facts";
-import ScrollResults from "./scroll-results";
-import { useShownRows } from "@shared/components/use-shown-rows";
 import table from "./workbench/table.module.css";
 import styles from "./registry-records.module.css";
 
-type Field = ReturnType<typeof visibleFields>[number];
-function value(field: Field, row: Row) {
-  return field.format === "date"
-    ? date(field.value)
-    : field.format === "eur"
-      ? money(numeric(field.value))
-      : field.format === "money"
-        ? money(numeric(field.value), textValue(row.currency) || "")
-        : field.format === "number"
-          ? number(numeric(field.value), 2)
-          : field.value;
-}
 export default function RegistryRecords({
   section,
 }: {
   section: Profile["sections"][number];
 }) {
-  const rows = recentRecords(section.rows);
-  const { shown, hasMore, loadMore } = useShownRows(rows, [
-    section.id,
-    section.rows,
-  ]);
-  const records = shown.map((row) => ({
-    row,
-    fields: visibleFields(section.id, row),
-  }));
-  const schema = sectionFields[section.id] || [];
-  const columns = schema.filter(([key]) =>
-    records.some((r) => r.fields.some((f) => f.key === key)),
-  );
-  const prose =
-    section.id === "area_of_activity" ||
-    section.id === "areas_of_activity_of_associations_foundations";
-  const history =
-    !prose && rows.length > 1 && columns.length > 0 && columns.length <= 4;
+  const { records, columns, prose, history, hasMore, loadMore } =
+    useRegistryRecords(section);
   return (
     <ScrollResults
       flow
@@ -77,7 +45,7 @@ export default function RegistryRecords({
                   const field = fields.find((f) => f.key === key);
                   return (
                     <td key={key} data-label={label}>
-                      {field ? value(field, row) : "—"}
+                      {field ? fieldText(field, row) : "—"}
                     </td>
                   );
                 })}
@@ -90,7 +58,7 @@ export default function RegistryRecords({
           {records.flatMap(({ row, fields }, i) =>
             fields.length ? (
               fields.map((field) => (
-                <p key={`${i}:${field.key}`}>{value(field, row)}</p>
+                <p key={`${i}:${field.key}`}>{fieldText(field, row)}</p>
               ))
             ) : (
               <p key={i}>Detalizēta informācija pieejama avotā.</p>
@@ -113,7 +81,7 @@ function Entry({
   section,
 }: {
   row: Row;
-  fields: Field[];
+  fields: RecordField[];
   section: string;
 }) {
   if (!fields.length)
@@ -128,11 +96,11 @@ function Entry({
       : undefined;
   return (
     <article className={styles.entry}>
-      {title && <h3>{value(title, row)}</h3>}
+      {title && <h3>{fieldText(title, row)}</h3>}
       <Facts
         facts={fields
           .filter((field) => field !== title)
-          .map((field) => [field.label, value(field, row)])}
+          .map((field) => [field.label, fieldText(field, row)])}
       />
     </article>
   );

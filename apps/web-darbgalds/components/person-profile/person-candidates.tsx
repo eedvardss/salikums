@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { PersonOverview } from "@shared/lib/types";
 import { number } from "@shared/lib/format";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { usePersonCandidates } from "@shared/components/person-profile/use-person-records";
 import { PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";

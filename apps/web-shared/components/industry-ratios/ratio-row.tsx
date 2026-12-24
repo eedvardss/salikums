@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import { ChevronDown } from "lucide-react";
-import { statementName } from "@shared/lib/financial";
-import { date, number } from "@shared/lib/format";
+import { statementName } from "../../lib/financial";
+import { date, number } from "../../lib/format";
 import {
   coverageText,
   explain,
@@ -12,7 +12,7 @@ import {
   stripLayout,
   type IndustryRatios,
   type RatioMetric,
-} from "@shared/lib/industry-ratios";
+} from "../../lib/industry-ratios";
 import styles from "@design/industry-ratios.module.css";
 import {
   CalcChips,

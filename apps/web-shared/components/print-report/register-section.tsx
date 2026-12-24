@@ -1,5 +1,5 @@
-import type { Profile } from "@shared/lib/types";
-import { money, number, plural } from "@shared/lib/format";
+import type { Profile } from "../../lib/types";
+import { money, number, plural } from "../../lib/format";
 import {
   factCount,
   factLine,
@@ -7,7 +7,7 @@ import {
   familyTitles,
   type FactFamily,
   type RegisterHighlight,
-} from "@shared/lib/register-facts";
+} from "../../lib/register-facts";
 
 /** Entries of official registers per kind, with the VID rating and latest taxes. */
 export function RegisterSection({

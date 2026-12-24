@@ -1,22 +1,27 @@
 import type { Financial, Profile } from "@shared/lib/types";
-import { date, money, number, reportLabel } from "@shared/lib/format";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import {
+  isLoss,
+  measureAmount,
+  measureLabels,
+  measureText,
+} from "@shared/lib/company-pair";
+import { date, reportLabel } from "@shared/lib/format";
 import { companyInsightName } from "@shared/lib/financial-insights";
 
-const metrics: { key: keyof Financial; label: string; unit?: "people" }[] = [
-  { key: "turnover", label: "Apgrozījums" },
-  { key: "profit_after_tax", label: "Peļņa pēc nodokļiem" },
-  { key: "extraordinary_dividends", label: "Ārkārtas dividendes" },
-  { key: "profit", label: "Pārskata gada peļņa / zaudējumi" },
-  { key: "assets", label: "Aktīvi" },
-  { key: "equity", label: "Pašu kapitāls" },
-  { key: "liabilities", label: "Saistības" },
-  { key: "current_assets", label: "Apgrozāmie līdzekļi" },
-  { key: "current_liabilities", label: "Īstermiņa saistības" },
-  { key: "cash", label: "Nauda" },
-  { key: "employees", label: "Darbinieki", unit: "people" },
+const metrics: ComparisonMetric[] = [
+  "turnover",
+  "profit_after_tax",
+  "extraordinary_dividends",
+  "profit",
+  "assets",
+  "equity",
+  "liabilities",
+  "current_assets",
+  "current_liabilities",
+  "cash",
+  "employees",
 ];
-
-type Metric = (typeof metrics)[number];
 
 /** The two reports' key figures side by side. */
 export function FinancialTable({
@@ -70,8 +75,8 @@ export function FinancialTable({
             ))}
           </tr>
           {metrics.map((metric) => (
-            <tr key={metric.key}>
-              <th scope="row">{metric.label}</th>
+            <tr key={metric}>
+              <th scope="row">{measureLabels[metric]}</th>
               {reports.map((report, i) => (
                 <MetricCell key={i} metric={metric} report={report} />
               ))}
@@ -80,7 +85,7 @@ export function FinancialTable({
         </tbody>
       </table>
       {reports.some((report) =>
-        metrics.some((metric) => report?.[metric.key] == null),
+        metrics.some((metric) => measureAmount(report, metric) === null),
       ) && <p className="compare-footnote">— Dati nav pieejami.</p>}
     </>
   );
@@ -90,17 +95,13 @@ function MetricCell({
   metric,
   report,
 }: {
-  metric: Metric;
+  metric: ComparisonMetric;
   report: Financial | undefined;
 }) {
-  const value = report?.[metric.key];
-  const amount = typeof value === "number" ? value : null;
-  const isProfit = metric.key === "profit" || metric.key === "profit_after_tax";
+  const amount = measureAmount(report, metric);
   return (
-    <td className={isProfit && amount !== null && amount < 0 ? "negative" : ""}>
-      {metric.unit === "people"
-        ? number(amount)
-        : money(amount, report?.currency)}
+    <td className={isLoss(metric, amount) ? "negative" : ""}>
+      {measureText(metric, amount, report?.currency)}
     </td>
   );
 }

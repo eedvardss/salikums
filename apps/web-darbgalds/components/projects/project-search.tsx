@@ -12,7 +12,7 @@ import ProjectsDataText from "@shared/components/projects/projects-data-text";
 import { useFundingOverview } from "@shared/components/projects/use-funding-overview";
 import { useProjectResults } from "@shared/components/projects/use-project-results";
 import ProjectPreview from "../previews/project-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { queryOffset } from "@shared/components/use-paged-results";
 import { useUrlFilters } from "@shared/components/use-url-filters";
 import { useMarkedRow } from "../workbench/marked-row";

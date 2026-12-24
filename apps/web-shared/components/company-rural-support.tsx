@@ -2,21 +2,15 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number } from "@shared/lib/format";
-import {
-  AboutData,
-  Empty,
-  Stats,
-  Status,
-  TabTitle,
-} from "@design/company-tab-ui";
+import { date, money, number } from "../lib/format";
+import { AboutData, Empty, Stats, Status, TabTitle } from "./company-tab-ui";
 import {
   fundGroups,
   periodBars,
   portalUrl,
   type FisheriesProject,
   type RuralSupport,
-} from "@shared/lib/rural-support";
+} from "../lib/rural-support";
 import styles from "@design/company-rural-support.module.css";
 
 const failure = "Lauku atbalsta datus neizdevās ielādēt.";

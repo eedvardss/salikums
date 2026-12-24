@@ -530,7 +530,7 @@ table {
   .site-footer,
   .profile-breadcrumb,
   .button,
-  .copy-inline {
+  .copy-icon-only {
     display: none !important;
   }
   .profile {

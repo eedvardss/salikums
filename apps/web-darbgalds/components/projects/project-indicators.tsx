@@ -1,5 +1,5 @@
 "use client";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import IndicatorTable from "@shared/components/projects/indicator-table";
 import { useProjectIndicators } from "@shared/components/projects/use-project-indicators";
 import PaneHeader from "../workbench/pane-header";

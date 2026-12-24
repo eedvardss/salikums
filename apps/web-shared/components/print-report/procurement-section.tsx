@@ -1,10 +1,10 @@
-import type { Profile } from "@shared/lib/types";
-import { money, number } from "@shared/lib/format";
+import type { Profile } from "../../lib/types";
+import { money, number } from "../../lib/format";
 import {
   contractsText,
   procurementTotals,
   type ProcurementSide,
-} from "@shared/lib/print-report";
+} from "../../lib/print-report";
 
 /** Contracts on both sides of public procurement, and bidding activity. */
 export function ProcurementSection({ data }: { data: Profile }) {

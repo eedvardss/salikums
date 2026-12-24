@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRef } from "react";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { number, plural } from "@shared/lib/format";
 import {
   searchKinds,

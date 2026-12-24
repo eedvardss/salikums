@@ -1,25 +1,22 @@
 "use client";
 import { useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, Printer } from "lucide-react";
 import type { Profile } from "@shared/lib/types";
-import { isCalendarYearEurReport } from "@shared/lib/financial";
 import { companyInsightName } from "@shared/lib/financial-insights";
-import { companyFacts } from "@shared/lib/company-facts";
 import { companyTopics } from "@shared/lib/company-topics";
-import { currentMinWage, registerHighlights } from "@shared/lib/register-facts";
-import FinancialHighlights from "@/components/financial-highlights";
+import FinancialHighlights from "@shared/components/financial-highlights";
 import RiskIndicator from "@/components/risk-indicator";
-import PrintReportAction from "@/components/print-report";
+import PrintReportAction from "@shared/components/print-report";
 import CompanyHero, { heroStyles } from "./company-hero";
 import { useRecordCompanyView } from "@shared/components/use-recent-companies";
 import { FinanceSection } from "./company-profile/finance-section";
-import { FactsDialog } from "./company-profile/facts-dialog";
+import { FactsDialog } from "@shared/components/company-profile/facts-dialog";
 import { ProfileSources } from "./company-profile/profile-sources";
 import { TopicPanel } from "./company-profile/topic-panel";
 import { TopicTabs } from "./company-profile/topic-tabs";
 import { useDetailsFragment } from "./company-profile/use-details-fragment";
 import { useExploreHint } from "./company-profile/use-explore-hint";
-import { useReportSelection } from "@shared/components/company-profile/use-report-selection";
+import { useCompanyProfile } from "@shared/components/company-profile/use-company-profile";
 import { useTabStripScroll } from "./company-profile/use-tab-strip-scroll";
 import { useTopicTabs } from "./company-profile/use-topic-tabs";
 
@@ -34,14 +31,9 @@ export default function CompanyProfile({
   data: Profile;
   initialSection?: string;
 }) {
-  const { company, financials, vat } = data,
-    id = company.registration_number;
-  const wages = data.wages || { latest: null, history: [] };
-  const flags = registerHighlights(data.register_facts);
-  const minWage = currentMinWage(data.register_facts?.items || []);
+  const { company } = data;
+  const id = company.registration_number;
   useRecordCompanyView(id, company.name);
-  const selection = useReportSelection(financials);
-  const { series, selected } = selection;
   const explore = useExploreHint();
   const { topic, visited, chooseTopic, topicsRef } = useTopicTabs(
     initialSection,
@@ -49,22 +41,20 @@ export default function CompanyProfile({
   );
   useDetailsFragment(initialSection);
   useTabStripScroll(topicsRef, topic, data);
-  // Report preselected in the full statement when a highlight's source is opened.
-  const [reportFocus, setReportFocus] = useState<string>();
-  const openReport = (reportId: string) => {
-    setReportFocus(reportId);
-    chooseTopic("reports", true);
-  };
+  const {
+    facts,
+    selection,
+    registerFlags,
+    wages,
+    minWage,
+    comparable,
+    reportFocus,
+    openReport,
+  } = useCompanyProfile(data, (key) => chooseTopic(key, true));
+  const { series, selected } = selection;
   const [factsOpen, setFactsOpen] = useState(false);
   const factsOpener = useRef<HTMLElement | null>(null);
   const topics = companyTopics(data);
-  const entryPoints = [
-    ...(company.industry && financials.some(isCalendarYearEurReport)
-      ? [["competitors", "Salīdzināt ar nozari"]]
-      : []),
-    ...(data.funding_count ? [["funding", "Sekot publiskajai naudai"]] : []),
-  ];
-  const facts = companyFacts(company, vat);
   return (
     <>
       <main className="centrs" id="main">
@@ -84,11 +74,13 @@ export default function CompanyProfile({
                 series={series}
                 selected={selected}
                 className={heroStyles.icon}
-                compact
-              />
+                title="Drukāt / PDF"
+              >
+                <Printer size={16} aria-hidden="true" />
+              </PrintReportAction>
             }
-            industryCompare={entryPoints.some(([key]) => key === "competitors")}
-            links={entryPoints.filter(([key]) => key !== "competitors")}
+            industryCompare={comparable}
+            fundingLink={!!data.funding_count}
           />
           <FinanceSection
             selection={selection}
@@ -97,10 +89,10 @@ export default function CompanyProfile({
           />
           <div className="centrs-summary">
             <div className="centrs-summary-main">
-              {(selected || flags.length > 0) && (
+              {(selected || registerFlags.length > 0) && (
                 <FinancialHighlights
                   selected={selected}
-                  flags={flags}
+                  flags={registerFlags}
                   onOpenRecords={() => chooseTopic("records", true)}
                   reports={series}
                   onOpenReport={openReport}

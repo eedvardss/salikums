@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import Link from "next/link";
-import { DataSources } from "@/components/supplemental-sections";
+import DataSources from "@/components/data-sources";
 import { sourceNotes } from "@shared/components/sources/source-notes";
 import { loadSources } from "@shared/routes/page-data";
 export const dynamic = "force-dynamic";

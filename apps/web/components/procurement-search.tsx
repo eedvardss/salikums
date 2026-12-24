@@ -6,7 +6,7 @@ import { date, number, plural } from "@shared/lib/format";
 import { contractCoverage } from "@shared/lib/contracts";
 import ContractRow from "./contract-row";
 import ProcurementHeader from "./procurement-header";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import {
   DayGroup,
   Facet,

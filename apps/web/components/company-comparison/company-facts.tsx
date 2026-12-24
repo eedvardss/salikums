@@ -1,31 +1,8 @@
 import { ArrowUpRight } from "lucide-react";
 import type { Profile } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
+import { pairFacts } from "@shared/lib/company-pair";
 import { companyInsightName } from "@shared/lib/financial-insights";
-
-const facts: [label: string, value: (profile: Profile) => string][] = [
-  ["Reģistrēts", (p) => date(p.company.registered_on)],
-  ["Juridiskā forma", (p) => p.company.legal_form || "—"],
-  [
-    "Darbības joma",
-    (p) => p.company.industry_label || p.company.industry || "—",
-  ],
-  ["Juridiskā adrese", (p) => p.company.address || "—"],
-  [
-    "PVN statuss",
-    (p) =>
-      p.vat
-        ? p.vat.active
-          ? "PVN maksātājs"
-          : "Izslēgts no PVN reģistra"
-        : "Dati nav pieejami",
-  ],
-  [
-    "VID reitings",
-    (p) => (p.rating ? `${p.rating.value} · ${p.rating.description}` : "—"),
-  ],
-  ["Reitinga datums", (p) => date(p.rating?.date)],
-];
 
 /** Register facts of both companies, one row per fact. */
 export function CompanyFacts({
@@ -60,7 +37,7 @@ export function CompanyFacts({
           </tr>
         </thead>
         <tbody>
-          {facts.map(([label, value]) => (
+          {pairFacts.map(([label, value]) => (
             <tr key={label}>
               <th scope="row">{label}</th>
               <td>{value(left)}</td>

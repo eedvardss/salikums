@@ -2,8 +2,9 @@ import { ChevronDown, CircleAlert } from "lucide-react";
 import type { Signal } from "@shared/lib/signals";
 import { number } from "@shared/lib/format";
 import { onPlainClick } from "@shared/lib/plain-click";
-import highlights from "../financial-highlights.module.css";
-import styles from "../risk-indicator.module.css";
+import highlights from "@design/financial-highlights.module.css";
+import { SectionHeading } from "@design/section-heading";
+import styles from "@design/risk-indicator.module.css";
 
 /** Official sources that hold entries about the company, each linked to its tab. */
 export function SignalList({
@@ -15,14 +16,15 @@ export function SignalList({
 }) {
   return (
     <section className={highlights.highlights} aria-labelledby="signals-title">
-      <div className={highlights.heading}>
-        <h2 id="signals-title">Signāli · {number(signals.length)}</h2>
-      </div>
+      <SectionHeading
+        id="signals-title"
+        title={`Signāli · ${number(signals.length)}`}
+      />
       <ul className={highlights.list}>
         {signals.map((signal) => (
           <li key={signal.key} data-tone="negative" className={styles.signal}>
             <CircleAlert
-              size={15}
+              size={16}
               aria-hidden={true}
               className={highlights.icon}
             />

@@ -13,7 +13,7 @@ import {
   wageValue,
 } from "@shared/lib/wages";
 import styles from "./company-discovery-wages.module.css";
-import { CompanyIcon } from "./company-web";
+import CompanyIcon from "./company-icon";
 
 /** The found companies; one highlight slides to the hovered or focused row. */
 export default function DiscoveryTable({

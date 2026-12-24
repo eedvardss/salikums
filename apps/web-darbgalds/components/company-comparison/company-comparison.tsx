@@ -1,8 +1,9 @@
 "use client";
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import type { Profile } from "@shared/lib/types";
-import { comparisonKinds, comparisonUrl } from "@shared/lib/comparison";
+import { useCompanyPair } from "@shared/components/company-comparison/use-company-pair";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import { measureLabels } from "@shared/lib/company-pair";
 import { companyInsightName } from "@shared/lib/financial-insights";
 import PaneHeader from "../workbench/pane-header";
 import { PaneEmpty } from "../workbench/pane-parts";
@@ -13,7 +14,7 @@ import { CompanyFacts, ComparisonSources } from "./company-facts";
 import { CompanyPicker } from "./company-picker";
 import { ChosenCompanies } from "./chosen-companies";
 import { FinancialComparison } from "./financial-comparison";
-import { measures, type MeasureKey } from "./measures";
+import { measures } from "./measures";
 
 /** Two companies side by side: who and what on the left, the figures beside it. */
 export default function CompanyComparison({
@@ -25,25 +26,13 @@ export default function CompanyComparison({
   right: Profile | null;
   errors: [string, string];
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const { kinds, preferred } = comparisonKinds(
-    left?.financials || [],
-    right?.financials || [],
-  );
-  const [selectedKind, setKind] = useState(preferred);
-  const kind = kinds.includes(selectedKind) ? selectedKind : preferred;
-  const [measure, setMeasure] = useState<MeasureKey>("turnover");
+  const { leftId, rightId, compare, pending, kinds, kind, chooseKind } =
+    useCompanyPair(left, right);
+  const [metric, setMetric] = useState<ComparisonMetric>("turnover");
   /** The side being chosen; the first empty one to begin with. */
   const [choosing, setChoosing] = useState<0 | 1 | null>(
     !left ? 0 : !right ? 1 : null,
   );
-  const ids = [left, right].map(
-    (profile) => profile?.company.registration_number,
-  );
-  const open = (a?: string, b?: string) =>
-    startTransition(() => router.push(comparisonUrl(a, b), { scroll: false }));
-
   return (
     <Workbench
       railLabel="Uzņēmumi"
@@ -58,18 +47,18 @@ export default function CompanyComparison({
             choosing={choosing}
             pending={pending}
             onChoose={setChoosing}
-            onSwap={() => open(ids[1], ids[0])}
+            onSwap={() => compare(rightId, leftId)}
           />
           {left && right && choosing === null && kinds.length > 0 && (
             <RailSections
               title="Rādītājs"
               kind="view"
-              options={measures.map(({ key, label }) => ({
+              options={measures.map((key) => ({
                 value: key,
-                label,
+                label: measureLabels[key],
               }))}
-              value={measure}
-              onChange={(key) => setMeasure(key as MeasureKey)}
+              value={metric}
+              onChange={(key) => setMetric(key as ComparisonMetric)}
             />
           )}
         </>
@@ -83,10 +72,10 @@ export default function CompanyComparison({
               ? "Izvēlies pirmo uzņēmumu"
               : "Izvēlies otro uzņēmumu"
           }
-          exclude={ids[1 - choosing]}
+          exclude={choosing === 0 ? rightId : leftId}
           pending={pending}
           onChoose={(id) =>
-            choosing === 0 ? open(id, ids[1]) : open(ids[0], id)
+            choosing === 0 ? compare(id, rightId) : compare(leftId, id)
           }
           onCancel={left && right ? () => setChoosing(null) : undefined}
         />
@@ -100,8 +89,8 @@ export default function CompanyComparison({
                 right={right}
                 kind={kind}
                 kinds={kinds}
-                onKindChange={setKind}
-                measureKey={measure}
+                onKindChange={chooseKind}
+                metric={metric}
               />
             ) : (
               <>

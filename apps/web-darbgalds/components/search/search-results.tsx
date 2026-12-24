@@ -5,7 +5,7 @@ import {
   resultListId,
   type LandingSearch,
 } from "@shared/components/search/use-landing-search";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import type { SearchHit } from "@shared/components/use-universal-search";
 import { splitCompanyTitle } from "@shared/lib/company-title";
 import styles from "./search.module.css";

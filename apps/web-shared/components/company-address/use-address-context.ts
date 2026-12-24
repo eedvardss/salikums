@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { MapPoint } from "@design/company-location-map";
+import type { MapPoint } from "../company-location-map";
 
 type Neighbour = {
   registration_number: string;

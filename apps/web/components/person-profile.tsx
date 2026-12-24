@@ -12,7 +12,7 @@ import { PersonCandidates } from "./person-profile/person-candidates";
 import { PersonSources } from "./person-profile/person-sources";
 import ProfessionalMatches from "./professional-matches";
 import PersonSanctions from "@shared/components/person-profile/person-sanctions";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import {
   personApiUrl,
   usePersonCompanies,
@@ -24,7 +24,7 @@ import {
 } from "@shared/lib/person";
 
 // Loaded with the first opening, like the company profile's detail tabs.
-const Chronology = dynamic(() => import("./chronology"));
+const Chronology = dynamic(() => import("@shared/components/chronology"));
 
 /** A person's page: the companies and roles linked to them, and near matches apart. */
 export default function PersonProfile({

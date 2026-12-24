@@ -10,7 +10,7 @@ import {
   type FundingDetail,
 } from "@shared/lib/funding";
 import { type MoneyTrail, paymentPeriod } from "@shared/lib/public-money";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import styles from "./public-money.module.css";
 import {

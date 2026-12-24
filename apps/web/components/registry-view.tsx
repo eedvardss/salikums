@@ -1,22 +1,14 @@
 "use client";
-import { useState } from "react";
-import type { Profile } from "@shared/lib/types";
-import { safeUrl, sourceLabels, visibleFields } from "@shared/lib/supplemental";
+import { safeUrl, visibleFields } from "@shared/lib/supplemental";
+import {
+  sectionLabel,
+  useRegistrySections,
+  type RegistrySection,
+} from "@shared/components/registry/use-registry-sections";
 import Select from "@shared/components/select";
 import RegistryRecords from "./registry-records";
 
-type Section = Profile["sections"][number];
-const label = (s: Section) => sourceLabels[s.id] || s.title;
-function isCompact(section: Section) {
-  if (["deminimis", "eu_projects"].includes(section.id)) return false;
-  const fields = section.rows.flatMap((row) => visibleFields(section.id, row));
-  return (
-    section.rows.length <= 10 &&
-    fields.length <= 40 &&
-    fields.reduce((n, f) => n + f.value.length, 0) <= 4000
-  );
-}
-function isWide(section: Section) {
+function isWide(section: RegistrySection) {
   return (
     section.rows.length > 3 ||
     section.rows.some((row) =>
@@ -24,22 +16,16 @@ function isWide(section: Section) {
     )
   );
 }
-export default function RegistryView({ sections }: { sections: Section[] }) {
-  const compact = sections
-    .filter(isCompact)
-    .sort((a, b) => Number(isWide(a)) - Number(isWide(b)));
-  const separate = sections.filter((s) => !compact.includes(s));
-  const options = [
-    ...(compact.length
-      ? [{ value: "overview", label: "Pamatinformācija" }]
-      : []),
-    ...separate.map((s) => ({ value: s.id, label: label(s) })),
-  ];
-  const [chosen, setChosen] = useState(options[0]?.value || "");
-  const active = options.some((o) => o.value === chosen)
-    ? chosen
-    : options[0]?.value;
-  const selected = separate.find((s) => s.id === active);
+export default function RegistryView({
+  sections,
+}: {
+  sections: RegistrySection[];
+}) {
+  const { compact, options, active, choose, selected } =
+    useRegistrySections(sections);
+  const overview = [...compact].sort(
+    (a, b) => Number(isWide(a)) - Number(isWide(b)),
+  );
   return (
     <>
       <div className="section-title">
@@ -48,7 +34,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
           <Select
             label="Reģistra skats"
             value={active}
-            onValueChange={setChosen}
+            onValueChange={choose}
             options={options}
           />
         )}
@@ -56,7 +42,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
       {active === "overview" ? (
         <>
           <div className="registry-overview">
-            {compact.map((section) => {
+            {overview.map((section) => {
               const wide = isWide(section);
               return (
                 <section
@@ -65,7 +51,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
                   aria-labelledby={`registry-heading-${section.id}`}
                 >
                   <h3 id={`registry-heading-${section.id}`}>
-                    {label(section)}
+                    {sectionLabel(section)}
                   </h3>
                   <RegistryRecords section={section} showSource={false} />
                 </section>
@@ -75,7 +61,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
           <details className="registry-source registry-overview-sources">
             <summary>Par datiem</summary>
             <div>
-              {compact.map((section) => {
+              {overview.map((section) => {
                 const url = safeUrl(section.source);
                 return url ? (
                   <a
@@ -84,7 +70,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    {label(section)} ↗
+                    {sectionLabel(section)} ↗
                   </a>
                 ) : null;
               })}

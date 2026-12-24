@@ -12,13 +12,13 @@ import {
   useState,
   type RefObject,
 } from "react";
-import type { Network } from "@shared/lib/types";
+import type { Network } from "../lib/types";
 import {
   layoutFitsWidth,
   ownershipLayout,
   type OwnershipLayout,
-} from "@shared/lib/network-layout";
-import { fetchNetwork, relationshipsUrl } from "@shared/lib/network-source";
+} from "../lib/network-layout";
+import { fetchNetwork, relationshipsUrl } from "../lib/network-source";
 
 export type NetworkView = { data: Network; layout: OwnershipLayout };
 

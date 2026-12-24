@@ -1,8 +1,9 @@
 "use client";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { FactsDialog } from "../company-profile/facts-dialog";
-import PrintReportAction from "../print-report";
+import { Printer } from "lucide-react";
+import { FactsDialog } from "@shared/components/company-profile/facts-dialog";
+import PrintReportAction from "@shared/components/print-report";
 import styles from "./company-heading.module.css";
 import type { Overview } from "./use-overview";
 
@@ -28,7 +29,11 @@ export default function CompanyActions({ overview }: { overview: Overview }) {
         facts={facts}
         series={series}
         selected={selected}
-      />
+        className="button"
+      >
+        <Printer size={16} aria-hidden="true" />
+        Drukāt / PDF
+      </PrintReportAction>
       <Link className="button primary" href={`/compare?left=${id}`}>
         Salīdzināt
       </Link>

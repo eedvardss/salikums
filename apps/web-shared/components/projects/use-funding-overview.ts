@@ -1,4 +1,4 @@
-import { useFetched } from "@design/company-tab-ui";
+import { useFetched } from "../use-fetched";
 import type { FundingOverviewData } from "../../lib/funding-overview";
 
 /** EU funding as a whole: programmes, agreement years and the largest recipients. */

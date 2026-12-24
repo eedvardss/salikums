@@ -1,6 +1,6 @@
 "use client";
 import { PersonPreview, ProfessionalPreview } from "../previews/person-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";
 import { PaneEmpty, PaneNote } from "../workbench/pane-parts";

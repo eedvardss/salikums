@@ -1,5 +1,4 @@
 "use client";
-import { useMemo } from "react";
 import {
   CartesianGrid,
   Line,
@@ -11,17 +10,18 @@ import {
   YAxis,
 } from "recharts";
 import type { Profile } from "@shared/lib/types";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import { measureLabels, measureText } from "@shared/lib/company-pair";
 import {
-  comparisonChartValue,
-  comparisonTimeline,
-} from "@shared/lib/comparison";
+  useComparisonPoints,
+  type ComparisonPoint,
+} from "@shared/components/company-comparison/use-comparison-points";
 import { compactNumber, date, number } from "@shared/lib/format";
 import { coversCalendarYear } from "@shared/lib/financial";
-import { chartAxis, chartGrid, ChartPlot, ChartTooltip } from "../chart";
+import { chartAxis, chartGrid, ChartPlot, ChartTooltip } from "@design/chart";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody, PaneNote } from "../workbench/pane-parts";
 import CompanyMark, { companyColors } from "./company-mark";
-import { measures, measureText, type MeasureKey } from "./measures";
 import styles from "./comparison-chart.module.css";
 
 const sides = [
@@ -29,18 +29,13 @@ const sides = [
   { side: 1, report: "right", value: "rightValue" },
 ] as const;
 
-type ChartPoint = ReturnType<typeof comparisonTimeline>[number] & {
-  leftValue: number | null;
-  rightValue: number | null;
-};
-
 /** Both companies' figures for the year under the pointer. */
 function YearTooltip({
   point,
   names,
   text,
 }: {
-  point: ChartPoint;
+  point: ComparisonPoint;
   names: [string, string];
   text: (value: number | null) => string;
 }) {
@@ -72,7 +67,7 @@ export function ComparisonChart({
   kind,
   currency,
   selectedYear,
-  measureKey,
+  metric,
 }: {
   left: Profile;
   right: Profile;
@@ -80,26 +75,11 @@ export function ComparisonChart({
   kind: string;
   currency: string;
   selectedYear?: number;
-  measureKey: MeasureKey;
+  metric: ComparisonMetric;
 }) {
-  const { label } = measures.find(({ key }) => key === measureKey)!;
-  const counted = measureKey === "employees";
-  const points = useMemo(
-    () =>
-      comparisonTimeline(
-        left.financials.filter((r) => r.currency === currency),
-        right.financials.filter((r) => r.currency === currency),
-        kind,
-      ).map((p) => ({
-        ...p,
-        leftValue: comparisonChartValue(p.left, measureKey, currency),
-        rightValue: comparisonChartValue(p.right, measureKey, currency),
-      })),
-    [left.financials, right.financials, kind, currency, measureKey],
-  );
-  const hasData = points.some(
-    (p) => p.leftValue !== null || p.rightValue !== null,
-  );
+  const label = measureLabels[metric];
+  const counted = metric === "employees";
+  const points = useComparisonPoints({ left, right, kind, currency, metric });
   const unit = counted || currency === "UNKNOWN" ? "" : currency;
   return (
     <section>
@@ -112,7 +92,7 @@ export function ComparisonChart({
           ))}
         </span>
       </PaneHeader>
-      {!hasData ? (
+      {!points.length ? (
         <PaneNote>Šim rādītājam nav datu{unit && ` ${unit}`}.</PaneNote>
       ) : (
         <PaneBody>
@@ -150,9 +130,7 @@ export function ComparisonChart({
                       <YearTooltip
                         point={point}
                         names={names}
-                        text={(value) =>
-                          measureText(measureKey, value, currency)
-                        }
+                        text={(value) => measureText(metric, value, currency)}
                       />
                     ) : null;
                   }}

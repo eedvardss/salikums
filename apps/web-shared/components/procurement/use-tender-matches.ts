@@ -1,4 +1,4 @@
-import { useFetched } from "@design/company-tab-ui";
+import { useFetched } from "../use-fetched";
 import type { TenderMatches } from "../../lib/procurement";
 
 /** Open tenders whose CPV codes match a company's own contracts and bids, best match first. */

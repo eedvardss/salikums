@@ -3,7 +3,7 @@ import { discoverySortOptions } from "@shared/lib/discovery";
 import { companies } from "@shared/lib/discovery-export";
 import { number } from "@shared/lib/format";
 import CompanyPreview from "../previews/company-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import Select from "@shared/components/select";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";

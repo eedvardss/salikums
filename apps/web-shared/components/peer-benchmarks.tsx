@@ -1,10 +1,10 @@
-import type { IndustrySort } from "@shared/lib/industry-comparison";
+import type { IndustrySort } from "../lib/industry-comparison";
 import type {
   IndustryComparison,
   PeerBenchmarks as Benchmarks,
-} from "@shared/lib/industry-comparison";
-import { number } from "@shared/lib/format";
-import { Stats } from "@design/company-tab-ui";
+} from "../lib/industry-comparison";
+import { number } from "../lib/format";
+import { Stats } from "./company-tab-ui";
 
 const metrics: { key: IndustrySort; label: string; unit: string }[] = [
   { key: "turnover", label: "Apgrozījums", unit: "EUR" },

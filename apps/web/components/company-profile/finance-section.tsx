@@ -7,7 +7,7 @@ import { periodCaption } from "@shared/lib/financial";
 import { wageForYear } from "@shared/lib/wages";
 import Select from "@shared/components/select";
 import SlidingSwitch from "@/components/sliding-switch";
-import IncomeSankey from "@/components/income-sankey";
+import IncomeSankey from "@shared/components/income-sankey";
 import CompanyWages from "@/components/company-wages";
 import { CompanyWageMetric } from "@/components/company-wages/wage-metric";
 import {
@@ -173,7 +173,14 @@ export function FinanceSection({
                 {chartView === "trend" ? (
                   <Trend reports={series} metric={metric} selected={selected} />
                 ) : (
-                  <IncomeSankey report={selected} />
+                  <IncomeSankey
+                    report={selected}
+                    caption={
+                      <div className="centrs-chart-caption">
+                        <span>Ieņēmumi → izmaksas un peļņa</span>
+                      </div>
+                    }
+                  />
                 )}
               </>
             )}

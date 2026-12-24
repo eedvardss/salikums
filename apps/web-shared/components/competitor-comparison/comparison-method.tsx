@@ -1,7 +1,7 @@
-import type { IndustryComparison } from "@shared/lib/industry-comparison";
-import { date, number } from "@shared/lib/format";
+import type { IndustryComparison } from "../../lib/industry-comparison";
+import { date, number } from "../../lib/format";
 import { PeerNotes } from "../peer-benchmarks";
-import { AboutData } from "@design/company-tab-ui";
+import { AboutData } from "../company-tab-ui";
 
 const missingRankReasons = {
   inactive: "tas nav aktīvs.",

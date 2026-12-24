@@ -10,7 +10,7 @@ import {
 import IndustryPicker from "@shared/components/industry-picker";
 import MunicipalityPicker from "@shared/components/municipality-picker";
 import CompanyPreview from "../previews/company-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SelectField from "../select-field";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";

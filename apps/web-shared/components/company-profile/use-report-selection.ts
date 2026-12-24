@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import type { Financial } from "@shared/lib/types";
-import { previousYearReport, sortReports } from "@shared/lib/financial";
+import type { Financial } from "../../lib/types";
+import { previousYearReport, sortReports } from "../../lib/financial";
 
 /**
  * Which annual reports the finance section shows: report type (individual first),

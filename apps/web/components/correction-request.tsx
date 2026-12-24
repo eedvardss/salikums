@@ -5,7 +5,7 @@ import {
   requestKinds,
   useCorrectionRequest,
 } from "@shared/components/use-correction-request";
-import CopyButton from "@/components/copy-button";
+import CopyButton from "@shared/components/copy-button";
 
 export default function CorrectionRequest({
   company = "",

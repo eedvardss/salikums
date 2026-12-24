@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import styles from "./public-money.module.css";
 import IndicatorTable from "@shared/components/projects/indicator-table";
 import { useProjectIndicators } from "@shared/components/projects/use-project-indicators";

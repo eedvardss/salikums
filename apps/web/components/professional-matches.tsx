@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { useProfessionalMatches } from "@shared/components/person-profile/use-person-records";
 import { companyNames, professionalMatchText } from "@shared/lib/person";
 import {

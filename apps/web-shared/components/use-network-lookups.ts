@@ -3,19 +3,16 @@
  * re-renders the graph on every frame, so none of these may be rebuilt then.
  */
 import { useMemo } from "react";
-import type { Network } from "@shared/lib/types";
-import {
-  companyPeople,
-  type OwnershipLayout,
-} from "@shared/lib/network-layout";
-import { pathBounds } from "@shared/lib/network-camera";
+import type { Network } from "../lib/types";
+import { companyPeople, type OwnershipLayout } from "../lib/network-layout";
+import { pathBounds } from "../lib/network-camera";
 import {
   connectionsByPair,
   nodeIndex,
   nodeTypeCounts,
   personCountsByCompany,
   sharedPeopleByCompany,
-} from "@shared/lib/network-graph";
+} from "../lib/network-graph";
 
 export function useNetworkLookups(
   data: Network | null,

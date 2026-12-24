@@ -5,7 +5,7 @@ import { date, number, plural } from "@shared/lib/format";
 import { type PlanResults, planPeriods } from "@shared/lib/plans";
 import { DayGroup } from "../ledger/ledger";
 import PlanPreview from "../previews/plan-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { usePlannedProcurements } from "@shared/components/projects/use-planned-procurements";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import type { AwardItem, Awards } from "@shared/lib/procurement-extras";
-import { useFetched } from "@design/company-tab-ui";
+import type { AwardItem, Awards } from "../../lib/procurement-extras";
+import { useFetched } from "../use-fetched";
 
 const AWARDS_PAGE = 10;
 const FAILURE = "IUB līgumu paziņojumus neizdevās ielādēt.";

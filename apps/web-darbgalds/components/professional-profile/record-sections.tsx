@@ -7,7 +7,7 @@ import {
   registerPage,
   type ProfessionalOverview,
 } from "@shared/lib/professional";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import type { ProfessionalRecords } from "@shared/components/use-professional-records";
 import { PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";

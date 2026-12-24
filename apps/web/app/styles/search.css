@@ -79,7 +79,8 @@
 .search-submit:hover {
   background: #174f42;
 }
-.icon-button {
+.icon-button,
+.copy-icon-only {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -89,7 +90,8 @@
   color: var(--quiet);
   padding: 0;
 }
-.icon-button:hover {
+.icon-button:hover,
+.copy-icon-only:hover {
   color: var(--green);
   background: var(--soft);
 }

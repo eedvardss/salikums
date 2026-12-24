@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import skeleton from "../scroll-results.module.css";
+import skeleton from "@design/scroll-results.module.css";
 import PaneHeader from "./pane-header";
 import Workbench from "./workbench";
 

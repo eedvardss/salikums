@@ -292,7 +292,7 @@
 .preview-network-options > span {
   color: var(--secondary);
 }
-.centrs .ownership-person .ownership-node > svg {
+.centrs :where(.ownership-card)[data-person] .ownership-node > svg {
   color: #8f7851;
 }
 .centrs .ownership-extent {

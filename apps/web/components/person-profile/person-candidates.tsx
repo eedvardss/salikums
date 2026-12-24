@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { PersonOverview } from "@shared/lib/types";
 import { number } from "@shared/lib/format";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { usePersonCandidates } from "@shared/components/person-profile/use-person-records";
 
 /** People of the same name who could not be tied to this person's roles. */

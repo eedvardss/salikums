@@ -12,7 +12,7 @@ import {
 } from "@shared/lib/plans";
 import ledger from "./ledger.module.css";
 import ProjectsHeader from "./projects-header";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import {
   DayGroup,
   Facet,

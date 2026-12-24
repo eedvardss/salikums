@@ -5,7 +5,7 @@ import { date, number, plural } from "@shared/lib/format";
 import { contractCoverage } from "@shared/lib/contracts";
 import { DayGroup } from "../ledger/ledger";
 import ContractPreview from "../previews/contract-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import {
   type ContractResults,
   contractRoles,

@@ -2,8 +2,8 @@ import { Download } from "lucide-react";
 import type { Financial } from "@shared/lib/types";
 import { money, number } from "@shared/lib/format";
 import { periodCaption } from "@shared/lib/financial";
-import ScrollResults from "@/components/scroll-results";
-import { TabTitle } from "@design/company-tab-ui";
+import ScrollResults from "@shared/components/scroll-results";
+import { TabTitle } from "@shared/components/company-tab-ui";
 import { useShownRows } from "@shared/components/use-shown-rows";
 import table from "../workbench/table.module.css";
 

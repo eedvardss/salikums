@@ -36,6 +36,10 @@ body:has(.centrs-dialog[open]) {
   align-items: center;
   margin-top: 20px;
 }
+.dialog-actions > a > svg {
+  width: 14px;
+  height: 14px;
+}
 .preview-search {
   display: flex;
   align-items: center;

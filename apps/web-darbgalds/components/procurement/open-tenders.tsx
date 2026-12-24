@@ -7,7 +7,7 @@ import type { TenderResults } from "@shared/lib/procurement";
 import { eurShort } from "@shared/lib/procurement-extras";
 import { DayGroup } from "../ledger/ledger";
 import TenderPreview from "../previews/tender-preview";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import DeadlineChart from "@shared/components/procurement/deadline-chart";
 import TenderSources from "@shared/components/procurement/tender-sources";
 import { useOpenTenders } from "@shared/components/procurement/use-open-tenders";

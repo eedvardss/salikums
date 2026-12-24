@@ -4,8 +4,8 @@ import { metricLabel } from "@shared/components/company-profile/finance-metrics"
 import { Trend } from "../company-profile/finance-trend";
 import CompanyWages from "../company-wages";
 import Facts from "../facts";
-import FinancialHighlights from "../financial-highlights";
-import IncomeSankey from "../income-sankey";
+import FinancialHighlights from "@shared/components/financial-highlights";
+import IncomeSankey from "@shared/components/income-sankey";
 import Switch from "../switch";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody, PaneNote } from "../workbench/pane-parts";

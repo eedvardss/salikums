@@ -1,6 +1,6 @@
-import type { Profile } from "@shared/lib/types";
-import { date } from "@shared/lib/format";
-import { groupedSources } from "@shared/lib/supplemental";
+import type { Profile } from "../../lib/types";
+import { date } from "../../lib/format";
+import { groupedSources } from "../../lib/supplemental";
 
 /** Source names listed together when they share a site and copy dates. */
 function namesByOrigin(sources: Profile["sources"]) {

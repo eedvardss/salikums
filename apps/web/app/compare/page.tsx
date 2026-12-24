@@ -1,49 +1,17 @@
 import type { Metadata } from "next";
-import type { Profile } from "@shared/lib/types";
-import CompanyComparison from "@/components/company-comparison";
-import { fetchApi } from "@shared/lib/api";
+import CompanyComparison from "@/components/company-comparison/company-comparison";
+import { loadComparison } from "@shared/lib/load-comparison";
+
 export const metadata: Metadata = {
   title: "Uzņēmumu salīdzinājums",
   robots: { index: false, follow: true },
 };
-async function load(id: string | undefined) {
-  if (!id) return { data: null, error: "" };
-  if (!/^\d{11}$/.test(id))
-    return { data: null, error: "Pārbaudi uzņēmuma reģistrācijas numuru." };
-  try {
-    const response = await fetchApi(`companies/${id}`);
-    if (response.status === 404)
-      return { data: null, error: "Uzņēmums nav atrasts. Izvēlies citu." };
-    if (!response.ok) throw new Error();
-    return { data: (await response.json()) as Profile, error: "" };
-  } catch {
-    return {
-      data: null,
-      error: "Neizdevās ielādēt uzņēmumu. Mēģini vēlreiz vai izvēlies citu.",
-    };
-  }
-}
+
 export default async function ComparePage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = await searchParams;
-  const left = typeof params.left === "string" ? params.left : undefined;
-  const right = typeof params.right === "string" ? params.right : undefined;
-  const [a, b] = await Promise.all([
-    load(left),
-    load(right === left ? undefined : right),
-  ]);
-  return (
-    <CompanyComparison
-      key={`${left}:${right}`}
-      left={a.data}
-      right={b.data}
-      errors={[
-        a.error,
-        right && right === left ? "Izvēlies divus dažādus uzņēmumus." : b.error,
-      ]}
-    />
-  );
+  const { key, ...comparison } = await loadComparison(await searchParams);
+  return <CompanyComparison key={key} {...comparison} />;
 }

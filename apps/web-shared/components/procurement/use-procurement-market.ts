@@ -1,5 +1,5 @@
 import { useRouter, useSearchParams } from "next/navigation";
-import { useFetched } from "@design/company-tab-ui";
+import { useFetched } from "../use-fetched";
 import type {
   MarketOptions,
   ProcurementMarketData,

@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import type { PersonOverview } from "@shared/lib/types";
 import { number, plural } from "@shared/lib/format";
 import { companyShortName } from "@shared/lib/company-title";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import {
   personApiUrl,
   usePersonCompanies,
@@ -25,7 +25,7 @@ import { PersonSources } from "./person-sources";
 import ProfessionalMatches from "./professional-matches";
 
 // Loaded with the first opening, like the company profile's detail tabs.
-const Chronology = dynamic(() => import("../chronology"));
+const Chronology = dynamic(() => import("@shared/components/chronology"));
 
 const sectionTitles = {
   companies: "Uzņēmumi un lomas",

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight } from "lucide-react";
-import type { TenderBuyer } from "@shared/lib/procurement";
+import type { TenderBuyer } from "../../lib/procurement";
 
 /** A buyer's name, linked to its company page when that page exists. */
 export function Buyer({ buyer }: { buyer: TenderBuyer }) {

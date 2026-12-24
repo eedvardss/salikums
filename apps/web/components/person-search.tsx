@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { ArrowRight, Search, X, LoaderCircle, UserRound } from "lucide-react";
 import PersonSearchRow from "./person-search-row";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { useSearchExample } from "./search-example";
 import { usePersonSearch } from "@shared/components/people-search/use-person-search";
 

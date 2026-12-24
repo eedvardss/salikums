@@ -13,7 +13,7 @@ import {
 } from "@shared/lib/contracts";
 import { date, number } from "@shared/lib/format";
 import Facts from "../facts";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceOccurrences from "@shared/components/procurement/source-occurrences";
 import { useShownRows } from "@shared/components/use-shown-rows";
 import PaneHeader from "../workbench/pane-header";

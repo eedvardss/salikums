@@ -1,7 +1,9 @@
 import type { Profile } from "@shared/lib/types";
+import { industryNote, vatStatus } from "@shared/lib/company-facts";
 import { statusLabel } from "@shared/lib/format";
-import { CompanyLogo } from "../company-web";
-import CopyButton from "../copy-button";
+import contact from "../company-web.module.css";
+import { CompanyLogo } from "@shared/components/company-web";
+import CopyButton from "@shared/components/copy-button";
 import RecordHeader from "../workbench/record-header";
 import CompanyActions from "./company-actions";
 import styles from "./company-heading.module.css";
@@ -11,13 +13,7 @@ import type { Overview } from "./use-overview";
 function Industry({ company }: { company: Profile["company"] }) {
   if (!company.industry) return null;
   return (
-    <span
-      title={
-        company.industry_classification
-          ? `Nosaukums no CSP ${company.industry_classification} vārdnīcas; VID kodam redakciju nenorāda`
-          : undefined
-      }
-    >
+    <span title={industryNote(company)}>
       {company.industry_label && `${company.industry_label} · `}NACE{" "}
       {company.industry}
     </span>
@@ -31,7 +27,12 @@ export default function CompanyHeading({ overview }: { overview: Overview }) {
     <RecordHeader
       title={name}
       note={name === company.name ? undefined : form}
-      image={<CompanyLogo url={data.web_presence?.icon_url} />}
+      image={
+        <CompanyLogo
+          url={data.web_presence?.icon_url}
+          className={contact.logo}
+        />
+      }
       actions={<CompanyActions overview={overview} />}
     >
       <span
@@ -44,11 +45,7 @@ export default function CompanyHeading({ overview }: { overview: Overview }) {
         {id}
         <CopyButton value={id} label="Kopēt reģistrācijas numuru" compact />
       </span>
-      {data.vat && (
-        <span>
-          {data.vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra"}
-        </span>
-      )}
+      {data.vat && <span>{vatStatus(data.vat)}</span>}
       <Industry company={company} />
     </RecordHeader>
   );

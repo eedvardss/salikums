@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import ScrollResults from "@/components/scroll-results";
+import ScrollResults from "./scroll-results";
 import { MapInfoFooter, MapInfoItem } from "./map-info";
 import MapPropertyContext from "./map-property-context";
 import PlaceUtilities from "./place-utilities";

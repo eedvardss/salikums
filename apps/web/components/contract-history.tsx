@@ -14,7 +14,7 @@ import {
 } from "@shared/lib/contracts";
 import { knownFacts } from "@shared/lib/text-facts";
 import { date, number } from "@shared/lib/format";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceOccurrences from "@shared/components/procurement/source-occurrences";
 import { useShownRows } from "@shared/components/use-shown-rows";
 import styles from "./contract-history.module.css";

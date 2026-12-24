@@ -11,7 +11,7 @@ import {
 import exportStyles from "@design/discovery-export.module.css";
 import DiscoveryFilterForm from "./discovery-filter-form";
 import DiscoveryTable from "./discovery-table";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import Select from "@shared/components/select";
 import { useCompanyDiscovery } from "@shared/components/companies/use-company-discovery";
 

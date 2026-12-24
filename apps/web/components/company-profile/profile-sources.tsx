@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import type { Profile } from "@shared/lib/types";
-import { DataSources } from "@/components/supplemental-sections";
+import DataSources from "@/components/data-sources";
 
 /** "Datu avoti un aktualitāte": a collapsed source list and the correction link. */
 export function ProfileSources({

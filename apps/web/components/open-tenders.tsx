@@ -11,7 +11,7 @@ import { useOpenTenders } from "@shared/components/procurement/use-open-tenders"
 import MatchedTenders from "./matched-tenders";
 import OpenTendersRail from "./open-tenders-rail";
 import ProcurementHeader from "./procurement-header";
-import ScrollResults from "./scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import { DayGroup, SectionLayout, sectionStyles as s } from "./section-ui";
 import TenderRow from "./tender-row";
 

@@ -5,7 +5,7 @@ import {
   type FundingDetail,
 } from "@shared/lib/funding";
 import type { MoneyTrailState } from "@shared/components/projects/use-money-trail";
-import ScrollResults from "../scroll-results";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
