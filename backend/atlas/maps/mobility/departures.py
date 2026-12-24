@@ -14,7 +14,6 @@ import re
 import sqlite3
 import struct
 import threading
-import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -23,6 +22,7 @@ from fastapi import APIRouter, HTTPException
 
 from ...core.paths import RUNTIME
 from ..cache import READ_ONLY, staging_file
+from .gtfs_archive import GtfsArchive
 
 ROOT = RUNTIME / "map-departures"
 KINDS = ("publicTransport", "regionalBuses", "trains")
@@ -54,14 +54,8 @@ def seconds(value):
 
 
 def _open_feed(raw):
-    archive = zipfile.ZipFile(io.BytesIO(raw))
-    names = archive.namelist()
-    if len(names) != len(set(names)) or not {
-        "routes.txt",
-        "trips.txt",
-        "stop_times.txt",
-        "stops.txt",
-    } <= set(names):
+    archive = GtfsArchive(raw)
+    if not archive.is_complete({"routes.txt", "trips.txt", "stop_times.txt", "stops.txt"}):
         raise ValueError("Incomplete or ambiguous GTFS archive")
     return archive
 

@@ -10,7 +10,6 @@ import io
 import json
 import math
 import re
-import zipfile
 from collections import defaultdict
 from datetime import UTC, datetime
 from urllib.parse import urlsplit
@@ -20,6 +19,7 @@ from fastapi.responses import FileResponse
 
 from ...core.paths import RUNTIME
 from ..cache import encode_snapshot, write_atomic
+from .gtfs_archive import GtfsArchive
 
 ROOT = RUNTIME / "map-mobility"
 GTFS_DATASET = "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam"
@@ -92,12 +92,11 @@ def collection(features, source, **metadata):
 def _open_gtfs(raw):
     if len(raw) > MAX_BYTES:
         raise ValueError("GTFS archive too large")
-    archive = zipfile.ZipFile(io.BytesIO(raw))
-    if sum(f.file_size for f in archive.infolist()) > 150 * 1024 * 1024:
+    archive = GtfsArchive(raw)
+    if archive.expanded_bytes > 150 * 1024 * 1024:
         raise ValueError("GTFS expanded archive too large")
-    names = archive.namelist()
     required = {"routes.txt", "trips.txt", "shapes.txt", "stops.txt", "stop_times.txt"}
-    if not required.issubset(names) or len(names) != len(set(names)):
+    if not archive.is_complete(required):
         raise ValueError("Incomplete or ambiguous GTFS archive")
     return archive
 
