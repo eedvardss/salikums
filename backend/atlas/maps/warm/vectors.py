@@ -80,7 +80,11 @@ def main():
     args = parser.parse_args()
     if args.source == "flood" and not args.flood_kind:
         parser.error("--flood-kind is required for flood preparation")
-    print(json.dumps(warm_store(source_store(args.source, args.flood_kind), args.maxzoom, args.workers)))
+    print(
+        json.dumps(
+            warm_store(source_store(args.source, args.flood_kind), args.maxzoom, args.workers)
+        )
+    )
 
 
 if __name__ == "__main__":

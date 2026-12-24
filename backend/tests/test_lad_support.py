@@ -58,9 +58,7 @@ def eu_row(
 
 def csv_bytes(rows, encoding):
     out = io.StringIO()
-    csv.writer(
-        out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n"
-    ).writerows(rows)
+    csv.writer(out, delimiter=";", quoting=csv.QUOTE_ALL, lineterminator="\r\n").writerows(rows)
     # The real files carry a junk first line; the UTF-8 one has a second BOM that survives decoding.
     junk = "\ufeff" if encoding == "utf-16" else "\ufeff\ufeff"
     return (junk + "\r\n" + out.getvalue()).encode(encoding)
@@ -99,9 +97,7 @@ FARM = [
         cofinance="0.00",
     ),
     eu_row("03108230", "Dobeles nov.", total=("700.00", "0.00", "0.00")),
-    eu_row(
-        "03108230", "Dobeles nov.", "I.2", eagf="700.00", eafrd="0.00", cofinance="0.00"
-    ),
+    eu_row("03108230", "Dobeles nov.", "I.2", eagf="700.00", eafrd="0.00", cofinance="0.00"),
     eu_row("Jānis Paraudziņš", "Dobeles nov.", total=("10.00", "0.00", "0.00")),
     eu_row(
         "Jānis Paraudziņš",
@@ -159,9 +155,7 @@ def test_lines_split_into_funds_with_eu_and_national_shares_and_zero_lines_are_s
         Decimal("20.00"),
     )
     # "VI.4." in the file is the code "VI.4"; the measure name is LAD's own wording.
-    assert (
-        by_code[("ELFLA", "VI.4")]["measure_name"] == "Ieguldījumi materiālajos aktīvos"
-    )
+    assert by_code[("ELFLA", "VI.4")]["measure_name"] == "Ieguldījumi materiālajos aktīvos"
     assert len(records) == 3 and "totals_differ" not in counters
     assert all(r["year"] == 2025 and r["period_end"] == "2025-10-15" for r in records)
 
@@ -208,8 +202,7 @@ def test_crisis_list_uses_decimal_commas_and_pairs_national_subsidy_with_elgf():
     (record,) = parsed
     assert record["fund"] == "ELGF" and record["eu_amount"] == Decimal("4287.14")
     assert (
-        record["national_amount"] == Decimal("4209.86")
-        and record["project_start"] == "2026-04-27"
+        record["national_amount"] == Decimal("4209.86") and record["project_start"] == "2026-04-27"
     )
     assert record["municipality"] == "Ludzas nov."
 
@@ -238,12 +231,8 @@ REGISTER = [
         'Sabiedrība ar ierobežotu atbildību "Zaļā druva"',
         type_text="Sabiedrība ar ierobežotu atbildību",
     ),
-    company(
-        "40000000002", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Dārza iela 2"
-    ),
-    company(
-        "40000000003", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Mežu iela 3"
-    ),
+    company("40000000002", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Dārza iela 2"),
+    company("40000000003", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Mežu iela 3"),
     company(
         "40000000004",
         'SIA "Vecais"',
@@ -284,31 +273,19 @@ def link_one(form, name, municipality="Dobeles nov.", **extra):
 def test_exact_name_and_municipality_link_with_the_method_recorded():
     record, _ = link_one("SIA", 'SIA  "Zaļā druva"'.replace("  ", " "))
     assert (
-        record["company_number"] == "40000000001"
-        and record["match_method"] == "name_municipality"
+        record["company_number"] == "40000000001" and record["match_method"] == "name_municipality"
     )
     assert record["legal_form"] == "SIA" and record["sole_trader"] is False
-    assert (
-        link_one("ZS", 'ZS Zemnieku saimniecība "IEVAS"')[0]["company_number"]
-        == "40000000006"
-    )
+    assert link_one("ZS", 'ZS Zemnieku saimniecība "IEVAS"')[0]["company_number"] == "40000000006"
 
 
 def test_unlinked_reasons_are_stored_not_guessed():
-    assert (
-        link_one("SIA", 'SIA "Zaļā druva"', "Rīga")[0]["match_note"] == "place_differs"
-    )
+    assert link_one("SIA", 'SIA "Zaļā druva"', "Rīga")[0]["match_note"] == "place_differs"
     assert link_one("SIA", 'SIA "Nezināmais"')[0]["match_note"] == "no_name_match"
     # Two companies of one name in one municipality, both active: never picked.
-    assert (
-        link_one("SIA", 'SIA "Dubultais"', "Tukuma nov.")[0]["match_note"]
-        == "ambiguous"
-    )
+    assert link_one("SIA", 'SIA "Dubultais"', "Tukuma nov.")[0]["match_note"] == "ambiguous"
     # An inactive namesake is ignored when exactly one active company fits.
-    assert (
-        link_one("SIA", 'SIA "Vecais"', "Tukuma nov.")[0]["company_number"]
-        == "40000000005"
-    )
+    assert link_one("SIA", 'SIA "Vecais"', "Tukuma nov.")[0]["company_number"] == "40000000005"
     record, outcome = link_one("SIA", 'SIA "Zaļā druva"', duplicate_name=True)
     assert record["company_number"] is None and record["match_note"] == "duplicate_name"
     assert outcome == {"duplicate_name": 1}
@@ -323,11 +300,7 @@ def test_legal_form_prefix_must_fit_the_register_type_and_sole_traders_are_flagg
 
 
 def test_postal_code_replaces_municipality_for_project_lists():
-    register = [
-        company(
-            "40000000009", 'SIA "Zivis"', address="Tukuma nov., Engure", index=3113.0
-        )
-    ]
+    register = [company("40000000009", 'SIA "Zivis"', address="Tukuma nov., Engure", index=3113.0)]
     index = lad.Companies(register)
     assert index.match("SIA", 'SIA "Zivis"', postal="LV-3113")[:3] == (
         "40000000009",
@@ -349,17 +322,13 @@ def test_fisheries_projects_keep_legal_persons_only_without_vessel_register_numb
         ejzf_line("Uldis Lūsis", "14-00-2"),
         ejzf_line("IK  Kaspars Testlauris", "14-00-3"),
     ]
-    projects, counters = lad.parse_projects(
-        [lad.ejzf_project(r) for r in rows], "lad:ejzf"
-    )
+    projects, counters = lad.parse_projects([lad.ejzf_project(r) for r in rows], "lad:ejzf")
     assert [p["id"] for p in projects] == ["lad:ejzf:14-00-1", "lad:ejzf:14-00-3"]
     assert counters == {"no_legal_form": 1}
     assert projects[0]["public_funding"] == Decimal("100.00") and projects[0][
         "eu_funding"
     ] == Decimal("75.00")
-    assert (
-        projects[0]["fund"] == "EJZF" and projects[0]["measure_name"] == "Akvakultūra"
-    )
+    assert projects[0]["fund"] == "EJZF" and projects[0]["measure_name"] == "Akvakultūra"
     assert "neattiecas" not in json.dumps(projects, default=str)
     with pytest.raises(ValueError):
         lad.parse_projects([lad.ejzf_project(rows[0])] * 2, "lad:ejzf")
@@ -372,15 +341,10 @@ def ejzaf_line(name, number, location="Engures pag., Tukuma nov."):
 
 def test_ejzaf_projects_use_the_municipality_from_the_published_location():
     project = lad.ejzaf_project(ejzaf_line('SIA "Zivis"', "22-1"))
-    assert project["municipality"] == "Tukuma nov." and project["eu_rate"] == Decimal(
-        "0.7"
-    )
-    assert project["project_start"] == "2022-11-25" and project[
-        "public_funding"
-    ] == Decimal(28254)
+    assert project["municipality"] == "Tukuma nov." and project["eu_rate"] == Decimal("0.7")
+    assert project["project_start"] == "2022-11-25" and project["public_funding"] == Decimal(28254)
     assert (
-        lad.ejzaf_project(ejzaf_line('SIA "Zivis"', "22-1", "Jūrmala"))["municipality"]
-        == "Jūrmala"
+        lad.ejzaf_project(ejzaf_line('SIA "Zivis"', "22-1", "Jūrmala"))["municipality"] == "Jūrmala"
     )
 
 
@@ -401,10 +365,7 @@ def test_export_links_and_periods_are_resolved_from_the_official_pages():
         str(found["eu_payments"]["end"]),
     ) == (2025, "2024-10-16", "2025-10-15")
     assert found["crisis_aid"]["year"] == 2026 and found["crisis_aid"]["end"] is None
-    assert (
-        found["ejzaf"]["url"]
-        == "https://www.lad.gov.lv/lv/media/19069/download?attachment"
-    )
+    assert found["ejzaf"]["url"] == "https://www.lad.gov.lv/lv/media/19069/download?attachment"
     assert found["ejzf"]["url"].endswith("/media/17804/download?attachment")
     with pytest.raises(ValueError, match="not found"):
         importer.resolve(PORTAL, "")
@@ -424,9 +385,7 @@ def test_download_hosts_are_allow_listed_and_other_licences_stop_the_import():
     ok = json.dumps({"result": {"name": importer.PACKAGE, "license_id": "CC0-1.0"}})
     assert importer.licence(ok) == "CC0-1.0"
     with pytest.raises(ValueError, match="CC0"):
-        importer.licence(
-            json.dumps({"result": {"name": importer.PACKAGE, "license_id": "cc-by"}})
-        )
+        importer.licence(json.dumps({"result": {"name": importer.PACKAGE, "license_id": "cc-by"}}))
 
 
 def workbook(rows):
@@ -436,9 +395,7 @@ def workbook(rows):
     sheet = book.active
     sheet.append(['"Programmas" darbību saraksts'])
     sheet.append([])
-    sheet.append(
-        ["Darbības numurs (unikālais darbības kods) ", *[f"c{i}" for i in range(14)]]
-    )
+    sheet.append(["Darbības numurs (unikālais darbības kods) ", *[f"c{i}" for i in range(14)]])
     for row in rows:
         sheet.append(row)
     out = io.BytesIO()
@@ -484,10 +441,7 @@ def test_collect_keeps_provenance_archives_raw_files_and_drops_unmatched_sole_tr
         sources["eu_payments"]["period_end"] == "2025-10-15"
         and sources["crisis_aid"]["partial"] is True
     )
-    assert (
-        len(sources["eu_payments"]["sha256"]) == 64
-        and len(list(tmp_path.iterdir())) == 4
-    )
+    assert len(sources["eu_payments"]["sha256"]) == 64 and len(list(tmp_path.iterdir())) == 4
     # The unmatched sole trader is dropped, the matched one kept; nobody else is a natural person.
     assert snapshot["dropped_unmatched_sole_traders"] == {"payments": 1, "projects": 0}
     assert {r["beneficiary_name"] for r in snapshot["payments"]} == {
@@ -497,9 +451,7 @@ def test_collect_keeps_provenance_archives_raw_files_and_drops_unmatched_sole_tr
     assert snapshot["outcomes"]["payments"]["name_municipality"] == 3
     assert {p["fund"] for p in snapshot["projects"]} == {"EJZF", "EJZAF"}
     assert all(
-        p["company_number"] == "40000000001"
-        for p in snapshot["projects"]
-        if p["fund"] == "EJZAF"
+        p["company_number"] == "40000000001" for p in snapshot["projects"] if p["fund"] == "EJZAF"
     )
     assert importer.summary(snapshot)["linked_payment_lines"] == 3
 
@@ -536,9 +488,7 @@ class Recorder:
 
 
 def use(monkeypatch, conn):
-    monkeypatch.setattr(
-        lad, "engine", lambda: type("E", (), {"connect": lambda self: conn})()
-    )
+    monkeypatch.setattr(lad, "engine", lambda: type("E", (), {"connect": lambda self: conn})())
 
 
 def test_company_only_mode_withholds_sole_traders_but_local_mode_does_not(monkeypatch):

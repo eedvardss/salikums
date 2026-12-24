@@ -33,7 +33,7 @@ from ..core.paths import RUNTIME
 from . import csp_vacancies as csp
 from . import employer_names as names
 
-RUNTIME_DIR = RUNTIME / 'csp-employer-links'
+RUNTIME_DIR = RUNTIME / "csp-employer-links"
 LOCK = 621932
 METHOD_ALIAS = 3
 METHOD_TEXT = 4
@@ -45,20 +45,20 @@ ROW_PAGE = 1000
 
 TABLE_DEFINITIONS = {
     # One row per distinct employer string, whichever portal it came from.
-    'csp_employer_aliases': """alias_key text PRIMARY KEY, example text NOT NULL, company_number text NOT NULL,
+    "csp_employer_aliases": """alias_key text PRIMARY KEY, example text NOT NULL, company_number text NOT NULL,
         method smallint NOT NULL, confidence real NOT NULL, evidence text NOT NULL, ads integer NOT NULL,
         resolved_at timestamptz NOT NULL""",
     # Companies treated as staffing or recruitment agencies, and why.
-    'csp_agencies': """company_number text PRIMARY KEY, reason text NOT NULL, industry text,
+    "csp_agencies": """company_number text PRIMARY KEY, reason text NOT NULL, industry text,
         decided_at timestamptz NOT NULL""",
 }
 # Employer strings that name an agency's anonymous client or the agency itself, not an employer.
 _AGENCY_LABEL = re.compile(
-    r'klients$|recruit(ment|ing|ers)\b|personals\b|personal dienst|staffing|workforce|\bhr (partner|fix)\b|'
-    r'^(manpower|talent\w*|work in)\b|darba speks'
+    r"klients$|recruit(ment|ing|ers)\b|personals\b|personal dienst|staffing|workforce|\bhr (partner|fix)\b|"
+    r"^(manpower|talent\w*|work in)\b|darba speks"
 )
 # Offers of work abroad name no Latvian employer.
-_ABROAD = re.compile(r'darbsniderland|atranka24|dutchrecruiters|\bb\.?v\.?\b$')
+_ABROAD = re.compile(r"darbsniderland|atranka24|dutchrecruiters|\bb\.?v\.?\b$")
 
 UNLINKED_FIELDS = (
     "coalesce(a.ad->>'employerName', a.ad->>'company', a.ad->>'uznemums') AS emp, a.ad->>'employerId' AS eid, "
@@ -72,18 +72,20 @@ _TEXT_FIELD = (
 )
 
 
-def ensure_schema(conn, schema='public'):
+def ensure_schema(conn, schema="public"):
     csp.ensure_schema(conn, schema)  # includes the added csp_vacancies columns
     for name, definition in TABLE_DEFINITIONS.items():
         conn.execute(
-            sql.SQL('CREATE TABLE IF NOT EXISTS {} ({})').format(sql.Identifier(schema, name), sql.SQL(definition))
+            sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(
+                sql.Identifier(schema, name), sql.SQL(definition)
+            )
         )
 
 
 # --- Queries ---------------------------------------------------------------------
 
 _UNLINKED = (
-    'NOT EXISTS (SELECT 1 FROM hc.vacancies_breg b WHERE b.id = vru.id AND b.linking_method IN (1, 2) '
+    "NOT EXISTS (SELECT 1 FROM hc.vacancies_breg b WHERE b.id = vru.id AND b.linking_method IN (1, 2) "
     "AND b.nmk IS NOT NULL) AND NOT (a.src = 4 AND a.ad->'details'->>'employer_status' ILIKE '%fiziska%' "
     "AND a.ad->'details'->>'employer_status' NOT ILIKE '%jur%')"
 )
@@ -92,30 +94,30 @@ _UNLINKED = (
 def unlinked_query(cursor, size=ID_PAGE):
     """Employer strings (no body, no contacts) of the ads CSP did not link by number or exact name."""
     return (
-        f'SELECT vru.id, a.src, {UNLINKED_FIELDS} FROM hc.vacancies_raw_unique vru '
-        f'JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id WHERE vru.id > {int(cursor)} AND {_UNLINKED} '
-        f'ORDER BY vru.id LIMIT {int(size)}'
+        f"SELECT vru.id, a.src, {UNLINKED_FIELDS} FROM hc.vacancies_raw_unique vru "
+        f"JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id WHERE vru.id > {int(cursor)} AND {_UNLINKED} "
+        f"ORDER BY vru.id LIMIT {int(size)}"
     )
 
 
 def text_query(ids):
     """The start of the ad text of the given CSP ids. Transient: only for agency ads and the evaluation sample."""
-    listed = ', '.join(str(int(i)) for i in ids)
+    listed = ", ".join(str(int(i)) for i in ids)
     return (
-        f'SELECT vru.id, a.src, left({_TEXT_FIELD}, {TEXT_CHARS}) AS body FROM hc.vacancies_raw_unique vru '
-        f'JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id WHERE vru.id IN ({listed})'
+        f"SELECT vru.id, a.src, left({_TEXT_FIELD}, {TEXT_CHARS}) AS body FROM hc.vacancies_raw_unique vru "
+        f"JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id WHERE vru.id IN ({listed})"
     )
 
 
 def rows_query(ids):
     """The structured fields csp_vacancies stores (never the body), for unlinked ads that are now linked."""
-    listed = ', '.join(str(int(i)) for i in ids)
+    listed = ", ".join(str(int(i)) for i in ids)
     return (
-        'SELECT vru.id, vru.ad_id, vru.first_seen::text AS first_seen, vru.last_seen::text AS last_seen, '
-        f'NULL AS link_method, NULL AS nmk, 1 AS link_count, {csp.PAGE_FIELDS} '
-        'FROM hc.vacancies_raw_unique vru JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id '
-        'LEFT JOIN hc.vacancies_llm_res l ON l.id = vru.id AND l.llm_id = 5 '
-        f'WHERE vru.id IN ({listed}) ORDER BY vru.id'
+        "SELECT vru.id, vru.ad_id, vru.first_seen::text AS first_seen, vru.last_seen::text AS last_seen, "
+        f"NULL AS link_method, NULL AS nmk, 1 AS link_count, {csp.PAGE_FIELDS} "
+        "FROM hc.vacancies_raw_unique vru JOIN hc.vacancies_raw_all a ON a.id = vru.raw_id "
+        "LEFT JOIN hc.vacancies_llm_res l ON l.id = vru.id AND l.llm_id = 5 "
+        f"WHERE vru.id IN ({listed}) ORDER BY vru.id"
     )
 
 
@@ -136,7 +138,7 @@ def pages(client, query, size):
         yield from rows
         if len(rows) < size:
             return
-        cursor = max(int(r['id']) for r in rows)
+        cursor = max(int(r["id"]) for r in rows)
 
 
 def chunks(items, size):
@@ -172,18 +174,20 @@ def now():
 # --- Client candidates in an ad text ----------------------------------------------------
 
 STATED_WINDOW = 70  # characters after a name in which a registration number belongs to it
-MIN_WEAK_NAME = 10  # characters of a name that has no legal form, quotes or registration number beside it
+MIN_WEAK_NAME = (
+    10  # characters of a name that has no legal form, quotes or registration number beside it
+)
 # Words near a company name that make it likely to be the client (folded).
 _CUES = (
-    'klient',
-    'sadarbib',
-    'darba deve',
-    'uznemum',
-    'pasutit',
-    'darbaspeka',
-    'client',
-    'employer',
-    'partner',
+    "klient",
+    "sadarbib",
+    "darba deve",
+    "uznemum",
+    "pasutit",
+    "darbaspeka",
+    "client",
+    "employer",
+    "partner",
 )
 
 
@@ -191,7 +195,9 @@ _CUES = (
 class Candidate:
     number: str
     key: str
-    kind: str  # which register name matched, or 'number' for a registration number stated in the text
+    kind: (
+        str  # which register name matched, or 'number' for a registration number stated in the text
+    )
     start: int
     end: int
     count: int  # mentions of the company in the text
@@ -220,9 +226,11 @@ def common_tokens(texts, share=0.03):
 # A brand in capitals is about the employer when company or staff words stand close: "TESTAPP ir …",
 # "ar citiem PARAUGFIRMA grāmatvežiem un IT komandu", "TESTKVIST darbinieku ēdnīcā", "klients PARAUGRAPS".
 CAPS_CUE_WINDOW = 45
-_CAPS_CUE = re.compile(r'\b(ir|is|klient\w*|uznemum\w*|company|aicina|komand\w*|darbiniek\w*|koleg\w*|gramatvez\w*|team)\b')
+_CAPS_CUE = re.compile(
+    r"\b(ir|is|klient\w*|uznemum\w*|company|aicina|komand\w*|darbiniek\w*|koleg\w*|gramatvez\w*|team)\b"
+)
 CAPS_MAX_ADS = 10  # a brand set in capitals is rare; a word in more ads is a heading or a term (MANAGER, HACCP)
-_DICTIONARY = Path('/usr/share/dict/words')
+_DICTIONARY = Path("/usr/share/dict/words")
 
 
 def caps_blocklist(texts):
@@ -235,7 +243,7 @@ def caps_blocklist(texts):
         lowercase.update(names.fold(m.group()) for m in tokens if m.group().islower())
     blocked = {word for word, n in seen.items() if n > CAPS_MAX_ADS} | lowercase
     if _DICTIONARY.exists():
-        blocked |= {names.fold(word) for word in _DICTIONARY.read_text(errors='ignore').split()}
+        blocked |= {names.fold(word) for word in _DICTIONARY.read_text(errors="ignore").split()}
     return frozenset(blocked | place_words())
 
 
@@ -245,12 +253,12 @@ def place_words():
     if not path.exists():
         return set()
     with sqlite3.connect(path) as db:
-        labels = [row[0] for row in db.execute('SELECT label FROM entries')]
+        labels = [row[0] for row in db.execute("SELECT label FROM entries")]
     places = set()
     for label in labels:
-        for part in label.split(', ')[1:]:
-            if not part.startswith('LV-'):
-                places.add(names.fold(re.sub(r' (pag|nov)\.$', '', part)))
+        for part in label.split(", ")[1:]:
+            if not part.startswith("LV-"):
+                places.add(names.fold(re.sub(r" (pag|nov)\.$", "", part)))
     return {word for place in places for word in place.split()}
 
 
@@ -259,7 +267,15 @@ def has_cue(body, start, end):
     return any(cue in window for cue in _CUES)
 
 
-def candidates(body, index, generic, exclude=(), keep_agencies=False, common=frozenset(), caps_block=frozenset()):
+def candidates(
+    body,
+    index,
+    generic,
+    exclude=(),
+    keep_agencies=False,
+    common=frozenset(),
+    caps_block=frozenset(),
+):
     """Companies named in ``body`` that could be the employer, most mentioned first.
 
     A name counts when it stands next to a legal form, quotes or a registration number, or is one rare word in
@@ -304,12 +320,18 @@ def candidates(body, index, generic, exclude=(), keep_agencies=False, common=fro
         )  # fmt: skip
         bare = raw.strip('"“”„«» ')
         # A quoted lone word ("APPLY", "Black") is a label unless it is rare; a legal form beside it still counts.
-        quoted = mention.quoted and not (not any(c.isspace() for c in bare) and names.fold(bare) in caps_block)
+        quoted = mention.quoted and not (
+            not any(c.isspace() for c in bare) and names.fold(bare) in caps_block
+        )
         strong = quoted or mention.form or caps
-        if not strong and (len(mention.key) < MIN_WEAK_NAME or not has_cue(body, mention.start, mention.end)):
+        if not strong and (
+            len(mention.key) < MIN_WEAK_NAME or not has_cue(body, mention.start, mention.end)
+        ):
             continue
         resolution = index.resolve(mention.key, strict=True)
-        stated = names.stated_registration_number(body[mention.end : mention.end + STATED_WINDOW].split('\n')[0])
+        stated = names.stated_registration_number(
+            body[mention.end : mention.end + STATED_WINDOW].split("\n")[0]
+        )
         if stated and stated != resolution.number:
             continue  # the text gives another company's number beside this name
         add(
@@ -324,7 +346,7 @@ def candidates(body, index, generic, exclude=(), keep_agencies=False, common=fro
         add(
             found_number.number,
             found_number.number,
-            'number',
+            "number",
             found_number.start,
             found_number.end,
             True,
@@ -334,8 +356,8 @@ def candidates(body, index, generic, exclude=(), keep_agencies=False, common=fro
 
 def short_name(full):
     """The quoted part of a registered name, else the name without its legal form."""
-    quoted = re.findall(r'["“„«]\s*([^"”“»]+?)\s*["”“»]', full or '')
-    return quoted[-1] if quoted else (full or '').strip()
+    quoted = re.findall(r'["“„«]\s*([^"”“»]+?)\s*["”“»]', full or "")
+    return quoted[-1] if quoted else (full or "").strip()
 
 
 # --- Classifying the unlinked ads -------------------------------------------------------
@@ -349,22 +371,22 @@ def classify(row, index):
 
     ``agency`` carries the agency's company number when the employer string resolves to one, else None.
     """
-    employer = (row.get('emp') or '').strip()
-    if row['src'] == 4:
+    employer = (row.get("emp") or "").strip()
+    if row["src"] == 4:
         return _classify_stated_number(row, index)
     if not employer:
-        return 'skip', None, 'no_employer'
+        return "skip", None, "no_employer"
     if is_abroad(employer):
-        return 'skip', None, 'abroad'
+        return "skip", None, "abroad"
     return _classify_employer_name(employer, index)
 
 
 def _classify_stated_number(row, index):
     """An ss.lv ad: the registration number it states, when that is an active company."""
-    number = names.stated_registration_number(row.get('ss_reg'))
+    number = names.stated_registration_number(row.get("ss_reg"))
     if not number or number not in index.active:
-        return 'skip', None, 'no_employer'
-    return ('agency', number, None) if index.is_agency(number) else ('registration', number, None)
+        return "skip", None, "no_employer"
+    return ("agency", number, None) if index.is_agency(number) else ("registration", number, None)
 
 
 def _classify_employer_name(employer, index):
@@ -373,45 +395,44 @@ def _classify_employer_name(employer, index):
     if resolution.number:
         return _classify_resolution(resolution, index)
     if is_agency_label(employer):
-        return 'agency', None, None
-    return 'skip', None, resolution.reason
+        return "agency", None, None
+    return "skip", None, resolution.reason
 
 
 def _classify_resolution(resolution, index):
     if index.is_agency(resolution.number):
-        return 'agency', resolution.number, resolution
+        return "agency", resolution.number, resolution
     if resolution.confidence >= MIN_ALIAS_CONFIDENCE:
-        return 'alias', resolution.number, resolution
-    return 'skip', None, 'weak_alias'
+        return "alias", resolution.number, resolution
+    return "skip", None, "weak_alias"
 
 
 def alias_rows(rows, decisions):
     """One alias per distinct employer string that was resolved to a company (not agencies, not number-stated)."""
     found = {}
     for row, (action, number, detail) in zip(rows, decisions, strict=True):
-        if action != 'alias':
+        if action != "alias":
             continue
-        key = names.normalise_name(row['emp'])
+        key = names.normalise_name(row["emp"])
         entry = found.setdefault(
             key,
             {
-                'alias_key': key,
-                'example': row['emp'].strip()[:200],
-                'company_number': number,
-                'ads': 0,
+                "alias_key": key,
+                "example": row["emp"].strip()[:200],
+                "company_number": number,
+                "ads": 0,
             },
         )
         entry.update(
             method=METHOD_ALIAS,
             confidence=detail.confidence,
-            evidence=f'{detail.kind}:{detail.reason}',
+            evidence=f"{detail.kind}:{detail.reason}",
         )
-        entry['ads'] += 1
+        entry["ads"] += 1
     return list(found.values())
 
 
 # --- Agency ads: find the client in the text ---------------------------------------------
-
 
 
 def sole_client(found):
@@ -422,15 +443,13 @@ def sole_client(found):
     return found[0] if len(found) == 1 and found[0].strong else None
 
 
-
-
 def load_texts():
     texts = {}
-    path = RUNTIME_DIR / 'text.jsonl'
+    path = RUNTIME_DIR / "text.jsonl"
     if path.exists():
         for line in path.open():
             row = json.loads(line)
-            texts[row['id']] = row['body']
+            texts[row["id"]] = row["body"]
     return texts
 
 
@@ -440,21 +459,21 @@ def ensure_texts(client, ids, texts, progress=None):
     if not todo:
         return texts
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
-    with (RUNTIME_DIR / 'text.jsonl').open('a') as store:
+    with (RUNTIME_DIR / "text.jsonl").open("a") as store:
         for batch in chunks(todo, TEXT_PAGE):
             for row in client.sql(text_query(batch)):
-                texts[int(row['id'])] = row['body'] or ''
+                texts[int(row["id"])] = row["body"] or ""
                 store.write(
                     json.dumps(
-                        {'id': int(row['id']), 'body': row['body'] or ''},
+                        {"id": int(row["id"]), "body": row["body"] or ""},
                         ensure_ascii=False,
                     )
-                    + '\n'
+                    + "\n"
                 )
             for missing in batch:  # no row came back: remember, so the page is not asked for again
-                texts.setdefault(missing, '')
+                texts.setdefault(missing, "")
             if progress:
-                progress({'requests': client.requests, 'texts': len(texts)})
+                progress({"requests": client.requests, "texts": len(texts)})
     return texts
 
 
@@ -470,7 +489,12 @@ def attribute(ads, texts, index, generic, common, caps_block=frozenset()):
         if not body:
             continue
         found = candidates(
-            body, index, generic, exclude={agency} if agency else (), common=common, caps_block=caps_block
+            body,
+            index,
+            generic,
+            exclude={agency} if agency else (),
+            common=common,
+            caps_block=caps_block,
         )
         sole = sole_client(found)
         outcome[ad_id] = (sole.number, 1.0) if sole else None
@@ -484,16 +508,16 @@ def attribute(ads, texts, index, generic, common, caps_block=frozenset()):
 def agency_ads_in_db(conn, index):
     """CSP-linked ads of agencies without a client yet, set-aside ones included: [(record number, agency number)]."""
     rows = conn.execute(
-        'SELECT record_number, company_number FROM csp_vacancies '
-        'WHERE via_agency IS NULL AND link_method IN (1, 2)'
+        "SELECT record_number, company_number FROM csp_vacancies "
+        "WHERE via_agency IS NULL AND link_method IN (1, 2)"
     )
     return [(number, company) for number, company in rows if index.is_agency(company)]
 
 
 # Wording that shows an ad is placed for someone else: placement licences, "our client", staff leasing.
 _INTERMEDIARY = re.compile(
-    r'klient|darbiekartosan|darbaiekartosan|darba iekartosan|darbaspeka nodrosin|personala atlas|sadarbibas partner|'
-    r'nodarbinatibas agentur|licenc|lic\.? ?nr|recruit|staffing|partnerim|darbinieku nom|darbaspeka|darba speka'
+    r"klient|darbiekartosan|darbaiekartosan|darba iekartosan|darbaspeka nodrosin|personala atlas|sadarbibas partner|"
+    r"nodarbinatibas agentur|licenc|lic\.? ?nr|recruit|staffing|partnerim|darbinieku nom|darbaspeka|darba speka"
 )
 DIRECT_MIN_ADS = 20  # texts needed before a register entry "agency" is doubted
 DIRECT_MAX_SHARE = 0.15
@@ -513,15 +537,18 @@ def direct_hirers(existing, texts):
 def known_direct_hirers(conn):
     if not conn.execute("SELECT to_regclass('csp_agencies')").fetchone()[0]:
         return set()
-    return {row[0] for row in conn.execute("SELECT company_number FROM csp_agencies WHERE reason = 'direct'")}
+    return {
+        row[0]
+        for row in conn.execute("SELECT company_number FROM csp_agencies WHERE reason = 'direct'")
+    }
 
 
 def _unlinked_ads(client):
     """The ads CSP left unlinked, from the run cache or fetched (and cached) now."""
-    unlinked = load_json('unlinked.json')
+    unlinked = load_json("unlinked.json")
     if unlinked is None:
         unlinked = fetch_unlinked(client)
-        save_json('unlinked.json', unlinked)
+        save_json("unlinked.json", unlinked)
     return unlinked
 
 
@@ -529,25 +556,25 @@ def _decision_links(unlinked, decisions):
     """(links of alias- and registration-resolved ads, skipped ads counted by reason)."""
     links, skipped = [], Counter()
     for row, (action, number, detail) in zip(unlinked, decisions, strict=True):
-        if action == 'alias':
+        if action == "alias":
             links.append(
                 {
-                    'id': row['id'],
-                    'number': number,
-                    'method': METHOD_ALIAS,
-                    'confidence': detail.confidence,
+                    "id": row["id"],
+                    "number": number,
+                    "method": METHOD_ALIAS,
+                    "confidence": detail.confidence,
                 }
             )
-        elif action == 'registration':
+        elif action == "registration":
             links.append(
                 {
-                    'id': row['id'],
-                    'number': number,
-                    'method': 1,
-                    'confidence': SS_REGISTRATION_CONFIDENCE,
+                    "id": row["id"],
+                    "number": number,
+                    "method": 1,
+                    "confidence": SS_REGISTRATION_CONFIDENCE,
                 }
             )
-        elif action == 'skip':
+        elif action == "skip":
             skipped[detail] += 1
     return links, skipped
 
@@ -567,14 +594,14 @@ def _fresh_agency_links(fresh, rows_by_id, outcome, index, skipped):
     """(links of unlinked agency ads, the agencies seen with their reasons)."""
     links, agencies = [], {}
     for ad_id, agency in fresh:
-        label = (rows_by_id[ad_id].get('emp') or '').strip()[:120] or None
+        label = (rows_by_id[ad_id].get("emp") or "").strip()[:120] or None
         if agency:
             agencies[agency] = index.agency_reason(agency)
         link = _agency_ad_link(ad_id, agency, label, outcome.get(ad_id))
         if link:
             links.append(link)
         else:
-            skipped['agency_label_without_client'] += 1
+            skipped["agency_label_without_client"] += 1
     return links, agencies
 
 
@@ -583,7 +610,7 @@ def _stored_agency_updates(existing, outcome, index):
     updates, agencies = [], {}
     for record_number, agency in existing:
         agencies[agency] = index.agency_reason(agency)
-        label = short_name(index.display.get(agency, ''))
+        label = short_name(index.display.get(agency, ""))
         got = outcome.get(int(record_number))
         if got:
             updates.append(
@@ -593,9 +620,9 @@ def _stored_agency_updates(existing, outcome, index):
         else:
             updates.append(
                 {
-                    'record_number': record_number,
-                    'intermediated': True,
-                    'via_label': label,
+                    "record_number": record_number,
+                    "intermediated": True,
+                    "via_label": label,
                 }
             )
     return updates, agencies
@@ -611,8 +638,10 @@ def make_plan(client, conn, index, *, progress=None):
     index.direct |= direct
     existing = [(n, agency) for n, agency in existing if agency not in direct]
     decisions = [classify(row, index) for row in unlinked]
-    rows_by_id = {row['id']: row for row in unlinked}
-    fresh = [(row['id'], d[1]) for row, d in zip(unlinked, decisions, strict=True) if d[0] == 'agency']
+    rows_by_id = {row["id"]: row for row in unlinked}
+    fresh = [
+        (row["id"], d[1]) for row, d in zip(unlinked, decisions, strict=True) if d[0] == "agency"
+    ]
     texts = ensure_texts(client, [i for i, _ in fresh], texts, progress)
     generic, common = generic_keys(texts.values(), index), common_tokens(texts.values())
     outcome, judged = attribute(
@@ -628,39 +657,41 @@ def make_plan(client, conn, index, *, progress=None):
     updates, stored_agencies = _stored_agency_updates(existing, outcome, index)
     agencies = {**fresh_agencies, **stored_agencies}
     return {
-        'aliases': alias_rows(unlinked, decisions),
-        'links': links + fresh_links,
-        'updates': updates,
-        'agencies': [
-            {'company_number': n, 'reason': r, 'industry': index.industry.get(n)}
-            for n, r in sorted({**agencies, **dict.fromkeys(direct, 'direct')}.items())
+        "aliases": alias_rows(unlinked, decisions),
+        "links": links + fresh_links,
+        "updates": updates,
+        "agencies": [
+            {"company_number": n, "reason": r, "industry": index.industry.get(n)}
+            for n, r in sorted({**agencies, **dict.fromkeys(direct, "direct")}.items())
         ],
-        'stats': {
-            'unlinked': len(unlinked),
-            'judged': judged,
-            'skipped': dict(skipped),
+        "stats": {
+            "unlinked": len(unlinked),
+            "judged": judged,
+            "skipped": dict(skipped),
         },
     }
 
 
 # --- Apply: additive writes ---------------------------------------------------------------------
 
-_NEW_COLUMNS = ('link_confidence', 'via_agency', 'via_label', 'intermediated')
+_NEW_COLUMNS = ("link_confidence", "via_agency", "via_label", "intermediated")
 
 
 def store_links(conn, records, fetched_at):
     """Insert ads CSP left unlinked. An ad already stored by CSP's own link is left alone."""
     columns = (*csp.VACANCY_COLUMNS, *_NEW_COLUMNS)
-    names_sql = sql.SQL(',').join(map(sql.Identifier, columns))
-    changes = sql.SQL(',').join(sql.SQL('{0}=EXCLUDED.{0}').format(sql.Identifier(c)) for c in columns[1:])
+    names_sql = sql.SQL(",").join(map(sql.Identifier, columns))
+    changes = sql.SQL(",").join(
+        sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in columns[1:]
+    )
     with conn.cursor() as cursor:
         cursor.executemany(
             sql.SQL(
-                'INSERT INTO csp_vacancies ({n}, fetched_at) VALUES ({p}, %s) ON CONFLICT (id) DO UPDATE SET {c}, '
-                'fetched_at=EXCLUDED.fetched_at WHERE csp_vacancies.link_method >= 3'
+                "INSERT INTO csp_vacancies ({n}, fetched_at) VALUES ({p}, %s) ON CONFLICT (id) DO UPDATE SET {c}, "
+                "fetched_at=EXCLUDED.fetched_at WHERE csp_vacancies.link_method >= 3"
             ).format(
                 n=names_sql,
-                p=sql.SQL(',').join(sql.Placeholder() * len(columns)),
+                p=sql.SQL(",").join(sql.Placeholder() * len(columns)),
                 c=changes,
             ),
             [(*(r.get(c) for c in columns), fetched_at) for r in records],
@@ -669,18 +700,18 @@ def store_links(conn, records, fetched_at):
 
 def build_records(rows, links, as_of):
     """csp_vacancies records for the fetched rows of ``links`` (dicts with id, number, method, ...)."""
-    by_id = {int(link['id']): link for link in links}
+    by_id = {int(link["id"]): link for link in links}
     records, dropped = [], Counter()
     for row in rows:
-        link = by_id[int(row['id'])]
+        link = by_id[int(row["id"])]
         # An agency states its own number on ss.lv, which says nothing about the client it found.
-        stated = row if link['method'] == 1 else {**row, 'ss_reg': None}
+        stated = row if link["method"] == 1 else {**row, "ss_reg": None}
         record, reason = csp.normalise(
             {
                 **stated,
-                'nmk': link['number'],
-                'link_method': link['method'],
-                'link_count': 1,
+                "nmk": link["number"],
+                "link_method": link["method"],
+                "link_count": 1,
             },
             as_of,
         )
@@ -690,22 +721,24 @@ def build_records(rows, links, as_of):
         records.append(
             {
                 **record,
-                'link_confidence': round(link['confidence'], 3),
-                'via_agency': link.get('via_agency'),
-                'via_label': link.get('via_label'),
-                'intermediated': bool(link.get('intermediated')),
+                "link_confidence": round(link["confidence"], 3),
+                "via_agency": link.get("via_agency"),
+                "via_label": link.get("via_label"),
+                "intermediated": bool(link.get("intermediated")),
             }
         )
     return records, dropped
 
 
-def apply_plan(client, conn, plan, *, progress=None, schema='public'):
+def apply_plan(client, conn, plan, *, progress=None, schema="public"):
     """Write aliases, the agency list, the decisions about CSP-linked agency ads and the newly linked ads."""
     fetched_at = now()
     ensure_schema(conn, schema)
-    as_of = {portal: day for portal, day in conn.execute('SELECT portal, as_of FROM csp_vacancy_portals')}
+    as_of = {
+        portal: day for portal, day in conn.execute("SELECT portal, as_of FROM csp_vacancy_portals")
+    }
     with conn.transaction():
-        conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         with conn.cursor() as cursor:
             cursor.executemany(
                 """INSERT INTO csp_employer_aliases (alias_key, example, company_number, method, confidence, evidence,
@@ -713,13 +746,13 @@ def apply_plan(client, conn, plan, *, progress=None, schema='public'):
                 %(evidence)s, %(ads)s, now()) ON CONFLICT (alias_key) DO UPDATE SET example=EXCLUDED.example,
                 company_number=EXCLUDED.company_number, method=EXCLUDED.method, confidence=EXCLUDED.confidence,
                 evidence=EXCLUDED.evidence, ads=EXCLUDED.ads, resolved_at=EXCLUDED.resolved_at""",
-                plan['aliases'],
+                plan["aliases"],
             )
             cursor.executemany(
                 """INSERT INTO csp_agencies (company_number, reason, industry, decided_at)
                 VALUES (%(company_number)s, %(reason)s, %(industry)s, now()) ON CONFLICT (company_number)
                 DO UPDATE SET reason=EXCLUDED.reason, industry=EXCLUDED.industry, decided_at=EXCLUDED.decided_at""",
-                plan['agencies'],
+                plan["agencies"],
             )
             cursor.executemany(
                 """UPDATE csp_vacancies SET company_number=coalesce(%(number)s::text, company_number),
@@ -728,47 +761,49 @@ def apply_plan(client, conn, plan, *, progress=None, schema='public'):
                 intermediated=%(intermediated)s WHERE source_key=%(source)s AND record_number=%(record_number)s""",
                 [
                     {
-                        'number': None,
-                        'confidence': None,
-                        'via_agency': None,
-                        'intermediated': False,
-                        'source': csp.SOURCE_KEY,
+                        "number": None,
+                        "confidence": None,
+                        "via_agency": None,
+                        "intermediated": False,
+                        "source": csp.SOURCE_KEY,
                         **update,
                     }
-                    for update in plan['updates']
+                    for update in plan["updates"]
                 ],
             )
     stored, dropped = 0, Counter()
-    for batch in chunks(plan['links'], ROW_PAGE):
-        rows = client.sql(rows_query([link['id'] for link in batch]))
+    for batch in chunks(plan["links"], ROW_PAGE):
+        rows = client.sql(rows_query([link["id"] for link in batch]))
         records, lost = build_records(rows, batch, as_of)
         dropped.update(lost)
         with conn.transaction():
-            conn.execute('SELECT pg_advisory_xact_lock(%s)', (LOCK,))
+            conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
             store_links(conn, records, fetched_at)
         stored += len(records)
         if progress:
-            progress({'requests': client.requests, 'stored': stored})
+            progress({"requests": client.requests, "stored": stored})
     return {
-        'stored': stored,
-        'dropped': dict(dropped),
-        'updated': len(plan['updates']),
-        'aliases': len(plan['aliases']),
+        "stored": stored,
+        "dropped": dict(dropped),
+        "updated": len(plan["updates"]),
+        "aliases": len(plan["aliases"]),
     }
 
 
 def record_snapshot(conn, requests, result):
     """Append the snapshot-log row and per-employer counts that follow the new attribution."""
-    as_of = {portal: day for portal, day in conn.execute('SELECT portal, as_of FROM csp_vacancy_portals')}
+    as_of = {
+        portal: day for portal, day in conn.execute("SELECT portal, as_of FROM csp_vacancy_portals")
+    }
     with conn.transaction():
-        conn.execute('SELECT pg_advisory_xact_lock(%s)', (csp.LOCK,))
+        conn.execute("SELECT pg_advisory_xact_lock(%s)", (csp.LOCK,))
         return csp.finish(
             conn,
-            mode='attribution',
+            mode="attribution",
             as_of=as_of,
             requests=requests,
-            pulled=result['unlinked'],
-            stored=result['applied']['stored'],
-            diagnostics=result['skipped'],
+            pulled=result["unlinked"],
+            stored=result["applied"]["stored"],
+            diagnostics=result["skipped"],
             acquired_at=now(),
         )

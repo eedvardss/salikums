@@ -272,7 +272,12 @@ def normalize_smartposti(raw):
     rows = _rows(raw, ("locations",))
     _require(rows, {"id", "type", "countryCode", "location", "publicName", "address"})
     records, rejected, inactive = [], 0, 0
-    types = {"LOCKER": "locker", "SMARTPOST": "locker", "POSTOFFICE": "postOffice", "PICKUPPOINT": "pickupPoint"}
+    types = {
+        "LOCKER": "locker",
+        "SMARTPOST": "locker",
+        "POSTOFFICE": "postOffice",
+        "PICKUPPOINT": "pickupPoint",
+    }
 
     def lv(value):
         if isinstance(value, dict):
@@ -391,7 +396,9 @@ def carrier_snapshot(carrier, raw, download=None, previous_count=None):
         else:
             raise ValueError(f"{carrier}: conflicting rows for id {record['id']}")
     if previous_count and len(unique) < MIN_RETAINED_SHARE * previous_count:
-        raise ValueError(f"{carrier}: {len(unique)} locations, previously {previous_count}; looks partial")
+        raise ValueError(
+            f"{carrier}: {len(unique)} locations, previously {previous_count}; looks partial"
+        )
     download = download or {}
     kinds = {kind: sum(r["kind"] == kind for r in unique.values()) for kind in KINDS}
     return {
@@ -406,11 +413,7 @@ def carrier_snapshot(carrier, raw, download=None, previous_count=None):
             "sha256": hashlib.sha256(raw).hexdigest(),
             "bytes": len(raw),
             **{key: value for key, value in extra.items() if value},
-            **{
-                key: download[key]
-                for key in ("lastModified", "etag")
-                if download.get(key)
-            },
+            **{key: download[key] for key in ("lastModified", "etag") if download.get(key)},
         },
         "count": len(unique),
         "kinds": {kind: count for kind, count in kinds.items() if count},
@@ -473,7 +476,10 @@ def build_layer(snapshots, statuses, built_at=None):
             "count": len(features),
             "builtAt": built_at or now(),
             "bounds": [min(xs), min(ys), max(xs), max(ys)],
-            "kinds": {kind: sum(f["properties"]["locationType"] == kind for f in features) for kind in KINDS},
+            "kinds": {
+                kind: sum(f["properties"]["locationType"] == kind for f in features)
+                for kind in KINDS
+            },
             "carriers": carriers,
             **({"unavailable": unavailable} if unavailable else {}),
             "excluded": EXCLUDED,

@@ -61,11 +61,7 @@ def _fid_version(book):
 def _fid_header(sheet, rows):
     """Index of the header row; ValueError when it or its column count changed."""
     header = next(
-        (
-            i
-            for i, row in enumerate(rows)
-            if str(row[0] or "").startswith(FID_HEADER)
-        ),
+        (i for i, row in enumerate(rows) if str(row[0] or "").startswith(FID_HEADER)),
         None,
     )
     if header is None:
@@ -92,21 +88,18 @@ def _fid_is_person(name, number, registration):
 def _fid_entry(sheet, values):
     name = values.get("subject")
     number = values.get("number") or ""
-    registration = (
-        lv_numbers(number) if "Latvija" in (values.get("country") or "") else []
-    )
+    registration = lv_numbers(number) if "Latvija" in (values.get("country") or "") else []
     person = _fid_is_person(name, number, registration)
-    digest = hashlib.sha256(
-        f"{name}|{number}|{values.get('listed_name')}".encode()
-    ).hexdigest()[:16]
+    digest = hashlib.sha256(f"{name}|{number}|{values.get('listed_name')}".encode()).hexdigest()[
+        :16
+    ]
     return entry(
         "lv_fid",
         f"{sheet}:{digest}",
         "person" if person else "entity",
         name,
         identifiers=[
-            {"type": "Reģistrācijas numurs", "number": n, "country": "LV"}
-            for n in registration
+            {"type": "Reģistrācijas numurs", "number": n, "country": "LV"} for n in registration
         ],
         birth_dates=[iso(number, FID_DATES) or number]
         if person and re.search(r"\d{4}", number)
@@ -145,8 +138,7 @@ def parse_ur(body):
     entries = [
         item
         for row in reader
-        if (item := _ur_entry({key: clean(value) for key, value in row.items() if key}))
-        is not None
+        if (item := _ur_entry({key: clean(value) for key, value in row.items() if key})) is not None
     ]
     return entries, None
 

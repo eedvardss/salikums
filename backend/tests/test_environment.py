@@ -103,7 +103,10 @@ def test_permit_is_one_parent_with_child_activities_and_converted_coordinates():
     # LKS-92: x is the northing, y the easting (Tukums area).
     assert (permit["latitude"], permit["longitude"]) == (57.045, 23.137222)
     assert permit["register_url"].endswith("a-un-b-atlaujas/?perm_number=RI16IB0021&s=1")
-    assert [(i["code"], i["category"]) for i in items] == [("8.5.", "B kategorija"), ("1.1.1.", "C kategorija")]
+    assert [(i["code"], i["category"]) for i in items] == [
+        ("8.5.", "B kategorija"),
+        ("1.1.1.", "C kategorija"),
+    ]
     assert all(i["permit_id"] == permit["id"] and i["source_key"] == "vvd:ab" for i in items)
 
 
@@ -133,7 +136,11 @@ def test_coordinates_outside_latvia_are_not_published():
 
 
 def test_repeated_permit_numbers_get_distinct_stable_ids():
-    other = {**AB, "Operatora_registracijas_numurs": "40003900024", "Operatora_nosaukums/vards_uzvards": 'SIA "Cits"'}
+    other = {
+        **AB,
+        "Operatora_registracijas_numurs": "40003900024",
+        "Operatora_nosaukums/vards_uzvards": 'SIA "Cits"',
+    }
     parents, _, _ = vvd_permits.parse_family("ab", table("ab", AB, other))
     assert sorted(p["id"] for p in parents) == [
         "vvd:ab:RI16IB0021|40003900008",
@@ -171,13 +178,19 @@ def test_c_registration_joins_combustion_plants_by_number_and_operator():
         "Darbiba_uzsakta": "2007-05-21",
     }
     orphan = {**plant, "C_registracijas_numurs": "ZZ", "Kurinama_veids": "Malka"}
-    parents, items, counts = vvd_permits.parse_family("c", table("c", row), table("plants", plant, orphan))
+    parents, items, counts = vvd_permits.parse_family(
+        "c", table("c", row), table("plants", plant, orphan)
+    )
     assert parents[0]["status"] == "registered" and parents[0]["category"] == "C kategorija"
     kinds = {i["kind"] for i in items}
     assert kinds == {"activity", "combustion_plant"}
     boiler = next(i for i in items if i["kind"] == "combustion_plant")
     assert boiler["label"] == "Katls"
-    assert {"label": "Nominālā ievadītā siltuma jauda, MW", "value": 0.1, "type": "number"} in boiler["details"]
+    assert {
+        "label": "Nominālā ievadītā siltuma jauda, MW",
+        "value": 0.1,
+        "type": "number",
+    } in boiler["details"]
     assert {"label": "Darbība uzsākta", "value": "2007-05-21", "type": "date"} in boiler["details"]
     assert counts["combustion_plant_rows_without_registration"] == 1
 
@@ -200,11 +213,17 @@ def test_municipal_mineral_numbers_repeat_across_issuers_and_extra_sites_are_chi
         "Zemes_dzilu_izmantotaja_registracijas_nr": "48503900001",
         "Izsniedzejs": "Kuldīgas novada pašvaldība",
     }
-    twin = {**base, "Atradnes_objekta_nosaukums": "Liepnieki II", "Derigo_izraktenu_veids": "Smilts-grants"}
+    twin = {
+        **base,
+        "Atradnes_objekta_nosaukums": "Liepnieki II",
+        "Derigo_izraktenu_veids": "Smilts-grants",
+    }
     parents, items, _ = vvd_permits.parse_family("minerals", table("minerals", base, twin, other))
     assert len(parents) == 2 and len({p["id"] for p in parents}) == 2
     quarry = next(p for p in parents if p["operator_identifier"] == "50003900003")
-    assert quarry["issuer"] == "Ventspils novada pašvaldība" and quarry["valid_until"] == date(2034, 1, 25)
+    assert quarry["issuer"] == "Ventspils novada pašvaldība" and quarry["valid_until"] == date(
+        2034, 1, 25
+    )
     assert sorted((i["kind"], i["label"]) for i in items if i["permit_id"] == quarry["id"]) == [
         ("mineral", "Smilts"),
         ("mineral", "Smilts-grants"),
@@ -234,7 +253,8 @@ def test_ghg_workbook_rows_split_operator_and_read_decimal_or_dms_coordinates():
     parents, _, _ = vvd_permits.parse_family("ghg", out.getvalue())
     first, second = parents
     assert (
-        first["operator_identifier"] == "50003900002" and first["operator_name"] == 'Akciju sabiedrība "Testa siers"'
+        first["operator_identifier"] == "50003900002"
+        and first["operator_name"] == 'Akciju sabiedrība "Testa siers"'
     )
     assert (first["latitude"], first["longitude"]) == (56.277222, 26.723611)
     assert (second["latitude"], second["longitude"]) == (56.490692, 25.895398)
@@ -396,18 +416,24 @@ def vvd_reader(package=None, bodies=None):
 def test_vvd_snapshot_records_provenance_for_every_source(tmp_path):
     read, _ = vvd_reader()
     snapshot = vvd_permits.fetch_snapshot(read, NOW, tmp_path)
-    assert [s["source_key"] for s in snapshot["sources"]] == [f"vvd:{f}" for f in vvd_permits.FAMILIES]
+    assert [s["source_key"] for s in snapshot["sources"]] == [
+        f"vvd:{f}" for f in vvd_permits.FAMILIES
+    ]
     assert all(
-        s["licence_id"] == "CC0-1.0" and len(s["sha256"]) == 64 and s["row_count"] == 1 for s in snapshot["sources"]
+        s["licence_id"] == "CC0-1.0" and len(s["sha256"]) == 64 and s["row_count"] == 1
+        for s in snapshot["sources"]
     )
-    assert snapshot["sources"][-1]["source_modified_at"] == datetime(2024, 4, 5, 11, 19, 5, tzinfo=UTC)
+    assert snapshot["sources"][-1]["source_modified_at"] == datetime(
+        2024, 4, 5, 11, 19, 5, tzinfo=UTC
+    )
     assert snapshot["sources"][0]["dataset_url"].endswith("/izsniegtas-atlaujas-un-licences")
     assert len(list(tmp_path.rglob("*.csv"))) == 9 and len(list(tmp_path.rglob("*.xlsx"))) == 1
     assert validate_snapshot("vvd", snapshot)["vvd:ab"] == 1
 
 
 @pytest.mark.parametrize(
-    "override", [{"license_id": "CC-BY-4.0"}, {"organization": {"name": "other"}}, {"resources": []}]
+    "override",
+    [{"license_id": "CC-BY-4.0"}, {"organization": {"name": "other"}}, {"resources": []}],
 )
 def test_changed_catalogue_stops_before_any_family_is_parsed(tmp_path, override):
     read, calls = vvd_reader(package=catalogue(**override))
@@ -595,11 +621,16 @@ def test_ets_installations_keep_registry_numbers_series_and_skip_empty_or_foreig
     assert [i["id"] for i in installations] == ["ets:7", "ets:200040"]
     tec, airline = installations
     assert tec["kind"] == "ets_stationary" and tec["holder_identifier"] == "40003900008"
-    assert tec["name"] is None and tec["holder_name"] == "AS „Paraugenergo” TEC-2"  # anonymised "Installation 7"
+    assert (
+        tec["name"] is None and tec["holder_name"] == "AS „Paraugenergo” TEC-2"
+    )  # anonymised "Installation 7"
     assert tec["permit_status"] == "REVOKED" and tec["permit_ended_on"] == date(2016, 1, 12)
     assert (tec["first_year"], tec["last_year"]) == (2023, 2024)
     assert airline["kind"] == "ets_aircraft" and airline["sector"] == "Aircraft operator"
-    assert (airline["first_year"], airline["last_year"]) == (None, None)  # only allocations published
+    assert (airline["first_year"], airline["last_year"]) == (
+        None,
+        None,
+    )  # only allocations published
     values = {(e["installation_id"], e["year"], e["metric"]): e["value"] for e in emissions}
     assert values[("ets:7", 2024, "verified_emissions")] == 546285
     assert values[("ets:7", 2024, "free_allocation")] == 36000
@@ -637,11 +668,18 @@ def test_eprtr_keeps_latvia_only_units_and_latest_facility_attributes():
     facilities, rows, diagnostics, latvian = env_emissions.parse_eprtr("air", lines)
     assert list(facilities) == ["eprtr:LV.1"] and len(latvian) == 3
     facility = facilities["eprtr:LV.1"]
-    assert facility["name"] == 'AS "Paraugenergo", TEC' and (facility["first_year"], facility["last_year"]) == (
+    assert facility["name"] == 'AS "Paraugenergo", TEC' and (
+        facility["first_year"],
+        facility["last_year"],
+    ) == (
         2021,
         2023,
     )
-    assert facility["sector"] == "Energy sector" and facility["activity_code"] == "1(c)" and facility["site"] == "Rīga"
+    assert (
+        facility["sector"] == "Energy sector"
+        and facility["activity_code"] == "1(c)"
+        and facility["site"] == "Rīga"
+    )
     assert sorted((r["year"], r["value"], r["unit"]) for r in rows) == [
         (2021, 1000000.0, "kg"),
         (2023, 2000000.0, "kg"),
@@ -650,19 +688,31 @@ def test_eprtr_keeps_latvia_only_units_and_latest_facility_attributes():
 
 
 def test_eprtr_rejects_duplicate_values_and_coordinates_outside_latvia():
-    row = "2024/12/16,Latvia,2023,1,Energy sector,1(c),LV.1,N,Rīga,{lon},{lat},,AIR,Methane (CH4),5,"
+    row = (
+        "2024/12/16,Latvia,2023,1,Energy sector,1(c),LV.1,N,Rīga,{lon},{lat},,AIR,Methane (CH4),5,"
+    )
     with pytest.raises(ValueError, match="Duplicate"):
-        env_emissions.parse_eprtr("air", eea_lines(row.format(lon=24, lat=56), row.format(lon=24, lat=56)))
+        env_emissions.parse_eprtr(
+            "air", eea_lines(row.format(lon=24, lat=56), row.format(lon=24, lat=56))
+        )
     facilities, _, _, _ = env_emissions.parse_eprtr("air", eea_lines(row.format(lon=0, lat=0)))
     assert facilities["eprtr:LV.1"]["latitude"] is None
 
 
 def test_eprtr_waste_transfers_are_tonnes_by_classification_and_treatment():
-    header = EEA_HEADER.replace("TargetRelease,Pollutant,Releases", "wasteTreatment,wasteClassification,wasteTransfers")
+    header = EEA_HEADER.replace(
+        "TargetRelease,Pollutant,Releases", "wasteTreatment,wasteClassification,wasteTransfers"
+    )
     line = "2024/12/16,Latvia,2022,5,Waste,5(d),LV.2,Poligons,Olaine,24,56.8,,Disposal,HW,12.5,"
     _, rows, _, _ = env_emissions.parse_eprtr("waste", [header, line])
-    assert rows[0]["medium"] == "waste" and rows[0]["unit"] == "t" and rows[0]["metric"] == "transfer"
-    assert (rows[0]["substance"], rows[0]["qualifier"], rows[0]["value"]) == ("HW", "Disposal", 12.5)
+    assert (
+        rows[0]["medium"] == "waste" and rows[0]["unit"] == "t" and rows[0]["metric"] == "transfer"
+    )
+    assert (rows[0]["substance"], rows[0]["qualifier"], rows[0]["value"]) == (
+        "HW",
+        "Disposal",
+        12.5,
+    )
 
 
 # --- Company linking -----------------------------------------------------------------
@@ -700,7 +750,9 @@ def test_company_name_is_found_only_next_to_a_legal_form(text, expected):
 
 def test_whole_text_is_used_only_for_names_known_to_be_company_names():
     assert environment_match.name_candidates("Testlynx Airlines") == []
-    assert environment_match.name_candidates("Testlynx Airlines", whole=True) == [(None, "testlynxairlines")]
+    assert environment_match.name_candidates("Testlynx Airlines", whole=True) == [
+        (None, "testlynxairlines")
+    ]
 
 
 class FakeCursor:
@@ -752,9 +804,17 @@ def installation(name, kind="eprtr_facility", **values):
 
 def test_links_use_the_strongest_evidence_and_record_the_method():
     items = [
-        installation(None, "ets_stationary", holder_name="AS „Paraugenergo” TEC-2", holder_identifier="40003900008"),
         installation(
-            None, "ets_aircraft", holder_name='A/S "TestaAvio Corporation"', holder_identifier="LV40003900024"
+            None,
+            "ets_stationary",
+            holder_name="AS „Paraugenergo” TEC-2",
+            holder_identifier="40003900008",
+        ),
+        installation(
+            None,
+            "ets_aircraft",
+            holder_name='A/S "TestaAvio Corporation"',
+            holder_identifier="LV40003900024",
         ),
         installation(None, "ets_stationary", holder_name="Anonymous", permit_number="RI13SG0008"),
         installation('SIA "Paraugu Eko"', latitude=56.88, longitude=24.25),
@@ -789,7 +849,10 @@ def test_links_use_the_strongest_evidence_and_record_the_method():
         ("40003900008", "exact_name"),
         ("40003900024", "exact_name"),
     ]
-    assert items[3]["match_evidence"] == "RI10IA0002" and items[4]["match_evidence"] == 'Akciju sabiedrība "Paraugenergo"'
+    assert (
+        items[3]["match_evidence"] == "RI10IA0002"
+        and items[4]["match_evidence"] == 'Akciju sabiedrība "Paraugenergo"'
+    )
 
 
 def test_ambiguous_distant_or_unknown_names_stay_unlinked():
@@ -797,7 +860,9 @@ def test_ambiguous_distant_or_unknown_names_stay_unlinked():
         installation('SIA "Testdubults"'),  # two companies share this exact name and form
         installation('"Testdubults" SIA, katlu māja'),
         installation('AS "Nezināms"'),
-        installation('SIA "Rotaļa" filiāle', latitude=57.5, longitude=25.0),  # permit site is far away
+        installation(
+            'SIA "Rotaļa" filiāle', latitude=57.5, longitude=25.0
+        ),  # permit site is far away
         installation(
             "Anonymous", "ets_stationary", holder_name="Anonymous", holder_identifier="40009999999"
         ),  # number not in companies
@@ -886,9 +951,13 @@ class FakeConnection:
 
 
 def test_endpoint_reports_unavailable_when_tables_do_not_exist(monkeypatch):
-    monkeypatch.setattr(environment, "engine", lambda: type("E", (), {"connect": lambda self: FakeConnection()})())
+    monkeypatch.setattr(
+        environment, "engine", lambda: type("E", (), {"connect": lambda self: FakeConnection()})()
+    )
     body = client.get("/api/v1/companies/40003900036/environment").json()
-    assert body["available"] is False and body["installations"] == [] and body["permits"]["total"] == 0
+    assert (
+        body["available"] is False and body["installations"] == [] and body["permits"]["total"] == 0
+    )
     assert body["notes"]
     assert environment.environment_count(FakeConnection(), "40003900036") is None
 
@@ -941,7 +1010,9 @@ def test_summary_keeps_series_latest_release_per_substance_and_latest_waste_year
 THROWAWAY = os.environ.get("ATLAS_LICENCE_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not THROWAWAY, reason="Set ATLAS_LICENCE_TEST_DATABASE_URL to a throwaway PostgreSQL")
+@pytest.mark.skipif(
+    not THROWAWAY, reason="Set ATLAS_LICENCE_TEST_DATABASE_URL to a throwaway PostgreSQL"
+)
 def test_publication_is_atomic_preserves_previous_snapshot_and_logs_history(tmp_path):
     import psycopg
 
@@ -955,28 +1026,32 @@ def test_publication_is_atomic_preserves_previous_snapshot_and_logs_history(tmp_
             assert first["rows"]["vvd:ab"] == 1 and first["child_rows"] == len(snapshot["items"])
             bigger = copy.deepcopy(snapshot)
             for index in range(2, 6):
-                permit = dict(bigger["permits"][0], id=f"vvd:ab:NEW{index}", record_number=f"NEW{index}")
+                permit = dict(
+                    bigger["permits"][0], id=f"vvd:ab:NEW{index}", record_number=f"NEW{index}"
+                )
                 bigger["permits"].append(permit)
             bigger["sources"][0]["row_count"] = 5
             publish_group(conn, "vvd", bigger, schema="env_test")
             # A refresh losing over half of a source keeps the previous rows.
             with pytest.raises(EnvironmentSnapshotError, match="previously published"):
                 publish_group(conn, "vvd", snapshot, schema="env_test")
-            assert conn.execute("SELECT count(*) FROM env_test.env_permits WHERE source_key='vvd:ab'").fetchone() == (
-                5,
-            )
+            assert conn.execute(
+                "SELECT count(*) FROM env_test.env_permits WHERE source_key='vvd:ab'"
+            ).fetchone() == (5,)
             broken = copy.deepcopy(bigger)
             broken["permits"][0]["status"] = "weird"
             with pytest.raises(EnvironmentSnapshotError):
                 publish_group(conn, "vvd", broken, schema="env_test")
             publish_group(conn, "vvd", snapshot, schema="env_test", allow_drop=True)
-            assert conn.execute("SELECT count(*) FROM env_test.env_permits WHERE source_key='vvd:ab'").fetchone() == (
-                1,
-            )
+            assert conn.execute(
+                "SELECT count(*) FROM env_test.env_permits WHERE source_key='vvd:ab'"
+            ).fetchone() == (1,)
             # Children go with their parents; the snapshot log is append-only.
             assert conn.execute("SELECT count(*) FROM env_test.env_permit_items").fetchone() == (
                 len(snapshot["items"]),
             )
-            assert conn.execute("SELECT count(*) FROM env_test.env_source_snapshots").fetchone() == (30,)
+            assert conn.execute(
+                "SELECT count(*) FROM env_test.env_source_snapshots"
+            ).fetchone() == (30,)
         finally:
             conn.rollback()

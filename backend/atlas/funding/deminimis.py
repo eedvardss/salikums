@@ -70,11 +70,7 @@ def clean_text(value):
 def legal_entity_number(value):
     """The number when it has a legal-entity shape; personal codes (with a dash, or day-prefixed) never do."""
     value = (value or "").strip()
-    return (
-        value
-        if LEGAL_ENTITY.fullmatch(value) and value.startswith(LEGAL_PREFIXES)
-        else None
-    )
+    return value if LEGAL_ENTITY.fullmatch(value) and value.startswith(LEGAL_PREFIXES) else None
 
 
 def instrument_label(value):
@@ -187,9 +183,7 @@ def aid_count(conn, registration_number):
     if not tables_available(conn):
         return None
     return conn.execute(
-        text(
-            f"SELECT count(*) FROM deminimis_awards WHERE company_number=:reg{_visible()}"
-        ),
+        text(f"SELECT count(*) FROM deminimis_awards WHERE company_number=:reg{_visible()}"),
         {"reg": registration_number},
     ).scalar_one()
 
@@ -289,9 +283,7 @@ def company_aid(registration_number):
                 "amount": float(row["amount"]),
             }
         )
-    ordered = sorted(
-        institutions.values(), key=lambda e: (-e["amount"], e["institution"])
-    )
+    ordered = sorted(institutions.values(), key=lambda e: (-e["amount"], e["institution"]))
     total = sum(y["records"] for y in years)
     return {
         "available": True, "registration_number": registration_number, "total": total,

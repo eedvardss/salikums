@@ -34,9 +34,7 @@ FEED = {
         "sat,0,0,0,0,0,1,0,20261001,20261231\n"
     ),
     # Friday 16 October is a public holiday without service; Saturday 17th gets weekday service.
-    "calendar_dates.txt": (
-        "service_id,date,exception_type\nweek,20261016,2\nweek,20261017,1\n"
-    ),
+    "calendar_dates.txt": ("service_id,date,exception_type\nweek,20261016,2\nweek,20261017,1\n"),
 }
 
 
@@ -53,7 +51,9 @@ def archive(**changes):
 @pytest.fixture
 def index(tmp_path):
     path = tmp_path / "publicTransport.sqlite"
-    departures.build_index(archive(), "publicTransport", {"publisher": "Test", "licence": "CC0-1.0"}, path)
+    departures.build_index(
+        archive(), "publicTransport", {"publisher": "Test", "licence": "CC0-1.0"}, path
+    )
     return path
 
 
@@ -89,14 +89,20 @@ def test_calendar_dates_remove_and_add_service(index):
     holiday = lookup(index, "a", at("2026-10-16T07:30"))
     assert holiday["departures"] == []
     # The next service is the following day's, which got weekday service by exception.
-    assert [(d["time"], d["day"]) for d in holiday["upcoming"]][:2] == [("08:00", "rīt"), ("09:00", "rīt")]
+    assert [(d["time"], d["day"]) for d in holiday["upcoming"]][:2] == [
+        ("08:00", "rīt"),
+        ("09:00", "rīt"),
+    ]
     saturday = lookup(index, "a", at("2026-10-17T07:30"))
     assert [d["time"] for d in saturday["departures"]] == ["08:00", "09:00"]
 
 
 def test_pickup_none_and_last_call_are_not_departures(index):
     # t4 does not allow boarding at a, and t1 ends at c.
-    assert all(d["route"] != "Rīga - Ogre" for d in lookup(index, "a", at("2026-10-09T05:00"))["departures"])
+    assert all(
+        d["route"] != "Rīga - Ogre"
+        for d in lookup(index, "a", at("2026-10-09T05:00"))["departures"]
+    )
     rows = lookup(index, "c", at("2026-10-09T05:00"))["departures"]
     assert [(d["route"], d["time"]) for d in rows] == [("Rīga - Ogre", "07:30")]
 
@@ -112,13 +118,20 @@ def test_missing_headsign_falls_back_to_last_stop_and_route_name(index):
 def test_upcoming_is_offered_only_when_nothing_departs_soon(index):
     result = lookup(index, "a", at("2026-10-09T09:00"))
     assert result["departures"] == []
-    assert [(d["time"], d["day"]) for d in result["upcoming"]] == [("00:30", "rīt"), ("09:00", "rīt")]
+    assert [(d["time"], d["day"]) for d in result["upcoming"]] == [
+        ("00:30", "rīt"),
+        ("09:00", "rīt"),
+    ]
 
 
 def test_build_rejects_broken_references(tmp_path):
     with pytest.raises(ValueError, match="Missing GTFS trip or stop"):
         departures.build_index(
-            archive(**{"stop_times.txt": "trip_id,stop_id,stop_sequence,departure_time\nt1,zz,1,08:00:00\n"}),
+            archive(
+                **{
+                    "stop_times.txt": "trip_id,stop_id,stop_sequence,departure_time\nt1,zz,1,08:00:00\n"
+                }
+            ),
             "trains",
             {},
             tmp_path / "x.sqlite",
@@ -139,16 +152,24 @@ def test_endpoint_reads_local_index_only(tmp_path, monkeypatch, index):
     assert body["departures"][0]["time"] == "08:00"
     assert body["source"] == {"publisher": "Test", "licence": "CC0-1.0"}
     assert body["serviceUntil"] == "20261231" and body["expired"] is False
-    assert client.get("/api/v1/map/departures/publicTransport/a?at=2027-02-01T07:30").json()["expired"] is True
+    assert (
+        client.get("/api/v1/map/departures/publicTransport/a?at=2027-02-01T07:30").json()["expired"]
+        is True
+    )
     assert client.get("/api/v1/map/departures/publicTransport/a?at=nonsense").status_code == 400
 
 
 def test_minutes_are_real_elapsed_time_across_the_autumn_dst_change(index):
     # Sunday 2026-10-25: clocks go back at 04:00 EEST. 02:45 EEST is 23:45Z.
-    feed = archive(**{"calendar.txt": (
-        "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
-        "week,1,1,1,1,1,1,1,20261001,20261231\nsat,0,0,0,0,0,0,0,20261001,20261231\n"
-    ), "calendar_dates.txt": "service_id,date,exception_type\n"})
+    feed = archive(
+        **{
+            "calendar.txt": (
+                "service_id,monday,tuesday,wednesday,thursday,friday,saturday,sunday,start_date,end_date\n"
+                "week,1,1,1,1,1,1,1,20261001,20261231\nsat,0,0,0,0,0,0,0,20261001,20261231\n"
+            ),
+            "calendar_dates.txt": "service_id,date,exception_type\n",
+        }
+    )
     path = index.with_name("daily.sqlite")
     departures.build_index(feed, "publicTransport", {}, path)
     result = lookup(path, "a", at("2026-10-25T02:45"))

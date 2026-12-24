@@ -32,7 +32,9 @@ from .documents import IUB_PUBLICATION_HOSTS, official_url
 
 RIGA = ZoneInfo("Europe/Riga")
 EIS_HOSTS = {"eis.gov.lv", "www.eis.gov.lv"}
-EIS_PROCUREMENT = re.compile(r"https://www\.eis\.gov\.lv/EKEIS/Supplier/Procurement/([0-9]{1,9})(?:[/?#]|$)")
+EIS_PROCUREMENT = re.compile(
+    r"https://www\.eis\.gov\.lv/EKEIS/Supplier/Procurement/([0-9]{1,9})(?:[/?#]|$)"
+)
 UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 CPV = re.compile(r"([0-9]{8}-[0-9])(?:\s+(.*))?", re.DOTALL)
 OPEN_STATUS = "Izsludināts"
@@ -163,7 +165,11 @@ def eis_url(procurement_id):
 
 
 def iub_url(notice_id):
-    return f"https://eformsb.pvs.iub.gov.lv/show/{notice_id}" if UUID.fullmatch(notice_id or "") else None
+    return (
+        f"https://eformsb.pvs.iub.gov.lv/show/{notice_id}"
+        if UUID.fullmatch(notice_id or "")
+        else None
+    )
 
 
 def _value(kind, single, low, high, currency):
@@ -178,7 +184,13 @@ def _value(kind, single, low, high, currency):
 
 
 def _no_value():
-    return {"value_kind": None, "value": None, "value_min": None, "value_max": None, "currency": None}
+    return {
+        "value_kind": None,
+        "value": None,
+        "value_min": None,
+        "value_max": None,
+        "currency": None,
+    }
 
 
 def require_columns(fieldnames, required, label):
@@ -200,7 +212,9 @@ def announced(rows):
         newest = lots[-1].get("_file")
         lots = [row for row in lots if row.get("_file") == newest]
         head = lots[0]
-        divided = clean(head.get("Ir_dalijums_dalas")) == "Jā" and any(clean(r.get("Iepirkuma_dalas_nr")) for r in lots)
+        divided = clean(head.get("Ir_dalijums_dalas")) == "Jā" and any(
+            clean(r.get("Iepirkuma_dalas_nr")) for r in lots
+        )
         open_lots = [r for r in lots if clean(r.get("Iepirkuma_dalas_statuss")) == OPEN_LOT_STATUS]
         value = _value(*(head.get(k) for k in ("Ligumcenas_veids", "Planota_ligumcena", "Planota_ligumcena_no",
                                               "Planota_ligumcena_lidz", "Ligumcenas_valuta")))  # fmt: skip
@@ -250,7 +264,10 @@ def amendments(rows):
         key = (changed, position)
         if procurement_id not in latest or key >= latest[procurement_id][0]:
             url = official_url(row.get("Hipersaite_uz_IUB_publikaciju"), IUB_PUBLICATION_HOSTS)
-            latest[procurement_id] = (key, {"amended_on": changed, "deadline_at": deadline_at, "iub_url": url})
+            latest[procurement_id] = (
+                key,
+                {"amended_on": changed, "deadline_at": deadline_at, "iub_url": url},
+            )
     return {procurement_id: value for procurement_id, (_, value) in latest.items()}
 
 
@@ -275,7 +292,9 @@ def openings(rows):
             continue
         lot = lot_key(row.get("Iepirkuma_dalas_numurs"))
         dps = clean(row.get("DIS_piemerosana")) == "Jā"
-        kind, number = bidder(row.get("Pretendenta_registracijas_numurs"), row.get("Pretendenta_valsts"))
+        kind, number = bidder(
+            row.get("Pretendenta_registracijas_numurs"), row.get("Pretendenta_valsts")
+        )
         name = text(row.get("Pretendenta_nosaukums"))
         lot_entry = lots.setdefault(
             (procurement_id, lot),
@@ -292,7 +311,12 @@ def openings(rows):
         if kind is None and not name:
             continue  # A lot opened without offers.
         # Distinct offers per lot; an unnamed identifier is hashed only for counting.
-        identity = number or hashlib.sha256(f"{kind}:{clean(row.get('Pretendenta_registracijas_numurs'))}:{name}".encode()).hexdigest()
+        identity = (
+            number
+            or hashlib.sha256(
+                f"{kind}:{clean(row.get('Pretendenta_registracijas_numurs'))}:{name}".encode()
+            ).hexdigest()
+        )
         lot_entry["bidders"].add(identity)
         bids[(procurement_id, lot, identity)] = {
             "procurement_id": procurement_id,
@@ -309,7 +333,11 @@ def openings(rows):
             "year": row.get("_year"),
         }  # fmt: skip
     offers = [
-        {**{k: v for k, v in lot.items() if k != "bidders"}, "offers": len(lot["bidders"]), "source": "eis"}
+        {
+            **{k: v for k, v in lot.items() if k != "bidders"},
+            "offers": len(lot["bidders"]),
+            "source": "eis",
+        }
         for lot in lots.values()
         if not lot["dps"]
     ]
@@ -330,7 +358,11 @@ def iub_eis_id(notice):
     process = notice.get("tenderingProcess") or {}
     terms = notice.get("tenderingTerms") or {}
     urls = [process.get("documentsURL"), terms.get("submissionURL")]
-    urls += [c.get("url") for lot in dict_entries(notice.get("lots")) for c in dict_entries(lot.get("contracts"))]
+    urls += [
+        c.get("url")
+        for lot in dict_entries(notice.get("lots"))
+        for c in dict_entries(lot.get("contracts"))
+    ]
     return next((found for found in map(eis_id, urls) if found), None)
 
 
@@ -340,7 +372,10 @@ def pick_fields(value, shape):
         return [pick_fields(item, shape) for item in value if isinstance(item, dict)]
     if not isinstance(value, dict):
         return None
-    return {key: value.get(key) if sub is None else pick_fields(value.get(key), sub) for key, sub in shape.items()}
+    return {
+        key: value.get(key) if sub is None else pick_fields(value.get(key), sub)
+        for key, sub in shape.items()
+    }
 
 
 # Every IUB field the import reads. Contact points, e-mails, phones, addresses
@@ -374,7 +409,10 @@ def iub_notices(notices):
     """Compact IUB notice versions: only the fields used for tenders and BT-760."""
     result = []
     for position, notice in enumerate(notices):
-        identifier, procedure = notice.get("identifier"), notice.get("procurementProcedureIdentifier")
+        identifier, procedure = (
+            notice.get("identifier"),
+            notice.get("procurementProcedureIdentifier"),
+        )
         if not UUID.fullmatch(identifier or "") or not UUID.fullmatch(procedure or ""):
             continue
         organization = notice.get("organizationData") or {}
@@ -382,10 +420,20 @@ def iub_notices(notices):
         for lot in dict_entries(notice.get("lots")):
             process = lot.get("tenderingProcess") or {}
             statistics = process.get("receivedSubmissionsStatistics") or {}
-            offers = statistics.get("receivedNumberOfOffers") if isinstance(statistics, dict) else None
+            offers = (
+                statistics.get("receivedNumberOfOffers") if isinstance(statistics, dict) else None
+            )
             offers = offers if offers is not None else process.get("receivedSubmissionsCount")
-            deadline = riga_time(process.get("deadlineReceiptTendersEndDate"), process.get("deadlineReceiptTendersEndTime"), "%d/%m/%Y")
-            deadline = deadline or riga_time(process.get("deadlineReceiptRequests"), process.get("deadlineReceiptRequestsTime"), "%d/%m/%Y")
+            deadline = riga_time(
+                process.get("deadlineReceiptTendersEndDate"),
+                process.get("deadlineReceiptTendersEndTime"),
+                "%d/%m/%Y",
+            )
+            deadline = deadline or riga_time(
+                process.get("deadlineReceiptRequests"),
+                process.get("deadlineReceiptRequestsTime"),
+                "%d/%m/%Y",
+            )
             info = lot.get("additionalInformation") or {}
             result_info = lot.get("result") if isinstance(lot.get("result"), dict) else {}
             lots.append({
@@ -439,7 +487,11 @@ def _eis_tender(procurement_id, item, change, now):
     if not buyer or not item["title"] or not item["buyer_name"]:
         return None
     return {
-        **{k: v for k, v in item.items() if k not in ("status", "divided", "open_lots", "procurement_id")},
+        **{
+            k: v
+            for k, v in item.items()
+            if k not in ("status", "divided", "open_lots", "procurement_id")
+        },
         "id": f"eis:{procurement_id}",
         "source": "eis",
         "eis_procurement_id": procurement_id,
@@ -499,7 +551,13 @@ def _iub_tender(procedure_id, versions, eis, now, cpv_labels):
     notice, competition, linked = found
     deadlines = [lot["deadline_at"] for lot in notice["lots"] if lot["deadline_at"]]
     buyer = organisation(notice["buyer_number"])
-    if not deadlines or max(deadlines) <= now or not buyer or not notice["title"] or not notice["buyer_name"]:
+    if (
+        not deadlines
+        or max(deadlines) <= now
+        or not buyer
+        or not notice["title"]
+        or not notice["buyer_name"]
+    ):
         return None
     return {
         "id": f"iub:{procedure_id}",
@@ -512,7 +570,9 @@ def _iub_tender(procedure_id, versions, eis, now, cpv_labels):
         "buyer_name": notice["buyer_name"],
         "cpv_code": notice["cpv_code"],
         "cpv_label": cpv_labels.get(notice["cpv_code"]),
-        "cpv_additional": [{"code": c, "label": cpv_labels.get(c)} for c in notice["cpv_additional"]],
+        "cpv_additional": [
+            {"code": c, "label": cpv_labels.get(c)} for c in notice["cpv_additional"]
+        ],
         "subject_type": notice["subject_type"],
         "procedure": notice["procedure"],
         "legal_framework": notice["legal_framework"],
@@ -528,7 +588,17 @@ def _iub_tender(procedure_id, versions, eis, now, cpv_labels):
 
 def _tender_search_text(tender):
     return search_text(
-        " ".join(filter(None, [tender["title"], tender["reference"], tender["buyer_name"], tender["buyer_number"]]))
+        " ".join(
+            filter(
+                None,
+                [
+                    tender["title"],
+                    tender["reference"],
+                    tender["buyer_name"],
+                    tender["buyer_number"],
+                ],
+            )
+        )
     )
 
 
@@ -536,7 +606,8 @@ def open_tenders(eis, changes, iub, now, cpv_labels=None):
     """Open tenders from EIS (authoritative for its procedures) and IUB-only notices."""
     cpv_labels = cpv_labels or {}
     tenders = [
-        _eis_tender(procurement_id, item, changes.get(procurement_id), now) for procurement_id, item in eis.items()
+        _eis_tender(procurement_id, item, changes.get(procurement_id), now)
+        for procurement_id, item in eis.items()
     ]
     tenders += [
         _iub_tender(procedure_id, versions, eis, now, cpv_labels)
@@ -567,7 +638,9 @@ def iub_offers(iub, eis_opened):
         if linked and linked in eis_opened:
             continue
         live += [(procedure_id, linked, v) for v in versions if v["identifier"] not in superseded]
-    for procedure_id, linked, notice in sorted(live, key=lambda item: (item[2]["day"] or datetime.min.date(), item[2]["position"])):
+    for procedure_id, linked, notice in sorted(
+        live, key=lambda item: (item[2]["day"] or datetime.min.date(), item[2]["position"])
+    ):
         buyer = organisation(notice["buyer_number"])
         for lot in notice["lots"]:
             if lot["offers"] is None:

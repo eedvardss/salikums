@@ -106,9 +106,7 @@ def company_procurement_awards(
     limit: int = Query(10, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10_000),
 ):
-    return award_activity.company_awards(
-        _registration(registration_number), role, limit, offset
-    )
+    return award_activity.company_awards(_registration(registration_number), role, limit, offset)
 
 
 @router.get("/api/v1/companies/{registration_number}/catalogue-orders")
@@ -118,6 +116,4 @@ def company_catalogue_orders(registration_number: str):
 
 @router.get("/api/v1/companies/{registration_number}/construction")
 def company_construction(registration_number: str):
-    return construction_activity.company_construction(
-        _registration(registration_number)
-    )
+    return construction_activity.company_construction(_registration(registration_number))

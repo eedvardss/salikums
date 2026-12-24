@@ -42,9 +42,7 @@ def validate_url(url):
 
 def fetch(url):
     validate_url(url)
-    request = Request(
-        url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"}
-    )
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json"})
     with _HTTP.open(request, timeout=60) as response:
         if response.url != url:
             raise ValueError("Unexpected parcel-locker feed redirect")
@@ -111,7 +109,10 @@ def run(carriers=tuple(CARRIERS), cache=None, root=ROOT, fetcher=fetch, log=prin
         previous_manifest = {}
     for carrier in CARRIERS:
         if carrier not in carriers:
-            recorded = {**previous_manifest.get("carriers", {}), **previous_manifest.get("unavailable", {})}
+            recorded = {
+                **previous_manifest.get("carriers", {}),
+                **previous_manifest.get("unavailable", {}),
+            }
             state = recorded.get(carrier, {})
             statuses[carrier] = {
                 key: state[key] for key in ("status", "lastAttemptAt", "error") if key in state
@@ -123,7 +124,9 @@ def run(carriers=tuple(CARRIERS), cache=None, root=ROOT, fetcher=fetch, log=prin
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("--carriers", nargs="+", choices=tuple(CARRIERS), default=list(CARRIERS))
     parser.add_argument("--input-dir", type=Path, help="Cache raw downloads here and reuse them")
     parser.add_argument("--output-dir", type=Path, default=ROOT)

@@ -59,9 +59,7 @@ def _year(row):
         own = (row["own_works_lv"] or 0) + (row["own_works_abroad"] or 0)
     return {
         "year": row["year"],
-        "submitted_on": row["submitted_on"].isoformat()
-        if row["submitted_on"]
-        else None,
+        "submitted_on": row["submitted_on"].isoformat() if row["submitted_on"] else None,
         "works_lv": _number(row["works_lv"]),
         "works_abroad": _number(row["works_abroad"]),
         "services_lv": _number(row["services_lv"]),
@@ -122,9 +120,7 @@ def company_construction(registration_number):
             if register["registered_on"]
             else None,
             "class": register["class"],
-            "class_since": register["class_since"].isoformat()
-            if register["class_since"]
-            else None,
+            "class_since": register["class_since"].isoformat() if register["class_since"] else None,
             "areas": register["areas"],
         },
         "years": [_year(r) for r in years],

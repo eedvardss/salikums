@@ -72,7 +72,12 @@ REQUIRED_TABLES = (
 )
 PUBLISHED_TABLES = ("companies", "financial_reports", "source_records", "snapshots")
 # Register tables counted per source_records table name (EIS/EU counts are keyed by file name).
-REGISTER_RECORD_TABLES = (*COMPANY_KEYS, "members_joint_owners", "stockholders_joint_owners", "reorganizations")
+REGISTER_RECORD_TABLES = (
+    *COMPANY_KEYS,
+    "members_joint_owners",
+    "stockholders_joint_owners",
+    "reorganizations",
+)
 # A snapshot that would empty one of these previously filled tables is refused without --allow-large-drop.
 ESSENTIAL_TABLES = (
     "officers",
@@ -105,7 +110,11 @@ INDEXES = (
     ("companies_address_code_idx", "companies", "((data->>'addressid'))"),
     ("financial_reports_company_year_idx", "financial_reports", "(company_number, year DESC)"),
     # Per-company record reads in (table, source) order and exact occurrence joins.
-    ("source_records_company_table_idx", "source_records", "(company_number, table_name, source_id)"),
+    (
+        "source_records_company_table_idx",
+        "source_records",
+        "(company_number, table_name, source_id)",
+    ),
     # Whole-table scans (one source table) and occurrence lookups without a company.
     ("source_records_table_source_idx", "source_records", "(table_name, source_id)"),
     # Reverse corporate ownership in the relationship graph.
@@ -136,7 +145,9 @@ def copy_companies(conn, src, counts):
             if not reg:
                 continue
             known.add(reg)
-            status = "inactive" if clean(d.get("terminated")) or clean(d.get("closed")) else "active"
+            status = (
+                "inactive" if clean(d.get("terminated")) or clean(d.get("closed")) else "active"
+            )
             row = (reg, d.get("name") or reg, search_text(d.get("name")), status)
             cp.write_row((*row, clean(d.get("address")), clean(d.get("registered")), Jsonb(d)))
     counts["companies"] = len(known)
@@ -146,7 +157,9 @@ def copy_companies(conn, src, counts):
 
 def copy_financial_reports(conn, src, counts):
     # SQLite generates nested JSON directly, avoiding repeated per-report queries.
-    columns = {t: [r[1] for r in src.execute(f'PRAGMA table_info("{t}")')] for t in REQUIRED_TABLES[1:]}
+    columns = {
+        t: [r[1] for r in src.execute(f'PRAGMA table_info("{t}")')] for t in REQUIRED_TABLES[1:]
+    }
 
     def json_expr(alias, table):
         pairs = ",".join(f"'{col}',{alias}.\"{col}\"" for col in columns[table])
@@ -222,7 +235,10 @@ def write_register_tables(cp, src, tables, known, counts):
     for table, key in COMPANY_KEYS.items():
         if table in tables:
             counts[table] = _write_company_table(cp, src, table, key, known)
-    for table, parent in (("members_joint_owners", "members"), ("stockholders_joint_owners", "stockholders")):
+    for table, parent in (
+        ("members_joint_owners", "members"),
+        ("stockholders_joint_owners", "stockholders"),
+    ):
         if table in tables and parent in tables:
             counts[table] = _write_joint_owners(cp, src, table, parent, known)
     if "reorganizations" in tables:
@@ -299,7 +315,8 @@ def copy_source_records(conn, src, tables, known, raw_dir, counts):
                         "name": "eu_projects",
                         "url": EU_FUNDS_SOURCE_URL,
                         "observed_at": file_date(raw),
-                        "description": raw.name + " · piešķirtais finansējums nav faktiskais maksājums.",
+                        "description": raw.name
+                        + " · piešķirtais finansējums nav faktiskais maksājums.",
                     }
                 )
     return extra_sources
@@ -310,7 +327,12 @@ def register_sources(path, tables, observed):
     urls = dict(SOURCE_URLS)
     manifest = path.parent.parent / "sources.json"
     if manifest.is_file():
-        urls.update({name.removesuffix(".csv"): entry["url"] for name, entry in json.loads(manifest.read_text()).items()})
+        urls.update(
+            {
+                name.removesuffix(".csv"): entry["url"]
+                for name, entry in json.loads(manifest.read_text()).items()
+            }
+        )
     sources = []
     for table in [*REQUIRED_TABLES, *COMPANY_KEYS]:
         if table not in tables:
@@ -351,7 +373,9 @@ def verify_counts(conn, src, counts, allow_large_drop):
 
 def recount_staged_records(conn, counts):
     """Count register rows as published: rights requests remove rows after they were copied."""
-    staged = dict(conn.execute("SELECT table_name,count(*) FROM source_records_staging GROUP BY 1").fetchall())
+    staged = dict(
+        conn.execute("SELECT table_name,count(*) FROM source_records_staging GROUP BY 1").fetchall()
+    )
     for table in REGISTER_RECORD_TABLES:
         if table in counts:
             counts[table] = staged.get(table, 0)

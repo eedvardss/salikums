@@ -124,9 +124,7 @@ def main(argv=None):
     result = collect(now, first, args.iub_refresh_days, args.folder)
     report = summary(result)
     if not args.dry_run:
-        report["published"] = publish(
-            result, allow_coverage_drop=args.allow_coverage_drop
-        )
+        report["published"] = publish(result, allow_coverage_drop=args.allow_coverage_drop)
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
 
 

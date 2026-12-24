@@ -1,3 +1,5 @@
 # Same function-size limits as backend/pyproject.toml for the standalone scripts.
+line-length = 100
+
 [lint]
 extend-select = ["C901", "PLR0911", "PLR0912", "PLR0915"]

@@ -240,7 +240,9 @@ def shelters_collection(entrances_raw, buildings_raw, source):
         # The building feed has only geometry and fid. Its fid is not an
         # entrance key; never attach another entrance's capacity by row order.
         features.append(
-            feature(ident, "shelters", geometry, title="Ēka ar ieeju patvertnē", featureType="building")
+            feature(
+                ident, "shelters", geometry, title="Ēka ar ieeju patvertnē", featureType="building"
+            )
         )
     if not entrances or len(features) == entrances:
         raise ValueError("Incomplete shelter snapshot")
@@ -270,7 +272,9 @@ def _open_gtfs(raw, kind):
 
 def _gtfs_rows(archive, name, fields, limit=100000):
     with archive.open(name) as stream:
-        reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
+        reader = csv.DictReader(
+            io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True
+        )
         headers = [value.strip() for value in (reader.fieldnames or [])]
         if len(headers) != len(set(headers)) or not fields.issubset(headers):
             raise ValueError(f"Missing or ambiguous GTFS fields: {name}")
@@ -297,7 +301,9 @@ def _serves_layer(route, kind):
     try:
         mode = int(route["route_type"])
     except ValueError:
-        raise ValueError(f"Invalid GTFS route_type {route['route_type']!r} for route {route['route_id']}") from None
+        raise ValueError(
+            f"Invalid GTFS route_type {route['route_type']!r} for route {route['route_id']}"
+        ) from None
     basic, extended = GTFS_MODES[kind]
     return mode == basic or mode in extended
 
@@ -417,7 +423,8 @@ def _shown_route_labels(labels):
 
 def _stop_feature(sid, stop, rids, routes, kind):
     served = [
-        text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"]) for rid in sorted(rids)
+        text(routes[rid].get("route_short_name")) or text(routes[rid]["route_long_name"])
+        for rid in sorted(rids)
     ]
     labels = sorted(set(served), key=lambda value: (len(value), value))
     shown = _shown_route_labels(labels)
@@ -461,12 +468,18 @@ def gtfs_collection(raw, kind, source):
     """Keep route paths and stop locations supplied by the selected GTFS feed."""
     archive, names = _open_gtfs(raw, kind)
     agencies = (
-        _gtfs_indexed(archive, "agency.txt", "agency_id", {"agency_name"}) if "agency.txt" in names else {}
+        _gtfs_indexed(archive, "agency.txt", "agency_id", {"agency_name"})
+        if "agency.txt" in names
+        else {}
     )
-    all_routes = _gtfs_indexed(archive, "routes.txt", "route_id", {"route_type", "route_long_name"}, 10000)
+    all_routes = _gtfs_indexed(
+        archive, "routes.txt", "route_id", {"route_type", "route_long_name"}, 10000
+    )
     routes = {key: route for key, route in all_routes.items() if _serves_layer(route, kind)}
     all_trips, trips = _layer_trips(archive, all_routes, routes)
-    stops = _gtfs_indexed(archive, "stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 50000)
+    stops = _gtfs_indexed(
+        archive, "stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 50000
+    )
     route_shapes = _route_shapes(trips)
     stop_routes = _stop_routes(archive, all_trips, trips, stops)
     wanted_shapes = set().union(*route_shapes.values()) if route_shapes else set()
@@ -474,7 +487,8 @@ def gtfs_collection(raw, kind, source):
     features = _route_features(routes, route_shapes, paths, agencies, kind)
     route_count = len(features)
     features += [
-        _stop_feature(sid, stops[sid], rids, routes, kind) for sid, rids in sorted(stop_routes.items())
+        _stop_feature(sid, stops[sid], rids, routes, kind)
+        for sid, rids in sorted(stop_routes.items())
     ]
     if not stop_routes:
         raise ValueError("GTFS has no served stops")
@@ -487,7 +501,9 @@ def gtfs_collection(raw, kind, source):
         routeGeometries=route_count,
         stops=len(stop_routes),
         coverage="Latvija",
-        routeGeometry="GTFS shapes" if route_count else "Avotā nav maršrutu ģeometrijas; attēlotas pieturas",
+        routeGeometry="GTFS shapes"
+        if route_count
+        else "Avotā nav maršrutu ģeometrijas; attēlotas pieturas",
         simplifiedToleranceDegrees=SHAPE_TOLERANCE,
         **_service_period(service_dates),
     )

@@ -47,7 +47,9 @@ def observed_date(value):
         return None
 
 
-def event_record(kind, identity, title, occurred_on, source_url, snapshot_at, *, project_id=None, roles=()):
+def event_record(
+    kind, identity, title, occurred_on, source_url, snapshot_at, *, project_id=None, roles=()
+):
     """Only genuinely dated, already observed records become event options."""
     happened = source_date(occurred_on)
     observed = observed_date(snapshot_at)
@@ -79,18 +81,18 @@ def contract_identity(company, source_id, data):
     fields = [
         clean(data.get(key))
         for key in (
-            'Iepirkuma_ID',
-            'Iepirkuma_dalas_nr',
-            'Pasutitaja_registracijas_numurs',
-            'Uzvaretaja_registracijas_numurs',
-            'Noslegta_liguma_dok_ID',
+            "Iepirkuma_ID",
+            "Iepirkuma_dalas_nr",
+            "Pasutitaja_registracijas_numurs",
+            "Uzvaretaja_registracijas_numurs",
+            "Noslegta_liguma_dok_ID",
         )
     ]
     if all(fields):
         import json
 
-        return json.dumps([company, *fields], ensure_ascii=False, separators=(',', ':'))
-    return f'{company}:source-occurrence:{source_id}'
+        return json.dumps([company, *fields], ensure_ascii=False, separators=(",", ":"))
+    return f"{company}:source-occurrence:{source_id}"
 
 
 def annual_basis(report):
@@ -122,7 +124,7 @@ def report_projection(report):
             "employees",
         )
     }
-    result['year'] = int(result['year'])
+    result["year"] = int(result["year"])
     return result
 
 
@@ -235,13 +237,17 @@ def choose_comparison(
     }
 
 
-def load(registration_number, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"):
+def load(
+    registration_number, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"
+):
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout = '8s'"))
         company = (
             conn.execute(
-                text("SELECT registration_number, name FROM companies WHERE registration_number=:reg"),
+                text(
+                    "SELECT registration_number, name FROM companies WHERE registration_number=:reg"
+                ),
                 {"reg": registration_number},
             )
             .mappings()
@@ -249,7 +255,9 @@ def load(registration_number, *, event_id="", reference_year=None, report_type="
         )
         if company is None:
             raise HTTPException(404, "Uzņēmums nav atrasts.")
-        snapshot = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
+        snapshot = conn.execute(
+            text("SELECT observed_at FROM snapshots WHERE id=1")
+        ).scalar_one_or_none()
         reports = [
             financial_view(r)
             for r in latest_reports(
@@ -283,7 +291,10 @@ def load(registration_number, *, event_id="", reference_year=None, report_type="
             )
             for row in rows[:MAX_EVENT_ROWS]:
                 project = row["data"]
-                for kind, key in (("project_start", "start"), ("project_agreement", "agreement_signed_on")):
+                for kind, key in (
+                    ("project_start", "start"),
+                    ("project_agreement", "agreement_signed_on"),
+                ):
                     event = event_record(
                         kind,
                         row["id"],
@@ -314,11 +325,12 @@ def load(registration_number, *, event_id="", reference_year=None, report_type="
             data = row["data"]
             source = (
                 official_url(
-                    data.get("Hipersaite_EIS_kura_pieejams_zinojums"), {"eis.gov.lv", "www.eis.gov.lv"}
+                    data.get("Hipersaite_EIS_kura_pieejams_zinojums"),
+                    {"eis.gov.lv", "www.eis.gov.lv"},
                 )
                 or PROCUREMENT_SOURCE
             )
-            identity = contract_identity(registration_number, row['source_id'], data)
+            identity = contract_identity(registration_number, row["source_id"], data)
             event = event_record(
                 "contract_document_signed",
                 identity,
@@ -331,7 +343,9 @@ def load(registration_number, *, event_id="", reference_year=None, report_type="
             if event:
                 events.append(event)
     events = sorted(
-        {event["id"]: event for event in events}.values(), key=lambda e: (e["date"], e["id"]), reverse=True
+        {event["id"]: event for event in events}.values(),
+        key=lambda e: (e["date"], e["id"]),
+        reverse=True,
     )
     result = choose_comparison(
         reports,

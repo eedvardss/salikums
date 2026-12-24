@@ -58,16 +58,16 @@ _CANDIDATE_MATCH = """e.name_keys && CAST(:name_keys AS text[]) AND e.resolved_r
 def _candidates(conn, seed, offset):
     """Same-name suggestions are a separate collection, NEVER part of totals or graph."""
     params = {
-        'resolved_ref': seed['resolved_ref'],
-        'name_keys': seed['name_keys'],
-        'mask': seed['masked_code'],
-        'birth': seed['birth_month'],
-        'offset': offset,
-        'limit': CANDIDATE_PAGE,
+        "resolved_ref": seed["resolved_ref"],
+        "name_keys": seed["name_keys"],
+        "mask": seed["masked_code"],
+        "birth": seed["birth_month"],
+        "offset": offset,
+        "limit": CANDIDATE_PAGE,
     }
     total = conn.execute(
         text(
-            f'SELECT count(DISTINCT e.resolved_ref) FROM atlas_private.person_evidence e WHERE {_CANDIDATE_MATCH}'
+            f"SELECT count(DISTINCT e.resolved_ref) FROM atlas_private.person_evidence e WHERE {_CANDIDATE_MATCH}"
         ),
         params,
     ).scalar_one()
@@ -79,7 +79,12 @@ def _candidates(conn, seed, offset):
             GROUP BY e.resolved_ref ORDER BY e.resolved_ref LIMIT :limit OFFSET :offset"""),
         params,
     ).mappings()
-    return {"total": total, "items": [dict(c) for c in items], "limit": CANDIDATE_PAGE, "offset": offset}
+    return {
+        "total": total,
+        "items": [dict(c) for c in items],
+        "limit": CANDIDATE_PAGE,
+        "offset": offset,
+    }
 
 
 def _associations(rows, enrichment, origin, display_name):
@@ -97,9 +102,11 @@ def _associations(rows, enrichment, origin, display_name):
             },
         )
         role = public_role(row["table_name"], row["data"], {})
-        role['name'] = display_name
-        role['ownership_percent'] = (
-            enrichment[reg]['ownership'].get(role['id']) if role['source_kind'] == 'members' else None
+        role["name"] = display_name
+        role["ownership_percent"] = (
+            enrichment[reg]["ownership"].get(role["id"])
+            if role["source_kind"] == "members"
+            else None
         )
         entry["roles"].append(role)
     for entry in associations.values():
@@ -136,7 +143,12 @@ def get_person(reference, limit=20, offset=0, candidate_offset=0):
         )
         if not seed:
             raise PersonNotFound(reference)
-        params = {"resolved_ref": seed["resolved_ref"], "company": company, "limit": limit, "offset": offset}
+        params = {
+            "resolved_ref": seed["resolved_ref"],
+            "company": company,
+            "limit": limit,
+            "offset": offset,
+        }
         totals = (
             conn.execute(
                 text(f"""WITH matching AS ({_GROUP_ROLES})
@@ -164,17 +176,23 @@ def get_person(reference, limit=20, offset=0, candidate_offset=0):
             .mappings()
             .all()
         )
-        enrichment = company_enrichment(conn, list(dict.fromkeys(r['registration_number'] for r in rows)))
+        enrichment = company_enrichment(
+            conn, list(dict.fromkeys(r["registration_number"] for r in rows))
+        )
         candidates = _candidates(conn, seed, candidate_offset)
-        snapshot = conn.execute(text("SELECT observed_at,sources FROM snapshots WHERE id=1")).mappings().one()
-        professional = professional_matches(conn, seed['resolved_ref'])
+        snapshot = (
+            conn.execute(text("SELECT observed_at,sources FROM snapshots WHERE id=1"))
+            .mappings()
+            .one()
+        )
+        professional = professional_matches(conn, seed["resolved_ref"])
     return {
         "reference": reference,
-        "name": seed['display_name'],
-        "match_method": seed['match_method'],
+        "name": seed["display_name"],
+        "match_method": seed["match_method"],
         "origin_company": {key: seed_row[key] for key in COMPANY_COLUMNS},
         **dict(totals),
-        "associations": _associations(rows, enrichment, company, seed['display_name']),
+        "associations": _associations(rows, enrichment, company, seed["display_name"]),
         "limit": limit,
         "offset": offset,
         "candidates": candidates,

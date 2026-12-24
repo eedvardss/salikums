@@ -101,14 +101,10 @@ def _fetch_data_gov_lv(source, read, raw_root):
 def _wanted_resources(source, resources):
     """[(resource, FID sheet or None for the UR CSV)]; ValueError unless all are present."""
     if source == "lv_ur":
-        wanted = [
-            (r, None) for r in resources if str(r.get("format", "")).upper() == "CSV"
-        ]
+        wanted = [(r, None) for r in resources if str(r.get("format", "")).upper() == "CSV"]
     else:
         wanted = [
-            (r, FID_RESOURCES[r.get("name")])
-            for r in resources
-            if r.get("name") in FID_RESOURCES
+            (r, FID_RESOURCES[r.get("name")]) for r in resources if r.get("name") in FID_RESOURCES
         ]
     if len(wanted) != (1 if source == "lv_ur" else len(FID_RESOURCES)):
         raise ValueError(f"{source}: expected resources not found")

@@ -95,9 +95,10 @@ def load_inputs(conn, numbers):
     """{registration number: (names, former names, role records, masked codes)}."""
     inputs = _company_names(conn, numbers)
     _add_role_records(conn, inputs)
-    if inputs and conn.execute(
-        text("SELECT to_regclass('atlas_private.person_evidence')")
-    ).scalar():
+    if (
+        inputs
+        and conn.execute(text("SELECT to_regclass('atlas_private.person_evidence')")).scalar()
+    ):
         _add_masked_codes(conn, inputs)
     return inputs
 
@@ -139,9 +140,7 @@ def _add_masked_codes(conn, inputs):
             WHERE company_number = ANY(:numbers) AND masked_code IS NOT NULL"""),
         {"numbers": list(inputs)},
     ).mappings():
-        inputs[row["company_number"]][3][(row["table_name"], row["source_id"])] = (
-            row["masked_code"]
-        )
+        inputs[row["company_number"]][3][(row["table_name"], row["source_id"])] = row["masked_code"]
 
 
 def screen_companies(conn, numbers):
@@ -150,9 +149,7 @@ def screen_companies(conn, numbers):
         return None
     results = {}
     persons = person_publication_enabled()
-    for number, (names, former, records, codes) in load_inputs(
-        conn, list(numbers)
-    ).items():
+    for number, (names, former, records, codes) in load_inputs(conn, list(numbers)).items():
         matches, hidden = screen(
             conn, company_subjects(number, names, former, records, codes, persons)
         )
@@ -223,9 +220,7 @@ def person_sanctions(conn, occurrences):
         return None
     by_company = defaultdict(set)
     for company, name in occurrences:
-        by_company[company].update(
-            key for kind, key in person_keys(name) if kind == "name_full"
-        )
+        by_company[company].update(key for kind, key in person_keys(name) if kind == "name_full")
     rows = conn.execute(
         text("""SELECT k.key, e.* FROM sanctions_keys k JOIN sanctions_entries e ON e.id = k.entry
             WHERE k.key = ANY(:keys) AND e.subject_type = 'person' AND k.source_key = 'lv_ur'
@@ -241,11 +236,7 @@ def person_sanctions(conn, occurrences):
 
 def _same_person(company_keys, listed_name):
     """The listed name has a full-name key among the person's names in that company."""
-    return any(
-        key in company_keys
-        for kind, key in person_keys(listed_name)
-        if kind == "name_full"
-    )
+    return any(key in company_keys for kind, key in person_keys(listed_name) if kind == "name_full")
 
 
 def person_page(reference):
@@ -262,9 +253,7 @@ def person_page(reference):
         "notes": PERSON_NOTES,
     }
     with engine().connect() as conn:
-        if not conn.execute(
-            text("SELECT to_regclass('atlas_private.person_evidence')")
-        ).scalar():
+        if not conn.execute(text("SELECT to_regclass('atlas_private.person_evidence')")).scalar():
             raise PersonNotFound(reference)
         occurrences = conn.execute(
             text("""SELECT company_number, source_name FROM atlas_private.person_evidence

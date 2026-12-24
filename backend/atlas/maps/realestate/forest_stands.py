@@ -194,7 +194,9 @@ def form_factor(code, height):
 
 def stand_volume(trees):
     """Estimated m3/ha of the first storey: sum of basal area x height x form factor."""
-    return sum(g * h * form_factor(code, h) for code, _age, h, _d, g, _n in trees if g > 0 and h > 0)
+    return sum(
+        g * h * form_factor(code, h) for code, _age, h, _d, g, _n in trees if g > 0 and h > 0
+    )
 
 
 def felling(code, age):
@@ -266,7 +268,9 @@ def describe(row, today):
         "m3Total": per_ha * (forest or 0),
         "fellingStatus": status,
         "fellingAge": {"from": limits[0], "to": limits[1]} if limits else None,
-        "_volume": {t[0]: t[4] * t[2] * form_factor(t[0], t[2]) * (forest or 0) for t in trees if t[4] > 0},
+        "_volume": {
+            t[0]: t[4] * t[2] * form_factor(t[0], t[2]) * (forest or 0) for t in trees if t[4] > 0
+        },
     }
 
 
@@ -303,7 +307,9 @@ def summarise(stands):
         "ageClasses": [{"label": label, "ha": ha} for label, ha in ages.items()],
         "readyHa": ready,
         "dependsHa": depends,
-        "otherLand": [{"name": name, "ha": ha} for name, ha in sorted(others.items(), key=lambda i: -i[1])],
+        "otherLand": [
+            {"name": name, "ha": ha} for name, ha in sorted(others.items(), key=lambda i: -i[1])
+        ],
     }
 
 

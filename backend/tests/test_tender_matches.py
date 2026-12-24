@@ -19,5 +19,8 @@ def test_a_class_match_needs_the_first_four_digits():
 
 
 def test_tender_codes_include_additional_cpv_codes():
-    row = {"cpv_code": "09100000-0", "cpv_additional": [{"code": "71000000-8", "label": "x"}, {"label": "no code"}]}
+    row = {
+        "cpv_code": "09100000-0",
+        "cpv_additional": [{"code": "71000000-8", "label": "x"}, {"label": "no code"}],
+    }
     assert tm.tender_codes(row) == ["09100000-0", "71000000-8"]

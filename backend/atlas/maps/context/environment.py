@@ -41,8 +41,8 @@ SOURCES = {
 }
 MAX_BYTES = 4_000_000
 TTL = 3600
-POLLUTION_CATEGORIES = frozenset({'Piesārņota vieta', 'Potenciāli piesārņota vieta'})
-KML = {'k': 'http://www.opengis.net/kml/2.2'}
+POLLUTION_CATEGORIES = frozenset({"Piesārņota vieta", "Potenciāli piesārņota vieta"})
+KML = {"k": "http://www.opengis.net/kml/2.2"}
 _LOCKS = {key: threading.Lock() for key in SOURCES}
 _DATA = {}
 _FAILURES = {}
@@ -68,7 +68,11 @@ class Record:
 
 
 def mercator(lng, lat):
-    if not math.isfinite(lng) or not math.isfinite(lat) or not (20 <= lng <= 29 and 55 <= lat <= 59):
+    if (
+        not math.isfinite(lng)
+        or not math.isfinite(lat)
+        or not (20 <= lng <= 29 and 55 <= lat <= 59)
+    ):
         raise ValueError("Coordinate outside source coverage")
     return lng * WORLD / 180, math.log(math.tan(math.pi / 4 + lat * math.pi / 360)) * 6378137
 
@@ -93,16 +97,22 @@ def _record(id, title, category, coordinates, facts, holes=()):
 
 def _pollution_record(row):
     """One published contaminated-site point, or None for other categories."""
-    if row['Kategorija'] not in POLLUTION_CATEGORIES:
+    if row["Kategorija"] not in POLLUTION_CATEGORIES:
         return None
-    point = (float(row['Koordinātas Ag']), float(row['Koordinātas Zpl']))
+    point = (float(row["Koordinātas Ag"]), float(row["Koordinātas Zpl"]))
     facts = [
-        ('Kategorija', row['Kategorija']),
-        ('Adrese', row['Pilna adrese']),
-        ('Vietas tips', row['Piesārņotās vietas tips']),
-        ('Datu periods', '2024. gada oktobris'),
+        ("Kategorija", row["Kategorija"]),
+        ("Adrese", row["Pilna adrese"]),
+        ("Vietas tips", row["Piesārņotās vietas tips"]),
+        ("Datu periods", "2024. gada oktobris"),
     ]
-    return _record(row['Vietas reģistrācijas numurs'], row['Vietas nosaukums'], row['Kategorija'], [point], facts)
+    return _record(
+        row["Vietas reģistrācijas numurs"],
+        row["Vietas nosaukums"],
+        row["Kategorija"],
+        [point],
+        facts,
+    )
 
 
 def _pollution_records(raw):
@@ -123,26 +133,26 @@ def _pollution_records(raw):
 
 
 def _ring_parts(element):
-    return (element.text or '').split()
+    return (element.text or "").split()
 
 
 def _ring_points(parts):
-    return [tuple(map(float, part.split(',')[:2])) for part in parts]
+    return [tuple(map(float, part.split(",")[:2])) for part in parts]
 
 
 def _polygon_holes(polygon):
     holes = []
-    for inner in polygon.findall('k:innerBoundaryIs/k:LinearRing/k:coordinates', KML):
+    for inner in polygon.findall("k:innerBoundaryIs/k:LinearRing/k:coordinates", KML):
         inner_parts = _ring_parts(inner)
         if not 4 <= len(inner_parts) <= 5000:
-            raise ValueError('Invalid inner ring')
+            raise ValueError("Invalid inner ring")
         holes.append(_ring_points(inner_parts))
     return holes
 
 
 def _polygon_record(polygon, fields, index):
     """One classified building polygon, or None when its rings are unusable."""
-    ring = polygon.find('k:outerBoundaryIs/k:LinearRing/k:coordinates', KML)
+    ring = polygon.find("k:outerBoundaryIs/k:LinearRing/k:coordinates", KML)
     if ring is None:
         return None
     parts = _ring_parts(ring)
@@ -152,15 +162,15 @@ def _polygon_record(polygon, fields, index):
         points = _ring_points(parts)
         holes = _polygon_holes(polygon)
         facts = [
-            ('Klasifikācija', fields.get('klasifikacija')),
-            ('Statuss', fields.get('statuss')),
-            ('Kadastra apzīmējums', fields.get('cadastrename')),
-            ('Datu tvērums', 'Rīga; pašvaldības klasificētās būves'),
+            ("Klasifikācija", fields.get("klasifikacija")),
+            ("Statuss", fields.get("statuss")),
+            ("Kadastra apzīmējums", fields.get("cadastrename")),
+            ("Datu tvērums", "Rīga; pašvaldības klasificētās būves"),
         ]
         return _record(
-            fields.get('id', str(index)),
-            fields.get('adrese', 'Būve'),
-            fields.get('klasifikacija', ''),
+            fields.get("id", str(index)),
+            fields.get("adrese", "Būve"),
+            fields.get("klasifikacija", ""),
             points,
             facts,
             holes,
@@ -170,18 +180,20 @@ def _polygon_record(polygon, fields, index):
 
 
 def _degraded_records(raw):
-    if b'<!DOCTYPE' in raw.upper() or b'<!ENTITY' in raw.upper():
+    if b"<!DOCTYPE" in raw.upper() or b"<!ENTITY" in raw.upper():
         raise ValueError("XML declarations are not allowed")
     root = ET.fromstring(raw)
     records = []
-    for i, item in enumerate(root.findall('.//k:Placemark', KML)):
+    for i, item in enumerate(root.findall(".//k:Placemark", KML)):
         if i >= 5000:
             raise ValueError("Too many source records")
-        fields = {x.get('name'): x.text or '' for x in item.findall('.//k:SimpleData', KML)}
+        fields = {x.get("name"): x.text or "" for x in item.findall(".//k:SimpleData", KML)}
         # Under review is not a confirmed degraded-building classification.
-        if fields.get('statuss') != 'Vidi degradējošs objekts':
+        if fields.get("statuss") != "Vidi degradējošs objekts":
             continue
-        polygons = (_polygon_record(polygon, fields, i) for polygon in item.findall('.//k:Polygon', KML))
+        polygons = (
+            _polygon_record(polygon, fields, i) for polygon in item.findall(".//k:Polygon", KML)
+        )
         records.extend(record for record in polygons if record is not None)
     return records
 
@@ -219,14 +231,20 @@ def _snapshot_record(row):
     holes = tuple(tuple(tuple(point) for point in ring) for ring in row.get("holes", []))
     if len(holes) > 1000 or not all(_valid_ring(ring) for ring in (coordinates, *holes)):
         return None
-    if any(not isinstance(row.get(key), str) or len(row[key]) > 500 for key in ("id", "title", "category")):
+    if any(
+        not isinstance(row.get(key), str) or len(row[key]) > 500
+        for key in ("id", "title", "category")
+    ):
         return None
     facts = tuple(tuple(fact) for fact in row["facts"])
     if len(facts) > 12 or any(
-        len(fact) != 2 or any(not isinstance(v, str) or len(v) > 500 for v in fact) for fact in facts
+        len(fact) != 2 or any(not isinstance(v, str) or len(v) > 500 for v in fact)
+        for fact in facts
     ):
         return None
-    return Record(row["id"], row["title"], row["category"], coordinates, facts, _extent(coordinates), holes)
+    return Record(
+        row["id"], row["title"], row["category"], coordinates, facts, _extent(coordinates), holes
+    )
 
 
 def read_snapshot(kind):
@@ -236,7 +254,11 @@ def read_snapshot(kind):
             return None
         payload = json.loads(path.read_bytes())
         fetched = payload["fetched_at"]
-        if payload.get("source") != SOURCES[kind] or not _finite_number(fetched) or fetched > time.time():
+        if (
+            payload.get("source") != SOURCES[kind]
+            or not _finite_number(fetched)
+            or fetched > time.time()
+        ):
             return None
         rows = payload["records"]
         if not isinstance(rows, list) or not 1 <= len(rows) <= 10000:
@@ -258,29 +280,30 @@ def _write_snapshot(kind, records, fetched):
     }
     with contextlib.suppress(OSError):
         write_atomic(
-            _SNAPSHOT_DIR / f"{kind}-v1.json", json.dumps(snapshot, separators=(",", ":"), allow_nan=False)
+            _SNAPSHOT_DIR / f"{kind}-v1.json",
+            json.dumps(snapshot, separators=(",", ":"), allow_nan=False),
         )
 
 
 def _refresh_records(kind, *, only_if_missing=False):
     if not _LOCKS[kind].acquire(timeout=10):
-        raise HTTPException(503, 'Avots vēl tiek ielādēts')
+        raise HTTPException(503, "Avots vēl tiek ielādēts")
     try:
         if only_if_missing and kind in _DATA:
             return _DATA[kind][1]
         now = time.monotonic()
         if _FAILURES.get(kind, 0) > now:
-            raise HTTPException(502, 'Avots pašlaik nav pieejams')
+            raise HTTPException(502, "Avots pašlaik nav pieejams")
         try:
-            request = Request(SOURCES[kind], headers={'User-Agent': USER_AGENT})
+            request = Request(SOURCES[kind], headers={"User-Agent": USER_AGENT})
             with _HTTP.open(request, timeout=8) as response:
                 raw = response.read(MAX_BYTES + 1)
             if len(raw) > MAX_BYTES:
-                raise ValueError('Source exceeds size limit')
+                raise ValueError("Source exceeds size limit")
             data = parse_records(kind, raw)
         except Exception as exc:
             _FAILURES[kind] = time.monotonic() + 60
-            raise HTTPException(502, 'Vides datu avotu neizdevās ielādēt') from exc
+            raise HTTPException(502, "Vides datu avotu neizdevās ielādēt") from exc
         fetched = time.time()
         _write_snapshot(kind, data, fetched)
         _DATA[kind] = (time.monotonic() + TTL, data)
@@ -301,7 +324,11 @@ def _schedule_refresh(kind):
         try:
             _refresh_records(kind)
         except Exception:  # noqa: BLE001 - a failed refresh keeps the previous snapshot
-            _LOG.warning("Environment layer %s refresh failed; keeping the previous snapshot", kind, exc_info=True)
+            _LOG.warning(
+                "Environment layer %s refresh failed; keeping the previous snapshot",
+                kind,
+                exc_info=True,
+            )
         finally:
             with _REFRESH_LOCK:
                 _REFRESHING.discard(kind)
@@ -311,7 +338,7 @@ def _schedule_refresh(kind):
 
 def records_for(kind):
     if kind not in SOURCES:
-        raise HTTPException(404, 'Nezināms slānis')
+        raise HTTPException(404, "Nezināms slānis")
     cached = _DATA.get(kind)
     if cached is None:
         with _LOCKS[kind]:
@@ -356,11 +383,11 @@ def warm_records(kind, force=False):
 def _headers(kind):
     status = snapshot_status(kind)
     result = {
-        "Cache-Control": "public, max-age=60" if status['stale'] else "public, max-age=3600",
-        "X-Data-Stale": str(status['stale']).lower(),
+        "Cache-Control": "public, max-age=60" if status["stale"] else "public, max-age=3600",
+        "X-Data-Stale": str(status["stale"]).lower(),
     }
-    if status['fetchedAt'] is not None:
-        result['X-Data-Fetched-At'] = str(status['fetchedAt'])
+    if status["fetchedAt"] is not None:
+        result["X-Data-Fetched-At"] = str(status["fetchedAt"])
     return result
 
 
@@ -369,16 +396,18 @@ def render_tile(kind, z, x, y):
     left, top = -WORLD + x * width, WORLD - y * width
     margin = width / 256 * 6
     box = (left - margin, top - width - margin, left + width + margin, top + margin)
-    image = Image.new('RGBA', (256, 256))
+    image = Image.new("RGBA", (256, 256))
     draw = ImageDraw.Draw(image)
     for record in records_for(kind):
         if not _intersects(record.bbox, box):
             continue
-        points = [((px - left) / width * 256, (top - py) / width * 256) for px, py in record.coordinates]
-        if kind == 'pollutionHistorical':
+        points = [
+            ((px - left) / width * 256, (top - py) / width * 256) for px, py in record.coordinates
+        ]
+        if kind == "pollutionHistorical":
             px, py = points[0]
-            color = '#b42318' if record.category == 'Piesārņota vieta' else '#bc7416'
-            draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=color, outline='white', width=1)
+            color = "#b42318" if record.category == "Piesārņota vieta" else "#bc7416"
+            draw.ellipse((px - 4, py - 4, px + 4, py + 4), fill=color, outline="white", width=1)
         else:
             # At national scale a building footprint is smaller than one pixel.
             # Show its location rather than letting raster rounding erase it.
@@ -387,21 +416,30 @@ def render_tile(kind, z, x, y):
             if max(pixel_width, pixel_height) < 4:
                 px, py = points[0]
                 draw.ellipse(
-                    (px - 3, py - 3, px + 3, py + 3), fill=(172, 35, 35, 220), outline='white', width=1
+                    (px - 3, py - 3, px + 3, py + 3),
+                    fill=(172, 35, 35, 220),
+                    outline="white",
+                    width=1,
                 )
                 continue
             if not record.holes:
                 draw.polygon(points, fill=(172, 35, 35, 135), outline=(140, 20, 20, 255), width=2)
             else:
-                polygon_image = Image.new('RGBA', (256, 256))
+                polygon_image = Image.new("RGBA", (256, 256))
                 polygon_draw = ImageDraw.Draw(polygon_image)
-                polygon_draw.polygon(points, fill=(172, 35, 35, 135), outline=(140, 20, 20, 255), width=2)
+                polygon_draw.polygon(
+                    points, fill=(172, 35, 35, 135), outline=(140, 20, 20, 255), width=2
+                )
                 for hole in record.holes:
-                    pixels = [((px - left) / width * 256, (top - py) / width * 256) for px, py in hole]
-                    polygon_draw.polygon(pixels, fill=(0, 0, 0, 0), outline=(140, 20, 20, 255), width=1)
+                    pixels = [
+                        ((px - left) / width * 256, (top - py) / width * 256) for px, py in hole
+                    ]
+                    polygon_draw.polygon(
+                        pixels, fill=(0, 0, 0, 0), outline=(140, 20, 20, 255), width=1
+                    )
                 image.alpha_composite(polygon_image)
     output = BytesIO()
-    image.save(output, format='PNG')
+    image.save(output, format="PNG")
     return output.getvalue()
 
 
@@ -414,30 +452,30 @@ def _inside(point, ring):
     return inside
 
 
-@router.get('/api/v1/map/environment/{kind}/{z}/{x}/{y}.png')
+@router.get("/api/v1/map/environment/{kind}/{z}/{x}/{y}.png")
 def environment_tile(kind: str, z: int, x: int, y: int):
     if kind not in SOURCES:
-        raise HTTPException(404, 'Nezināms slānis')
-    checked_tile_bounds(z, x, y, 4, 19, 'Nederīga kartes koordināta')
+        raise HTTPException(404, "Nezināms slānis")
+    checked_tile_bounds(z, x, y, 4, 19, "Nederīga kartes koordināta")
     records_for(kind)
     key = (kind, _FETCHED.get(kind), z, x, y)
     found = _TILES.get(key)
     if found and found[0] > time.monotonic():
-        return Response(found[1], media_type='image/png', headers=_headers(kind))
+        return Response(found[1], media_type="image/png", headers=_headers(kind))
     if not _WORK.acquire(timeout=2):
-        raise HTTPException(503, 'Karte ir noslogota')
+        raise HTTPException(503, "Karte ir noslogota")
     try:
         png = render_tile(kind, z, x, y)
     finally:
         _WORK.release()
     _TILES.put(key, (time.monotonic() + TTL, png))
-    return Response(png, media_type='image/png', headers=_headers(kind))
+    return Response(png, media_type="image/png", headers=_headers(kind))
 
 
-@router.get('/api/v1/map/environment/{kind}/inspect')
+@router.get("/api/v1/map/environment/{kind}/inspect")
 def environment_inspect(kind: str, lng: float, lat: float):
     if not _WORK.acquire(timeout=2):
-        raise HTTPException(503, 'Karte ir noslogota')
+        raise HTTPException(503, "Karte ir noslogota")
     try:
         return _inspect(kind, lng, lat)
     finally:
@@ -448,12 +486,12 @@ def _inspect(kind: str, lng: float, lat: float):
     try:
         point = mercator(lng, lat)
     except ValueError as exc:
-        raise HTTPException(400, 'Nederīgas koordinātas') from exc
+        raise HTTPException(400, "Nederīgas koordinātas") from exc
     # A 50m ground-radius only for coordinate markers, never a parcel-risk conclusion.
     radius = 50 / math.cos(math.radians(lat))
     matches = {}
     for record in records_for(kind):
-        if kind == 'pollutionHistorical':
+        if kind == "pollutionHistorical":
             px, py = record.coordinates[0]
             hit = math.hypot(px - point[0], py - point[1]) <= radius
         else:
@@ -466,18 +504,18 @@ def _inspect(kind: str, lng: float, lat: float):
             matches.setdefault(
                 record.id,
                 {
-                    'id': record.id,
-                    'title': record.title,
-                    'facts': [{'label': a, 'value': b} for a, b in record.facts],
+                    "id": record.id,
+                    "title": record.title,
+                    "facts": [{"label": a, "value": b} for a, b in record.facts],
                 },
             )
-    return {'items': list(matches.values())[:6], 'limited': len(matches) > 6}
+    return {"items": list(matches.values())[:6], "limited": len(matches) > 6}
 
 
-@router.get('/api/v1/map/environment/{kind}/status')
+@router.get("/api/v1/map/environment/{kind}/status")
 def environment_snapshot_status(kind: str):
     if kind not in SOURCES:
-        raise HTTPException(404, 'Nezināms slānis')
+        raise HTTPException(404, "Nezināms slānis")
     if kind not in _DATA:
         disk = read_snapshot(kind)
         if disk:

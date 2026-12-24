@@ -131,7 +131,9 @@ def test_coordinates_outside_riga_are_rejected(tmp_path):
 
 
 def test_concave_polygon_triangulates_without_covering_the_notch():
-    l_shape = np.array([(0, 0, 0), (4, 0, 0), (4, 1, 0), (1, 1, 0), (1, 4, 0), (0, 4, 0)], dtype=float)
+    l_shape = np.array(
+        [(0, 0, 0), (4, 0, 0), (4, 1, 0), (1, 1, 0), (1, 4, 0), (0, 4, 0)], dtype=float
+    )
     triangles = g.triangulate(l_shape + np.array([E0, N0, 0]))
     area = sum(abs(np.cross(t[1] - t[0], t[2] - t[0])[2]) / 2 for t in triangles)
     assert area == pytest.approx(7.0)
@@ -150,9 +152,14 @@ def test_building_drops_the_ground_plate_and_measures_heights():
 
 
 def test_b3dm_is_a_valid_rtc_tile_with_an_unlit_palette():
-    triangles = np.array([g.triangulate(np.array(p)) for p in gable_house(E0, N0)[1:3]]).reshape(-1, 3, 3)
+    triangles = np.array([g.triangulate(np.array(p)) for p in gable_house(E0, N0)[1:3]]).reshape(
+        -1, 3, 3
+    )
     triangles[..., 2] -= 5
-    data = g.mesh_b3dm([(triangles, np.full(len(triangles), 10, np.uint8), np.zeros(len(triangles), bool))], (E0, N0))
+    data = g.mesh_b3dm(
+        [(triangles, np.full(len(triangles), 10, np.uint8), np.zeros(len(triangles), bool))],
+        (E0, N0),
+    )
     magic, version, length, feature_json, *_ = struct.unpack_from("<4sIIIIII", data)
     assert magic == b"b3dm" and version == 1 and length == len(data)
     feature = json.loads(data[28 : 28 + feature_json])
@@ -217,7 +224,9 @@ def test_lod2_import_publishes_tiles_and_serves_building_lookup(store, monkeypat
     houses = [gable_house(E0, N0), gable_house(E0 + 300, N0 + 40, ridge=0.0)]
     package = fake_package(store, "lod2", "vecpilseta_lod2.gml", citygml(houses))
     monkeypatch.setattr(g, "ckan_resources", lambda dataset: package)
-    monkeypatch.setattr(g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32))
+    monkeypatch.setattr(
+        g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32)
+    )
     report = importer.import_lod2()
     assert report["buildings"] == 2 and report["tiles"]["cells"]["count"] == 2
     assert not list(store.glob("lod2-*"))  # staging files are gone
@@ -241,7 +250,9 @@ def test_lod2_import_publishes_tiles_and_serves_building_lookup(store, monkeypat
     assert found["height"] == 10.0 and found["base"] == 5.0 and found["footprintArea"] == 80
     assert found["area"] == "Vecpilsēta" and found["id"] == "vecpilseta-1"
     lng, lat = g.TO_WGS.transform(E0 + 100, N0 + 100)
-    assert client.get(f"/api/v1/map/georiga-3d/lod2/building?lng={lng}&lat={lat}").status_code == 404
+    assert (
+        client.get(f"/api/v1/map/georiga-3d/lod2/building?lng={lng}&lat={lat}").status_code == 404
+    )
 
 
 def test_lod1_import_keeps_published_heights(store, monkeypatch):
@@ -250,13 +261,18 @@ def test_lod1_import_keeps_published_heights(store, monkeypatch):
 
     archive = store / "sources" / "lod1" / "riga_lod1.zip"
     with zipfile.ZipFile(archive, "w") as zipped:
-        zipped.writestr("RIGA_LOD1.gml", citygml([gable_house(E0, N0, ridge=0)], {"BASEELEV": 5.0, "BLDGHEIGHT": 6.2}))
+        zipped.writestr(
+            "RIGA_LOD1.gml",
+            citygml([gable_house(E0, N0, ridge=0)], {"BASEELEV": 5.0, "BLDGHEIGHT": 6.2}),
+        )
     package["resources"][0]["size"] = archive.stat().st_size
     monkeypatch.setattr(g, "ckan_resources", lambda dataset: package)
     monkeypatch.setattr(g, "download", lambda resource, directory: (archive, "cd" * 32))
     report = importer.import_lod1()
     assert report["buildings"] == 1 and report["height_mismatch"] == 0
-    store_ = VectorStore(g.LOD1_PATH, ("georigaLod1",), "/api/v1/map/georiga-3d/lod1", maxzoom=16, tight_bounds=True)
+    store_ = VectorStore(
+        g.LOD1_PATH, ("georigaLod1",), "/api/v1/map/georiga-3d/lod1", maxzoom=16, tight_bounds=True
+    )
     monkeypatch.setattr(routes, "lod1_store", store_)
     manifest = routes.lod1_manifest()
     assert manifest["available"] and manifest["coverage"] and manifest["buildings"] == 1
@@ -281,21 +297,30 @@ def test_dtm_products_and_elevation_lookup(store, monkeypatch):
     monkeypatch.setattr(
         importer,
         "dtm_grids",
-        lambda sheets, step, workers: ({"4311-32.1": (sheet["bounds"], grid)}, [{**sheet, "etag": "e1"}]),
+        lambda sheets, step, workers: (
+            {"4311-32.1": (sheet["bounds"], grid)},
+            [{**sheet, "etag": "e1"}],
+        ),
     )
     monkeypatch.setattr(importer, "HILLSHADE_ZOOMS", range(15, 17))
     monkeypatch.setattr(importer, "CONTOUR_ZOOMS", range(15, 17))
     report = importer.import_dtm(step=1.0)
-    assert report["products"]["hillshade"]["tiles"] > 0 and report["products"]["contours"]["tiles"] > 0
+    assert (
+        report["products"]["hillshade"]["tiles"] > 0 and report["products"]["contours"]["tiles"] > 0
+    )
     client = api_client()
     manifest = client.get("/api/v1/map/georiga-3d/manifest").json()["dtm"]
     assert manifest["available"] and manifest["elevation"][0] == pytest.approx(8.0, abs=0.1)
 
     lng, lat = g.TO_WGS.transform(west + 125.5, north - 125.5)
     value = client.get(f"/api/v1/map/georiga-3d/dtm/elevation?lng={lng}&lat={lat}").json()
-    assert value["elevation"] == pytest.approx(8.0, abs=0.05) and value["heightSystem"] == "LAS-2000.5"
+    assert (
+        value["elevation"] == pytest.approx(8.0, abs=0.05) and value["heightSystem"] == "LAS-2000.5"
+    )
     lng, lat = g.TO_WGS.transform(west + 2, north - 2)  # the missing corner
-    assert client.get(f"/api/v1/map/georiga-3d/dtm/elevation?lng={lng}&lat={lat}").status_code == 404
+    assert (
+        client.get(f"/api/v1/map/georiga-3d/dtm/elevation?lng={lng}&lat={lat}").status_code == 404
+    )
 
     from atlas.maps.tiles import tile_index
 
@@ -320,7 +345,9 @@ def test_missing_products_are_reported_unavailable(store):
     assert client.get("/api/v1/map/georiga-3d/dtm/contours/14/9289/5023.mvt").status_code == 200
 
 
-def test_dtm_steps_that_do_not_make_whole_aligned_chunks_are_refused_before_download(store, monkeypatch):
+def test_dtm_steps_that_do_not_make_whole_aligned_chunks_are_refused_before_download(
+    store, monkeypatch
+):
     west, north = 500000.0, 327500.0
     sheet = {"name": "4311-32.1", "bounds": [west, north - 2500, west + 2500, north]}
     monkeypatch.setattr(g, "dtm_sheets", lambda: [sheet])
@@ -347,7 +374,13 @@ def test_elevation_never_reshapes_a_short_chunk_into_another_square(store):
         "CREATE TABLE grid(col INTEGER, row INTEGER, data BLOB NOT NULL, PRIMARY KEY(col, row));"
     )
     db.execute("INSERT INTO grid VALUES(0,0,?)", (zlib.compress(block.tobytes()),))
-    metadata = {"complete": "true", "generation": "g", "step": "1.0", "west": str(west), "north": str(north)}
+    metadata = {
+        "complete": "true",
+        "generation": "g",
+        "step": "1.0",
+        "west": str(west),
+        "north": str(north),
+    }
     db.executemany("INSERT INTO metadata VALUES(?,?)", {**metadata, "chunk": "250"}.items())
     db.commit()
     db.close()
@@ -358,7 +391,9 @@ def test_elevation_never_reshapes_a_short_chunk_into_another_square(store):
 def test_lod2_import_without_any_usable_building_fails_clearly(store, monkeypatch):
     package = fake_package(store, "lod2", "vecpilseta_lod2.gml", citygml([gable_house(E0, N0)]))
     monkeypatch.setattr(g, "ckan_resources", lambda dataset: package)
-    monkeypatch.setattr(g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32))
+    monkeypatch.setattr(
+        g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32)
+    )
     monkeypatch.setattr(g, "building", lambda triangles: None)
     with pytest.raises(ValueError, match="no usable LOD2 buildings"):
         importer.import_lod2()
@@ -373,7 +408,10 @@ def test_dtm_import_without_finite_heights_fails_instead_of_writing_infinity(sto
     monkeypatch.setattr(
         importer,
         "dtm_grids",
-        lambda sheets, step, workers: ({"4311-32.1": (sheet["bounds"], grid)}, [{**sheet, "etag": "e1"}]),
+        lambda sheets, step, workers: (
+            {"4311-32.1": (sheet["bounds"], grid)},
+            [{**sheet, "etag": "e1"}],
+        ),
     )
     with pytest.raises(ValueError, match="no finite heights"):
         importer.import_dtm(step=1.0)

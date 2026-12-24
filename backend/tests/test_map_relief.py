@@ -81,7 +81,9 @@ def test_api_serves_prepared_tiles_heights_and_blank_fallbacks(tmp_path, monkeyp
     app.include_router(context_relief.router)
     client = TestClient(app)
     assert client.get("/api/v1/map/relief/12/2300/1200.png").status_code == 503
-    metadata = relief.build(None, tmp_path, GRID, [terrain_text()], minzoom=12, maxzoom=12, log=lambda *_: None)
+    metadata = relief.build(
+        None, tmp_path, GRID, [terrain_text()], minzoom=12, maxzoom=12, log=lambda *_: None
+    )
     assert metadata["tiles"] >= 1 and metadata["source"]["licence"] == "CC BY 4.0"
     to_lng = Transformer.from_crs(3059, 4326, always_xy=True)
     lng, lat = to_lng.transform(*HILL)
@@ -93,9 +95,14 @@ def test_api_serves_prepared_tiles_heights_and_blank_fallbacks(tmp_path, monkeyp
     assert not alpha(client.get(f"/api/v1/map/relief/15/{x * 8}/{y * 8}.png").content).any()
     assert client.get("/api/v1/map/relief/3/1/1.png").status_code == 400
     # The hill top is read back from the stored 20 m grid; outside the grid there is no height.
-    assert client.get(f"/api/v1/map/relief/elevation?lng={lng}&lat={lat}").json() == {"elevation": 40.0}
+    assert client.get(f"/api/v1/map/relief/elevation?lng={lng}&lat={lat}").json() == {
+        "elevation": 40.0
+    }
     assert client.get("/api/v1/map/relief/elevation?lng=26.5&lat=57.5").status_code == 404
-    assert json.loads(client.get("/api/v1/map/relief/metadata").content)["cells"] == GRID.cols * GRID.rows
+    assert (
+        json.loads(client.get("/api/v1/map/relief/metadata").content)["cells"]
+        == GRID.cols * GRID.rows
+    )
 
 
 def test_overviews_shrink_children_into_coarser_tiles(tmp_path):
@@ -109,7 +116,9 @@ def test_overviews_shrink_children_into_coarser_tiles(tmp_path):
 
     path = tmp_path / "tiles.sqlite"
     db = sqlite3.connect(path)
-    db.execute("CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID")
+    db.execute(
+        "CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID"
+    )
     rgba = np.zeros((256, 256, 4), dtype=np.uint8)
     rgba[:128, :, :3], rgba[:128, :, 3] = 34, 200  # dark shadow on the upper half
     db.execute("INSERT INTO tiles VALUES(8, 146, 76, ?)", (relief.palette_png(rgba),))

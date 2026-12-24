@@ -13,13 +13,13 @@ class ProfessionalSource(BaseModel):
 class ProfessionalSummary(ProfessionalSource):
     reference: str
     kind: Literal[
-        'construction_specialist',
-        'construction_inspector',
-        'energy_expert',
-        'auditor',
-        'surveyor',
-        'responsible_accountant',
-        'livestock_specialist',
+        "construction_specialist",
+        "construction_inspector",
+        "energy_expert",
+        "auditor",
+        "surveyor",
+        "responsible_accountant",
+        "livestock_specialist",
     ]
     source_id: str
     name: str
@@ -41,8 +41,8 @@ class MatchCompany(BaseModel):
 
 
 class ProfessionalMatch(ProfessionalSummary):
-    match_status: Literal['candidate']
-    evidence: list[Literal['exact_name', 'shared_company']]
+    match_status: Literal["candidate"]
+    evidence: list[Literal["exact_name", "shared_company"]]
     shared_company_count: int
     companies: list[MatchCompany]
 

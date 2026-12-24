@@ -15,7 +15,7 @@ def test_blocked_import_preserves_existing_snapshot(tmp_path, monkeypatch, capsy
     monkeypatch.chdir(tmp_path)
     path = tmp_path / internet.OUTPUT
     path.parent.mkdir(parents=True)
-    original = b'previous real snapshot'
+    original = b"previous real snapshot"
     path.write_bytes(original)
     assert internet.main([]) == 2
     assert path.read_bytes() == original

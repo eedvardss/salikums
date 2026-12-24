@@ -230,7 +230,9 @@ def parse_geometry(ewkt: str):
     from shapely import wkt
     from shapely.ops import transform
 
-    srid, _, body = ewkt.partition(";") if ewkt.upper().startswith("SRID=") else ("SRID=3059", "", ewkt)
+    srid, _, body = (
+        ewkt.partition(";") if ewkt.upper().startswith("SRID=") else ("SRID=3059", "", ewkt)
+    )
     geometry = wkt.loads(body)
     code = int(srid.split("=", 1)[1])
     if code != 3059:
@@ -272,7 +274,9 @@ def footprint_rings(geometry, tolerance: float = 250, min_gap: float = 0.1) -> l
         .buffer(-2 * tolerance, join_style="mitre")
     )
     shape = shapely.make_valid(shape.simplify(tolerance))
-    polygons = [g for g in getattr(shape, "geoms", [shape]) if g.geom_type == "Polygon" and g.area > 0]
+    polygons = [
+        g for g in getattr(shape, "geoms", [shape]) if g.geom_type == "Polygon" and g.area > 0
+    ]
     to_wgs84 = _transformers()[0]
     rings = []
     for polygon in polygons:
@@ -341,7 +345,10 @@ def fold(value: str) -> str:
 
 
 def is_category(group: str) -> bool:
-    return bool(re.search(r"kartes|armija|impērija", group)) or group in ("Eiropa", "Baltija un visa Latvija")
+    return bool(re.search(r"kartes|armija|impērija", group)) or group in (
+        "Eiropa",
+        "Baltija un visa Latvija",
+    )
 
 
 def place_groups(record: dict) -> tuple[list[str], list[str]]:
@@ -425,7 +432,9 @@ def vicinity_place(facts: dict, town_centres: dict) -> str | None:
     return None
 
 
-def derive_place(record: dict, facts: dict, known_places: list[str], town_centres: dict) -> tuple[str, str]:
+def derive_place(
+    record: dict, facts: dict, known_places: list[str], town_centres: dict
+) -> tuple[str, str]:
     """(place, how). The place the record names ("named"); else a local map is the
     vicinity of the nearest town with its own map ("vicinity"); anything else is a
     part of Latvia ("part")."""
@@ -547,7 +556,9 @@ def catalogue_records(fetch, total: int | None = None, log=print) -> tuple[list[
     the single broken records (LNB answers HTTP 500 for a few) are skipped."""
 
     def page(offset: int, limit: int):
-        body, _ = fetch(f"{CATALOGUE}?{urlencode({'format': 'json', 'limit': limit, 'offset': offset})}")
+        body, _ = fetch(
+            f"{CATALOGUE}?{urlencode({'format': 'json', 'limit': limit, 'offset': offset})}"
+        )
         return json.loads(body)
 
     records: list[dict] = []
@@ -640,7 +651,9 @@ def verify_wms(fetch, record_id: str, wms: str, geometry) -> dict:
 # ------------------------------------------------------------------- build
 
 
-def build_entry(record: dict, facts: dict, geometry, curated: dict | None, verification: dict, verified_at: str):
+def build_entry(
+    record: dict, facts: dict, geometry, curated: dict | None, verification: dict, verified_at: str
+):
     rid = str(record["id"])
     entry = {
         "id": rid,
@@ -711,7 +724,9 @@ def select_candidates(records: list[dict]) -> tuple[list[tuple], list[tuple]]:
 
 def known_places(candidates: list[tuple]) -> list[str]:
     """Places named by LNB groups, for matching titles."""
-    return sorted({p for r, _, _ in candidates for p in place_groups(r)[0] + place_groups(r)[1]} | {"Latvija"})
+    return sorted(
+        {p for r, _, _ in candidates for p in place_groups(r)[0] + place_groups(r)[1]} | {"Latvija"}
+    )
 
 
 def town_centres(candidates: list[tuple]) -> dict[str, list]:
@@ -761,7 +776,9 @@ def inspect_candidates(fetcher: Fetcher, candidates: list[tuple], workers: int) 
         return list(pool.map(functools.partial(inspect_candidate, fetcher), candidates))
 
 
-def build_entries(candidates, checks, previous: dict, verified_at: str) -> tuple[list[dict], list[tuple]]:
+def build_entries(
+    candidates, checks, previous: dict, verified_at: str
+) -> tuple[list[dict], list[tuple]]:
     """Catalogue entries for maps whose WMS check passed, oldest first, and
     (id, title, reason) for those whose check failed."""
     entries, failed = [], []

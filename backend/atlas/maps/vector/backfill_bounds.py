@@ -12,11 +12,11 @@ from .store import backfill_geographic_bounds
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('paths', nargs='+')
+    parser.add_argument("paths", nargs="+")
     args = parser.parse_args()
     for path in args.paths:
-        print(json.dumps({'path': path, 'bounds': backfill_geographic_bounds(path)}), flush=True)
+        print(json.dumps({"path": path, "bounds": backfill_geographic_bounds(path)}), flush=True)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

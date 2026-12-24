@@ -82,7 +82,9 @@ def tile_bounds(z, x, y):
 
 def _in_coverage(kind, bounds):
     lon1, lat1, lon2, lat2 = LAYERS[kind][2]
-    south, north = (math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137 for lat in (lat1, lat2))
+    south, north = (
+        math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137 for lat in (lat1, lat2)
+    )
     west, east = lon1 * HALF / 180, lon2 * HALF / 180
     return not (bounds[2] < west or bounds[0] > east or bounds[3] < south or bounds[1] > north)
 
@@ -229,7 +231,8 @@ def _speed_colour(pixel, slow_only):
     if alpha == 0:
         return 0, 0, 0, 0
     old, new = min(
-        _PALETTE, key=lambda pair: sum((a - b) ** 2 for a, b in zip(pixel[:3], pair[0], strict=True))
+        _PALETTE,
+        key=lambda pair: sum((a - b) ** 2 for a, b in zip(pixel[:3], pair[0], strict=True)),
     )
     # PNG antialiasing causes small rounding differences in the source colours.
     if max(abs(a - b) for a, b in zip(pixel[:3], old, strict=True)) > 8:
@@ -356,7 +359,9 @@ def _refresh_detail(key):
                 data = _fetch(kind, tile_bounds(z, x, y))
                 _save(key, data, time.time())
     except Exception:  # noqa: BLE001 - a failed refresh keeps the last good data
-        _LOG.warning("Internet detail refresh failed for %s; retaining cached overview", key, exc_info=True)
+        _LOG.warning(
+            "Internet detail refresh failed for %s; retaining cached overview", key, exc_info=True
+        )
         with _DETAIL_LOCK:
             _DETAIL_RETRY[key] = time.monotonic() + 60
             _DETAIL_RETRY.move_to_end(key)
@@ -399,7 +404,9 @@ def get_tile(kind, z, x, y):
     if cached and time.time() - cached[1] < TTL:
         return *cached, False
     if kind in GRID_KINDS:
-        preview = cached if cached and time.time() - cached[1] <= MAX_STALE else _parent_preview(key)
+        preview = (
+            cached if cached and time.time() - cached[1] <= MAX_STALE else _parent_preview(key)
+        )
         if preview:
             _schedule_detail(key)
             return *preview, True
@@ -467,7 +474,9 @@ def legend(kind: str, z: int):
             try:
                 data = _fetch_legend(kind, z)
             except Exception as exc:
-                raise HTTPException(502, "Platjoslas kartes apzīmējumi pašlaik nav pieejami.") from exc
+                raise HTTPException(
+                    502, "Platjoslas kartes apzīmējumi pašlaik nav pieejami."
+                ) from exc
             _LEGEND_CACHE.put(key, (data, time.time()))
     return Response(
         data,
@@ -519,7 +528,10 @@ def _inspect_speed(kind, lng, lat, hour):
                     "id": str(feature.get("id", "grid")),
                     "title": f"{speed:g} Mb/s",
                     "facts": [
-                        {"label": "Rādītājs", "value": "Publicētais maksimālais lejupielādes ātrums"},
+                        {
+                            "label": "Rādītājs",
+                            "value": "Publicētais maksimālais lejupielādes ātrums",
+                        },
                         {"label": "Tīkls", "value": network},
                     ],
                     "url": SOURCE,

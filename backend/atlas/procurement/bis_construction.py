@@ -62,9 +62,7 @@ ACTIVITY_COLUMNS = {
 
 def source_date(value):
     value = clean(value)
-    return (
-        value if value and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else None
-    )
+    return value if value and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value) else None
 
 
 def money(value):
@@ -114,12 +112,7 @@ def case_objects(rows, known):
             clean(row.get("Buvniecibas_lietas_numurs")),
             clean(row.get("Buves_kadastra_apzimejums")),
         )
-        if (
-            number in known
-            and cadastre
-            and cadastre.isdigit()
-            and len(cadastre) in (14, 17)
-        ):
+        if number in known and cadastre and cadastre.isdigit() and len(cadastre) in (14, 17):
             seen.add((number, cadastre[:14]))
     return sorted(seen)
 
@@ -128,9 +121,7 @@ def _registration(row):
     reg = clean(row.get("Registracijas_numurs_mitnes_valsti"))
     return (
         reg
-        if clean(row.get("Mitnes_valsts")) == "LV"
-        and reg
-        and ORGANISATION_ID.fullmatch(reg)
+        if clean(row.get("Mitnes_valsts")) == "LV" and reg and ORGANISATION_ID.fullmatch(reg)
         else None
     )
 
@@ -156,8 +147,7 @@ def builders(register_rows, history_rows):
         latest = max(
             rows,
             key=lambda r: (
-                source_date(r.get("Aktualas_kvalifikacijas_klases_pieskirsanas_datums"))
-                or ""
+                source_date(r.get("Aktualas_kvalifikacijas_klases_pieskirsanas_datums")) or ""
             ),
         )
         status = clean(latest.get("Aktualais_statuss"))
@@ -204,8 +194,7 @@ def activity(rows, known):
         }  # fmt: skip
         # Newer years report only total revenue; the headcount cell then holds a placeholder 0.
         if entry["staff"] == 0 and all(
-            entry[k] is None
-            for k in ("works_lv", "works_abroad", "services_lv", "services_abroad")
+            entry[k] is None for k in ("works_lv", "works_abroad", "services_lv", "services_abroad")
         ):
             entry["staff"] = None
     return sorted(best.values(), key=lambda r: (r["registration_number"], r["year"]))

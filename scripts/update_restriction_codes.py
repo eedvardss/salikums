@@ -15,7 +15,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--csv", type=Path, help="Use a downloaded official CSV")
     args = parser.parse_args()
-    with urlopen(f"https://data.gov.lv/dati/api/3/action/package_show?id={PACKAGE}", timeout=30) as response:
+    with urlopen(
+        f"https://data.gov.lv/dati/api/3/action/package_show?id={PACKAGE}", timeout=30
+    ) as response:
         metadata = json.load(response)["result"]
     resource = next(r for r in metadata["resources"] if r["format"].upper() == "CSV")
     if not resource["url"].startswith("https://data.gov.lv/"):

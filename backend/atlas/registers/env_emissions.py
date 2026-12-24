@@ -41,7 +41,9 @@ LV_BOUNDS = (55.6, 58.2, 20.8, 28.3)
 EC_HOSTS = ("climate.ec.europa.eu", "commission.europa.eu")
 EC_PAGE = "https://climate.ec.europa.eu/areas-action/carbon-markets/eu-emissions-trading-system-eu-ets/union-registry_en"
 EC_LEGAL = "https://commission.europa.eu/legal-notice_en"
-EC_VERIFIED = re.compile(r'href="(/document/download/[0-9a-f-]+_en\?filename=verified_emissions_(\d{4})[^"]*\.xlsx)"')
+EC_VERIFIED = re.compile(
+    r'href="(/document/download/[0-9a-f-]+_en\?filename=verified_emissions_(\d{4})[^"]*\.xlsx)"'
+)
 EC_OPERATORS = re.compile(
     r'href="(/document/download/[0-9a-f-]+_en\?filename=policy_ets_registry_operators[^"]*\.xlsx)"'
 )
@@ -124,7 +126,9 @@ def _ets_holders(operators):
         if column not in holders_header:
             raise ValueError(f"EU ETS operator list schema changed; missing {column!r}")
     return {
-        ident(r[holders_header.index("Installation ID")]): dict(zip(holders_header, r, strict=False))
+        ident(r[holders_header.index("Installation ID")]): dict(
+            zip(holders_header, r, strict=False)
+        )
         for r in holder_rows
     }
 
@@ -135,7 +139,10 @@ def _ets_year_columns(header):
     for index, name in enumerate(header):
         match = re.fullmatch(r"(ALLOCATION|VERIFIED_EMISSIONS)_?(\d{4})", name or "")
         if match:
-            years[index] = ("free_allocation" if match[1] == "ALLOCATION" else "verified_emissions", int(match[2]))
+            years[index] = (
+                "free_allocation" if match[1] == "ALLOCATION" else "verified_emissions",
+                int(match[2]),
+            )
     if not years or "ACCOUNT_TYPE" not in header:
         raise ValueError("EU ETS verified emissions schema changed")
     return years
@@ -159,7 +166,9 @@ def _ets_installation(row, header, key, holder, values):
     return {
         "id": f"ets:{key}",
         "source_key": "ets:verified_emissions",
-        "kind": next((k for word, k in ETS_KINDS.items() if word in account_type), "ets_stationary"),
+        "kind": next(
+            (k for word, k in ETS_KINDS.items() if word in account_type), "ets_stationary"
+        ),
         "source_ref": key,
         "name": next((n for n in names if n and not GENERIC_NAME.fullmatch(n)), None),
         "holder_name": clean(holder.get("Account Holder Name")) or clean(row[1]),
@@ -204,7 +213,11 @@ def parse_ets(verified, operators):
     holders = _ets_holders(operators)
     years = _ets_year_columns(header)
     installations, emissions = [], []
-    diagnostics = {"rows": len(rows), "without_numeric_values": 0, "operators_without_registration_number": 0}
+    diagnostics = {
+        "rows": len(rows),
+        "without_numeric_values": 0,
+        "operators_without_registration_number": 0,
+    }
     for row in rows:
         key = ident(row[3])
         values = _ets_values(row, years)
@@ -227,7 +240,9 @@ def extraction_date(body):
 
     sheet = load_workbook(io.BytesIO(body), read_only=True)["Read Me"]
     value = next(sheet.iter_rows(max_row=1, values_only=True))[1]
-    return datetime(value.year, value.month, value.day, tzinfo=UTC) if hasattr(value, "year") else None
+    return (
+        datetime(value.year, value.month, value.day, tzinfo=UTC) if hasattr(value, "year") else None
+    )
 
 
 def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
@@ -243,7 +258,10 @@ def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
         "https://climate.ec.europa.eu" + verified_path,
         "https://climate.ec.europa.eu" + operator_links[0],
     )
-    verified, operators = read(verified_url, EC_HOSTS, MAX_XLSX), read(operators_url, EC_HOSTS, MAX_XLSX)
+    verified, operators = (
+        read(verified_url, EC_HOSTS, MAX_XLSX),
+        read(operators_url, EC_HOSTS, MAX_XLSX),
+    )
     installations, emissions, diagnostics = parse_ets(verified, operators)
     acquired = acquired_at or datetime.now(UTC)
     sources = []
@@ -255,7 +273,13 @@ def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
             "ES ETS pārbaudītās emisijas un bezmaksas kvotas",
             len(emissions),
         ),
-        ("ets:operators", operators_url, operators, "ES ETS operatoru saraksts", len(installations)),
+        (
+            "ets:operators",
+            operators_url,
+            operators,
+            "ES ETS operatoru saraksts",
+            len(installations),
+        ),
     ):
         diagnostics[key] = {"raw_file": str(archive(raw_root, key, body, "xlsx"))}
         modified = extraction_date(verified) if key == "ets:verified_emissions" else None
@@ -284,7 +308,11 @@ def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
 def parse_eprtr(kind, lines):
     """(facilities, emissions, diagnostics) from one EEA facility-level CSV (any country)."""
     reader = csv.DictReader(lines)
-    missing = [c for c in (*EEA_COLUMNS[kind], "countryName", *FACILITY_COLUMNS) if c not in (reader.fieldnames or [])]
+    missing = [
+        c
+        for c in (*EEA_COLUMNS[kind], "countryName", *FACILITY_COLUMNS)
+        if c not in (reader.fieldnames or [])
+    ]
     if missing:
         raise ValueError(f"E-PRTR {kind} schema changed; missing {missing}")
     facilities, emissions, lv = {}, {}, []
@@ -303,7 +331,14 @@ def parse_eprtr(kind, lines):
         medium = {"air": "air", "water": "water", "waste": "waste"}[kind]
         substance = row["Pollutant"] if kind != "waste" else row["wasteClassification"]
         qualifier = "" if kind != "waste" else row["wasteTreatment"]
-        key = (ident, year, medium, "release" if kind != "waste" else "transfer", substance, qualifier)
+        key = (
+            ident,
+            year,
+            medium,
+            "release" if kind != "waste" else "transfer",
+            substance,
+            qualifier,
+        )
         if key in emissions:
             raise ValueError(f"Duplicate E-PRTR {kind} value for {key}")
         emissions[key] = {"unit": "kg" if kind != "waste" else "t", "value": amount}
@@ -313,7 +348,9 @@ def parse_eprtr(kind, lines):
             if (
                 lat is not None
                 and lon is not None
-                and not (LV_BOUNDS[0] <= lat <= LV_BOUNDS[1] and LV_BOUNDS[2] <= lon <= LV_BOUNDS[3])
+                and not (
+                    LV_BOUNDS[0] <= lat <= LV_BOUNDS[1] and LV_BOUNDS[2] <= lon <= LV_BOUNDS[3]
+                )
             ):
                 lat = lon = None
             facilities[ident] = {
@@ -349,13 +386,16 @@ def parse_eprtr(kind, lines):
     return facilities, rows, diagnostics, lv
 
 
-def eea_snapshot(read=read_url, download=download_file, acquired_at=None, raw_root=RAW_ROOT, tmp_root=None):
+def eea_snapshot(
+    read=read_url, download=download_file, acquired_at=None, raw_root=RAW_ROOT, tmp_root=None
+):
     """Download the three EEA CSVs (streamed), keep Latvia, and describe the sources."""
     metadata = read(EEA_METADATA, EEA_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace")
     if "CC-BY 4.0" not in metadata:
         raise ValueError("EEA industrial reporting licence changed; review required")
     token = re.search(
-        r"/datashare/s/([A-Za-z0-9]+)", read(EEA_LANDING, EEA_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace")
+        r"/datashare/s/([A-Za-z0-9]+)",
+        read(EEA_LANDING, EEA_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace"),
     )
     if not token:
         raise ValueError("EEA download share not found")
@@ -363,9 +403,12 @@ def eea_snapshot(read=read_url, download=download_file, acquired_at=None, raw_ro
     share = f"https://sdi.eea.europa.eu/datashare/s/{token[1]}"
     version = re.search(
         r"ver\. ([\d.]+ \w+\. \d{4})",
-        read("https://sdi.eea.europa.eu/datashare/public.php/webdav/README.md", EEA_HOSTS, 1024 * 1024, auth).decode(
-            "utf-8", "replace"
-        ),
+        read(
+            "https://sdi.eea.europa.eu/datashare/public.php/webdav/README.md",
+            EEA_HOSTS,
+            1024 * 1024,
+            auth,
+        ).decode("utf-8", "replace"),
     )
     facilities, emissions, sources, diagnostics = {}, [], [], {}
     acquired = acquired_at or datetime.now(UTC)

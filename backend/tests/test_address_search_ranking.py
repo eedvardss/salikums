@@ -79,11 +79,7 @@ def local_index(tmp_path, monkeypatch):
         )
         db.execute(
             "INSERT INTO metadata VALUES ('snapshot', ?)",
-            (
-                json.dumps(
-                    {"schema_version": 1, "imported_at": "2026-10-04T15:44:52+00:00"}
-                ),
-            ),
+            (json.dumps({"schema_version": 1, "imported_at": "2026-10-04T15:44:52+00:00"}),),
         )
     monkeypatch.setenv("ATLAS_ADDRESS_REGISTER_PATH", str(snapshot))
     monkeypatch.delenv("ATLAS_PUBLIC_MODE", raising=False)
@@ -124,9 +120,7 @@ def test_exact_house_number_in_riga_beats_place_name_and_suffixes(local_index):
         "riga, k valdemara 5",
     ],
 )
-def test_city_token_anywhere_filters_and_exact_number_precedes_letter_suffix(
-    local_index, query
-):
+def test_city_token_anywhere_filters_and_exact_number_precedes_letter_suffix(local_index, query):
     assert labels(query)[:3] == [
         "Krišjāņa Valdemāra iela 5, Rīga, LV-1010",
         "Krišjāņa Valdemāra iela 5 k-1, Rīga, LV-1010",
@@ -135,10 +129,7 @@ def test_city_token_anywhere_filters_and_exact_number_precedes_letter_suffix(
 
 
 def test_typed_korpuss_is_the_exact_match(local_index):
-    assert (
-        labels("Valdemāra 5 k 1 Rīga")[0]
-        == "Krišjāņa Valdemāra iela 5 k-1, Rīga, LV-1010"
-    )
+    assert labels("Valdemāra 5 k 1 Rīga")[0] == "Krišjāņa Valdemāra iela 5 k-1, Rīga, LV-1010"
 
 
 def test_brivibas_40_prefers_riga_and_never_matches_140_or_postcodes(local_index):
@@ -225,10 +216,7 @@ def test_missing_index_falls_back_to_source_with_ranked_order(monkeypatch, tmp_p
     monkeypatch.setattr(maps, "_read_search_json", read)
     monkeypatch.setattr(maps, "_search_cache", type(maps._search_cache)())
     monkeypatch.setattr(addresses, "_source_cache", None)
-    found = [
-        item["label"]
-        for item in maps.search_addresses("Krišjāņa Valdemāra iela 5")["items"]
-    ]
+    found = [item["label"] for item in maps.search_addresses("Krišjāņa Valdemāra iela 5")["items"]]
     assert found[:3] == [
         "Krišjāņa Valdemāra iela 5, Rīga, LV-1010",
         "Krišjāņa Valdemāra iela 5, Daugavpils, LV-5401",
@@ -238,9 +226,7 @@ def test_missing_index_falls_back_to_source_with_ranked_order(monkeypatch, tmp_p
     assert "ORDER BY CASE WHEN" in sql and " 5(,|$)'" in sql and "Rīga" in sql
 
 
-@pytest.mark.skipif(
-    not os.environ.get("ATLAS_INTEGRATION"), reason="Requires local PostgreSQL"
-)
+@pytest.mark.skipif(not os.environ.get("ATLAS_INTEGRATION"), reason="Requires local PostgreSQL")
 def test_site_address_search_ranks_exact_house_and_riga_first(monkeypatch):
     with engine().connect() as conn:
         try:
@@ -287,9 +273,7 @@ def test_site_address_search_ranks_exact_house_and_riga_first(monkeypatch):
             monkeypatch.delenv("ATLAS_PUBLIC_MODE", raising=False)
             found = [
                 row["address"]
-                for row in universal_search.addresses("Brīvības iela 40", 10, 0)[
-                    "items"
-                ]
+                for row in universal_search.addresses("Brīvības iela 40", 10, 0)["items"]
             ]
             assert found == [
                 "Rīga, Brīvības iela 40",
@@ -300,9 +284,9 @@ def test_site_address_search_ranks_exact_house_and_riga_first(monkeypatch):
             ]
             found = [
                 row["address"]
-                for row in universal_search.addresses(
-                    "Krišjāņa Valdemāra iela 5 Rīga", 10, 0
-                )["items"]
+                for row in universal_search.addresses("Krišjāņa Valdemāra iela 5 Rīga", 10, 0)[
+                    "items"
+                ]
             ]
             assert found == [
                 "Rīga, Krišjāņa Valdemāra iela 5",

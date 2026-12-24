@@ -46,10 +46,10 @@ class PersonSearchCompany(BaseModel):
 class PersonSearchItem(BaseModel):
     reference: str
     name: str
-    match_method: Literal['name_mask', 'source_record']
+    match_method: Literal["name_mask", "source_record"]
     company_count: int
     role_count: int
-    role_kinds: list[Literal['officers', 'members', 'stockholders', 'beneficial_owners']]
+    role_kinds: list[Literal["officers", "members", "stockholders", "beneficial_owners"]]
     companies: list[PersonSearchCompany] = Field(max_length=3)
 
 
@@ -159,7 +159,7 @@ class Tax(PublicModel):
 
 class WagePoint(BaseModel):
     period: str
-    period_kind: Literal['annual', 'quarter']
+    period_kind: Literal["annual", "quarter"]
     year: int
     quarter: int | None
     period_start: str
@@ -170,15 +170,15 @@ class WagePoint(BaseModel):
     estimated_monthly_net_eur: float | None = None
     net_rules: dict | None = None
     status: Literal[
-        'estimated',
-        'small_group',
-        'invalid_employees',
-        'missing_contributions',
-        'negative_contributions',
-        'zero_contributions',
-        'imprecise_contributions',
-        'unsupported_year',
-        'conflicting_records',
+        "estimated",
+        "small_group",
+        "invalid_employees",
+        "missing_contributions",
+        "negative_contributions",
+        "zero_contributions",
+        "imprecise_contributions",
+        "unsupported_year",
+        "conflicting_records",
     ]
     employees: float | None
     # Headcount below which the estimate is hidden (ATLAS_WAGE_MIN_EMPLOYEES).
@@ -192,7 +192,7 @@ class WagePoint(BaseModel):
     source_url: str
     source_observed_at: str | None
     snapshot_at: str
-    method: Literal['vid_vsaoi_standard_rate']
+    method: Literal["vid_vsaoi_standard_rate"]
     method_source_url: str
 
 

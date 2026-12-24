@@ -51,7 +51,9 @@ def _parser():
 
 def _selected_scenes(args):
     """Scenes to bake, nearest the old town first."""
-    scenes = sorted((s for s in r.SCENES.values() if not args.scene or s["id"] in args.scene), key=distance)
+    scenes = sorted(
+        (s for s in r.SCENES.values() if not args.scene or s["id"] in args.scene), key=distance
+    )
     if args.nearest:
         scenes = scenes[: args.nearest]
     return scenes

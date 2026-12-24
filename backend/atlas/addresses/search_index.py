@@ -25,9 +25,7 @@ from ..core.paths import RUNTIME
 from .context import BUILDING_RESOURCE
 from .register import open_snapshot
 
-INDEX = (
-    RUNTIME / "address-search" / "index.sqlite"
-)
+INDEX = RUNTIME / "address-search" / "index.sqlite"
 SCHEMA_VERSION = 1
 CANDIDATES = 5000
 _HOUSE = re.compile(r"^(.*\S)\s+(\d+[^\W\d_]?(?:/\d+[^\W\d_]?)?(?:\s+k-\d+)?)$")
@@ -79,9 +77,7 @@ def rank(label, tokens, prior):
         if house_words and house_words[0] == wanted:
             # "5" is exact; "5 k-1" is exact only when the korpuss was typed.
             number = 0 if all(word in tokens for word in house_words) else 1
-        elif house_words and re.fullmatch(
-            re.escape(wanted) + r"[^\W\d_]+", house_words[0]
-        ):
+        elif house_words and re.fullmatch(re.escape(wanted) + r"[^\W\d_]+", house_words[0]):
             number = 2
         else:
             number = 3 if wanted in house_words else 4
@@ -105,8 +101,7 @@ def fallback_prior(label):
 
 def _natural(value):
     return [
-        int(part) if part.isdigit() else part
-        for part in re.split(r"(\d+)", search_text(value))
+        int(part) if part.isdigit() else part for part in re.split(r"(\d+)", search_text(value))
     ]
 
 
@@ -143,9 +138,7 @@ def build(destination=INDEX):
     rows.sort(key=prior)
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(
-        prefix="index-", suffix=".sqlite.tmp", dir=destination.parent
-    )
+    fd, name = tempfile.mkstemp(prefix="index-", suffix=".sqlite.tmp", dir=destination.parent)
     os.close(fd)
     staging = Path(name)
     try:
@@ -193,9 +186,7 @@ def build(destination=INDEX):
 def search(tokens, limit, matches, path=INDEX):
     """Ranked rows shaped like VZD source records, plus whether more matched."""
     try:
-        db = sqlite3.connect(
-            Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=2
-        )
+        db = sqlite3.connect(Path(path).resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
     except sqlite3.Error as error:
         raise IndexUnavailable("Address search index unavailable") from error
     with closing(db):

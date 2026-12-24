@@ -92,7 +92,15 @@ TITLES = {
     "eu_projects": "ES fondu projekti",
 }
 # Tables presented in dedicated response fields rather than as generic sections.
-DEDICATED_TABLES = {"officers", "members", "stockholders", "beneficial_owners", ANNUAL_TAX, RATING, VAT}
+DEDICATED_TABLES = {
+    "officers",
+    "members",
+    "stockholders",
+    "beneficial_owners",
+    ANNUAL_TAX,
+    RATING,
+    VAT,
+}
 # Register sections whose rows name natural persons; left out of company-only responses.
 PERSON_SECTIONS = {
     "arbitration_members",
@@ -114,28 +122,34 @@ def coverage_notes(persons=True):
 _COVERAGE_NOTES = [
     "Faila datums ir vietējās avota kopijas datums, nevis apliecinājums par aktuālo stāvokli.",
     "Tukšs lauks nozīmē, ka šajā avota kopijā nav datu. Publicēta nulle tiek saglabāta.",
-    ("Individuālie un konsolidētie pārskati netiek summēti. "
-    "Vienam periodam un veidam izmantota jaunākā iesniegtā versija."),
+    (
+        "Individuālie un konsolidētie pārskati netiek summēti. "
+        "Vienam periodam un veidam izmantota jaunākā iesniegtā versija."
+    ),
     "Vēsturiskie LVL pārskati nav pārrēķināti EUR. Nezināms mērogs netiek minēts.",
     "VID darbinieku vidējais skaits un UR gada pārskata darbinieki ir atšķirīgi rādītāji.",
-    ("Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
-    "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
-    "aplēse netiek rādīta. VID iemaksas noapaļo līdz 10 €, tāpēc periodā ar mazāk nekā 500 € iemaksu "
-    "aplēse netiek rādīta."),
-    ("NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
-    "CSP NACE 2 vai NACE 2.1 vārdnīcas tikai tad, ja redakcija ir skaidra (kods ir tikai vienā redakcijā, "
-    "nosaukums abās sakrīt vai to nosaka VID taksācijas gads)."),
+    (
+        "Bruto algas aplēse izmanto tā paša VID perioda samaksātās VSAOI, standarta kopējo iemaksu likmi "
+        "un vidējo nodarbināto skaitu. Tie nav uzņēmuma deklarētie algu dati; mazāk nekā {minimum} nodarbinātajiem "
+        "aplēse netiek rādīta. VID iemaksas noapaļo līdz 10 €, tāpēc periodā ar mazāk nekā 500 € iemaksu "
+        "aplēse netiek rādīta."
+    ),
+    (
+        "NACE kods saglabāts no VID avota. VID nenorāda klasifikatora redakciju; nozares nosaukums ņemts no "
+        "CSP NACE 2 vai NACE 2.1 vārdnīcas tikai tad, ja redakcija ir skaidra (kods ir tikai vienā redakcijā, "
+        "nosaukums abās sakrīt vai to nosaka VID taksācijas gads)."
+    ),
     "Pašreizējā kopijā VID gada nodokļi aptver 2023.–2024. gadu; ceturkšņi — 2025. IV līdz 2026. II.",
-    (f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
-    "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi."),
+    (
+        f"{PERSON_NOTE} pēc vārda un sakrītošiem daļējiem identifikācijas datiem. Tā nav oficiāli "
+        "apstiprināta identitāte; nepietiekamas vai pretrunīgas sakritības paliek atsevišķi."
+    ),
     "Ierakstu neesamība risku reģistrā nav apliecinājums risku neesamībai.",
 ]
 
 
 class CompanyNotFound(Exception):
     pass
-
-
 
 
 def date_key(value):
@@ -149,7 +163,11 @@ def date_key(value):
 
 
 def snapshot(conn):
-    row = conn.execute(text("SELECT observed_at,counts,sources FROM snapshots WHERE id=1")).mappings().one()
+    row = (
+        conn.execute(text("SELECT observed_at,counts,sources FROM snapshots WHERE id=1"))
+        .mappings()
+        .one()
+    )
     return dict(row)
 
 
@@ -186,7 +204,9 @@ def _exact_companies(conn, q, limit, offset):
         "limit": limit,
         "offset": offset,
     }
-    total = conn.execute(text(f"SELECT count(*) FROM companies WHERE {condition}"), params).scalar_one()
+    total = conn.execute(
+        text(f"SELECT count(*) FROM companies WHERE {condition}"), params
+    ).scalar_one()
     rows = conn.execute(
         text(f"""SELECT {",".join(SUMMARY_COLUMNS)} FROM companies WHERE {condition}
             ORDER BY CASE WHEN status='active' THEN 0 ELSE 1 END, registration_number=:exact DESC,
@@ -200,14 +220,26 @@ def _exact_companies(conn, q, limit, offset):
 
 def _may_be_a_typo(q):
     folded = search_text(q).strip()
-    return len(folded) >= SIMILAR_MIN_LENGTH and not company_number_from(q) and not folded.replace(" ", "").isdigit()
+    return (
+        len(folded) >= SIMILAR_MIN_LENGTH
+        and not company_number_from(q)
+        and not folded.replace(" ", "").isdigit()
+    )
 
 
 def _similar_companies(conn, q, limit, offset):
     """(total capped at SIMILAR_COUNT_CAP, rows) of names most similar to the query, best first."""
-    params = {"folded": search_text(q).strip(), "limit": limit, "offset": offset, "cap": SIMILAR_COUNT_CAP}
+    params = {
+        "folded": search_text(q).strip(),
+        "limit": limit,
+        "offset": offset,
+        "cap": SIMILAR_COUNT_CAP,
+    }
     total = conn.execute(
-        text("SELECT count(*) FROM (SELECT 1 FROM companies WHERE :folded <% search_name LIMIT :cap) s"), params
+        text(
+            "SELECT count(*) FROM (SELECT 1 FROM companies WHERE :folded <% search_name LIMIT :cap) s"
+        ),
+        params,
     ).scalar_one()
     rows = conn.execute(
         text(f"""SELECT {",".join(SUMMARY_COLUMNS)} FROM companies WHERE :folded <% search_name
@@ -355,7 +387,9 @@ def _legal_entities_only(people):
 def _company_row(conn, registration_number):
     row = (
         conn.execute(
-            text(f"SELECT {','.join(SUMMARY_COLUMNS)},data FROM companies WHERE registration_number=:reg"),
+            text(
+                f"SELECT {','.join(SUMMARY_COLUMNS)},data FROM companies WHERE registration_number=:reg"
+            ),
             {"reg": registration_number},
         )
         .mappings()
@@ -376,7 +410,9 @@ def _source_records(conn, registration_number):
     ).mappings()
     for r in rows:
         # Rows imported before the importer withheld every personal-code-shaped party number.
-        data = without_personal_codes(r["data"]) if r["table_name"] == "eis_contracts" else r["data"]
+        data = (
+            without_personal_codes(r["data"]) if r["table_name"] == "eis_contracts" else r["data"]
+        )
         records[r["table_name"]].append(data)
     # Pay-linked VID taxes of very small staff are withheld everywhere the rows appear (taxes, raw, sections).
     for table in (ANNUAL_TAX, QUARTERLY_TAX):
@@ -401,7 +437,9 @@ def _funding_count(conn, registration_number):
     if not conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
         return None
     return conn.execute(
-        text("SELECT count(DISTINCT project_id) FROM funding_participants WHERE company_number=:reg"),
+        text(
+            "SELECT count(DISTINCT project_id) FROM funding_participants WHERE company_number=:reg"
+        ),
         {"reg": registration_number},
     ).scalar_one()
 
@@ -428,7 +466,9 @@ def _company_view(row, tax):
     d = row["data"]
     # The same row (and code rule) as the discovery index, rankings and comparisons.
     industry = nace_code(tax[0].get("Pamatdarbibas_NACE_kods")) if tax else None
-    industry_label, industry_classification = industry_name(industry, tax[0].get("Taksacijas_gads") if tax else None)
+    industry_label, industry_classification = industry_name(
+        industry, tax[0].get("Taksacijas_gads") if tax else None
+    )
     return {
         **company_summary(row),
         "industry_label": industry_label,
@@ -449,7 +489,9 @@ def _published_people(records, resolutions, persons):
     if not persons:
         # After _people: ownership percentages need every holder to reconcile.
         people = _legal_entities_only(people)
-        records = defaultdict(list, {t: rows for t, rows in records.items() if t not in PERSON_SECTIONS})
+        records = defaultdict(
+            list, {t: rows for t, rows in records.items() if t not in PERSON_SECTIONS}
+        )
     people["groups"] = present_people(people, resolutions)
     people["withheld"] = not persons
     return people, records
@@ -457,9 +499,13 @@ def _published_people(records, resolutions, persons):
 
 def _relevant_sources(records, has_reports, persons):
     """Sources consulted for the response; dedicated fields are listed even when they hold no rows."""
-    relevant = {"register", *records, *DEDICATED_TABLES} - (PERSON_SECTIONS if not persons else set())
+    relevant = {"register", *records, *DEDICATED_TABLES} - (
+        PERSON_SECTIONS if not persons else set()
+    )
     if has_reports:
-        relevant.update(("financial_statements", "income_statements", "balance_sheets", "cash_flow_statements"))
+        relevant.update(
+            ("financial_statements", "income_statements", "balance_sheets", "cash_flow_statements")
+        )
     return relevant
 
 
@@ -516,7 +562,8 @@ def get_relationships(registration_number, depth=1):
 
     with engine().connect() as conn:
         name = conn.execute(
-            text("SELECT name FROM companies WHERE registration_number=:reg"), {"reg": registration_number}
+            text("SELECT name FROM companies WHERE registration_number=:reg"),
+            {"reg": registration_number},
         ).scalar_one_or_none()
         if name is None:
             raise CompanyNotFound(registration_number)
@@ -528,7 +575,9 @@ def get_relationships(registration_number, depth=1):
             "person_ref": None,
         }
         # The first note describes person matching, which company-only mode omits.
-        return expand_network(root, GraphSource(conn, persons).neighbors, depth, notes=NOTES if persons else NOTES[1:])
+        return expand_network(
+            root, GraphSource(conn, persons).neighbors, depth, notes=NOTES if persons else NOTES[1:]
+        )
 
 
 def health():
@@ -563,9 +612,13 @@ def search_professionals(q, limit=20, offset=0):
     return _search_professionals(q, limit, offset)
 
 
-def get_professional(reference, limit=50, affiliation_offset=0, credential_offset=0, history_offset=0):
+def get_professional(
+    reference, limit=50, affiliation_offset=0, credential_offset=0, history_offset=0
+):
     require_publication(person=True, professional=True)
-    return _get_professional(reference, limit, affiliation_offset, credential_offset, history_offset)
+    return _get_professional(
+        reference, limit, affiliation_offset, credential_offset, history_offset
+    )
 
 
 def get_professional_matches(reference, limit=20, offset=0):

@@ -145,8 +145,12 @@ def subject(kind, reference, lng, lat):
                 "AND s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? LIMIT 64",
                 (east, west, north, south),
             ).fetchall()
-            result["parcel"] = next((ref for ref, raw in rows if from_wkb(raw).covers(result["point"])), None)
-    result["geometry"] = result["geometry"] if result["geometry"].is_valid else make_valid(result["geometry"])
+            result["parcel"] = next(
+                (ref for ref, raw in rows if from_wkb(raw).covers(result["point"])), None
+            )
+    result["geometry"] = (
+        result["geometry"] if result["geometry"].is_valid else make_valid(result["geometry"])
+    )
     return result
 
 
@@ -257,19 +261,25 @@ def check_noise(ctx):
     thresholds, sources = THRESHOLDS, []
     with NOISE_STORE.connect() as db:
         meta = {
-            kind: _layer(db, kind) for kind in ("noiseRiga", "noiseRigaNight", "noiseRail", "noiseAirport")
+            kind: _layer(db, kind)
+            for kind in ("noiseRiga", "noiseRigaNight", "noiseRail", "noiseAirport")
         }
         peak = {kind: _noise_peak(db, kind, area, point_only) for kind in meta}
         covered = {
             "noiseRiga": _any_within(db, area, thresholds["noiseCoverageM"], lat, "noiseRiga"),
-            "noiseAirport": _any_within(db, area, thresholds["airportCoverageM"], lat, "noiseAirport"),
+            "noiseAirport": _any_within(
+                db, area, thresholds["airportCoverageM"], lat, "noiseAirport"
+            ),
         }
 
     def year(kind):
         return (peak[kind][2] if peak[kind] else None) or "2021"
 
     def agglomeration():
-        if not (_imported(meta["noiseRiga"]) and _imported(meta["noiseRigaNight"])) or not covered["noiseRiga"]:
+        if (
+            not (_imported(meta["noiseRiga"]) and _imported(meta["noiseRigaNight"]))
+            or not covered["noiseRiga"]
+        ):
             return _part("Rīgas aglomerācija (visi avoti)", "nodata", None)
         day, night = peak["noiseRiga"], peak["noiseRigaNight"]
         signal = bool(
@@ -337,7 +347,11 @@ def check_flood(ctx):
             date = date or _day(meta.get("fetchedAt"))
             hits = overlaps(db, area, kind)
             shares[kind] = sum(h[2] for h in hits)
-            covered = covered or bool(hits) or _any_within(db, area, thresholds["floodCoverageM"], lat, kind)
+            covered = (
+                covered
+                or bool(hits)
+                or _any_within(db, area, thresholds["floodCoverageM"], lat, kind)
+            )
     names = {"floodSea": "jūras", "floodSpring": "pavasara", "floodIce": "sablīvējuma"}
     flooded = {k: min(v, 1.0) for k, v in shares.items() if v >= thresholds["floodMinShare"]}
     if flooded:
@@ -482,7 +496,9 @@ def check_degraded(ctx):
 
 def check_heritage(ctx):
     items = ctx["encumbrance"](
-        lambda rows: [r for r in rows if _MONUMENT.fullmatch(r["code"]) or _ZONES.fullmatch(r["code"])]
+        lambda rows: [
+            r for r in rows if _MONUMENT.fullmatch(r["code"]) or _ZONES.fullmatch(r["code"])
+        ]
     )
     date = _day(ctx["encumbrance_date"])
     sources = [_source("VZD · kadastra apgrūtinājumi", _VZD, "CC BY 4.0", date)]
@@ -504,7 +520,9 @@ def check_heritage(ctx):
             "7314020202": "UNESCO pasaules mantojuma objekta aizsardzības zona",
         }
         return "; ".join(
-            dict.fromkeys(short.get(r["code"]) or r["name"][:1].upper() + r["name"][1:] for r in rows)
+            dict.fromkeys(
+                short.get(r["code"]) or r["name"][:1].upper() + r["name"][1:] for r in rows
+            )
         )
 
     unesco = [i for i in items if i["code"] in _UNESCO]
@@ -561,7 +579,9 @@ def check_nature(ctx):
     ]
     listed = []
     for source_id, _p, share, _k in sorted(hits, key=lambda h: -h[2]):
-        name, category, code = (attributes or {}).get("areas", {}).get(source_id, [None, None, None])
+        name, category, code = (
+            (attributes or {}).get("areas", {}).get(source_id, [None, None, None])
+        )
         label = _CATEGORIES.get(category, "Aizsargājama teritorija")
         natura = " · Natura 2000" if code and re.fullmatch(r"LV\d{7}", code) else ""
         listed.append(f"{label} „{name}”{natura}" if name else f"{label}{natura}")
@@ -571,7 +591,11 @@ def check_nature(ctx):
     registered = (
         []
         if cadastral is None
-        else [r["name"][:1].upper() + r["name"][1:] for r in cadastral if r["code"] not in {"7313090100"}]
+        else [
+            r["name"][:1].upper() + r["name"][1:]
+            for r in cadastral
+            if r["code"] not in {"7313090100"}
+        ]
     )
     parts = [
         _part(
@@ -583,7 +607,8 @@ def check_nature(ctx):
         _part(
             "Kadastra atzīmes",
             "unavailable" if cadastral is None else "signal" if registered else "clear",
-            "; ".join(dict.fromkeys(registered)) or ("nav konstatēts" if cadastral is not None else None),
+            "; ".join(dict.fromkeys(registered))
+            or ("nav konstatēts" if cadastral is not None else None),
             _day(ctx["encumbrance_date"]),
         ),
     ]
@@ -684,7 +709,11 @@ def risks(kind, reference, lng, lat):
     georiga_state = georiga_layers.current("rigaZoningFloors")[1]
     ctx["in_riga"] = bool(
         (ctx["parcel"] or ctx["building"] or "").startswith("0100")
-        or (not reference and georiga_state is not None and _riga_point(georiga_state, ctx["geometry"]))
+        or (
+            not reference
+            and georiga_state is not None
+            and _riga_point(georiga_state, ctx["geometry"])
+        )
     )
     future = _POOL.submit(_Encumbrances, ctx["parcel"])
     try:

@@ -187,7 +187,7 @@ class DiskBudget:
                 self.files += files
             due = unknown or self._over()
         if due and not self._prune_lock.locked():
-            threading.Thread(target=self.prune, kwargs={'wait': False}, daemon=True).start()
+            threading.Thread(target=self.prune, kwargs={"wait": False}, daemon=True).start()
 
     def _over(self):
         max_bytes, max_files = self.limits()
@@ -209,7 +209,10 @@ class DiskBudget:
             total, count = sum(item[2] for item in files), len(files)
             max_bytes, max_files = self.limits()
             if total > max_bytes or count > max_files:
-                target_bytes, target_files = max_bytes - max_bytes // 20, max_files - max_files // 20
+                target_bytes, target_files = (
+                    max_bytes - max_bytes // 20,
+                    max_files - max_files // 20,
+                )
                 for _, _, size, path in sorted(files, key=lambda item: item[:2]):
                     if total <= target_bytes and count <= target_files:
                         break
@@ -250,7 +253,7 @@ class StoredTiles:
         busy,
         max_tile=2 * 1024 * 1024,
         retry_after=30,
-        name='tiles',
+        name="tiles",
     ):
         self.root = Path(root)
         self.refresh_after = refresh_after
@@ -259,7 +262,7 @@ class StoredTiles:
         self.max_tile = max_tile
         self.retry_after = retry_after
         self.memory = ByteLRU(max_bytes=memory_bytes, size=lambda item: len(item[0]))
-        self.budget = DiskBudget(lambda: self.root, '*/*/*/*.png', limits)
+        self.budget = DiskBudget(lambda: self.root, "*/*/*/*.png", limits)
         self.flights = {}
         self.retry = {}
         self._lock = threading.Lock()
@@ -268,7 +271,7 @@ class StoredTiles:
 
     def path(self, key):
         *parts, last = key
-        return self.root.joinpath(*map(str, parts), f'{last}.png')
+        return self.root.joinpath(*map(str, parts), f"{last}.png")
 
     def clear(self):
         self.memory.clear()
@@ -296,7 +299,9 @@ class StoredTiles:
 
     def save(self, key, data, fetched=None):
         fetched = time.time() if fetched is None else fetched
-        with suppress(OSError):  # A read-only cache disk must not discard a valid official response.
+        with suppress(
+            OSError
+        ):  # A read-only cache disk must not discard a valid official response.
             self.budget.write(self.path(key), data)
         self.memory.put(key, (data, fetched))
         return data, fetched
@@ -306,7 +311,9 @@ class StoredTiles:
         with self._lock:
             if key in self.flights:
                 return self.flights[key]
-            if self.retry.get(key, 0) > time.monotonic() or not self._pending.acquire(blocking=False):
+            if self.retry.get(key, 0) > time.monotonic() or not self._pending.acquire(
+                blocking=False
+            ):
                 return None
             future = self.flights[key] = Future()
 
@@ -386,7 +393,7 @@ def write_atomic(path, data, durable=False):
             temporary.unlink(missing_ok=True)
 
 
-def staging_file(directory, prefix, suffix='.sqlite'):
+def staging_file(directory, prefix, suffix=".sqlite"):
     """A new private empty file beside its destination, so publishing is an atomic rename."""
     descriptor, name = tempfile.mkstemp(prefix=prefix, suffix=suffix, dir=directory)
     os.close(descriptor)
@@ -407,7 +414,7 @@ def encode_snapshot(data, max_bytes, message):
 
 def file_sha256(path):
     digest = hashlib.sha256()
-    with open(path, 'rb') as stream:
+    with open(path, "rb") as stream:
         while chunk := stream.read(1024 * 1024):
             digest.update(chunk)
     return digest.hexdigest()
@@ -415,11 +422,11 @@ def file_sha256(path):
 
 def stream_download(response, path, max_bytes, too_large, incomplete):
     """Copy a bounded HTTP body to ``path``, checking any declared Content-Length."""
-    expected = int(response.headers.get('Content-Length', '0'))
+    expected = int(response.headers.get("Content-Length", "0"))
     if expected > max_bytes:
         raise ValueError(too_large)
     size = 0
-    with open(path, 'wb') as output:
+    with open(path, "wb") as output:
         while chunk := response.read(1024 * 1024):
             size += len(chunk)
             if size > max_bytes:
@@ -486,8 +493,10 @@ class ReadOnlySQLite:
                     break
                 candidate.close()
         if db is None:
-            db = sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=timeout, check_same_thread=False)
-            db.execute('PRAGMA query_only=ON')
+            db = sqlite3.connect(
+                f"file:{path}?mode=ro", uri=True, timeout=timeout, check_same_thread=False
+            )
+            db.execute("PRAGMA query_only=ON")
         try:
             yield db
         finally:

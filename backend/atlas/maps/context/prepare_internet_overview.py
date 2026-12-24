@@ -22,20 +22,22 @@ def prepare(kind):
             try:
                 future.result()
             except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
-                failures.append({'tile': futures[future], 'error': str(exc)})
+                failures.append({"tile": futures[future], "error": str(exc)})
             print(
-                json.dumps({'kind': kind, 'processed': index, 'selected': len(jobs), 'failures': failures}),
+                json.dumps(
+                    {"kind": kind, "processed": index, "selected": len(jobs), "failures": failures}
+                ),
                 flush=True,
             )
     if failures:
-        raise RuntimeError(f'{len(failures)} overview tiles failed; rerun to resume')
+        raise RuntimeError(f"{len(failures)} overview tiles failed; rerun to resume")
     for z in (7, 6, 5):
         for tile in _tiles(bounds, z):
             internet.grid_tile(kind, *tile)
     (internet.ROOT / kind / "overview-ready").write_text("ready\n")
-    print(json.dumps({'kind': kind, 'complete': True}), flush=True)
+    print(json.dumps({"kind": kind, "complete": True}), flush=True)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     for kind in internet.GRID_KINDS:
         prepare(kind)

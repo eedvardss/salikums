@@ -44,7 +44,16 @@ PERMIT_COLUMNS = (
     'operator_identifier', 'installation_name', 'site_address', 'activity', 'issuer', 'office_code',
     'register_url', 'lks_x', 'lks_y', 'latitude', 'longitude', 'source_row', 'details',
 )  # fmt: skip
-ITEM_COLUMNS = ("permit_id", "item_key", "source_key", "kind", "code", "label", "category", "details")
+ITEM_COLUMNS = (
+    "permit_id",
+    "item_key",
+    "source_key",
+    "kind",
+    "code",
+    "label",
+    "category",
+    "details",
+)
 INSTALLATION_COLUMNS = (
     'id', 'source_key', 'kind', 'source_ref', 'name', 'holder_name', 'holder_identifier', 'sector',
     'activity_code', 'site', 'latitude', 'longitude', 'permit_number', 'permit_status', 'permit_ended_on',
@@ -66,7 +75,15 @@ GROUP_SOURCES = {
     ),
     'emissions': ('ets:verified_emissions', 'ets:operators', 'eprtr:air', 'eprtr:water', 'eprtr:waste'),
 }  # fmt: skip
-STATUSES = ("active", "partly_suspended", "suspended", "cancelled", "expired", "registered", "unspecified")
+STATUSES = (
+    "active",
+    "partly_suspended",
+    "suspended",
+    "cancelled",
+    "expired",
+    "registered",
+    "unspecified",
+)
 CURRENT = ("active", "partly_suspended", "registered")
 
 TABLE_DEFINITIONS = {
@@ -112,7 +129,9 @@ def ensure_schema(conn, schema="public"):
         # Foreign keys must point into the same schema, not whatever the search path finds first.
         definition = definition.replace("{schema}", sql.Identifier(schema).as_string(conn))
         conn.execute(
-            sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(sql.Identifier(schema, table), sql.SQL(definition))
+            sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(
+                sql.Identifier(schema, table), sql.SQL(definition)
+            )
         )
     for name, table, expression in INDEXES:
         conn.execute(
@@ -181,7 +200,9 @@ def validate_snapshot(group, snapshot):
     for record in snapshot[parents_key]:
         counts[record["source_key"]] += 1
     # Permit sources count their parent rows; emission sources count the rows read from each file.
-    if group == "vvd" and any(s["row_count"] != counts[s["source_key"]] for s in snapshot["sources"]):
+    if group == "vvd" and any(
+        s["row_count"] != counts[s["source_key"]] for s in snapshot["sources"]
+    ):
         raise EnvironmentSnapshotError("Source row count does not match its records")
     return counts
 
@@ -192,7 +213,9 @@ def group_register(source_key):
 
 def publish_group(conn, group, snapshot, *, allow_drop=False, schema="public"):
     """Replace one group's published rows atomically; return counts."""
-    parent_table, parent_columns, child_table, child_columns, parents_key, children_key = GROUPS[group]
+    parent_table, parent_columns, child_table, child_columns, parents_key, children_key = GROUPS[
+        group
+    ]
     counts = validate_snapshot(group, snapshot)
     published_at = datetime.now(UTC)
     keys = list(counts)
@@ -202,26 +225,37 @@ def publish_group(conn, group, snapshot, *, allow_drop=False, schema="public"):
         sources_table = sql.Identifier(schema, "env_sources")
         previous = dict(
             conn.execute(
-                sql.SQL("SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)").format(sources_table), (keys,)
+                sql.SQL("SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)").format(
+                    sources_table
+                ),
+                (keys,),
             ).fetchall()
         )
         if not allow_drop:
             for source in snapshot["sources"]:
                 key, count = source["source_key"], source["row_count"]
                 if key in previous and count < previous[key] * MAX_DROP:
-                    raise EnvironmentSnapshotError(f"{key}: {count} rows against {previous[key]} previously published")
+                    raise EnvironmentSnapshotError(
+                        f"{key}: {count} rows against {previous[key]} previously published"
+                    )
         source_columns = sql.SQL(",").join(map(sql.Identifier, SOURCE_COLUMNS))
         placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(",").join(sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:])
+        updates = sql.SQL(",").join(
+            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
+        )
         for source in snapshot["sources"]:
             values = tuple(
-                published_at if c == "published_at" else Jsonb(source[c]) if c == "labels" else source[c]
+                published_at
+                if c == "published_at"
+                else Jsonb(source[c])
+                if c == "labels"
+                else source[c]
                 for c in SOURCE_COLUMNS
             )
             conn.execute(
-                sql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}").format(
-                    sources_table, source_columns, placeholders, updates
-                ),
+                sql.SQL(
+                    "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
+                ).format(sources_table, source_columns, placeholders, updates),
                 values,
             )
             conn.execute(
@@ -232,7 +266,10 @@ def publish_group(conn, group, snapshot, *, allow_drop=False, schema="public"):
             )
         # Children cascade from their parents.
         conn.execute(
-            sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(sql.Identifier(schema, parent_table)), (keys,)
+            sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(
+                sql.Identifier(schema, parent_table)
+            ),
+            (keys,),
         )
         for table, columns, rows in (
             (parent_table, parent_columns, snapshot[parents_key]),
@@ -245,7 +282,10 @@ def publish_group(conn, group, snapshot, *, allow_drop=False, schema="public"):
                 for row in rows:
                     copy.write_row(
                         tuple(
-                            json.dumps(row[c], ensure_ascii=False) if c in JSON_COLUMNS else row.get(c) for c in columns
+                            json.dumps(row[c], ensure_ascii=False)
+                            if c in JSON_COLUMNS
+                            else row.get(c)
+                            for c in columns
                         )
                     )
             conn.execute(sql.SQL("ANALYZE {}").format(sql.Identifier(schema, table)))
@@ -262,9 +302,9 @@ def relink(conn, installations, schema="public"):
     """Store freshly computed company links for already published installations."""
     for item in installations:
         conn.execute(
-            sql.SQL("UPDATE {} SET company_number=%s, match_method=%s, match_evidence=%s WHERE id=%s").format(
-                sql.Identifier(schema, "env_installations")
-            ),
+            sql.SQL(
+                "UPDATE {} SET company_number=%s, match_method=%s, match_evidence=%s WHERE id=%s"
+            ).format(sql.Identifier(schema, "env_installations")),
             (item["company_number"], item["match_method"], item["match_evidence"], item["id"]),
         )
 
@@ -344,7 +384,9 @@ _DATES = ("issued_on", "valid_from", "valid_until", "suspended_on", "cancelled_o
 def tables_available(conn):
     return bool(
         conn.execute(
-            text("SELECT to_regclass('env_sources') IS NOT NULL AND to_regclass('env_permits') IS NOT NULL")
+            text(
+                "SELECT to_regclass('env_sources') IS NOT NULL AND to_regclass('env_permits') IS NOT NULL"
+            )
         ).scalar()
     )
 
@@ -354,7 +396,9 @@ def environment_count(conn, registration_number):
     if not tables_available(conn):
         return None
     params = {"reg": registration_number}
-    count = conn.execute(text("SELECT count(*) FROM env_permits WHERE operator_identifier=:reg"), params).scalar_one()
+    count = conn.execute(
+        text("SELECT count(*) FROM env_permits WHERE operator_identifier=:reg"), params
+    ).scalar_one()
     if conn.execute(text("SELECT to_regclass('env_installations') IS NOT NULL")).scalar():
         count += conn.execute(
             text("SELECT count(*) FROM env_installations WHERE company_number=:reg"), params
@@ -372,7 +416,9 @@ def _source_view(row):
         "dataset_url": row["dataset_url"],
         "resource_url": row["resource_url"],
         "licence_id": row["licence_id"],
-        "source_modified_at": row["source_modified_at"].isoformat() if row["source_modified_at"] else None,
+        "source_modified_at": row["source_modified_at"].isoformat()
+        if row["source_modified_at"]
+        else None,
         "acquired_at": row["acquired_at"].isoformat(),
         "published_at": row["published_at"].isoformat(),
         "row_count": row["row_count"],
@@ -491,8 +537,12 @@ def _summarise(emissions):
         key = (e["medium"], e["substance"]) if e["medium"] != "waste" else ("waste",)
         latest[key] = max(latest.get(key, 0), e["year"])
     for e in emissions:
-        point = {k: e[k] for k in ("year", "medium", "metric", "substance", "qualifier", "value", "unit")}
-        if e["medium"] == "ets" or (e["medium"] == "air" and e["substance"].startswith("Carbon dioxide (CO2)")):
+        point = {
+            k: e[k] for k in ("year", "medium", "metric", "substance", "qualifier", "value", "unit")
+        }
+        if e["medium"] == "ets" or (
+            e["medium"] == "air" and e["substance"].startswith("Carbon dioxide (CO2)")
+        ):
             out["series"].append(point)
         elif e["medium"] == "waste":
             if e["year"] == latest[("waste",)]:

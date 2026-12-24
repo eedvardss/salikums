@@ -156,7 +156,9 @@ def _row_problem(row, resource, code):
 def public_address(row):
     updated = row.get("DAT_MOD")
     try:
-        updated = date.fromisoformat(str(updated)[:10].replace(".", "-")).isoformat() if updated else None
+        updated = (
+            date.fromisoformat(str(updated)[:10].replace(".", "-")).isoformat() if updated else None
+        )
     except ValueError:
         updated = None
     return {
@@ -216,7 +218,9 @@ def resolve_address(address_code, *, read_json=None):
                 result["source"] = {
                     **source_reference(snapshot["imported_at"]),
                     "storage": "local_snapshot",
-                    "source_modified_at": min(r["source_modified_at"] for r in snapshot["resources"]),
+                    "source_modified_at": min(
+                        r["source_modified_at"] for r in snapshot["resources"]
+                    ),
                 }
 
                 def lookup(resource, address):
@@ -232,7 +236,9 @@ def resolve_address(address_code, *, read_json=None):
     result["source"] = source_reference(utc_now_iso())
     try:
         verify_source(read_json, use_cache=False)
-        return _resolve_record(code, result, lambda resource, address: _record(resource, address, read_json))
+        return _resolve_record(
+            code, result, lambda resource, address: _record(resource, address, read_json)
+        )
     except (AddressSourceUnavailable, OSError, ValueError, TypeError, TimeoutError):
         result.update(status="unavailable", map_point=None, reason="source_unavailable")
         result["notes"] = ["VZD adreses datus šobrīd nevar apstiprināt."]
@@ -264,7 +270,9 @@ def _resolve_record(code, result, lookup):
         return result
     result.update(status="resolved", map_point=point, reason=None)
     if precision == "parent_building_address":
-        result["notes"].append("Kartes punkts rāda ēkas adresi, nevis atsevišķas telpas atrašanās vietu.")
+        result["notes"].append(
+            "Kartes punkts rāda ēkas adresi, nevis atsevišķas telpas atrašanās vietu."
+        )
     return result
 
 
@@ -324,7 +332,9 @@ def get_company_address(registration_number, limit=10, offset=0):
         condition = "data->>'addressid'=:code AND registration_number<>:reg"
         total, active = (
             conn.execute(
-                text(f"SELECT count(*), count(*) FILTER (WHERE status='active') FROM companies WHERE {condition}"),
+                text(
+                    f"SELECT count(*), count(*) FILTER (WHERE status='active') FROM companies WHERE {condition}"
+                ),
                 params,
             ).one()
             if code
@@ -353,5 +363,8 @@ def get_company_address(registration_number, limit=10, offset=0):
         **resolved,
         "company": company,
         "registered_companies": registered,
-        "notes": [*resolved["notes"], "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības."],
+        "notes": [
+            *resolved["notes"],
+            "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības.",
+        ],
     }

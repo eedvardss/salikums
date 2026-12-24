@@ -75,7 +75,8 @@ def checked_url(url):
 def http_open(url, headers=None, timeout=120):
     """GET an allowed official URL; a redirect must stay on an allowed host."""
     response = urlopen(
-        Request(checked_url(url), headers={"User-Agent": USER_AGENT, **(headers or {})}), timeout=timeout
+        Request(checked_url(url), headers={"User-Agent": USER_AGENT, **(headers or {})}),
+        timeout=timeout,
     )
     checked_url(response.geturl())
     return response
@@ -90,7 +91,9 @@ def http_bytes(url, headers=None, limit=64 * 1024**2, attempts=4):
                 raise ValueError("Response exceeds the import budget")
             return data
         except (OSError, ValueError) as error:
-            if attempt == attempts - 1 or (isinstance(error, ValueError) and "budget" in str(error)):
+            if attempt == attempts - 1 or (
+                isinstance(error, ValueError) and "budget" in str(error)
+            ):
                 raise
             time.sleep(0.5 * 2**attempt)
     raise AssertionError("unreachable")
@@ -251,7 +254,9 @@ def _axis_swap(points):
 
 def triangulate(exterior, holes=()):
     """Triangles of one planar 3D polygon (exterior ring may repeat its start)."""
-    ring = exterior[:-1] if len(exterior) > 3 and np.allclose(exterior[0], exterior[-1]) else exterior
+    ring = (
+        exterior[:-1] if len(exterior) > 3 and np.allclose(exterior[0], exterior[-1]) else exterior
+    )
     if len(ring) < 3:
         return []
     if len(ring) == 3 and not holes:
@@ -389,7 +394,11 @@ def prism(footprint, base, height, tolerance=0.5):
     normal = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
     length = np.linalg.norm(normal, axis=1)
     keep = length > 1e-6
-    triangles, normal, roof = triangles[keep], normal[keep] / length[keep, None], np.asarray(roof)[keep]
+    triangles, normal, roof = (
+        triangles[keep],
+        normal[keep] / length[keep, None],
+        np.asarray(roof)[keep],
+    )
     # Exterior rings of shapely polygons are not guaranteed to be oriented, so
     # point every wall away from the footprint and every roof upwards.
     centre = np.asarray(shape.centroid.coords[0])
@@ -448,7 +457,9 @@ def mesh_b3dm(parts, origin_lks):
     ox, oy = origin_lks
     origin = np.array(TO_ECEF.transform(ox, oy, 0.0))
     x, y, z = TO_ECEF.transform(triangles[:, 0], triangles[:, 1], triangles[:, 2])
-    local = np.column_stack([np.asarray(x) - origin[0], np.asarray(y) - origin[1], np.asarray(z) - origin[2]])
+    local = np.column_stack(
+        [np.asarray(x) - origin[0], np.asarray(y) - origin[1], np.asarray(z) - origin[2]]
+    )
     uv = np.column_stack([(shade + 0.5) / SHADES, np.where(roof, 0.75, 0.25)]).astype(np.float32)
     keys = np.empty(len(local), dtype=[("q", "<i8", 3), ("u", "<u1"), ("r", "?")])
     keys["q"], keys["u"], keys["r"] = np.rint(local * 1000).astype(np.int64), shade, roof
@@ -489,7 +500,9 @@ def _pack(rtc, vertices, uv, indices):
             "type": "VEC2",
         },
         {
-            "bufferView": add(np.asarray(indices).astype("<u2" if short else "<u4").tobytes(), 34963),
+            "bufferView": add(
+                np.asarray(indices).astype("<u2" if short else "<u4").tobytes(), 34963
+            ),
             "componentType": 5123 if short else 5125,
             "count": len(indices),
             "type": "SCALAR",
@@ -507,12 +520,22 @@ def _pack(rtc, vertices, uv, indices):
         "textures": [{"source": 0, "sampler": 0}],
         "materials": [
             {
-                "pbrMetallicRoughness": {"baseColorTexture": {"index": 0}, "metallicFactor": 0, "roughnessFactor": 1},
+                "pbrMetallicRoughness": {
+                    "baseColorTexture": {"index": 0},
+                    "metallicFactor": 0,
+                    "roughnessFactor": 1,
+                },
                 "extensions": {"KHR_materials_unlit": {}},
                 "doubleSided": True,
             }
         ],
-        "meshes": [{"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}],
+        "meshes": [
+            {
+                "primitives": [
+                    {"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}
+                ]
+            }
+        ],
         "nodes": [{"mesh": 0}],
         "scenes": [{"nodes": [0]}],
         "scene": 0,
@@ -528,14 +551,23 @@ def _glb(document, binary):
     js = _compact(document)
     js += b" " * (-len(js) % 4)
     binary = bytes(binary) + b"\x00" * (-len(binary) % 4)
-    chunks = struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(binary), 0x004E4942) + binary
+    chunks = (
+        struct.pack("<II", len(js), 0x4E4F534A)
+        + js
+        + struct.pack("<II", len(binary), 0x004E4942)
+        + binary
+    )
     return struct.pack("<III", 0x46546C67, 2, 12 + len(chunks)) + chunks
 
 
 def _b3dm(rtc, glb):
     feature = _compact({"BATCH_LENGTH": 0, "RTC_CENTER": rtc})
     feature += b" " * (-(28 + len(feature)) % 8)
-    return struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0) + feature + glb
+    return (
+        struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0)
+        + feature
+        + glb
+    )
 
 
 def region(bounds_lks, height):
@@ -567,7 +599,9 @@ def coverage_runs(blocks, size):
             if ix is not None and ix == previous + 1:
                 previous = ix
                 continue
-            runs.append(wgs_bounds((start * size, iy * size, (previous + 1) * size, (iy + 1) * size)))
+            runs.append(
+                wgs_bounds((start * size, iy * size, (previous + 1) * size, (iy + 1) * size))
+            )
             if ix is not None:
                 start = previous = ix
     return runs
@@ -667,7 +701,9 @@ def sample_rows(url, layout, step, workers=32, progress=None):
         values = np.frombuffer(data, dtype="<f4").astype(np.float32)
         if layout.nodata is not None:
             values = np.where(values == layout.nodata, np.nan, values)
-        values = np.where(np.abs(values) > 1000, np.nan, values)[: cols * factor].reshape(cols, factor)
+        values = np.where(np.abs(values) > 1000, np.nan, values)[: cols * factor].reshape(
+            cols, factor
+        )
         valid = np.isfinite(values)
         count = valid.sum(axis=1)
         with np.errstate(invalid="ignore", divide="ignore"):
@@ -693,7 +729,10 @@ def dtm_sheets():
     for feature in data.get("features", []):
         name = feature["attributes"]["NAME"]
         link = feature["attributes"]["LINK"]
-        if not re.fullmatch(r"\d{4}-\d{2}\.\d", name or "") or link != f"{DTM_HOST_PREFIX}{name}.tif":
+        if (
+            not re.fullmatch(r"\d{4}-\d{2}\.\d", name or "")
+            or link != f"{DTM_HOST_PREFIX}{name}.tif"
+        ):
             raise ValueError(f"Unexpected DTM sheet entry: {name} {link}")
         ring = np.asarray(feature["geometry"]["rings"][0])
         west, south = ring.min(axis=0)

@@ -16,9 +16,15 @@ def gpkg(path, table, rows, srid=3059, geometry_type="POINT"):
     db.execute(
         "CREATE TABLE gpkg_geometry_columns (table_name TEXT, column_name TEXT, geometry_type_name TEXT, srs_id INTEGER)"
     )
-    db.execute("INSERT INTO gpkg_geometry_columns VALUES (?, 'geom', ?, ?)", (table, geometry_type, srid))
+    db.execute(
+        "INSERT INTO gpkg_geometry_columns VALUES (?, 'geom', ?, ?)", (table, geometry_type, srid)
+    )
     keys = list(rows[0][0])
-    db.execute(f'CREATE TABLE "{table}" (fid INTEGER PRIMARY KEY, geom BLOB, ' + ", ".join(f'"{k}"' for k in keys) + ")")
+    db.execute(
+        f'CREATE TABLE "{table}" (fid INTEGER PRIMARY KEY, geom BLOB, '
+        + ", ".join(f'"{k}"' for k in keys)
+        + ")"
+    )
     for values, geometry in rows:
         blob = b"GP\x00\x01" + struct.pack("<i", srid) + geometry.wkb
         db.execute(
@@ -62,7 +68,9 @@ class Fetcher:
         parts = urlsplit(url)
         if parts.path.endswith("package_show"):
             return json.dumps(self.packages[parse_qs(parts.query)["id"][0]]).encode(), {}
-        return self.files[parts.path.rsplit("/", 1)[-1]], {"last-modified": "Sun, 27 Sep 2026 09:00:00 GMT"}
+        return self.files[parts.path.rsplit("/", 1)[-1]], {
+            "last-modified": "Sun, 27 Sep 2026 09:00:00 GMT"
+        }
 
 
 def square(x, y, size=40):
@@ -91,7 +99,9 @@ def test_latvian_number_date_and_link_formatting():
     assert catalog.day("2026-07-06 00:00:00.0000000") == "06.07.2026."
     assert catalog.day("31/12/2028") == "31.12.2028."
     assert catalog.day("2026-02-31") is None
-    assert catalog.official_link("https://www.rdpad.lv/plans.pdf") == "https://www.rdpad.lv/plans.pdf"
+    assert (
+        catalog.official_link("https://www.rdpad.lv/plans.pdf") == "https://www.rdpad.lv/plans.pdf"
+    )
     assert catalog.official_link("https://georiga.lv/vt_images/a.jpg") is None
     assert catalog.official_link("http://apkaimes.lv/x") is None
 
@@ -149,8 +159,20 @@ def trees(tmp_path):
         tmp_path / "trees.gpkg",
         "rigas_dizkoku_datubaze",
         [
-            ({"suga": "Ozols parastais", "koka_nr": "2249", "adrese": "Ščecinas iela 6", "kateg": 3, "inform_zim": 1}, Point(506000, 311000)),
-            ({"suga": "Liepa", "koka_nr": "1", "adrese": None, "kateg": 4, "inform_zim": 0}, Point(506300, 311300)),
+            (
+                {
+                    "suga": "Ozols parastais",
+                    "koka_nr": "2249",
+                    "adrese": "Ščecinas iela 6",
+                    "kateg": 3,
+                    "inform_zim": 1,
+                },
+                Point(506000, 311000),
+            ),
+            (
+                {"suga": "Liepa", "koka_nr": "1", "adrese": None, "kateg": 4, "inform_zim": 0},
+                Point(506300, 311300),
+            ),
         ],
     )
     return Fetcher(
@@ -188,7 +210,9 @@ def test_licence_or_schema_change_keeps_previous_snapshot(tmp_path, trees):
         importer.import_layer("rigaTrees", tmp_path / "fresh-cache", root, fetcher=trees)
     trees.packages["rigas-dizkoku-datubaze"]["result"]["license_id"] = "CC-BY-4.0"
     trees.files["rigas_dizkoku_datubaze.gpkg"] = gpkg(
-        tmp_path / "broken.gpkg", "rigas_dizkoku_datubaze", [({"suga": "Ozols"}, Point(506000, 311000))]
+        tmp_path / "broken.gpkg",
+        "rigas_dizkoku_datubaze",
+        [({"suga": "Ozols"}, Point(506000, 311000))],
     )
     with pytest.raises(importer.SourceError, match="koka_nr"):
         importer.import_layer("rigaTrees", tmp_path / "other-cache", root, fetcher=trees)
@@ -213,7 +237,12 @@ def test_property_facts_match_exact_designation_only(tmp_path):
             name.removesuffix(".gpkg"),
             [
                 (
-                    {"cadastre_designation": code, "ownership_mark": "Pašvaldība", "address": "Bez adreses", "area": 160},
+                    {
+                        "cadastre_designation": code,
+                        "ownership_mark": "Pašvaldība",
+                        "address": "Bez adreses",
+                        "area": 160,
+                    },
                     square(506000, 311000),
                 )
             ],
@@ -225,7 +254,9 @@ def test_property_facts_match_exact_designation_only(tmp_path):
         "rvp_piekritigas_zemes.gpkg": land("rvp_piekritigas_zemes.gpkg", "01000930608"),
         "rvp_daleji_piederosa_zeme.gpkg": land("rvp_daleji_piederosa_zeme.gpkg", "01000932309"),
     }
-    fetcher = Fetcher({"rigas-pasvaldibas-zemes": ckan("rigas-pasvaldibas-zemes", list(files))}, files)
+    fetcher = Fetcher(
+        {"rigas-pasvaldibas-zemes": ckan("rigas-pasvaldibas-zemes", list(files))}, files
+    )
     root = tmp_path / "out"
     importer.import_layer("rigaMunicipalLand", tmp_path / "cache", root, fetcher=fetcher)
     found = layers.property_facts("01000190022", root)

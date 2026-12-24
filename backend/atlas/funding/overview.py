@@ -95,11 +95,17 @@ def _overview():
     by_program = {key: [] for key in PROGRAMS}
     for fund in funds:
         by_program.setdefault(fund["program"], []).append(
-            {"fund": fund["fund"], "projects": fund["projects"], "eu_funding": round(float(fund["eu_funding"]), 2)}
+            {
+                "fund": fund["fund"],
+                "projects": fund["projects"],
+                "eu_funding": round(float(fund["eu_funding"]), 2),
+            }
         )
     year_rows = {}
     for row in years:
-        entry = year_rows.setdefault(row["year"], {"year": row["year"], "projects": 0, "eu_funding": 0.0, "programs": {}})
+        entry = year_rows.setdefault(
+            row["year"], {"year": row["year"], "projects": 0, "eu_funding": 0.0, "programs": {}}
+        )
         entry["projects"] += row["projects"]
         entry["eu_funding"] += float(row["eu_funding"])
         entry["programs"][row["program"]] = round(float(row["eu_funding"]), 2)
@@ -117,9 +123,14 @@ def _overview():
                 "with_payments": p["with_payments"],
                 "funds": by_program.get(p["program"], []),
             }
-            for p in sorted(programs, key=lambda p: list(PROGRAMS).index(p["program"]) if p["program"] in PROGRAMS else 9)
+            for p in sorted(
+                programs,
+                key=lambda p: list(PROGRAMS).index(p["program"]) if p["program"] in PROGRAMS else 9,
+            )
         ],
-        "years": [{**v, "eu_funding": round(v["eu_funding"], 2)} for _, v in sorted(year_rows.items())],
+        "years": [
+            {**v, "eu_funding": round(v["eu_funding"], 2)} for _, v in sorted(year_rows.items())
+        ],
         "recipients": [
             {
                 **r,

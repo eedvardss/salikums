@@ -24,9 +24,7 @@ from . import discovery
 from .industry_catalogue import search_entries
 
 KINDS = ("companies", "people", "projects", "procurement", "addresses", "industries")
-Kind = Literal[
-    "all", "companies", "people", "projects", "procurement", "addresses", "industries"
-]
+Kind = Literal["all", "companies", "people", "projects", "procurement", "addresses", "industries"]
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
@@ -45,9 +43,7 @@ def addresses(q, limit, offset):
         params = {"limit": limit, "offset": offset}
         params.update({f"place{i}": place for i, place in enumerate(LARGE_PLACES)})
         words = [term for term in terms if not term.isdigit()]
-        conditions = (
-            [all_like("d.search_address", words, "term", params)] if words else []
-        )
+        conditions = [all_like("d.search_address", words, "term", params)] if words else []
         for i, term in enumerate(term for term in terms if term.isdigit()):
             params[f"number{i}"] = f"(^|[^0-9]){term}([^0-9]|$)"
             conditions.append(f"d.search_address ~ :number{i}")
@@ -127,10 +123,7 @@ def result(kind, row):
         }
     if kind == "people":
         professional = "kind" in row
-        roles = (
-            _count(row.get("company_count", 0), "uzņēmums", "uzņēmumi")
-            + " · reģistra lomas"
-        )
+        roles = _count(row.get("company_count", 0), "uzņēmums", "uzņēmumi") + " · reģistra lomas"
         return {
             "id": ("professional:" if professional else "person:") + row["reference"],
             "title": row["name"],
@@ -141,17 +134,13 @@ def result(kind, row):
         return {
             "id": row["id"],
             "title": row["name"],
-            "description": _joined(
-                row.get("program_label"), row.get("number"), row.get("status")
-            ),
+            "description": _joined(row.get("program_label"), row.get("number"), row.get("status")),
             "href": f"/funding/{quote(row['id'], safe='')}",
         }
     if kind == "procurement":
         return {
             "id": row["id"],
-            "title": row.get("title")
-            or row.get("procurement_identifier")
-            or "Līguma dokuments",
+            "title": row.get("title") or row.get("procurement_identifier") or "Līguma dokuments",
             "description": _joined(
                 row["company"]["name"],
                 row.get("procurement_identifier"),
@@ -173,8 +162,7 @@ def result(kind, row):
             + " · adrese",
             "href": f"/company/{quote(company, safe='')}?section=address#details"
             if company
-            else "/companies?"
-            + urlencode({"location": row["address"], "status": "all"}),
+            else "/companies?" + urlencode({"location": row["address"], "status": "all"}),
         }
     return {
         "id": row["code"],
@@ -191,7 +179,11 @@ def search(q, kind="all", offset=0):
         raise HTTPException(422, "Nederīgi meklēšanas parametri.")
     # Company-only mode leaves people out of a mixed search instead of reporting
     # them unavailable; asking for them alone is refused by the people loader.
-    kinds = [k for k in KINDS if k != "people" or person_publication_enabled()] if kind == "all" else [kind]
+    kinds = (
+        [k for k in KINDS if k != "people" or person_publication_enabled()]
+        if kind == "all"
+        else [kind]
+    )
     # Each category owns the same offset. The response is a mixed batch, not a
     # cross-register relevance ranking or a deduplicated count of legal entities.
     limit = 4 if kind == "all" else 20
@@ -208,8 +200,7 @@ def search(q, kind="all", offset=0):
         "companies": services.search_companies,
         "people": services.search_person_directory,
         "projects": lambda q, limit, offset: (
-            require_publication()
-            or funding_projects.search(q=q, limit=limit, offset=offset)
+            require_publication() or funding_projects.search(q=q, limit=limit, offset=offset)
         ),
         "procurement": lambda q, limit, offset: procurement_documents.search(
             q=q, limit=limit, offset=offset
@@ -225,7 +216,11 @@ def search(q, kind="all", offset=0):
             similar = found.get("match") == "similar"
             groups.append(
                 [
-                    {**result(current, row), "kind": current, **({"similar": True} if similar else {})}
+                    {
+                        **result(current, row),
+                        "kind": current,
+                        **({"similar": True} if similar else {}),
+                    }
                     for row in found["items"]
                 ]
             )
@@ -244,9 +239,7 @@ def search(q, kind="all", offset=0):
     if len(unavailable) == len(kinds):
         raise HTTPException(503, "Meklēšana īslaicīgi nav pieejama.")
     items = [item for group in groups for item in group]
-    has_more = any(
-        total is not None and total > offset + limit for total in counts.values()
-    )
+    has_more = any(total is not None and total > offset + limit for total in counts.values())
     return {
         "items": items,
         "total": sum(n for n in counts.values() if n is not None),

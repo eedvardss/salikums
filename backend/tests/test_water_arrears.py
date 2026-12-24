@@ -35,14 +35,19 @@ REGISTER = [
 
 def _register(path, rows=REGISTER, retired=("Abavas iela 30, Rīga, LV-1004",)):
     db = sqlite3.connect(path)
-    db.execute("CREATE TABLE addresses(resource TEXT, code TEXT, data TEXT, PRIMARY KEY(resource, code))")
+    db.execute(
+        "CREATE TABLE addresses(resource TEXT, code TEXT, data TEXT, PRIMARY KEY(resource, code))"
+    )
     db.execute("CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT)")
-    entries = [(code, std, "") for code, std in rows] + [(f"r{i}", std, "2020.01.01") for i, std in enumerate(retired)]
+    entries = [(code, std, "") for code, std in rows] + [
+        (f"r{i}", std, "2020.01.01") for i, std in enumerate(retired)
+    ]
     for index, (code, std, ended) in enumerate(entries):
         data = {"KODS": code, "TIPS_CD": "108", "STATUSS": "EKS", "STD": std, "DAT_BEIG": ended,
                 "DD_E": f"{24.1 + index / 100:.6f}", "DD_N": f"{56.9 + index / 100:.6f}"}  # fmt: skip
         db.execute(
-            "INSERT INTO addresses VALUES (?, ?, ?)", (BUILDING_RESOURCE, code, json.dumps(data, ensure_ascii=False))
+            "INSERT INTO addresses VALUES (?, ?, ?)",
+            (BUILDING_RESOURCE, code, json.dumps(data, ensure_ascii=False)),
         )
     meta = {
         "schema_version": 1,
@@ -101,7 +106,9 @@ def test_amounts_are_eur_with_cents_in_latvian_formats(text, value):
     assert utilities.parse_amount(text) == Decimal(value)
 
 
-@pytest.mark.parametrize("text", ["1.234,56", "1,234.56", "12 34.56", "12.3", "12", "-5.00", "1 2345.00"])
+@pytest.mark.parametrize(
+    "text", ["1.234,56", "1,234.56", "12 34.56", "12.3", "12", "-5.00", "1 2345.00"]
+)
 def test_malformed_amounts_are_refused(text):
     with pytest.raises(ValueError):
         utilities.parse_amount(text)
@@ -109,11 +116,25 @@ def test_malformed_amounts_are_refused(text):
 
 def test_report_date_must_fit_the_file_name():
     as_of = date(2026, 5, 5)
-    assert report.date_problem(as_of, "https://www.rigasudens.lv/sites/default/files/06.05.2026.pdf") is None
-    assert report.date_problem(as_of, "https://www.rigasudens.lv/sites/default/files/06.05.2026_MP.pdf") is None
-    assert "file name is dated 2026-06-04" in report.date_problem(as_of, "https://www.rigasudens.lv/x/04.06.2026.pdf")
-    assert "file name is dated 2026-05-04" in report.date_problem(as_of, "https://www.rigasudens.lv/x/04.05.2026.pdf")
-    assert "no DD.MM.YYYY" in report.date_problem(as_of, "https://www.rigasudens.lv/app/uploads/2026/05/paradi.pdf")
+    assert (
+        report.date_problem(as_of, "https://www.rigasudens.lv/sites/default/files/06.05.2026.pdf")
+        is None
+    )
+    assert (
+        report.date_problem(
+            as_of, "https://www.rigasudens.lv/sites/default/files/06.05.2026_MP.pdf"
+        )
+        is None
+    )
+    assert "file name is dated 2026-06-04" in report.date_problem(
+        as_of, "https://www.rigasudens.lv/x/04.06.2026.pdf"
+    )
+    assert "file name is dated 2026-05-04" in report.date_problem(
+        as_of, "https://www.rigasudens.lv/x/04.05.2026.pdf"
+    )
+    assert "no DD.MM.YYYY" in report.date_problem(
+        as_of, "https://www.rigasudens.lv/app/uploads/2026/05/paradi.pdf"
+    )
 
 
 def test_date_mismatch_is_refused_unless_forced(env, capsys):
@@ -167,9 +188,13 @@ def test_every_data_looking_line_is_parsed_or_accounted_for():
     ],
 )
 def test_an_unparsed_data_looking_line_fails_the_import(line):
-    rows = report.account(f"{HEADING}\nAbavas iela 3, Rīga, LV-1004        10.00\n{line}", "reported-debt")
+    rows = report.account(
+        f"{HEADING}\nAbavas iela 3, Rīga, LV-1004        10.00\n{line}", "reported-debt"
+    )
     assert [row.category for row in rows] == ["parsed", "unparsed"]
-    assert report.unparsed_problems(rows) == [f"Line 3 looks like a data row but was not parsed: {line}"]
+    assert report.unparsed_problems(rows) == [
+        f"Line 3 looks like a data row but was not parsed: {line}"
+    ]
 
 
 def test_import_with_an_unparsed_line_publishes_nothing(env, capsys):
@@ -246,7 +271,13 @@ def test_matching_never_guesses():
 
     def row(address):
         return report.Row(
-            1, address, "parsed", address, building_identity.building_key(address, True), Decimal(1), False
+            1,
+            address,
+            "parsed",
+            address,
+            building_identity.building_key(address, True),
+            Decimal(1),
+            False,
         )
 
     assert importer.match(row("ABAVAS  iela 14, Rīga, LV-1004"), index) == ("exact", {"code": "1"})
@@ -259,7 +290,9 @@ def test_register_index_uses_only_active_rīga_building_addresses(env):
     with importer.open_snapshot() as (db, _):
         index = importer.load_riga_buildings(db)
     assert "abavas iela 30" not in index.by_key  # retired
-    assert [place["code"] for place in index.by_key["abavas iela 14"]] == ["1"]  # Kandava is not Rīga
+    assert [place["code"] for place in index.by_key["abavas iela 14"]] == [
+        "1"
+    ]  # Kandava is not Rīga
     assert len(index.by_key["testa iela 5"]) == 2
 
 
@@ -271,12 +304,18 @@ def test_publication_is_atomic_and_keeps_the_previous_snapshot(env):
     first = (env / "real" / "active.json").read_bytes()
     assert _import(env, rows=fixture.DEBT_ROWS[:2]) == 0
     assert (env / "real" / "previous.json").read_bytes() == first
-    assert sorted(path.name for path in (env / "real").iterdir()) == ["active.json", "previous.json"]
+    assert sorted(path.name for path in (env / "real").iterdir()) == [
+        "active.json",
+        "previous.json",
+    ]
     current = (env / "real" / "active.json").read_bytes()
     with pytest.raises(TypeError):
         importer.publish({"unserialisable": object()}, env / "real")
     assert (env / "real" / "active.json").read_bytes() == current
-    assert sorted(path.name for path in (env / "real").iterdir()) == ["active.json", "previous.json"]
+    assert sorted(path.name for path in (env / "real").iterdir()) == [
+        "active.json",
+        "previous.json",
+    ]
 
 
 def test_snapshot_records_provenance_features_and_unresolved_addresses(env):
@@ -284,10 +323,16 @@ def test_snapshot_records_provenance_features_and_unresolved_addresses(env):
     snapshot = json.loads((env / "real" / "active.json").read_text())
     assert snapshot["fixture"] is False and snapshot["provider"] == "Rīgas ūdens"
     section = snapshot["reports"][0]
-    assert section["as_of"] == "2026-12-01" and section["pages"] == 1 and len(section["sha256"]) == 64
+    assert (
+        section["as_of"] == "2026-12-01" and section["pages"] == 1 and len(section["sha256"]) == 64
+    )
     feature = next(f for f in section["features"] if f["code"] == "1")
     assert feature["std"] == "Abavas iela 14, Rīga, LV-1004" and feature["match"] == "exact"
-    assert feature["amount"] == 111.11 and feature["currency"] == "EUR" and feature["scope"] == "building-total"
+    assert (
+        feature["amount"] == 111.11
+        and feature["currency"] == "EUR"
+        and feature["scope"] == "building-total"
+    )
     assert section["unmatched"] == ["Testa iela 999, Rīga, LV-1001"]
     assert section["excluded_duplicates"] == ["Zvīņu iela 3, Rīga, LV-1016"] * 2
 
@@ -306,7 +351,15 @@ def _publish_fixture(env):
     debt = _pdf(env, name="d.pdf")
     repayment = env / "r.pdf"
     repayment.write_bytes(fixture.repayment_pdf())
-    args = ["--fixture", "--pdf", str(debt), "--source-url", fixture.FIXTURE_URL, "--repayment-pdf", str(repayment)]
+    args = [
+        "--fixture",
+        "--pdf",
+        str(debt),
+        "--source-url",
+        fixture.FIXTURE_URL,
+        "--repayment-pdf",
+        str(repayment),
+    ]
     assert importer.main([*args, "--repayment-source-url", fixture.FIXTURE_REPAYMENT_URL]) == 0
 
 
@@ -348,12 +401,24 @@ def test_geojson_shape_metadata_and_bbox(env):
     feature = next(f for f in body["features"] if f["properties"]["code"] == "1")
     assert feature["geometry"] == {"type": "Point", "coordinates": [24.1, 56.9]}
     assert "kind" not in feature["properties"]  # the map dispatches inspections on `kind`
-    assert feature["properties"]["reportKind"] == "reported-debt" and feature["properties"]["amount"] == 111.11
-    clipped = client.get("/api/v1/map/utilities/water-arrears.geojson", params={"bbox": "24.09,56.89,24.105,56.905"})
-    assert [f["properties"]["code"] for f in clipped.json()["features"]] == ["1"]
-    assert client.get("/api/v1/map/utilities/water-arrears.geojson", params={"bbox": "25,56,24,57"}).status_code == 400
     assert (
-        client.get("/api/v1/map/utilities/water-arrears", params={"kind": "repayment-agreement"}).json()["reason"]
+        feature["properties"]["reportKind"] == "reported-debt"
+        and feature["properties"]["amount"] == 111.11
+    )
+    clipped = client.get(
+        "/api/v1/map/utilities/water-arrears.geojson", params={"bbox": "24.09,56.89,24.105,56.905"}
+    )
+    assert [f["properties"]["code"] for f in clipped.json()["features"]] == ["1"]
+    assert (
+        client.get(
+            "/api/v1/map/utilities/water-arrears.geojson", params={"bbox": "25,56,24,57"}
+        ).status_code
+        == 400
+    )
+    assert (
+        client.get(
+            "/api/v1/map/utilities/water-arrears", params={"kind": "repayment-agreement"}
+        ).json()["reason"]
         == "kind-not-loaded"
     )
 
@@ -361,7 +426,11 @@ def test_geojson_shape_metadata_and_bbox(env):
 def test_no_snapshot_says_not_loaded_never_zero(env):
     client = _client()
     response = client.get("/api/v1/map/utilities/water-arrears")
-    assert response.json() == {"available": False, "reason": "not-loaded", "provider": "Rīgas ūdens"}
+    assert response.json() == {
+        "available": False,
+        "reason": "not-loaded",
+        "provider": "Rīgas ūdens",
+    }
     assert response.headers["cache-control"] == "no-store"
 
 
@@ -380,7 +449,12 @@ def test_public_deployment_needs_the_recorded_permission(env, monkeypatch):
     ("address", "status", "reason", "amount"),
     [
         ("Abavas iela 14, Rīga, LV-1004", "listed", None, 111.11),
-        ("Abavas iela 14 - 3, Rīga, LV-1004", "listed", None, 111.11),  # an apartment resolves to its building
+        (
+            "Abavas iela 14 - 3, Rīga, LV-1004",
+            "listed",
+            None,
+            111.11,
+        ),  # an apartment resolves to its building
         ("Rīga, Krišjāņa Valdemāra iela 77", "listed", None, 444.44),
         ("Abavas iela 3, Rīga, LV-1004", "not-listed", None, None),
         ("Zvīņu iela 3, Rīga, LV-1016", "not-attributable", "ambiguous", None),
@@ -393,12 +467,23 @@ def test_place_lookup_outcomes(env, address, status, reason, amount):
     assert _import(env) == 0
     result = water_arrears.lookup(address)
     assert result["status"] == status and result.get("reason") == reason
-    assert result["asOf"] == "2026-12-01" and result["sourceUrl"] == URL and result["fixture"] is False
+    assert (
+        result["asOf"] == "2026-12-01" and result["sourceUrl"] == URL and result["fixture"] is False
+    )
     assert [record["amount"] for record in result["records"]] == ([amount] if amount else [])
 
 
 def test_place_lookup_marks_vzd_key_ambiguity(env):
-    assert _import(env, rows=(("Testa iela 5, Rīga, LV-1001", "10.00"), ("Abavas iela 14, Rīga, LV-1004", "1.00"))) == 0
+    assert (
+        _import(
+            env,
+            rows=(
+                ("Testa iela 5, Rīga, LV-1001", "10.00"),
+                ("Abavas iela 14, Rīga, LV-1004", "1.00"),
+            ),
+        )
+        == 0
+    )
     # The exact address is listed; the other address sharing its key cannot be attributed.
     assert water_arrears.lookup("Testa iela 5, Rīga, LV-1001")["status"] == "listed"
     assert water_arrears.lookup("Testa iela 5, Rīga, LV-1002")["reason"] == "ambiguous"
@@ -408,14 +493,24 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
     _publish_fixture(env)
     monkeypatch.setenv("ATLAS_ALLOW_FIXTURE_LAYERS", "true")
     monkeypatch.setattr(utilities, "_tariffs", lambda: {"records": [], "source": {"name": "SPRK"}})
-    monkeypatch.setattr(utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}})
-    body = _client().get("/api/v1/map/utilities", params={"address": "Abavas iela 14, Rīga, LV-1004"}).json()
+    monkeypatch.setattr(
+        utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}}
+    )
+    body = (
+        _client()
+        .get("/api/v1/map/utilities", params={"address": "Abavas iela 14, Rīga, LV-1004"})
+        .json()
+    )
     assert body["debts"] == []  # live debts are untouched
     assert utilities.DEBT_PROVIDERS == ("rs",)
     history = body["historicalWaterArrears"]
     assert history["status"] == "listed" and history["fixture"] is True
     debt, repayment = history["records"]
-    assert (debt["kind"], debt["amount"], debt["scope"]) == ("reported-debt", 111.11, "building-total")
+    assert (debt["kind"], debt["amount"], debt["scope"]) == (
+        "reported-debt",
+        111.11,
+        "building-total",
+    )
     assert (repayment["kind"], repayment["amount"], repayment["repaymentDelayed"]) == (
         "repayment-agreement",
         99.99,
@@ -431,5 +526,10 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
 
 def test_no_loaded_report_leaves_the_place_panel_field_empty(env, monkeypatch):
     monkeypatch.setattr(utilities, "_tariffs", lambda: {"records": [], "source": {"name": "SPRK"}})
-    monkeypatch.setattr(utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}})
-    assert utilities.utilities_for_address("Abavas iela 14, Rīga, LV-1004")["historicalWaterArrears"] is None
+    monkeypatch.setattr(
+        utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}}
+    )
+    assert (
+        utilities.utilities_for_address("Abavas iela 14, Rīga, LV-1004")["historicalWaterArrears"]
+        is None
+    )

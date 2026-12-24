@@ -25,7 +25,10 @@ def main(argv=None):
     for z in range(args.minzoom, min(args.maxzoom, base.MAX_ZOOM) + 1):
         xs, ys = tile_range(*args.bbox, z, clamp=True)
         tiles += [
-            (z, x, y) for x in xs for y in ys if not (base.ROOT / f"tiles/{version}/{z}/{x}/{y}.pbf").exists()
+            (z, x, y)
+            for x in xs
+            for y in ys
+            if not (base.ROOT / f"tiles/{version}/{z}/{x}/{y}.pbf").exists()
         ]
     print(f"{len(tiles)} tiles", flush=True)
     failed = done = 0
@@ -34,7 +37,9 @@ def main(argv=None):
     def fetch(tile):
         z, x, y = tile
         base.cached_file(
-            f"tiles/{version}/{z}/{x}/{y}.pbf", f"{base.PLANET_PATH}/{version}/{z}/{x}/{y}.pbf", compress=True
+            f"tiles/{version}/{z}/{x}/{y}.pbf",
+            f"{base.PLANET_PATH}/{version}/{z}/{x}/{y}.pbf",
+            compress=True,
         )
 
     with ThreadPoolExecutor(args.workers) as pool:

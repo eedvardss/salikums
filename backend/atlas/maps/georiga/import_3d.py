@@ -126,7 +126,9 @@ def import_lod2(only=None, dry_run=False, workers=6):
         digest = hashlib.sha256(CONVERTER.encode())
         sources, buildings, skipped = _import_lod2_areas(db, parts, resources, digest, started)
         if not buildings:
-            raise ValueError(f"Source has no usable LOD2 buildings ({skipped} skipped in {len(sources)} areas)")
+            raise ValueError(
+                f"Source has no usable LOD2 buildings ({skipped} skipped in {len(sources)} areas)"
+            )
         parts.execute("CREATE INDEX part_cell ON parts(cell)")
         tileset, sizes = _lod2_tiles(db, parts, workers, digest)
         digest.update(json.dumps(tileset, sort_keys=True).encode())
@@ -197,7 +199,9 @@ def _create_lod2_tables(db, parts):
     db.execute("PRAGMA journal_mode=OFF")
     db.executescript(LOD2_SCHEMA)
     parts.execute("PRAGMA journal_mode=OFF")
-    parts.execute("CREATE TABLE parts(building INTEGER PRIMARY KEY, cell TEXT NOT NULL, data BLOB NOT NULL)")
+    parts.execute(
+        "CREATE TABLE parts(building INTEGER PRIMARY KEY, cell TEXT NOT NULL, data BLOB NOT NULL)"
+    )
 
 
 def _import_lod2_areas(db, parts, resources, digest, started):
@@ -211,10 +215,18 @@ def _import_lod2_areas(db, parts, resources, digest, started):
         skipped += missed
         source = {**resource, "sha256": sha, "buildings": count}
         sources.append(source)
-        db.execute("INSERT INTO areas VALUES(?,?,?)", (resource["id"], resource["label"], json.dumps(source)))
+        db.execute(
+            "INSERT INTO areas VALUES(?,?,?)",
+            (resource["id"], resource["label"], json.dumps(source)),
+        )
         db.commit()
         parts.commit()
-        log(dataset="lod2", area=resource["id"], buildings=count, seconds=round(time.monotonic() - started))
+        log(
+            dataset="lod2",
+            area=resource["id"],
+            buildings=count,
+            seconds=round(time.monotonic() - started),
+        )
     return sources, next_id - 1, skipped
 
 
@@ -258,12 +270,18 @@ def _insert_lod2_building(db, parts, building_id, area, item, model):
         ),
     )
     db.execute("INSERT INTO spatial VALUES(?,?,?,?,?)", (building_id, minx, maxx, miny, maxy))
-    parts.execute("INSERT INTO parts VALUES(?,?,?)", (building_id, cell, _pack_parts(local, model.shade, model.roof)))
+    parts.execute(
+        "INSERT INTO parts VALUES(?,?,?)",
+        (building_id, cell, _pack_parts(local, model.shade, model.roof)),
+    )
 
 
 def _lod2_metadata(db, package, resources, only, generation, tileset, sizes, counts):
     bounds = db.execute("SELECT min(minx), min(miny), max(maxx), max(maxy) FROM spatial").fetchone()
-    blocks = {tuple(int(v) for v in key.split("_")) for (key,) in db.execute("SELECT DISTINCT block FROM buildings")}
+    blocks = {
+        tuple(int(v) for v in key.split("_"))
+        for (key,) in db.execute("SELECT DISTINCT block FROM buildings")
+    }
     return {
         "complete": "true",
         "generation": generation,
@@ -397,10 +415,16 @@ def _lod2_tileset(db, cells, blocks, written):
         tile = _block_tile(cells, block, members, written)
         if tile is not None:
             children.append(tile)
-    everything = db.execute("SELECT min(minx), min(miny), max(maxx), max(maxy) FROM spatial").fetchone()
+    everything = db.execute(
+        "SELECT min(minx), min(miny), max(maxx), max(maxy) FROM spatial"
+    ).fetchone()
     tallest = max(top for _, top in cells.values())
     return {
-        "asset": {"version": "1.0", "gltfUpAxis": "Z", "copyright": "GEO RĪGA · Rīgas valstspilsētas pašvaldība · CC BY 4.0"},
+        "asset": {
+            "version": "1.0",
+            "gltfUpAxis": "Z",
+            "copyright": "GEO RĪGA · Rīgas valstspilsētas pašvaldība · CC BY 4.0",
+        },
         "geometricError": ROOT_ERROR * 4,
         "root": {
             "boundingVolume": {"region": g.region(everything, tallest)},
@@ -494,7 +518,11 @@ def _lod1_footprint(triangles):
     length = np.linalg.norm(normal, axis=1)
     usable = length > 1e-6
     down = usable & (normal[:, 2] < -g.UP * length)
-    chosen = triangles[down] if down.any() else triangles[usable & (np.abs(normal[:, 2]) >= g.UP * length)]
+    chosen = (
+        triangles[down]
+        if down.any()
+        else triangles[usable & (np.abs(normal[:, 2]) >= g.UP * length)]
+    )
     return g.triangle_footprint(chosen) if len(chosen) else None
 
 
@@ -550,7 +578,9 @@ class Mosaic:
             a0, a1 = max(r0, sr0), min(r1, sr0 + rows)
             b0, b1 = max(c0, sc0), min(c1, sc0 + cols)
             if a0 < a1 and b0 < b1:
-                out[a0 - r0 : a1 - r0, b0 - c0 : b1 - c0] = grid[a0 - sr0 : a1 - sr0, b0 - sc0 : b1 - sc0]
+                out[a0 - r0 : a1 - r0, b0 - c0 : b1 - c0] = grid[
+                    a0 - sr0 : a1 - sr0, b0 - sc0 : b1 - sc0
+                ]
         return out, (self.west + c0 * cell, self.north - r0 * cell), cell
 
 
@@ -586,7 +616,9 @@ def hillshade_tile(mosaic, z, x, y):
     if not np.isfinite(sampled).any():
         return None
     out = BytesIO()
-    Image.fromarray(relief.shade_rgba(sampled), "RGBA").save(out, "WEBP", quality=80, alpha_quality=85, method=4)
+    Image.fromarray(relief.shade_rgba(sampled), "RGBA").save(
+        out, "WEBP", quality=80, alpha_quality=85, method=4
+    )
     return out.getvalue()
 
 
@@ -614,7 +646,12 @@ def contour_tile(mosaic, z, x, y):
     smooth = relief.nan_box_blur(values, radius)
     bounds = tile_bounds(z, x, y)
     span = bounds[2] - bounds[0]
-    clip = (bounds[0] - span / 32, bounds[1] - span / 32, bounds[2] + span / 32, bounds[3] + span / 32)
+    clip = (
+        bounds[0] - span / 32,
+        bounds[1] - span / 32,
+        bounds[2] + span / 32,
+        bounds[3] + span / 32,
+    )
     pixel = span / 512
     interval = CONTOUR_INTERVAL[z]
     features = []
@@ -635,7 +672,10 @@ def contour_tile(mosaic, z, x, y):
                 features.append(
                     {
                         "geometry": part,
-                        "properties": {"ele": int(level) if float(level).is_integer() else level, "major": major},
+                        "properties": {
+                            "ele": int(level) if float(level).is_integer() else level,
+                            "major": major,
+                        },
                     }
                 )
     if not features:
@@ -656,7 +696,11 @@ def dtm_grids(sheets, step, workers):
             known = json.loads(sidecar.read_text())
         except (OSError, ValueError):
             known = {}
-        if cache.is_file() and known.get("etag") == info["etag"] and known.get("size") == info["size"]:
+        if (
+            cache.is_file()
+            and known.get("etag") == info["etag"]
+            and known.get("size") == info["size"]
+        ):
             grid = np.load(cache)
         else:
             began = time.monotonic()
@@ -664,8 +708,14 @@ def dtm_grids(sheets, step, workers):
             left, top = layout.origin
             width = layout.width * layout.pixel
             expected = sheet["bounds"]
-            if abs(left - expected[0]) > 1 or abs(top - expected[3]) > 1 or abs(width - (expected[2] - expected[0])) > 1:
-                raise ValueError(f"Sheet {sheet['name']} georeferencing differs from the sheet index")
+            if (
+                abs(left - expected[0]) > 1
+                or abs(top - expected[3]) > 1
+                or abs(width - (expected[2] - expected[0])) > 1
+            ):
+                raise ValueError(
+                    f"Sheet {sheet['name']} georeferencing differs from the sheet index"
+                )
 
             def progress(done, rows, name=sheet["name"]):
                 log(dataset="dtm", sheet=name, rows=f"{done}/{rows}")
@@ -683,7 +733,12 @@ def dtm_grids(sheets, step, workers):
             }
             write_atomic(sidecar, json.dumps(known))
         grids[sheet["name"]] = (sheet["bounds"], grid)
-        records.append({**sheet, **{k: known.get(k) for k in ("etag", "size", "modified", "grid_sha256", "sampled")}})
+        records.append(
+            {
+                **sheet,
+                **{k: known.get(k) for k in ("etag", "size", "modified", "grid_sha256", "sampled")},
+            }
+        )
         log(dataset="dtm", sheet=sheet["name"], ready=True)
     return grids, records
 
@@ -730,7 +785,9 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
         coverage = shapely.union_all([shapely.box(*b) for b, _ in grids.values()])
         content = hashlib.sha256()
         counts = {
-            table: _write_raster_product(db, table, zooms, render, mosaic, wgs, coverage, workers, content)
+            table: _write_raster_product(
+                db, table, zooms, render, mosaic, wgs, coverage, workers, content
+            )
             for table, zooms, render in (
                 ("hillshade", HILLSHADE_ZOOMS, hillshade_tile),
                 ("contours", CONTOUR_ZOOMS, contour_tile),
@@ -752,7 +809,9 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
             "coverage": json.dumps(mapping(transform(g.TO_WGS.transform, coverage.simplify(1)))),
             "contourIntervals": json.dumps(CONTOUR_INTERVAL),
             "products": json.dumps(counts),
-            "source": json.dumps({"page": g.PAGES["dtm"], "index": g.DTM_SHEETS, "license": g.LICENSE}),
+            "source": json.dumps(
+                {"page": g.PAGES["dtm"], "index": g.DTM_SHEETS, "license": g.LICENSE}
+            ),
         }
         db.executemany("INSERT INTO metadata VALUES(?,?)", metadata.items())
         db.commit()
@@ -770,7 +829,10 @@ def import_dtm(step=1.0, sheets=None, dry_run=False, workers=32):
             "sources": records,
             "created": metadata["created"],
         }
-        write_atomic(g.STORE / "dtm.report.json", json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False))
+        write_atomic(
+            g.STORE / "dtm.report.json",
+            json.dumps(report, ensure_ascii=False, indent=1, allow_nan=False),
+        )
         return report
     except BaseException:
         db.close()
@@ -816,11 +878,18 @@ def _write_elevation_grid(db, grids, mosaic, step):
     for bounds, grid in grids.values():
         col0 = round((bounds[0] - mosaic.west) / step)
         row0 = round((mosaic.north - bounds[3]) / step)
-        if col0 % GRID_CHUNK or row0 % GRID_CHUNK or grid.shape[0] % GRID_CHUNK or grid.shape[1] % GRID_CHUNK:
+        if (
+            col0 % GRID_CHUNK
+            or row0 % GRID_CHUNK
+            or grid.shape[0] % GRID_CHUNK
+            or grid.shape[1] % GRID_CHUNK
+        ):
             raise ValueError("DTM sheet grid is not made of whole, aligned elevation chunks")
         for r in range(0, grid.shape[0], GRID_CHUNK):
             for c in range(0, grid.shape[1], GRID_CHUNK):
-                _write_elevation_chunk(db, grid[r : r + GRID_CHUNK, c : c + GRID_CHUNK], col0 + c, row0 + r)
+                _write_elevation_chunk(
+                    db, grid[r : r + GRID_CHUNK, c : c + GRID_CHUNK], col0 + c, row0 + r
+                )
 
 
 def _write_elevation_chunk(db, chunk, col, row):
@@ -895,21 +964,28 @@ def status():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(prog="python -m atlas.maps.georiga.import_3d", description=__doc__.split("\n\n")[0])
+    parser = argparse.ArgumentParser(
+        prog="python -m atlas.maps.georiga.import_3d", description=__doc__.split("\n\n")[0]
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     lod2 = commands.add_parser("lod2", help="Rīgas apkaimju LOD2 modeļi → 3D Tiles")
-    lod2.add_argument("--only", help="comma-separated area ids, e.g. kleisti,kipsala (partial city)")
+    lod2.add_argument(
+        "--only", help="comma-separated area ids, e.g. kleisti,kipsala (partial city)"
+    )
     lod2.add_argument("--workers", type=int, default=6)
     lod2.add_argument("--dry-run", action="store_true")
     lod1 = commands.add_parser("lod1", help="Rīgas LOD1 modelis → vector footprints with heights")
     lod1.add_argument("--dry-run", action="store_true")
     dtm = commands.add_parser("dtm", help="Digitālais reljefa modelis → hillshade and contours")
-    dtm.add_argument("--step", type=float, default=1.0, help="grid size in metres (multiple of 0.1)")
+    dtm.add_argument(
+        "--step", type=float, default=1.0, help="grid size in metres (multiple of 0.1)"
+    )
     dtm.add_argument("--sheets", help="comma-separated sheet names (partial coverage)")
     dtm.add_argument("--workers", type=int, default=32)
     dtm.add_argument("--dry-run", action="store_true")
     commands.add_parser("status", help="published products and their reports")
     args = parser.parse_args(argv)
+
     def split(value):
         return [v.strip() for v in value.split(",") if v.strip()] if value else None
 

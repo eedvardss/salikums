@@ -49,7 +49,9 @@ def import_snapshots(path=PATH):
                 geometry = unary_union([Point(record.coordinates[0]) for record in parts])
                 color = "#b42318" if parts[0].category == "Piesārņota vieta" else "#bc7416"
             else:
-                geometry = unary_union([Polygon(record.coordinates, record.holes) for record in parts])
+                geometry = unary_union(
+                    [Polygon(record.coordinates, record.holes) for record in parts]
+                )
                 color = "#ac2323"
             features.append(
                 {

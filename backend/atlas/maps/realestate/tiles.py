@@ -31,42 +31,49 @@ from ..vector.store import (
 )
 from . import index
 
-ROOT = RUNTIME / 'map-property-vectors'
+ROOT = RUNTIME / "map-property-vectors"
 KINDS = Literal[
-    'newBuildings',
-    'reconstruction',
-    'demolition',
-    'apartmentTransactions',
-    'landTransactions',
-    'houseTransactions',
+    "newBuildings",
+    "reconstruction",
+    "demolition",
+    "apartmentTransactions",
+    "landTransactions",
+    "houseTransactions",
 ]
-router = APIRouter(prefix='/api/v1/map/property-points', tags=['map'])
+router = APIRouter(prefix="/api/v1/map/property-points", tags=["map"])
 _STORES = {}
 _LOCKS = {kind: threading.Lock() for kind in index.KINDS}
 _RETRIES = {}
 
 
 def project(lng, lat):
-    return lng * WORLD / 180, math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * WORLD / math.pi
+    return lng * WORLD / 180, math.log(
+        math.tan(math.pi / 4 + math.radians(lat) / 2)
+    ) * WORLD / math.pi
 
 
 def signature(path):
     stat = path.stat()
-    return f'{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}'
+    return f"{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}"
 
 
 class PropertyPointStore(VectorStore):
     def __init__(self, kind):
         self.kind = kind
         super().__init__(
-            ROOT / f'{kind}.sqlite', [kind], f'/api/v1/map/property-points/{kind}', tight_bounds=True
+            ROOT / f"{kind}.sqlite",
+            [kind],
+            f"/api/v1/map/property-points/{kind}",
+            tight_bounds=True,
         )
 
     def generation(self, snapshot):
-        return hashlib.sha256(f'{snapshot}:source-points-1:{self.maxzoom}'.encode()).hexdigest()[:16]
+        return hashlib.sha256(f"{snapshot}:source-points-1:{self.maxzoom}".encode()).hexdigest()[
+            :16
+        ]
 
     def manifest(self):
-        return {**super().manifest(), 'representation': 'source-points'}
+        return {**super().manifest(), "representation": "source-points"}
 
     def encode(self, db, z, x, y):
         # These snapshots contain only 2D points. Read their exact WKB doubles
@@ -90,10 +97,10 @@ class PropertyPointStore(VectorStore):
         )
         features, pixels = [], set()
         for fid, source_id, raw, properties in rows:
-            order = '<' if raw[0] == 1 else '>'
-            point_type, px, py = struct.unpack(order + 'Idd', raw[1:])
+            order = "<" if raw[0] == 1 else ">"
+            point_type, px, py = struct.unpack(order + "Idd", raw[1:])
             if point_type != 1:
-                raise ValueError('Source point tile contains a non-point geometry')
+                raise ValueError("Source point tile contains a non-point geometry")
             if not west <= px <= east or not south <= py <= north:
                 continue
             if z < 11:
@@ -106,9 +113,13 @@ class PropertyPointStore(VectorStore):
                 pixels.add(pixel)
             features.append(
                 {
-                    'id': fid,
-                    'geometry': {'type': 'Point', 'coordinates': [px, py]},
-                    'properties': {**json.loads(properties), 'kind': self.kind, 'source_id': source_id},
+                    "id": fid,
+                    "geometry": {"type": "Point", "coordinates": [px, py]},
+                    "properties": {
+                        **json.loads(properties),
+                        "kind": self.kind,
+                        "source_id": source_id,
+                    },
                 }
             )
         return gzip_tile({self.kind: features}, bounds)
@@ -116,7 +127,7 @@ class PropertyPointStore(VectorStore):
 
 def store(kind):
     if kind not in index.KINDS:
-        raise HTTPException(404, 'Nezināms punktu slānis.')
+        raise HTTPException(404, "Nezināms punktu slānis.")
     if kind not in _STORES:
         _STORES[kind] = PropertyPointStore(kind)
     return _STORES[kind]
@@ -128,30 +139,30 @@ def prepare(kind):
     source_path = index.snapshot_path(kind)
     stamp = signature(source_path)
     existing = target.manifest()
-    if any(layer.get('sourceSignature') == stamp for layer in existing.get('layers', [])):
+    if any(layer.get("sourceSignature") == stamp for layer in existing.get("layers", [])):
         return existing
-    with closing(sqlite3.connect(f'file:{source_path}?mode=ro', uri=True)) as db:
-        db.execute('BEGIN')
-        source = json.loads(db.execute('SELECT value FROM metadata').fetchone()[0])
+    with closing(sqlite3.connect(f"file:{source_path}?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        source = json.loads(db.execute("SELECT value FROM metadata").fetchone()[0])
         metadata = {
             **source,
-            'sourceSignature': stamp,
-            'geometryType': 'point',
-            'representation': 'source-points',
-            'pointThinning': 'subpixel-source-locations',
+            "sourceSignature": stamp,
+            "geometryType": "point",
+            "representation": "source-points",
+            "pointThinning": "subpixel-source-locations",
         }
 
         def features():
-            for lng, lat, payload in db.execute('SELECT lng,lat,payload FROM features ORDER BY id'):
+            for lng, lat, payload in db.execute("SELECT lng,lat,payload FROM features ORDER BY id"):
                 feature = json.loads(payload)
                 yield {
-                    'kind': kind,
-                    'source_id': str(feature['id']),
-                    'geometry': Point(*project(lng, lat)),
-                    'properties': feature['properties'],
+                    "kind": kind,
+                    "source_id": str(feature["id"]),
+                    "geometry": Point(*project(lng, lat)),
+                    "properties": feature["properties"],
                 }
             if signature(source_path) != stamp:
-                raise ValueError('Source snapshot changed during tile preparation')
+                raise ValueError("Source snapshot changed during tile preparation")
 
         publish_snapshot(target.path, {kind: metadata}, features())
     return target.manifest()
@@ -163,7 +174,10 @@ def refresh(kind):
     if not source_path.is_file() or _RETRIES.get(kind, 0) > time.monotonic():
         return
     current = store(kind).manifest()
-    if any(layer.get('sourceSignature') == signature(source_path) for layer in current.get('layers', [])):
+    if any(
+        layer.get("sourceSignature") == signature(source_path)
+        for layer in current.get("layers", [])
+    ):
         return
     if not _LOCKS[kind].acquire(blocking=False):
         return
@@ -172,12 +186,12 @@ def refresh(kind):
         try:
             prepare(kind)
         except Exception:
-            logging.getLogger(__name__).exception('Source point tiles failed: %s', kind)
+            logging.getLogger(__name__).exception("Source point tiles failed: %s", kind)
             _RETRIES[kind] = time.monotonic() + 300
         finally:
             _LOCKS[kind].release()
 
-    threading.Thread(target=work, name=f'point-tiles-{kind}', daemon=True).start()
+    threading.Thread(target=work, name=f"point-tiles-{kind}", daemon=True).start()
 
 
 def refresh_source(kind):
@@ -193,25 +207,25 @@ def refresh_source(kind):
     index.refresh(kind, rebuild)
 
 
-@router.get('/manifest')
+@router.get("/manifest")
 def manifest(response: Response):
-    response.headers['Cache-Control'] = 'no-cache'
+    response.headers["Cache-Control"] = "no-cache"
     layers = []
     refreshing = False
     for kind in sorted(index.KINDS):
         refresh_source(kind)
         refresh(kind)
-        layers.extend(store(kind).manifest().get('layers', []))
+        layers.extend(store(kind).manifest().get("layers", []))
         refreshing = refreshing or index.is_refreshing(kind) or _LOCKS[kind].locked()
-    return {'layers': layers, 'refreshing': refreshing}
+    return {"layers": layers, "refreshing": refreshing}
 
 
-@router.get('/{kind}/{generation}/{z}/{x}/{y}.mvt')
+@router.get("/{kind}/{generation}/{z}/{x}/{y}.mvt")
 async def tile(kind: KINDS, generation: str, z: int, x: int, y: int):
     return await store(kind).tile_response(generation, z, x, y)
 
 
-@router.get('/{kind}')
+@router.get("/{kind}")
 def fallback(kind: KINDS, bbox: str = Query(max_length=120), limit: int = Query(500, ge=1, le=500)):
     """A truthful bounded fallback during preparation: actual records, never grid dots."""
     from .layers import feature_collection
@@ -221,7 +235,7 @@ def fallback(kind: KINDS, bbox: str = Query(max_length=120), limit: int = Query(
     refresh_source(kind)
     refresh(kind)
     if snapshot is None:
-        raise HTTPException(503, 'Slāņa dati tiek sagatavoti.', headers={'Retry-After': '2'})
+        raise HTTPException(503, "Slāņa dati tiek sagatavoti.", headers={"Retry-After": "2"})
     features, source = snapshot
     limited = len(features) > limit
     result = feature_collection([], bounds, limit, kind)
@@ -231,17 +245,19 @@ def fallback(kind: KINDS, bbox: str = Query(max_length=120), limit: int = Query(
         limited=limited,
         complete=not limited,
         detailComplete=not limited,
-        mode='source-points',
+        mode="source-points",
         aggregates=False,
     )
-    return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+    return JSONResponse(result, headers={"Cache-Control": "no-store"})
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('kinds', nargs='*', choices=sorted(index.KINDS), default=sorted(index.KINDS))
+    parser.add_argument(
+        "kinds", nargs="*", choices=sorted(index.KINDS), default=sorted(index.KINDS)
+    )
     args = parser.parse_args()
     for kind in args.kinds:
         start = time.monotonic()
@@ -249,9 +265,9 @@ if __name__ == '__main__':
         print(
             json.dumps(
                 {
-                    'kind': kind,
-                    'seconds': round(time.monotonic() - start, 2),
-                    'count': result['layers'][0]['featureCount'],
+                    "kind": kind,
+                    "seconds": round(time.monotonic() - start, 2),
+                    "count": result["layers"][0]["featureCount"],
                 }
             ),
             flush=True,

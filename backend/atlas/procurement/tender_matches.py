@@ -62,7 +62,11 @@ def profile(conn, registration_number):
         key, target = (row["category"], categories) if row["category"] else (row["class"], classes)
         # A division-level code (79000000 "business services") is too broad to match on.
         if key and key.isdigit() and key[2:].strip("0"):
-            target[key] = {"procurements": row["procurements"], "won": row["won"], "last_on": row["last_on"]}
+            target[key] = {
+                "procurements": row["procurements"],
+                "won": row["won"],
+                "last_on": row["last_on"],
+            }
     return categories, classes
 
 
@@ -82,7 +86,13 @@ def best_match(codes, categories, classes):
             if hit:
                 weight = level * 10 + math.log2(1 + hit["procurements"])
                 if best is None or weight > best["weight"]:
-                    best = {"level": level, "code": key, "tender_code": code, "weight": weight, **hit}
+                    best = {
+                        "level": level,
+                        "code": key,
+                        "tender_code": code,
+                        "weight": weight,
+                        **hit,
+                    }
                 break
     return best
 
@@ -93,7 +103,9 @@ def _labels(conn, prefixes):
         return {}
     padded = {prefix: prefix.ljust(8, "0") for prefix in prefixes}
     rows = conn.execute(
-        text("SELECT left(code, 8) AS code, label FROM procurement_cpv_labels WHERE left(code, 8) = ANY(:codes)"),
+        text(
+            "SELECT left(code, 8) AS code, label FROM procurement_cpv_labels WHERE left(code, 8) = ANY(:codes)"
+        ),
         {"codes": list(padded.values())},
     ).mappings()
     by_code = {row["code"]: row["label"] for row in rows}
@@ -113,7 +125,8 @@ def matches(registration_number, limit=20, *, now=None):
         if not classes:
             return {"available": True, "items": [], "total": 0, "profile": [], "note": MATCH_NOTE}
         rows = conn.execute(
-            text(f"{TENDER_SELECT} WHERE t.deadline_at > :now ORDER BY t.deadline_at, t.id"), {"now": now}
+            text(f"{TENDER_SELECT} WHERE t.deadline_at > :now ORDER BY t.deadline_at, t.id"),
+            {"now": now},
         ).mappings()
         found = []
         for row in rows:
@@ -122,7 +135,9 @@ def matches(registration_number, limit=20, *, now=None):
                 found.append((row, match))
         found.sort(key=lambda pair: (-pair[1]["weight"], pair[0]["deadline_at"]))
         top_classes = sorted(classes.items(), key=lambda item: -item[1]["procurements"])[:8]
-        labels = _labels(conn, {m["code"] for _, m in found[:limit]} | {code for code, _ in top_classes})
+        labels = _labels(
+            conn, {m["code"] for _, m in found[:limit]} | {code for code, _ in top_classes}
+        )
         today = now.astimezone(RIGA).date()
         items = [
             {
@@ -148,7 +163,12 @@ def matches(registration_number, limit=20, *, now=None):
         "items": items,
         "total": len(found),
         "profile": [
-            {"code": code, "label": labels.get(code), "procurements": v["procurements"], "won": v["won"]}
+            {
+                "code": code,
+                "label": labels.get(code),
+                "procurements": v["procurements"],
+                "won": v["won"],
+            }
             for code, v in top_classes
         ],
         "as_of": now.astimezone(RIGA).isoformat(),

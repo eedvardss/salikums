@@ -25,11 +25,18 @@ client = TestClient(app)
 
 # --- ZVA ---------------------------------------------------------------------------
 
-ZVA_EXTRA = ('pharm_manager', 'responsible_person', 'object_phone', 'object_email', 'owner_web', 'object_coord_x')
+ZVA_EXTRA = (
+    "pharm_manager",
+    "responsible_person",
+    "object_phone",
+    "object_email",
+    "owner_web",
+    "object_coord_x",
+)
 
 
 def zva_row(**values):
-    row = dict.fromkeys([*zva_licences.COLUMNS, *ZVA_EXTRA], '')
+    row = dict.fromkeys([*zva_licences.COLUMNS, *ZVA_EXTRA], "")
     row.update(
         object_id='353432', object_initial_id='324', object_name='SIA “Paraugfirma” aptieka 1', object_type='5',
         object_type_txt='Vispārēja tipa aptieka', pharm_owner_name='SIA “Paraugfirma”', reg_num='40003900016',
@@ -47,10 +54,10 @@ def zva_row(**values):
 def zva_csv(rows, drop=()):
     header = [c for c in [*zva_licences.COLUMNS, *ZVA_EXTRA] if c not in drop]
     out = io.StringIO()
-    writer = csv.DictWriter(out, header, extrasaction='ignore')
+    writer = csv.DictWriter(out, header, extrasaction="ignore")
     writer.writeheader()
     writer.writerows(rows)
-    return ('﻿﻿' + out.getvalue()).encode()  # the live export has a doubled BOM
+    return ("﻿﻿" + out.getvalue()).encode()  # the live export has a doubled BOM
 
 
 def test_zva_records_key_premises_and_separate_holder_from_premises():
@@ -68,29 +75,37 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
     )  # fmt: skip
     records, diagnostics = zva_licences.parse_register(zva_csv([zva_row(), contract, own]))
     pharmacy, contracted, warehouse = records
-    assert pharmacy['id'] == 'zva:pharmacy:A00003/324' and pharmacy['source_row'] == 2
-    assert pharmacy['family'] == 'pharmacy' and pharmacy['kind'] == 'licence'
-    assert pharmacy['holder_identifier'] == '40003900016' and pharmacy['holder_country'] == 'LV'
-    assert pharmacy['holder_address'] == 'Valdemāra iela 70, Rīga, LV-1013'
-    assert pharmacy['premises_address'] == 'Čaka iela 58, Rīga, LV-1011'
-    assert pharmacy['status'] == 'active' and pharmacy['status_label'] == 'Spēkā'
-    assert str(pharmacy['granted_on']) == '2026-07-07' and pharmacy['valid_until'] is None
-    assert {'label': 'Darbības vietas ID', 'value': '324', 'type': 'key'} in pharmacy['details']
-    assert {'label': 'Licences numurs', 'value': 'A00003', 'type': 'number'} in pharmacy['details']
-    assert pharmacy['scope'] == 'Psihotropo zāļu izplatīšana'
+    assert pharmacy["id"] == "zva:pharmacy:A00003/324" and pharmacy["source_row"] == 2
+    assert pharmacy["family"] == "pharmacy" and pharmacy["kind"] == "licence"
+    assert pharmacy["holder_identifier"] == "40003900016" and pharmacy["holder_country"] == "LV"
+    assert pharmacy["holder_address"] == "Valdemāra iela 70, Rīga, LV-1013"
+    assert pharmacy["premises_address"] == "Čaka iela 58, Rīga, LV-1011"
+    assert pharmacy["status"] == "active" and pharmacy["status_label"] == "Spēkā"
+    assert str(pharmacy["granted_on"]) == "2026-07-07" and pharmacy["valid_until"] is None
+    assert {"label": "Darbības vietas ID", "value": "324", "type": "key"} in pharmacy["details"]
+    assert {"label": "Licences numurs", "value": "A00003", "type": "number"} in pharmacy["details"]
+    assert pharmacy["scope"] == "Psihotropo zāļu izplatīšana"
     # Two licences share one warehouse (stable premises ID 40360): separate records, same premises key.
-    assert contracted['id'] == 'zva:wholesale:L00020/40360' and warehouse['id'] == 'zva:wholesale:L00051/40360'
-    assert contracted['premises_address'] == warehouse['premises_address']
-    assert contracted['holder_name'] != warehouse['holder_name']
-    assert contracted['scope'] == 'iegāde; glabāšana; no cilvēka asinīm iegūtās zāles'  # outline numbers removed
-    assert any(d['label'] == 'Darbības vietu apsaimnieko' and '40003900041' in d['value'] for d in contracted['details'])
-    assert not any(d['label'] == 'Darbības vietu apsaimnieko' for d in warehouse['details'])
+    assert (
+        contracted["id"] == "zva:wholesale:L00020/40360"
+        and warehouse["id"] == "zva:wholesale:L00051/40360"
+    )
+    assert contracted["premises_address"] == warehouse["premises_address"]
+    assert contracted["holder_name"] != warehouse["holder_name"]
+    assert (
+        contracted["scope"] == "iegāde; glabāšana; no cilvēka asinīm iegūtās zāles"
+    )  # outline numbers removed
+    assert any(
+        d["label"] == "Darbības vietu apsaimnieko" and "40003900041" in d["value"]
+        for d in contracted["details"]
+    )
+    assert not any(d["label"] == "Darbības vietu apsaimnieko" for d in warehouse["details"])
     # Natural persons and contact details are never stored.
     blob = json.dumps(records, default=str, ensure_ascii=False)
-    for private in ('Anna Vadītāja', 'Iveta Atbildīgā', '20377470', 'x@example.lv'):
+    for private in ("Anna Vadītāja", "Iveta Atbildīgā", "20377470", "x@example.lv"):
         assert private not in blob
-    assert 'pharm_manager' in diagnostics['columns_not_imported']
-    assert diagnostics['premises'] == 2
+    assert "pharm_manager" in diagnostics["columns_not_imported"]
+    assert diagnostics["premises"] == 2
 
 
 def test_zva_status_suspension_expiry_foreign_and_personal_holders():
@@ -108,31 +123,38 @@ def test_zva_status_suspension_expiry_foreign_and_personal_holders():
     ]  # fmt: skip
     records, diagnostics = zva_licences.parse_register(zva_csv(rows))
     suspended, odd, expiring, foreign, afv = records
-    assert suspended['status'] == 'suspended' and str(suspended['suspended_on']) == '2026-08-26'
-    assert odd['status'] == 'suspended' and odd['status_label'] == 'Apturēta'
-    assert diagnostics['suspended_active_rows'] == 1
-    assert str(expiring['valid_until']) == '2026-10-14' and expiring['status'] == 'active'
-    assert foreign['holder_country'] is None and foreign['holder_identifier'] == '484095-13839929-170388598'
-    assert foreign['family'] == 'manufacturing'
-    assert any(d['type'] == 'date' and d['value'] == '2010-12-06' for d in foreign['details'])
-    assert diagnostics['personal_identifier_dropped'] == 1 and len(records) == 5
-    assert afv['scope'] == 'Bioloģiskās izcelsmes vielas; Ķīmiskās vielas'  # Latvian half of EN/LV pairs
-    assert {'label': 'Reģistrētā darbība', 'value': 'Cilvēkiem paredzētās zāles; Ražošana', 'type': 'text'} in afv[
-        'details'
-    ]
+    assert suspended["status"] == "suspended" and str(suspended["suspended_on"]) == "2026-08-26"
+    assert odd["status"] == "suspended" and odd["status_label"] == "Apturēta"
+    assert diagnostics["suspended_active_rows"] == 1
+    assert str(expiring["valid_until"]) == "2026-10-14" and expiring["status"] == "active"
+    assert (
+        foreign["holder_country"] is None
+        and foreign["holder_identifier"] == "484095-13839929-170388598"
+    )
+    assert foreign["family"] == "manufacturing"
+    assert any(d["type"] == "date" and d["value"] == "2010-12-06" for d in foreign["details"])
+    assert diagnostics["personal_identifier_dropped"] == 1 and len(records) == 5
+    assert (
+        afv["scope"] == "Bioloģiskās izcelsmes vielas; Ķīmiskās vielas"
+    )  # Latvian half of EN/LV pairs
+    assert {
+        "label": "Reģistrētā darbība",
+        "value": "Cilvēkiem paredzētās zāles; Ražošana",
+        "type": "text",
+    } in afv["details"]
 
 
 @pytest.mark.parametrize(
-    'rows,drop',
+    "rows,drop",
     [
         ([], ()),
-        ([zva_row()], ('lic_status',)),
-        ([zva_row(lic_status='9')], ()),
-        ([zva_row(object_type='99')], ()),
-        ([zva_row(issued='10.10.2026')], ()),
-        ([zva_row(lic_code='')], ()),
-        ([zva_row(object_initial_id='abc')], ()),
-        ([zva_row(pharm_owner_name=' ')], ()),
+        ([zva_row()], ("lic_status",)),
+        ([zva_row(lic_status="9")], ()),
+        ([zva_row(object_type="99")], ()),
+        ([zva_row(issued="10.10.2026")], ()),
+        ([zva_row(lic_code="")], ()),
+        ([zva_row(object_initial_id="abc")], ()),
+        ([zva_row(pharm_owner_name=" ")], ()),
         ([zva_row(), zva_row()], ()),
     ],
 )
@@ -141,7 +163,9 @@ def test_zva_malformed_register_fails_closed(rows, drop):
         zva_licences.parse_register(zva_csv(rows, drop))
 
 
-def zva_catalogue(licence='CC0-1.0', organization='zalu-valsts-agentura', url='https://dati.zva.gov.lv/x.csv'):
+def zva_catalogue(
+    licence="CC0-1.0", organization="zalu-valsts-agentura", url="https://dati.zva.gov.lv/x.csv"
+):
     return json.dumps(
         {
             'success': True,
@@ -168,46 +192,68 @@ def test_zva_snapshot_uses_live_export_date_and_three_sources_of_one_file(tmp_pa
         return body, EXPORTED
 
     snapshot = zva_licences.fetch_snapshot(lambda url, maximum: zva_catalogue(), get, NOW, tmp_path)
-    assert gets == ['https://dati.zva.gov.lv/x.csv']
-    assert [s['source_key'] for s in snapshot['sources']] == ['zva:pharmacy', 'zva:wholesale', 'zva:manufacturing']
-    assert all(s['source_modified_at'] == EXPORTED and s['licence_id'] == 'CC0-1.0' for s in snapshot['sources'])
-    assert len({s['sha256'] for s in snapshot['sources']}) == 1 and len(list(tmp_path.rglob('*.csv'))) == 1
-    assert snapshot['sources'][0]['labels']['family'] == 'Aptiekas licence'
-    assert validate_snapshot('zva', snapshot) == {'zva:pharmacy': 1, 'zva:wholesale': 1, 'zva:manufacturing': 1}
+    assert gets == ["https://dati.zva.gov.lv/x.csv"]
+    assert [s["source_key"] for s in snapshot["sources"]] == [
+        "zva:pharmacy",
+        "zva:wholesale",
+        "zva:manufacturing",
+    ]
+    assert all(
+        s["source_modified_at"] == EXPORTED and s["licence_id"] == "CC0-1.0"
+        for s in snapshot["sources"]
+    )
+    assert (
+        len({s["sha256"] for s in snapshot["sources"]}) == 1
+        and len(list(tmp_path.rglob("*.csv"))) == 1
+    )
+    assert snapshot["sources"][0]["labels"]["family"] == "Aptiekas licence"
+    assert validate_snapshot("zva", snapshot) == {
+        "zva:pharmacy": 1,
+        "zva:wholesale": 1,
+        "zva:manufacturing": 1,
+    }
 
 
 @pytest.mark.parametrize(
-    'override', [{'licence': 'CC-BY-4.0'}, {'organization': 'other'}, {'url': 'https://example.com/x.csv'}]
+    "override",
+    [{"licence": "CC-BY-4.0"}, {"organization": "other"}, {"url": "https://example.com/x.csv"}],
 )
 def test_zva_changed_catalogue_or_foreign_host_stops_before_download(tmp_path, override):
     def get(url, maximum):
-        raise AssertionError('must not download')
+        raise AssertionError("must not download")
 
     with pytest.raises(ValueError):
-        zva_licences.fetch_snapshot(lambda url, maximum: zva_catalogue(**override), get, NOW, tmp_path)
+        zva_licences.fetch_snapshot(
+            lambda url, maximum: zva_catalogue(**override), get, NOW, tmp_path
+        )
 
 
 def test_zva_download_host_is_allowlisted():
     from atlas.core import open_data
 
-    with pytest.raises(ValueError, match='host'):
-        open_data.read_response('https://dati.zva.gov.lv.evil.example/x.csv', 10, hosts=(zva_licences.HOST,))
+    with pytest.raises(ValueError, match="host"):
+        open_data.read_response(
+            "https://dati.zva.gov.lv.evil.example/x.csv", 10, hosts=(zva_licences.HOST,)
+        )
 
 
 def test_zva_register_with_a_vanished_family_is_refused(tmp_path):
     body = zva_csv([zva_row()])
-    with pytest.raises(LicenceSnapshotError, match='Empty licence source'):
+    with pytest.raises(LicenceSnapshotError, match="Empty licence source"):
         snapshot = zva_licences.fetch_snapshot(
-            lambda url, maximum: zva_catalogue(), lambda url, maximum: (body, EXPORTED), NOW, tmp_path
+            lambda url, maximum: zva_catalogue(),
+            lambda url, maximum: (body, EXPORTED),
+            NOW,
+            tmp_path,
         )
-        validate_snapshot('zva', snapshot)
+        validate_snapshot("zva", snapshot)
 
 
 # --- PVD ---------------------------------------------------------------------------
 
 
 def pvd_row(**values):
-    row = dict.fromkeys(pvd_licences.COLUMNS, '')
+    row = dict.fromkeys(pvd_licences.COLUMNS, "")
     row.update(
         Nosaukums='SIA Piens', UznemumaRegistracijasNr='40003900029', ObjektaNosaukums='ražošanas uzņēmums (atz.Nr.LV 999 P)',
         ObjektaPvdNr='099720', ObjektaAdrese='Testa iela 7, Tukums', DarbibasVeidaNosaukums='Piena pārstrādes uzņēmums',
@@ -219,10 +265,10 @@ def pvd_row(**values):
 
 def pvd_text(rows):
     out = io.StringIO()
-    writer = csv.DictWriter(out, pvd_licences.COLUMNS, delimiter='\t')
+    writer = csv.DictWriter(out, pvd_licences.COLUMNS, delimiter="\t")
     writer.writeheader()
     writer.writerows(rows)
-    return io.StringIO('﻿' + out.getvalue(), newline='')
+    return io.StringIO("﻿" + out.getvalue(), newline="")
 
 
 def test_pvd_one_record_per_establishment_with_approval_and_no_persons():
@@ -241,22 +287,30 @@ def test_pvd_one_record_per_establishment_with_approval_and_no_persons():
     ]  # fmt: skip
     records, diagnostics = pvd_licences.parse_register(pvd_text(rows))
     dairy, vet, conditional = records
-    assert dairy['id'] == 'pvd:establishments:099720' and dairy['kind'] == 'registration'
-    assert dairy['holder_identifier'] == '40003900029' and dairy['holder_country'] == 'LV'
-    assert dairy['premises_address'] == 'Testa iela 7, Tukums' and dairy['holder_address'] is None
-    assert dairy['status'] == 'approved' and dairy['status_label'] == 'Atzīts'
-    labels = {d['label']: d['value'] for d in dairy['details']}
-    assert labels['Darbības veidi'] == 'Piena pārstrādes uzņēmums; Noliktava'  # top-level activity types only
-    assert labels['Atzītās darbības'] == 'Piena pārstrāde un/vai piena produktu ražošana'
-    assert vet['status'] == 'registered' and vet['status_label'] == 'Reģistrēts'
-    assert {'label': 'Objekta nosaukums', 'value': 'veterinārā aptieka', 'type': 'text'} in vet['details']
-    assert conditional['status_label'] == 'Atzīts ar nosacījumu'
-    assert {'label': 'Atzinums ar nosacījumu spēkā līdz', 'value': '2026-11-26', 'type': 'date'} in conditional[
-        'details'
+    assert dairy["id"] == "pvd:establishments:099720" and dairy["kind"] == "registration"
+    assert dairy["holder_identifier"] == "40003900029" and dairy["holder_country"] == "LV"
+    assert dairy["premises_address"] == "Testa iela 7, Tukums" and dairy["holder_address"] is None
+    assert dairy["status"] == "approved" and dairy["status_label"] == "Atzīts"
+    labels = {d["label"]: d["value"] for d in dairy["details"]}
+    assert (
+        labels["Darbības veidi"] == "Piena pārstrādes uzņēmums; Noliktava"
+    )  # top-level activity types only
+    assert labels["Atzītās darbības"] == "Piena pārstrāde un/vai piena produktu ražošana"
+    assert vet["status"] == "registered" and vet["status_label"] == "Reģistrēts"
+    assert {"label": "Objekta nosaukums", "value": "veterinārā aptieka", "type": "text"} in vet[
+        "details"
     ]
-    assert diagnostics['rows_without_latvian_legal_entity'] == 2 and diagnostics['establishments'] == 3
+    assert conditional["status_label"] == "Atzīts ar nosacījumu"
+    assert {
+        "label": "Atzinums ar nosacījumu spēkā līdz",
+        "value": "2026-11-26",
+        "type": "date",
+    } in conditional["details"]
+    assert (
+        diagnostics["rows_without_latvian_legal_entity"] == 2 and diagnostics["establishments"] == 3
+    )
     blob = json.dumps(records, ensure_ascii=False)
-    for private in ('Testiņš', 'Paraudziņa', 'Foreign'):
+    for private in ("Testiņš", "Paraudziņa", "Foreign"):
         assert private not in blob
     assert '"B"' not in blob  # inspection ratings are not imported
 
@@ -267,11 +321,11 @@ def test_pvd_holder_number_formatting_and_six_prefix_are_kept():
             pvd_row(ObjektaPvdNr='904423', UznemumaRegistracijasNr='69203900001'),
             pvd_row(ObjektaPvdNr='5', UznemumaRegistracijasNr='01017012345')]  # fmt: skip
     records, diagnostics = pvd_licences.parse_register(pvd_text(rows))
-    assert [(r['record_number'], r['holder_identifier']) for r in records] == [
-        ('908286', '40003900039'),
-        ('904423', '69203900001'),
+    assert [(r["record_number"], r["holder_identifier"]) for r in records] == [
+        ("908286", "40003900039"),
+        ("904423", "69203900001"),
     ]
-    assert diagnostics['rows_without_latvian_legal_entity'] == 1
+    assert diagnostics["rows_without_latvian_legal_entity"] == 1
 
 
 @pytest.mark.parametrize(
@@ -284,10 +338,10 @@ def test_pvd_malformed_register_fails_closed(rows):
         pvd_licences.parse_register(pvd_text(rows))
 
 
-def pvd_zip(rows, stamp='2026-10-10T05:00:00+03:00'):
+def pvd_zip(rows, stamp="2026-10-10T05:00:00+03:00"):
     text = pvd_text(rows).getvalue().encode()
     out = io.BytesIO()
-    with zipfile.ZipFile(out, 'w') as archive:
+    with zipfile.ZipFile(out, "w") as archive:
         archive.writestr(pvd_licences.DATA_FILE, text)
         archive.writestr(pvd_licences.DATE_FILE, stamp)
     return out.getvalue()
@@ -300,7 +354,7 @@ def pvd_catalogue(**overrides):
         'resources': [{'id': 'r1', 'format': 'ZIP', 'url': 'https://pakalpojumi.pvd.gov.lv/lv/opendata_files/x/download'}],
     }  # fmt: skip
     result.update(overrides)
-    return json.dumps({'success': True, 'result': result}).encode()
+    return json.dumps({"success": True, "result": result}).encode()
 
 
 def test_pvd_snapshot_reads_the_zip_and_its_export_time(tmp_path):
@@ -308,14 +362,17 @@ def test_pvd_snapshot_reads_the_zip_and_its_export_time(tmp_path):
     snapshot = pvd_licences.fetch_snapshot(
         lambda url, maximum: pvd_catalogue(), lambda url, maximum: (body, None), NOW, tmp_path
     )
-    (source,) = snapshot['sources']
-    assert source['source_key'] == 'pvd:establishments' and source['row_count'] == 1
-    assert source['source_modified_at'] == datetime(2026, 10, 10, 2, 0, tzinfo=UTC)
-    assert source['licence_id'] == 'CC0-1.0' and len(list(tmp_path.rglob('*.zip'))) == 1
-    assert validate_snapshot('pvd', snapshot) == {'pvd:establishments': 1}
+    (source,) = snapshot["sources"]
+    assert source["source_key"] == "pvd:establishments" and source["row_count"] == 1
+    assert source["source_modified_at"] == datetime(2026, 10, 10, 2, 0, tzinfo=UTC)
+    assert source["licence_id"] == "CC0-1.0" and len(list(tmp_path.rglob("*.zip"))) == 1
+    assert validate_snapshot("pvd", snapshot) == {"pvd:establishments": 1}
     with pytest.raises(ValueError):  # licence changed
         pvd_licences.fetch_snapshot(
-            lambda url, maximum: pvd_catalogue(license_id='other'), lambda *a: (body, None), NOW, tmp_path
+            lambda url, maximum: pvd_catalogue(license_id="other"),
+            lambda *a: (body, None),
+            NOW,
+            tmp_path,
         )
     with pytest.raises(ValueError):  # unexpected archive contents
         pvd_licences.unpack(zip_without_date())
@@ -323,8 +380,8 @@ def test_pvd_snapshot_reads_the_zip_and_its_export_time(tmp_path):
 
 def zip_without_date():
     out = io.BytesIO()
-    with zipfile.ZipFile(out, 'w') as archive:
-        archive.writestr(pvd_licences.DATA_FILE, 'x')
+    with zipfile.ZipFile(out, "w") as archive:
+        archive.writestr(pvd_licences.DATA_FILE, "x")
     return out.getvalue()
 
 
@@ -356,11 +413,18 @@ def test_sprk_families_by_licence_number_and_sector():
         'sprk:electronic_communications:40003900008', 'sprk:post:40103900013',
     ]  # fmt: skip
     trade, _, comms, post = records
-    assert trade['kind'] == 'licence' and comms['kind'] == 'registration' and post['kind'] == 'registration'
-    assert trade['scope'] == 'Elektroenerģijas tirdzniecība' and str(trade['granted_on']) == '2012-01-01'
-    assert trade['holder_identifier'] == '40003900008' and trade['holder_country'] == 'LV'
-    assert trade['status'] == 'registered' and trade['status_label'] == 'Reģistrēts'
-    assert diagnostics['foreign_or_other_identifier'] == 1  # not linkable, not stored
+    assert (
+        trade["kind"] == "licence"
+        and comms["kind"] == "registration"
+        and post["kind"] == "registration"
+    )
+    assert (
+        trade["scope"] == "Elektroenerģijas tirdzniecība"
+        and str(trade["granted_on"]) == "2012-01-01"
+    )
+    assert trade["holder_identifier"] == "40003900008" and trade["holder_country"] == "LV"
+    assert trade["status"] == "registered" and trade["status_label"] == "Reģistrēts"
+    assert diagnostics["foreign_or_other_identifier"] == 1  # not linkable, not stored
 
 
 @pytest.mark.parametrize(
@@ -398,7 +462,7 @@ def test_sprk_snapshot_checks_catalogue_and_validates(tmp_path):
     ).encode()  # fmt: skip
 
     def read(url, maximum):
-        return catalogue if 'package_show' in url else body
+        return catalogue if "package_show" in url else body
 
     snapshot = sprk_licences.fetch_snapshot(read, NOW, tmp_path)
     assert [s['source_key'] for s in snapshot['sources']] == [
@@ -407,68 +471,96 @@ def test_sprk_snapshot_checks_catalogue_and_validates(tmp_path):
     assert validate_snapshot('sprk', snapshot) == {
         'sprk:utilities': 1, 'sprk:electronic_communications': 1, 'sprk:post': 1,
     }  # fmt: skip
-    assert snapshot['sources'][0]['labels']['family'] == 'Regulēto komunālo un enerģijas pakalpojumu licence'
+    assert (
+        snapshot["sources"][0]["labels"]["family"]
+        == "Regulēto komunālo un enerģijas pakalpojumu licence"
+    )
 
 
 # --- Read side -----------------------------------------------------------------------
 
 
 def test_company_endpoint_validates_paging_parameters():
-    assert client.get('/api/v1/companies/40003900036/licences?source=bad source').status_code == 422
-    assert client.get('/api/v1/companies/40003900036/licences?limit=0').status_code == 422
-    assert client.get('/api/v1/companies/40003900036/licences?limit=101').status_code == 422
-    assert client.get('/api/v1/companies/40003900036/licences?offset=-1').status_code == 422
+    assert client.get("/api/v1/companies/40003900036/licences?source=bad source").status_code == 422
+    assert client.get("/api/v1/companies/40003900036/licences?limit=0").status_code == 422
+    assert client.get("/api/v1/companies/40003900036/licences?limit=101").status_code == 422
+    assert client.get("/api/v1/companies/40003900036/licences?offset=-1").status_code == 422
 
 
-THROWAWAY = os.environ.get('ATLAS_LICENCE_TEST_DATABASE_URL')
+THROWAWAY = os.environ.get("ATLAS_LICENCE_TEST_DATABASE_URL")
 
 
-@pytest.mark.skipif(not THROWAWAY, reason='Set ATLAS_LICENCE_TEST_DATABASE_URL to a throwaway PostgreSQL')
+@pytest.mark.skipif(
+    not THROWAWAY, reason="Set ATLAS_LICENCE_TEST_DATABASE_URL to a throwaway PostgreSQL"
+)
 def test_paged_company_read_summarises_families_and_orders_current_first(tmp_path, monkeypatch):
     import psycopg
     from sqlalchemy import create_engine
 
-    rows = [zva_row(lic_code=f'A{n}', object_initial_id=str(n), valid_from=f'2026-01-{n:02d}') for n in range(1, 13)]
-    rows.append(zva_row(lic_code='A99', object_initial_id='99', lic_status='3', suspended='1', valid_from='2026-09-01'))
-    rows += [zva_row(lic_code='L1', object_initial_id='500', object_type='1', lic_type_txt='lt', reg_num='40000000002')]
-    rows += [zva_row(lic_code='R1', object_initial_id='600', object_type='2', lic_type_txt='r')]
+    rows = [
+        zva_row(lic_code=f"A{n}", object_initial_id=str(n), valid_from=f"2026-01-{n:02d}")
+        for n in range(1, 13)
+    ]
+    rows.append(
+        zva_row(
+            lic_code="A99",
+            object_initial_id="99",
+            lic_status="3",
+            suspended="1",
+            valid_from="2026-09-01",
+        )
+    )
+    rows += [
+        zva_row(
+            lic_code="L1",
+            object_initial_id="500",
+            object_type="1",
+            lic_type_txt="lt",
+            reg_num="40000000002",
+        )
+    ]
+    rows += [zva_row(lic_code="R1", object_initial_id="600", object_type="2", lic_type_txt="r")]
     body = zva_csv(rows)
     snapshot = zva_licences.fetch_snapshot(
         lambda url, maximum: zva_catalogue(), lambda url, maximum: (body, EXPORTED), NOW, tmp_path
     )
-    schema = 'licence_read_test'
+    schema = "licence_read_test"
     with psycopg.connect(THROWAWAY) as conn:
-        conn.execute(f'DROP SCHEMA IF EXISTS {schema} CASCADE')
-        conn.execute(f'CREATE SCHEMA {schema}')
+        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+        conn.execute(f"CREATE SCHEMA {schema}")
         conn.commit()
         try:
-            publish_register(conn, 'zva', snapshot, schema=schema)
+            publish_register(conn, "zva", snapshot, schema=schema)
             conn.commit()
             engine = create_engine(
-                THROWAWAY.replace('postgresql://', 'postgresql+psycopg://'),
-                connect_args={'options': f'-csearch_path={schema}'},
+                THROWAWAY.replace("postgresql://", "postgresql+psycopg://"),
+                connect_args={"options": f"-csearch_path={schema}"},
             )
-            monkeypatch.setattr(licences, 'engine', lambda: engine)
-            body = licences.company_licences('40003900016')
-            assert body['available'] and body['total'] == 14
-            assert [f['source'] for f in body['families']] == ['zva:pharmacy', 'zva:manufacturing']
-            assert body['families'][0]['total'] == 13 and body['families'][0]['statuses'][0]['count'] in (12, 1)
-            pharmacy = [i for i in body['items'] if i['source'] == 'zva:pharmacy']
+            monkeypatch.setattr(licences, "engine", lambda: engine)
+            body = licences.company_licences("40003900016")
+            assert body["available"] and body["total"] == 14
+            assert [f["source"] for f in body["families"]] == ["zva:pharmacy", "zva:manufacturing"]
+            assert body["families"][0]["total"] == 13 and body["families"][0]["statuses"][0][
+                "count"
+            ] in (12, 1)
+            pharmacy = [i for i in body["items"] if i["source"] == "zva:pharmacy"]
             assert len(pharmacy) == licences.PAGE  # a page per source, not every record
-            assert pharmacy[0]['status'] == 'active' and pharmacy[0]['granted_on'] == '2026-01-12'
-            page = licences.company_licences('40003900016', 'zva:pharmacy', 10, 25)
-            assert [i['status'] for i in page['items']] == ['active', 'active', 'suspended']
-            assert page['total'] == 14 and all(i['source'] == 'zva:pharmacy' for i in page['items'])
+            assert pharmacy[0]["status"] == "active" and pharmacy[0]["granted_on"] == "2026-01-12"
+            page = licences.company_licences("40003900016", "zva:pharmacy", 10, 25)
+            assert [i["status"] for i in page["items"]] == ["active", "active", "suspended"]
+            assert page["total"] == 14 and all(i["source"] == "zva:pharmacy" for i in page["items"])
             with engine.connect() as reader:
-                assert licences.licence_count(reader, '40003900016') == 14
-            assert licences.company_licences('40000000002')['total'] == 1
-            assert licences.company_licences('40009999999')['items'] == []
+                assert licences.licence_count(reader, "40003900016") == 14
+            assert licences.company_licences("40000000002")["total"] == 1
+            assert licences.company_licences("40009999999")["items"] == []
         finally:
             conn.rollback()
-            conn.execute(f'DROP SCHEMA {schema} CASCADE')
+            conn.execute(f"DROP SCHEMA {schema} CASCADE")
             conn.commit()
 
 
 def test_malformed_licence_snapshot_is_a_snapshot_error():
-    with pytest.raises(LicenceSnapshotError, match='Malformed'):
-        validate_snapshot('zva', {'sources': [{'source_key': None}, {'source_key': 'zva:pharmacy'}]})
+    with pytest.raises(LicenceSnapshotError, match="Malformed"):
+        validate_snapshot(
+            "zva", {"sources": [{"source_key": None}, {"source_key": "zva:pharmacy"}]}
+        )

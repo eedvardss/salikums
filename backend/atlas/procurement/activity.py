@@ -51,7 +51,9 @@ COMPETITION_NOTE = (
 
 
 def tables_available(conn):
-    return all(conn.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar() for table in TABLES)
+    return all(
+        conn.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar() for table in TABLES
+    )
 
 
 def _company(number, name):
@@ -96,7 +98,9 @@ def present_tender(row, today):
         "deadline_date": deadline.date().isoformat(),
         "deadline_time": deadline.strftime("%H:%M"),
         "days_left": (deadline.date() - today).days,
-        "deadline_changed_on": row["deadline_changed_on"].isoformat() if row["deadline_changed_on"] else None,
+        "deadline_changed_on": row["deadline_changed_on"].isoformat()
+        if row["deadline_changed_on"]
+        else None,
         "lot_count": row["lot_count"],
         "value": _value(row),
         "eis_url": row["eis_url"],
@@ -115,7 +119,9 @@ def source_list(conn, keys=NOTICE_SOURCES, table="procurement_notice_sources"):
     """Catalogue entries (licence, publisher, dates) of the imported datasets with these keys."""
     if not conn.execute(text("SELECT to_regclass(:t)"), {"t": table}).scalar():
         return []
-    rows = conn.execute(text(f"SELECT * FROM {table} WHERE key = ANY(:keys) ORDER BY key"), {"keys": list(keys)}).mappings()
+    rows = conn.execute(
+        text(f"SELECT * FROM {table} WHERE key = ANY(:keys) ORDER BY key"), {"keys": list(keys)}
+    ).mappings()
     return [
         {
             "key": row["key"],
@@ -123,7 +129,9 @@ def source_list(conn, keys=NOTICE_SOURCES, table="procurement_notice_sources"):
             "publisher": row["publisher"],
             "dataset_url": row["dataset_url"],
             "licence": row["licence"],
-            "source_modified_at": row["source_modified_at"].isoformat() if row["source_modified_at"] else None,
+            "source_modified_at": row["source_modified_at"].isoformat()
+            if row["source_modified_at"]
+            else None,
             "acquired_at": row["acquired_at"].isoformat(),
         }
         for row in rows
@@ -191,7 +199,9 @@ def _tender_filters(q, cpv, buyer, due, day, value):
 
 
 def _where(filters, *without):
-    return " WHERE " + " AND ".join(c for key, conds in filters.items() if key not in without for c in conds)
+    return " WHERE " + " AND ".join(
+        c for key, conds in filters.items() if key not in without for c in conds
+    )
 
 
 def _due_counts(days, today):
@@ -229,7 +239,9 @@ def _tender_facets(conn, filters, params, today):
         params,
     ).mappings().one()  # fmt: skip
     return {
-        "cpv_options": [{"value": r["division"], "label": r["label"], "total": r["total"]} for r in options],
+        "cpv_options": [
+            {"value": r["division"], "label": r["label"], "total": r["total"]} for r in options
+        ],
         "days": days,
         "due_counts": _due_counts(days, today),
         "value_counts": dict(value_counts),
@@ -260,14 +272,18 @@ def tenders(q="", cpv="", buyer="", limit=20, offset=0, *, due="", day="", value
             params,
         ).mappings().one()  # fmt: skip
         rows = conn.execute(
-            text(f"{TENDER_SELECT}{where} ORDER BY t.deadline_at, t.id LIMIT :limit OFFSET :offset"), params
+            text(
+                f"{TENDER_SELECT}{where} ORDER BY t.deadline_at, t.id LIMIT :limit OFFSET :offset"
+            ),
+            params,
         ).mappings()
         items = [present_tender(row, today) for row in rows]
         facets = _tender_facets(conn, filters, params, today)
         buyer_name = None
         if buyer:
             buyer_name = conn.execute(
-                text(f"SELECT {public_name_sql()} FROM companies WHERE registration_number=:buyer"), params
+                text(f"SELECT {public_name_sql()} FROM companies WHERE registration_number=:buyer"),
+                params,
             ).scalar_one_or_none()
         sources = source_list(conn)
     total = summary["total"]
@@ -314,7 +330,11 @@ _WON_LOTS = "SELECT * FROM unnest(CAST(:won_ids AS text[]), CAST(:won_lots AS te
 
 
 def _buyer(number, published, names):
-    return {"registration_number": number, "name": names.get(number) or published, "linked": number in names}
+    return {
+        "registration_number": number,
+        "name": names.get(number) or published,
+        "linked": number in names,
+    }
 
 
 def _won_lots(conn, reg):
@@ -381,14 +401,27 @@ def _bidding(conn, reg):
     if numbers:
         names = dict(
             conn.execute(
-                text(f"SELECT registration_number, {public_name_sql()} FROM companies WHERE registration_number = ANY(:n)"),
+                text(
+                    f"SELECT registration_number, {public_name_sql()} FROM companies WHERE registration_number = ANY(:n)"
+                ),
                 {"n": numbers},
             ).all()
         )
     return {
-        **{k: summary[k] for k in ("procurements", "lots", "won_procurements", "won_lots", "first_year", "last_year")},
+        **{
+            k: summary[k]
+            for k in (
+                "procurements",
+                "lots",
+                "won_procurements",
+                "won_lots",
+                "first_year",
+                "last_year",
+            )
+        },
         "co_bidders": [
-            {"company": _company(r["bidder_number"], r["name"]), "shared_procurements": r["shared"]} for r in co_bidders
+            {"company": _company(r["bidder_number"], r["name"]), "shared_procurements": r["shared"]}
+            for r in co_bidders
         ],
         "buyers": [
             {
@@ -407,7 +440,9 @@ def _bidding(conn, reg):
                 "procurement_id": r["procurement_id"],
                 "title": r["title"],
                 "reference": r["reference"],
-                "buyer": _buyer(r["buyer_number"], r["buyer_name"], names) if r["buyer_number"] else None,
+                "buyer": _buyer(r["buyer_number"], r["buyer_name"], names)
+                if r["buyer_number"]
+                else None,
                 "opened_on": r["opened_on"].isoformat() if r["opened_on"] else None,
                 "year": r["year"],
                 "lots": r["lots"],
@@ -432,7 +467,18 @@ def _competition(conn, reg, from_year):
         return None
     with_offers = row["with_offers"]
     return {
-        **{k: row[k] for k in ("lots", "with_offers", "no_offers", "single_offer", "from_iub", "first_year", "last_year")},
+        **{
+            k: row[k]
+            for k in (
+                "lots",
+                "with_offers",
+                "no_offers",
+                "single_offer",
+                "from_iub",
+                "first_year",
+                "last_year",
+            )
+        },
         "average_offers": round(float(row["average_offers"]), 1) if with_offers else None,
         "single_offer_share": round(row["single_offer"] / with_offers, 3) if with_offers else None,
     }
@@ -453,7 +499,9 @@ def company_activity(registration_number, *, now=None):
         ).mappings()  # fmt: skip
         open_items = [present_tender(row, now.astimezone(RIGA).date()) for row in rows]
         open_total = conn.execute(
-            text("SELECT count(*) FROM procurement_tenders WHERE buyer_number=:reg AND deadline_at > :now"),
+            text(
+                "SELECT count(*) FROM procurement_tenders WHERE buyer_number=:reg AND deadline_at > :now"
+            ),
             {"reg": reg, "now": now},
         ).scalar_one()
         from_year = now.year - COMPETITION_YEARS + 1
@@ -465,6 +513,10 @@ def company_activity(registration_number, *, now=None):
             "competition": _competition(conn, reg, from_year),
             "bidding": _bidding(conn, reg),
             "sources": source_list(conn),
-            "notes": {"tenders": TENDER_NOTE, "bidding": BIDDING_NOTE, "competition": COMPETITION_NOTE},
+            "notes": {
+                "tenders": TENDER_NOTE,
+                "bidding": BIDDING_NOTE,
+                "competition": COMPETITION_NOTE,
+            },
         }
     return result

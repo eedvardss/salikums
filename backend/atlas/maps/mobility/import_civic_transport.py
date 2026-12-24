@@ -29,7 +29,10 @@ from .civic_transport import (
 
 DATASETS = {
     "cycling": ("veloinfrastruktura", "CC-BY-4.0"),
-    "shelters": ("rigas-valstspilsetas-pasvaldibas-teritorija-izvietotas-publiskas-patvertnes", "CC-BY-4.0"),
+    "shelters": (
+        "rigas-valstspilsetas-pasvaldibas-teritorija-izvietotas-publiskas-patvertnes",
+        "CC-BY-4.0",
+    ),
     "regionalBuses": ("atd-gtfs", "CC0-1.0"),
     "trains": ("iekszemes-dzelzcela-vilcienu-kustibas-saraksts-gtfs-formata", "CC0-1.0"),
 }
@@ -57,7 +60,10 @@ def validate_source_url(url):
     allowed = (
         (
             parts.hostname == "data.gov.lv"
-            and (parts.path == "/dati/api/3/action/package_show" or parts.path.startswith("/dati/dataset/"))
+            and (
+                parts.path == "/dati/api/3/action/package_show"
+                or parts.path.startswith("/dati/dataset/")
+            )
         )
         or (
             parts.hostname in {"atd.lv", "www.atd.lv"}
@@ -92,7 +98,9 @@ def catalog(kind, cache):
     raw = (
         path.read_bytes()
         if path and path.exists()
-        else fetch("https://data.gov.lv/dati/api/3/action/package_show?" + urlencode({"id": slug}))[0]
+        else fetch("https://data.gov.lv/dati/api/3/action/package_show?" + urlencode({"id": slug}))[
+            0
+        ]
     )
     payload = json.loads(raw)
     result = payload.get("result", {})
@@ -126,7 +134,9 @@ def load_input(key, result, cache=None, override_url=None):
         if not headers_path.exists():
             raise ValueError("Cached input has no matching download metadata")
         raw, download = path.read_bytes(), json.loads(headers_path.read_text())
-        download.setdefault("fetchedAt", datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat())
+        download.setdefault(
+            "fetchedAt", datetime.fromtimestamp(path.stat().st_mtime, UTC).isoformat()
+        )
     else:
         if override_url and key != "regionalBuses":
             raise ValueError("Archive override only supports the official ATD archive")
@@ -178,7 +188,9 @@ def run(kinds, cache=None, output=ROOT, regional_buses_archive=None):
                 kind, result, cache, regional_buses_archive if kind == "regionalBuses" else None
             )
             snapshots[kind] = (
-                cycling_collection(raw, source) if kind == "cycling" else gtfs_collection(raw, kind, source)
+                cycling_collection(raw, source)
+                if kind == "cycling"
+                else gtfs_collection(raw, kind, source)
             )
     publish(snapshots, output)
     return snapshots

@@ -47,7 +47,9 @@ def announced_row(**changes):
     return row
 
 
-def opening_row(bidder, lot="", procurement="5001", country="LATVIJA", name="SIA Paraugfirma", **changes):
+def opening_row(
+    bidder, lot="", procurement="5001", country="LATVIJA", name="SIA Paraugfirma", **changes
+):
     row = dict.fromkeys(notices.OPENING_COLUMNS, "")
     row.update({
         "Iepirkuma_ID": procurement, "Iepirkuma_nosaukums": "Ceļa remonts", "Pasutitaja_registracijas_numurs": BUYER,
@@ -59,7 +61,15 @@ def opening_row(bidder, lot="", procurement="5001", country="LATVIJA", name="SIA
     return row
 
 
-def iub_notice(identifier, procedure, form="competition", cloned=None, day=date(2026, 9, 1), lots=None, **changes):
+def iub_notice(
+    identifier,
+    procedure,
+    form="competition",
+    cloned=None,
+    day=date(2026, 9, 1),
+    lots=None,
+    **changes,
+):
     notice = {
         "identifier": identifier,
         "procurementProcedureIdentifier": procedure,
@@ -98,13 +108,25 @@ def test_announced_tender_uses_riga_time_cpv_labels_and_published_value_only():
     assert tender["title"] == 'Vagonu "Parauga" apkope'
     assert tender["buyer_name"] == '"Testa dzelzceļš" VAS'
     assert tender["deadline_at"].isoformat() == "2026-10-15T10:00:00+03:00"
-    assert (tender["cpv_code"], tender["cpv_label"]) == ("71000000-8", "Arhitektūras, būvniecības pakalpojumi")
+    assert (tender["cpv_code"], tender["cpv_label"]) == (
+        "71000000-8",
+        "Arhitektūras, būvniecības pakalpojumi",
+    )
     # Labels with commas stay whole; splitting happens only before the next code.
-    assert [c["label"] for c in tender["cpv_additional"]] == ["Būvdarbu uzraudzība", "Projektu, uzraudzība"]
-    assert (tender["value_kind"], tender["value"], tender["currency"]) == ("estimated", 500000, "EUR")
+    assert [c["label"] for c in tender["cpv_additional"]] == [
+        "Būvdarbu uzraudzība",
+        "Projektu, uzraudzība",
+    ]
+    assert (tender["value_kind"], tender["value"], tender["currency"]) == (
+        "estimated",
+        500000,
+        "EUR",
+    )
     # A winter deadline is EET (+02:00).
     winter = notices.announced([announced_row(Piedavajumu_iesniegsanas_datums="15.01.2027")])
-    assert notices.open_tenders(winter, {}, [], NOW)[0]["deadline_at"].isoformat().endswith("+02:00")
+    assert (
+        notices.open_tenders(winter, {}, [], NOW)[0]["deadline_at"].isoformat().endswith("+02:00")
+    )
     unpriced = notices.announced([announced_row(Ligumcenas_veids="", Planota_ligumcena="")])
     assert notices.open_tenders(unpriced, {}, [], NOW)[0]["value_kind"] is None
 
@@ -123,11 +145,20 @@ def test_amendment_deadline_replaces_original_and_closed_or_expired_tenders_drop
     assert tender["deadline_at"].isoformat() == "2026-10-23T12:00:00+03:00"
     assert tender["deadline_changed_on"] == date(2026, 10, 5)
     for status in ("Pārtraukts", "Izbeigts", "Pieteikumi/piedāvājumi atvērti"):
-        assert notices.open_tenders(notices.announced([announced_row(Iepirkuma_statuss=status)]), {}, [], NOW) == []
+        assert (
+            notices.open_tenders(
+                notices.announced([announced_row(Iepirkuma_statuss=status)]), {}, [], NOW
+            )
+            == []
+        )
     # A divided procurement needs at least one lot still published.
     lots = [
-        announced_row(Ir_dalijums_dalas="Jā", Iepirkuma_dalas_nr="1", Iepirkuma_dalas_statuss="Pārtraukta"),
-        announced_row(Ir_dalijums_dalas="Jā", Iepirkuma_dalas_nr="2", Iepirkuma_dalas_statuss="Pārtraukta"),
+        announced_row(
+            Ir_dalijums_dalas="Jā", Iepirkuma_dalas_nr="1", Iepirkuma_dalas_statuss="Pārtraukta"
+        ),
+        announced_row(
+            Ir_dalijums_dalas="Jā", Iepirkuma_dalas_nr="2", Iepirkuma_dalas_statuss="Pārtraukta"
+        ),
     ]
     assert notices.open_tenders(notices.announced(lots), {}, [], NOW) == []
     lots[1]["Iepirkuma_dalas_statuss"] = "Publicēta"
@@ -135,7 +166,12 @@ def test_amendment_deadline_replaces_original_and_closed_or_expired_tenders_drop
 
 
 def test_lot_values_are_summed_only_when_every_open_lot_publishes_one():
-    lot = {"Ir_dalijums_dalas": "Jā", "Iepirkuma_dalas_statuss": "Publicēta", "Ligumcenas_veids": "", "Planota_ligumcena": ""}
+    lot = {
+        "Ir_dalijums_dalas": "Jā",
+        "Iepirkuma_dalas_statuss": "Publicēta",
+        "Ligumcenas_veids": "",
+        "Planota_ligumcena": "",
+    }
     priced = [
         announced_row(**lot, Iepirkuma_dalas_nr="1", Dalas_ligumcenas_veids="Paredzamā līgumcena", Dalas_planota_ligumcena="100", Dalas_ligumcenas_valuta="EUR"),
         announced_row(**lot, Iepirkuma_dalas_nr="2", Dalas_ligumcenas_veids="Paredzamā līgumcena", Dalas_planota_ligumcena="50.5", Dalas_ligumcenas_valuta="EUR"),
@@ -178,15 +214,30 @@ def test_iub_newest_clone_is_authoritative_and_results_or_eis_procedures_close_i
     tender = notices.open_tenders({}, {}, notices.iub_notices([original]), NOW)[0]
     assert tender["id"] == f"iub:{UUID(100)}"
     assert tender["iub_url"] == f"https://eformsb.pvs.iub.gov.lv/show/{UUID(1)}"
-    assert (tender["procedure"], tender["legal_framework"]) == ("Atklāts konkurss", "Publisko iepirkumu likums")
-    assert (tender["value_kind"], float(tender["value"]), tender["currency"]) == ("estimated", 12000.5, "EUR")
+    assert (tender["procedure"], tender["legal_framework"]) == (
+        "Atklāts konkurss",
+        "Publisko iepirkumu likums",
+    )
+    assert (tender["value_kind"], float(tender["value"]), tender["currency"]) == (
+        "estimated",
+        12000.5,
+        "EUR",
+    )
     cancelled = iub_notice(UUID(3), UUID(100), form="result", day=date(2026, 9, 20))
     assert notices.open_tenders({}, {}, notices.iub_notices([original, cancelled]), NOW) == []
-    in_eis = iub_notice(UUID(4), UUID(101), tenderingProcess={"documentsURL": "https://www.eis.gov.lv/EKEIS/Supplier/Procurement/990001"})
+    in_eis = iub_notice(
+        UUID(4),
+        UUID(101),
+        tenderingProcess={
+            "documentsURL": "https://www.eis.gov.lv/EKEIS/Supplier/Procurement/990001"
+        },
+    )
     eis = notices.announced([announced_row(Iepirkuma_statuss="Pārtraukts")])
     assert notices.open_tenders(eis, {}, notices.iub_notices([in_eis]), NOW) == []
     # A natural-person or unidentified buyer is never listed.
-    person = iub_notice(UUID(5), UUID(102), organizationData={"identifier": "01010112345", "name": "Persona"})
+    person = iub_notice(
+        UUID(5), UUID(102), organizationData={"identifier": "01010112345", "name": "Persona"}
+    )
     assert notices.open_tenders({}, {}, notices.iub_notices([person]), NOW) == []
 
 
@@ -199,7 +250,9 @@ def test_iub_offer_counts_fill_only_procedures_without_eis_openings():
         tenderingProcess={"documentsURL": "https://www.eis.gov.lv/EKEIS/Supplier/Procurement/5001"},
     )  # fmt: skip
     offers = notices.iub_offers(notices.iub_notices([outside, linked]), {"5001"})
-    assert [(o["procurement_id"], o["offers"], o["year"], o["source"]) for o in offers] == [(UUID(200), 4, 2026, "iub")]
+    assert [(o["procurement_id"], o["offers"], o["year"], o["source"]) for o in offers] == [
+        (UUID(200), 4, 2026, "iub")
+    ]
 
 
 def test_iub_offer_counts_keep_one_row_per_lot_and_skip_eis_dynamic_systems():
@@ -207,13 +260,24 @@ def test_iub_offer_counts_keep_one_row_per_lot_and_skip_eis_dynamic_systems():
         lots = [{"sequenceNumber": 1, "tenderingProcess": {"receivedSubmissionsStatistics": {"receivedNumberOfOffers": offers}},
                  "result": {"decisionDate": day.strftime("%d/%m/%Y")}}]  # fmt: skip
         documents = {"documentsURL": "https://www.eis.gov.lv/EKEIS/Supplier/Procurement/7001"}
-        return iub_notice(identifier, procedure, form="result", day=day, lots=lots, tenderingProcess=documents)
+        return iub_notice(
+            identifier, procedure, form="result", day=day, lots=lots, tenderingProcess=documents
+        )
 
     # Two IUB procedures (e.g. calls of one dynamic purchasing system) link to one EIS procurement.
-    parsed = notices.iub_notices([result(UUID(8), UUID(300), date(2026, 7, 29), 1), result(UUID(9), UUID(301), date(2026, 11, 4), 2)])
-    assert [(o["procurement_id"], o["lot"], o["offers"]) for o in notices.iub_offers(parsed, set())] == [("7001", "1", 2)]
+    parsed = notices.iub_notices(
+        [
+            result(UUID(8), UUID(300), date(2026, 7, 29), 1),
+            result(UUID(9), UUID(301), date(2026, 11, 4), 2),
+        ]
+    )
+    assert [
+        (o["procurement_id"], o["lot"], o["offers"]) for o in notices.iub_offers(parsed, set())
+    ] == [("7001", "1", 2)]
     # EIS opened 7001 as a dynamic purchasing system: no EIS offer rows, and IUB must not refill it.
-    bids, offers = notices.openings([opening_row("40003000001", procurement="7001", DIS_piemerosana="Jā")])
+    bids, offers = notices.openings(
+        [opening_row("40003000001", procurement="7001", DIS_piemerosana="Jā")]
+    )
     assert offers == [] and bids
     assert notices.iub_offers(parsed, importer.eis_opened(bids, offers)) == []
 
@@ -238,7 +302,9 @@ def test_cached_sources_keep_no_contact_persons(tmp_path):
         assert private not in repr(projected)
     assert notices.iub_notices([projected])[0]["buyer_name"] == "Novada pašvaldība"
     source = tmp_path / "full.csv"
-    row = announced_row(Pasutitaja_kontaktpersona="Baiba Paraugiņa, baiba@example.lv, tālrunis: 60000000")
+    row = announced_row(
+        Pasutitaja_kontaktpersona="Baiba Paraugiņa, baiba@example.lv, tālrunis: 60000000"
+    )
     with source.open("w", newline="") as out:
         importer.csv.DictWriter(out, fieldnames=list(row), delimiter=";").writeheader()
         importer.csv.DictWriter(out, fieldnames=list(row), delimiter=";").writerow(row)
@@ -247,7 +313,11 @@ def test_cached_sources_keep_no_contact_persons(tmp_path):
     assert not source.exists()
     cached = target.read_text()
     assert "Baiba" not in cached and "Pasutitaja_kontaktpersona" not in cached
-    rows = list(importer.eis_rows([{"path": target, "name": "x.csv", "year": 2026}], notices.ANNOUNCED_COLUMNS, "t"))
+    rows = list(
+        importer.eis_rows(
+            [{"path": target, "name": "x.csv", "year": 2026}], notices.ANNOUNCED_COLUMNS, "t"
+        )
+    )
     assert rows[0]["Iepirkuma_ID"] == "990001"
 
 
@@ -261,7 +331,10 @@ def test_formula_wrapped_values_of_older_eis_files_are_unwrapped():
 def test_catalogue_licence_and_publisher_are_checked_before_downloads():
     package = {"license_id": "CC-BY-4.0", "organization": {"name": "vdaa"}, "resources": []}
     body = json.dumps({"result": package}).encode()
-    with patch.object(importer, "read_source", return_value=body), pytest.raises(ValueError, match="Licence or publisher"):
+    with (
+        patch.object(importer, "read_source", return_value=body),
+        pytest.raises(ValueError, match="Licence or publisher"),
+    ):
         importer.catalogue_package("izsludinato-iepirkumu-datu-grupa", "vdaa")
     with pytest.raises(ValueError):
         importer._check_url("https://example.com/data.csv", "data.gov.lv")
@@ -292,7 +365,9 @@ def test_api_validates_filters_before_database_and_publication_gate_applies():
     with patch.object(activity, "company_activity", return_value={"available": False}) as company:
         assert client.get("/api/v1/companies/400/procurement-activity").status_code == 422
         company.assert_not_called()
-        assert client.get("/api/v1/companies/40003900007/procurement-activity").json() == {"available": False}
+        assert client.get("/api/v1/companies/40003900007/procurement-activity").json() == {
+            "available": False
+        }
 
 
 def test_tender_presentation_reports_riga_date_time_and_countdown():
@@ -305,12 +380,18 @@ def test_tender_presentation_reports_riga_date_time_and_countdown():
         "eis_url": None, "iub_url": None,
     }  # fmt: skip
     item = activity.present_tender(row, date(2026, 10, 9))
-    assert (item["deadline_date"], item["deadline_time"], item["days_left"]) == ("2026-10-12", "09:00", 3)
+    assert (item["deadline_date"], item["deadline_time"], item["days_left"]) == (
+        "2026-10-12",
+        "09:00",
+        3,
+    )
     assert item["buyer"] == {"registration_number": BUYER, "name": "Raw", "linked": False}
     assert item["value"] is None
 
 
-@pytest.mark.skipif(os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported EIS/IUB procurement notices")
+@pytest.mark.skipif(
+    os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported EIS/IUB procurement notices"
+)
 def test_live_open_tenders_and_company_activity():
     result = activity.tenders(limit=20)
     assert result["available"] and result["total"] > 100

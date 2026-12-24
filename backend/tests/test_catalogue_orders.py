@@ -73,9 +73,7 @@ def test_orders_are_grouped_by_year_buyer_supplier_and_catalogue():
     ) == (3, 2, Decimal(20))
     assert by_year[2025]["lines"] == 1
     assert labels == {"NVD3": "Medicīnas preces"}
-    assert (
-        parties[SUPPLIER] == '"TESTA MEDICĪNA" SIA'
-    )  # EIS escapes a quote as two apostrophes.
+    assert parties[SUPPLIER] == '"TESTA MEDICĪNA" SIA'  # EIS escapes a quote as two apostrophes.
 
 
 def test_cancelled_orders_natural_persons_foreign_suppliers_and_bad_rows_are_dropped():
@@ -117,9 +115,7 @@ def test_orders_and_deliveries_stay_in_separate_columns_and_never_add_up():
     assert (row["order_sum"], row["delivery_sum"]) == (Decimal(100), Decimal(60))
     assert (row["order_lines"], row["orders"], row["delivery_lines"]) == (1, 1, 1)
     only_delivery = co.merge([], deliveries)[0]
-    assert only_delivery["order_sum"] is None and only_delivery[
-        "delivery_sum"
-    ] == Decimal(60)
+    assert only_delivery["order_sum"] is None and only_delivery["delivery_sum"] == Decimal(60)
 
 
 def test_resource_names_distinguish_orders_from_deliveries_and_columns_are_required():
@@ -185,9 +181,7 @@ def test_live_supplier_and_buyer_views():
         sum(year["order_sum"] or 0 for year in supplier["years"])
     )
     assert [y["year"] for y in supplier["years"]] == sorted(y["year"] for y in supplier["years"])
-    assert (
-        supplier["catalogues"][0]["label"] and supplier["parties"][0]["company"]["name"]
-    )
+    assert supplier["catalogues"][0]["label"] and supplier["parties"][0]["company"]["name"]
     assert supplier["totals"]["parties"] >= len(supplier["parties"])
     top_buyer = supplier["parties"][0]["company"]["registration_number"]
     buyer = catalogue_activity.company_catalogue(top_buyer)["as_buyer"]

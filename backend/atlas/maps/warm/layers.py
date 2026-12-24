@@ -83,7 +83,9 @@ def find_sources(node, inherited=None, found=None):
     """Every dict in a manifest that declares a tile template."""
     found = {} if found is None else found
     if isinstance(node, dict):
-        context = {k: node[k] for k in ("minzoom", "maxzoom", "bounds") if k in node} or inherited or {}
+        context = (
+            {k: node[k] for k in ("minzoom", "maxzoom", "bounds") if k in node} or inherited or {}
+        )
         if isinstance(node.get("tiles"), list) and node["tiles"]:
             template = node["tiles"][0]
             if "{z}" in template:
@@ -211,7 +213,10 @@ def lad_urls(points, kinds=LAD_KINDS, stored=None):
     enough. ``stored(kind, z, x, y)`` skips blocks that are already on disk.
     """
     occupied = {tile_of(lng, lat, 12) for lng, lat in points}
-    blocks = {12: {(x - x % 2, y - y % 2) for x, y in occupied}, 13: {(2 * x, 2 * y) for x, y in occupied}}
+    blocks = {
+        12: {(x - x % 2, y - y % 2) for x, y in occupied},
+        13: {(2 * x, 2 * y) for x, y in occupied},
+    }
     urls = []
     for kind in kinds:
         for z, cells in blocks.items():
@@ -246,7 +251,10 @@ def warm_lad(args):
             done += 1
             failed += 0 if future.result() else 1
             if done % 200 == 0 or done == len(urls):
-                print(f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s", flush=True)
+                print(
+                    f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s",
+                    flush=True,
+                )
     return 1 if failed else 0
 
 
@@ -273,13 +281,23 @@ class RasterLayer:
 def complete_vectors(manifest):
     """Kinds whose local vector replacement the map uses (complete and available)."""
     if "layers" not in manifest:
-        return {"*"} if manifest.get("complete") is True and manifest.get("available") is True else set()
+        return (
+            {"*"}
+            if manifest.get("complete") is True and manifest.get("available") is True
+            else set()
+        )
     layers = manifest["layers"]
-    entries = [{"id": kind, **value} for kind, value in layers.items()] if isinstance(layers, dict) else layers
+    entries = (
+        [{"id": kind, **value} for kind, value in layers.items()]
+        if isinstance(layers, dict)
+        else layers
+    )
     return {
         entry.get("id")
         for entry in entries
-        if isinstance(entry, dict) and entry.get("complete") is True and entry.get("available") is True
+        if isinstance(entry, dict)
+        and entry.get("complete") is True
+        and entry.get("available") is True
     }
 
 
@@ -395,7 +413,9 @@ def plan_rasters(layers, boxes, minzoom=None, maxzoom=None):
         for z in range(low, high + 1):
             seen = {tile for box in boxes for tile in tiles_for(box, z, layer.bounds)}
             # Neighbours sharing a native metatile are requested together.
-            tiles += [(z, x, y) for x, y in sorted(seen, key=lambda t: (t[1] // 2, t[0] // 2, t[1], t[0]))]
+            tiles += [
+                (z, x, y) for x, y in sorted(seen, key=lambda t: (t[1] // 2, t[0] // 2, t[1], t[0]))
+            ]
         plans.append((layer, tiles))
     return plans
 
@@ -413,7 +433,9 @@ def raster_report(plans):
                 "stored": len(tiles) - len(todo),
                 "fetch": len(todo),
                 "requests": math.ceil(len(todo) / layer.tiles_per_request),
-                "estimatedMB": len(todo) * average_bytes(layer.sample, layer.default_bytes) / 1024**2,
+                "estimatedMB": len(todo)
+                * average_bytes(layer.sample, layer.default_bytes)
+                / 1024**2,
                 "todo": todo,
             }
         )
@@ -424,8 +446,13 @@ def print_report(rows, boxes):
     for name, box in boxes.items():
         print(f"{name}: {box}")
     columns = ("tiles", "stored", "fetch", "requests", "estimatedMB")
-    print(f"{'layer':<26}{'zooms':>7}{'tiles':>10}{'stored':>10}{'to fetch':>10}{'requests':>10}{'est. MB':>10}")
-    for row in [*rows, {"layer": "total", "zooms": "", **{key: sum(r[key] for r in rows) for key in columns}}]:
+    print(
+        f"{'layer':<26}{'zooms':>7}{'tiles':>10}{'stored':>10}{'to fetch':>10}{'requests':>10}{'est. MB':>10}"
+    )
+    for row in [
+        *rows,
+        {"layer": "total", "zooms": "", **{key: sum(r[key] for r in rows) for key in columns}},
+    ]:
         print(
             f"{row['layer']:<26}{row['zooms']:>7}{row['tiles']:>10}{row['stored']:>10}"
             f"{row['fetch']:>10}{row['requests']:>10}{row['estimatedMB']:>10.0f}",
@@ -453,20 +480,29 @@ def warm_city_rasters(args):
             done += 1
             failed += 0 if future.result() else 1
             if done % 1000 == 0 or done == len(urls):
-                print(f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s", flush=True)
+                print(
+                    f"{done}/{len(urls)} failed={failed} {done / (time.monotonic() - started):.1f}/s",
+                    flush=True,
+                )
     return 1 if failed else 0
 
 
 def _parser():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters", "lad"])
+    parser.add_argument(
+        "--plan", choices=["riga", "cities", "latvia", "raster", "city-rasters", "lad"]
+    )
     parser.add_argument("--bbox", nargs=4, type=float)
     parser.add_argument("--minzoom", type=int)
     parser.add_argument("--maxzoom", type=int)
     parser.add_argument("--workers", type=int, default=8)
     parser.add_argument("--api", default=API, help="the running API that stores the tiles")
-    parser.add_argument("--dry-run", action="store_true", help="city-rasters, lad: print counts only")
-    parser.add_argument("--cities", nargs="+", choices=CITIES, help="city-rasters: only these cities")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="city-rasters, lad: print counts only"
+    )
+    parser.add_argument(
+        "--cities", nargs="+", choices=CITIES, help="city-rasters: only these cities"
+    )
     parser.add_argument("--layers", nargs="+", help="city-rasters: only these layer names")
     parser.add_argument(
         "--include-fallback",
@@ -512,7 +548,11 @@ def _vector_urls(jobs, sources):
                 if z < meta.get("minzoom", 0) or z > meta.get("maxzoom", 22):
                     continue
                 for x, y in tiles_for(bbox, z, meta.get("bounds")):
-                    path = template.replace("{z}", str(z)).replace("{x}", str(x)).replace("{y}", str(y))
+                    path = (
+                        template.replace("{z}", str(z))
+                        .replace("{x}", str(x))
+                        .replace("{y}", str(y))
+                    )
                     urls.append(API + path)
     return urls
 

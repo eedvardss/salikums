@@ -35,7 +35,5 @@ def main(doc, root, collect, summary, publish, argv=None):
     snapshot = collect(args.folder)
     report = summary(snapshot)
     if not args.dry_run:
-        report["published"] = publish(
-            snapshot, allow_coverage_drop=args.allow_coverage_drop
-        )
+        report["published"] = publish(snapshot, allow_coverage_drop=args.allow_coverage_drop)
     print(json.dumps(report, ensure_ascii=False, indent=2, default=str))

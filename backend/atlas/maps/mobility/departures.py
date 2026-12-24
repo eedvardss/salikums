@@ -56,7 +56,12 @@ def seconds(value):
 def _open_feed(raw):
     archive = zipfile.ZipFile(io.BytesIO(raw))
     names = archive.namelist()
-    if len(names) != len(set(names)) or not {"routes.txt", "trips.txt", "stop_times.txt", "stops.txt"} <= set(names):
+    if len(names) != len(set(names)) or not {
+        "routes.txt",
+        "trips.txt",
+        "stop_times.txt",
+        "stops.txt",
+    } <= set(names):
         raise ValueError("Incomplete or ambiguous GTFS archive")
     return archive
 
@@ -66,7 +71,9 @@ def _feed_rows(archive, name, required=()):
     if name not in archive.namelist():
         return
     with archive.open(name) as stream:
-        reader = csv.DictReader(io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True)
+        reader = csv.DictReader(
+            io.TextIOWrapper(stream, encoding="utf-8-sig"), skipinitialspace=True
+        )
         headers = [value.strip() for value in reader.fieldnames or []]
         if not set(required) <= set(headers):
             raise ValueError(f"Missing GTFS fields in {name}")
@@ -88,7 +95,10 @@ def _read_routes(archive, modes):
 
 
 def _read_stops(archive):
-    return {row["stop_id"]: row.get("stop_name", "") for row in _feed_rows(archive, "stops.txt", ("stop_id",))}
+    return {
+        row["stop_id"]: row.get("stop_name", "")
+        for row in _feed_rows(archive, "stops.txt", ("stop_id",))
+    }
 
 
 def _read_trips(archive, routes):
@@ -131,7 +141,9 @@ def _departure_patterns(calls, trips, stops):
         for _, stop_id, departure, no_pickup in ordered[:-1]:
             if departure is None or no_pickup:
                 continue
-            patterns.setdefault((stop_id, route_id, headsign[:80], service_id), set()).add(departure)
+            patterns.setdefault((stop_id, route_id, headsign[:80], service_id), set()).add(
+                departure
+            )
     return patterns
 
 
@@ -146,7 +158,9 @@ def _read_services(archive):
 def _read_exceptions(archive):
     return [
         (row["service_id"], row["date"], int(row["exception_type"]))
-        for row in _feed_rows(archive, "calendar_dates.txt", ("service_id", "date", "exception_type"))
+        for row in _feed_rows(
+            archive, "calendar_dates.txt", ("service_id", "date", "exception_type")
+        )
         if row["exception_type"] in {"1", "2"}
     ]
 
@@ -177,7 +191,9 @@ def build_index(raw, kind, source, path=None):
     try:
         db.execute("PRAGMA journal_mode=OFF")
         db.executescript(SCHEMA)
-        db.executemany("INSERT INTO routes VALUES(?,?,?)", [(rid, *value) for rid, value in routes.items()])
+        db.executemany(
+            "INSERT INTO routes VALUES(?,?,?)", [(rid, *value) for rid, value in routes.items()]
+        )
         db.executemany("INSERT INTO services VALUES(?,?,?,?)", services)
         db.executemany("INSERT OR REPLACE INTO exceptions VALUES(?,?,?)", exceptions)
         db.executemany(
@@ -199,7 +215,9 @@ def build_index(raw, kind, source, path=None):
             "builtAt": datetime.now(UTC).isoformat(),
             "source": source,
         }
-        db.execute("INSERT INTO meta VALUES('metadata', ?)", (json.dumps(metadata, ensure_ascii=False),))
+        db.execute(
+            "INSERT INTO meta VALUES('metadata', ?)", (json.dumps(metadata, ensure_ascii=False),)
+        )
         db.commit()
         db.close()
         stage.replace(destination)
@@ -247,7 +265,9 @@ def _midnight(day):
     # GTFS counts times from "noon minus twelve hours" of the service day, which is
     # not local midnight on DST days. Returned in UTC: aware arithmetic within one
     # zone is wall-clock arithmetic in Python and would skip or repeat the DST hour.
-    return datetime(day.year, day.month, day.day, 12, tzinfo=ZONE).astimezone(UTC) - timedelta(hours=12)
+    return datetime(day.year, day.month, day.day, 12, tzinfo=ZONE).astimezone(UTC) - timedelta(
+        hours=12
+    )
 
 
 def day_label(moment, now):
@@ -258,7 +278,10 @@ def day_label(moment, now):
 def next_departures(db, calendar, stop_id, now):
     """Departures at ``stop_id`` after ``now`` (aware, Europe/Riga), soonest first."""
     now = now.astimezone(UTC)
-    labels = {rid: (label, mode) for rid, label, mode in db.execute("SELECT route_id,label,mode FROM routes")}
+    labels = {
+        rid: (label, mode)
+        for rid, label, mode in db.execute("SELECT route_id,label,mode FROM routes")
+    }
     patterns = db.execute(
         "SELECT route_id,headsign,service_id,times FROM patterns WHERE stop_id=?", (stop_id,)
     ).fetchall()
@@ -313,7 +336,9 @@ def stop_departures(kind: str, stop_id: str, at: str | None = None):
         except ValueError:
             raise HTTPException(400, "Nederīgs laiks.") from None
     with READ_ONLY.connect(path, timeout=2) as db:
-        metadata = json.loads(db.execute("SELECT value FROM meta WHERE key='metadata'").fetchone()[0])
+        metadata = json.loads(
+            db.execute("SELECT value FROM meta WHERE key='metadata'").fetchone()[0]
+        )
         result = next_departures(db, _calendar(db, path), stop_id, now)
     until = metadata.get("serviceUntil")
     return {

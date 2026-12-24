@@ -14,7 +14,14 @@ ACCESS_LINE = '%s - "%s %s HTTP/%s" %d'
 def test_access_log_lines_lose_their_query_string(caplog):
     caplog.set_level(logging.INFO, logger="uvicorn.access")
     logger = logging.getLogger("uvicorn.access")
-    logger.info(ACCESS_LINE, "127.0.0.1:5000", "GET", "/api/v1/people?q=Anna%20Testi%C5%86a&limit=20", "1.1", 200)
+    logger.info(
+        ACCESS_LINE,
+        "127.0.0.1:5000",
+        "GET",
+        "/api/v1/people?q=Anna%20Testi%C5%86a&limit=20",
+        "1.1",
+        200,
+    )
     logger.info(ACCESS_LINE, "127.0.0.1:5000", "GET", "/api/v1/health", "1.1", 200)
     messages = [record.getMessage() for record in caplog.records if record.name == "uvicorn.access"]
     assert messages == [
@@ -27,7 +34,11 @@ def test_access_log_lines_lose_their_query_string(caplog):
 def test_filter_is_installed_once_and_ignores_other_records():
     log_privacy.install()
     log_privacy.install()
-    filters = [f for f in logging.getLogger("uvicorn.access").filters if isinstance(f, log_privacy.StripQueryString)]
+    filters = [
+        f
+        for f in logging.getLogger("uvicorn.access").filters
+        if isinstance(f, log_privacy.StripQueryString)
+    ]
     assert len(filters) == 1
     record = logging.LogRecord("x", logging.INFO, __file__, 1, "plain %s", ("a?b",), None)
     assert log_privacy.StripQueryString().filter(record) and record.getMessage() == "plain a?b"
@@ -56,6 +67,8 @@ def test_robots_rules_are_matched_on_the_product_token():
 def test_no_fetcher_sets_its_own_user_agent_string():
     literal = re.compile(r"""['"]User-Agent['"]\s*:\s*['"]""")
     offenders = [
-        path.name for path in Path(crawler.__file__).parents[1].rglob("*.py") if literal.search(path.read_text())
+        path.name
+        for path in Path(crawler.__file__).parents[1].rglob("*.py")
+        if literal.search(path.read_text())
     ]
     assert offenders == []

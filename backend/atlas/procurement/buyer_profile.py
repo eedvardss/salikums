@@ -117,7 +117,9 @@ def _years(rows, first):
         year = row["signed"].year
         if year < first:
             continue
-        entry = years.setdefault(year, {"year": year, "contracts": 0, "amount": 0.0, "other_currency": 0})
+        entry = years.setdefault(
+            year, {"year": year, "contracts": 0, "amount": 0.0, "other_currency": 0}
+        )
         entry["contracts"] += 1
         if _eur(row):
             entry["amount"] += float(row["amount"])
@@ -186,7 +188,9 @@ def _profile(registration_number, today):
         "years": _years(rows, today.year - 5),
         "since": since,
         "suppliers": suppliers,
-        "supplier_count": len(set(totals) | {n for r in recent if len(r["suppliers"]) > 1 for n in r["suppliers"]}),
+        "supplier_count": len(
+            set(totals) | {n for r in recent if len(r["suppliers"]) > 1 for n in r["suppliers"]}
+        ),
         "unnamed_suppliers": {
             "suppliers": len(others),
             "contracts": sum(counts[n] for n in others),

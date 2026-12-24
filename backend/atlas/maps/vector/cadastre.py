@@ -25,19 +25,18 @@ from ..tiles import LATVIA_LNGLAT, checked_tile_bounds
 from .store import TileDelivery, gzip_tile, tile_response
 
 router = APIRouter(prefix="/api/v1/map/cadastre/vector", tags=["map"])
-DB_PATH = Path(
-    os.environ.get(
-        "ATLAS_CADASTRE_VECTOR_DB", RUNTIME / "cadastre.sqlite"
-    )
-)
+DB_PATH = Path(os.environ.get("ATLAS_CADASTRE_VECTOR_DB", RUNTIME / "cadastre.sqlite"))
 _RENDER_VERSION = "2"
 _DELIVERY = TileDelivery(
-    ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-encode"), ByteLRU(4096, 160 * 1024 * 1024)
+    ThreadPoolExecutor(max_workers=4, thread_name_prefix="cadastre-encode"),
+    ByteLRU(4096, 160 * 1024 * 1024),
 )
 TO_WGS84 = Transformer.from_crs(3857, 4326, always_xy=True).transform
 _LATVIA = box(*Transformer.from_crs(4326, 3857, always_xy=True).transform_bounds(*LATVIA_LNGLAT))
 _EMPTY_TILE = gzip.compress(
-    mapbox_vector_tile.encode([{"name": "parcels", "features": []}, {"name": "buildings", "features": []}]),
+    mapbox_vector_tile.encode(
+        [{"name": "parcels", "features": []}, {"name": "buildings", "features": []}]
+    ),
     mtime=0,
 )
 _OBJECT_REFERENCE_DIGITS = {"parcels": 11, "buildings": 14}
@@ -119,14 +118,19 @@ def encode_tile(z, x, y, connection=None):
         # At national zoom the area index skips subpixel objects before reading
         # their geometry pages; at street zoom the spatial index is selective.
         join = "FROM features f JOIN spatial s"
-        if z < 10 and db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_area'").fetchone():
+        if (
+            z < 10
+            and db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_area'").fetchone()
+        ):
             join = "FROM features f INDEXED BY feature_area CROSS JOIN spatial s"
         sql = (
             f"SELECT f.id,f.kind,f.reference,CASE WHEN ? THEN f.overview ELSE f.geometry END {join} "
             "ON s.id=f.id WHERE s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=? AND f.area>=?"
         )
         west, south, east, north = clip.bounds
-        for fid, kind, reference, raw in db.execute(sql, (z < 12, east, west, north, south, threshold)):
+        for fid, kind, reference, raw in db.execute(
+            sql, (z < 12, east, west, north, south, threshold)
+        ):
             if kind == "buildings" and z < 12:
                 continue
             geom = clip_polygonal(from_wkb(raw), clip)
@@ -134,7 +138,11 @@ def encode_tile(z, x, y, connection=None):
                 continue
             geom = geom.simplify(pixel * 0.6, preserve_topology=True)
             layers[kind].append(
-                {"id": fid, "geometry": geom, "properties": {"cadastral_reference": reference, "kind": kind}}
+                {
+                    "id": fid,
+                    "geometry": geom,
+                    "properties": {"cadastral_reference": reference, "kind": kind},
+                }
             )
     return gzip_tile(layers, bounds, extent=4096)
 
@@ -192,13 +200,17 @@ def _tile_future(generation, z, x, y):
 def get_tile(generation: str, z: int, x: int, y: int):
     """Synchronous CLI/test entry point; HTTP uses the nonblocking handler below."""
     started = time.perf_counter()
-    return tile_response(_tile_future(generation, z, x, y).result(timeout=90), generation, z, x, y, started)
+    return tile_response(
+        _tile_future(generation, z, x, y).result(timeout=90), generation, z, x, y, started
+    )
 
 
 @router.get("/{generation}/{z}/{x}/{y}.mvt")
 async def get_tile_async(generation: str, z: int, x: int, y: int):
     started = time.perf_counter()
-    data = await asyncio.wait_for(asyncio.shield(asyncio.wrap_future(_tile_future(generation, z, x, y))), 90)
+    data = await asyncio.wait_for(
+        asyncio.shield(asyncio.wrap_future(_tile_future(generation, z, x, y))), 90
+    )
     return tile_response(data, generation, z, x, y, started)
 
 
@@ -209,7 +221,8 @@ def get_object(kind: str, reference: str):
         raise HTTPException(400, "Nederīgs kadastra apzīmējums.")
     with connect() as db:
         rows = db.execute(
-            "SELECT geometry,properties FROM features WHERE kind=? AND reference=?", (kind, reference)
+            "SELECT geometry,properties FROM features WHERE kind=? AND reference=?",
+            (kind, reference),
         ).fetchall()
     if not rows:
         raise HTTPException(404, "Objekts nav atrasts vietējā datu kopā.")

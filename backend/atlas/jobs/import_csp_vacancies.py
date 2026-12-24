@@ -32,18 +32,18 @@ def dry_run(client, size):
         record, reason = csp.normalise(row, as_of)
         if record:
             stored.append(record)
-            portals[record['portal']] += 1
+            portals[record["portal"]] += 1
         else:
             reasons[reason] += 1
     return {
-        'status': 'dry-run',
-        'requests': client.requests,
-        'portal_as_of': {portal: value.isoformat() for portal, value in as_of.items()},
-        'page_rows': len(rows),
-        'would_store': len(stored),
-        'by_portal': dict(portals),
-        'skipped': dict(reasons),
-        'sample': stored[:3],
+        "status": "dry-run",
+        "requests": client.requests,
+        "portal_as_of": {portal: value.isoformat() for portal, value in as_of.items()},
+        "page_rows": len(rows),
+        "would_store": len(stored),
+        "by_portal": dict(portals),
+        "skipped": dict(reasons),
+        "sample": stored[:3],
     }
 
 
@@ -52,11 +52,13 @@ def progress(state):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--dry-run', action='store_true', help='read one page and write nothing')
-    parser.add_argument('--full', action='store_true', help='restart the first full pull')
-    parser.add_argument('--max-requests', type=int, help='stop cleanly after this many requests')
-    parser.add_argument('--page-size', type=int, default=csp.PAGE_SIZE)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument("--dry-run", action="store_true", help="read one page and write nothing")
+    parser.add_argument("--full", action="store_true", help="restart the first full pull")
+    parser.add_argument("--max-requests", type=int, help="stop cleanly after this many requests")
+    parser.add_argument("--page-size", type=int, default=csp.PAGE_SIZE)
     args = parser.parse_args(argv)
     client = csp.HumanCapitalClient()
     try:
@@ -65,13 +67,18 @@ def main(argv=None):
         else:
             with psycopg.connect(psycopg_url()) as conn:
                 result = csp.run(
-                    client, conn, size=args.page_size, max_requests=args.max_requests, full=args.full, progress=progress
+                    client,
+                    conn,
+                    size=args.page_size,
+                    max_requests=args.max_requests,
+                    full=args.full,
+                    progress=progress,
                 )
     except (csp.CspError, psycopg.Error, OSError) as error:
-        print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False, indent=2))
         sys.exit(1)
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

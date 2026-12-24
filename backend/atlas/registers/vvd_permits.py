@@ -60,9 +60,22 @@ TO_WGS = Transformer.from_crs(3059, 4326, always_xy=True)
 LATVIA = (55.6, 58.2, 20.8, 28.3)  # lat min/max, lon min/max
 
 # Normalised statuses; the published label is always stored alongside.
-STATUSES = ("active", "partly_suspended", "suspended", "cancelled", "expired", "registered", "unspecified")
+STATUSES = (
+    "active",
+    "partly_suspended",
+    "suspended",
+    "cancelled",
+    "expired",
+    "registered",
+    "unspecified",
+)
 CURRENT = ("active", "partly_suspended", "registered")
-ISSUED = {"Izsniegta": "active", "Apturēta": "suspended", "Atcelta": "cancelled", "Beidzies termiņš": "expired"}
+ISSUED = {
+    "Izsniegta": "active",
+    "Apturēta": "suspended",
+    "Atcelta": "cancelled",
+    "Beidzies termiņš": "expired",
+}
 
 WASTE_OPERATIONS = (
     ("Savaksana_vai_Savaksana_un_parvadasana", "Savākšana vai savākšana un pārvadāšana"),
@@ -118,7 +131,11 @@ class Parse:
         if value is None:
             return None
         try:
-            return date.fromisoformat(value) if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) else self._invalid()
+            return (
+                date.fromisoformat(value)
+                if re.fullmatch(r"\d{4}-\d{2}-\d{2}", value)
+                else self._invalid()
+            )
         except ValueError:
             return self._invalid()
 
@@ -199,7 +216,9 @@ def parse_ab(rows, ctx):
         rows, lambda r: (clean(r["Atlaujas_numurs"]), clean(r["Operatora_registracijas_numurs"]))
     ).items():
         line, row = entries[0]
-        name, reg = ctx.operator(row["Operatora_nosaukums/vards_uzvards"], row["Operatora_registracijas_numurs"])
+        name, reg = ctx.operator(
+            row["Operatora_nosaukums/vards_uzvards"], row["Operatora_registracijas_numurs"]
+        )
         if not reg or not number:
             continue
         label = clean(row["Statuss"])
@@ -226,7 +245,11 @@ def parse_ab(rows, ctx):
                 {
                     tuple(
                         clean(r[c])
-                        for c in ("Iekartas_nosaukums", "Darbibas_vietas_adrese", "Atlaujas_izsniegsanas_datums")
+                        for c in (
+                            "Iekartas_nosaukums",
+                            "Darbibas_vietas_adrese",
+                            "Atlaujas_izsniegsanas_datums",
+                        )
                     )
                     for _, r in entries
                 }
@@ -241,10 +264,13 @@ def parse_ab(rows, ctx):
 def parse_c(rows, ctx, plants):
     out = []
     for (number, _), entries in group(
-        rows, lambda r: (clean(r["Registracijas_numurs"]), clean(r["Operatora_registracijas_numurs"]))
+        rows,
+        lambda r: (clean(r["Registracijas_numurs"]), clean(r["Operatora_registracijas_numurs"])),
     ).items():
         line, row = entries[0]
-        name, reg = ctx.operator(row["Operatora_nosaukums/vards_uzvards"], row["Operatora_registracijas_numurs"])
+        name, reg = ctx.operator(
+            row["Operatora_nosaukums/vards_uzvards"], row["Operatora_registracijas_numurs"]
+        )
         if not reg or not number:
             continue
         x, y, lat, lon = ctx.place(row["LKS92_x_koordinata"], row["LKS92_y_koordinata"])
@@ -283,23 +309,35 @@ def plant_rows(body):
     """Combustion-plant rows by (C registration number, operator number)."""
     rows = defaultdict(list)
     for row in csv.DictReader(io.StringIO(body.decode("utf-8-sig"))):
-        rows[(clean(row["C_registracijas_numurs"]), clean(row["Operatora_registracijas_numurs"]))].append(row)
+        rows[
+            (clean(row["C_registracijas_numurs"]), clean(row["Operatora_registracijas_numurs"]))
+        ].append(row)
     return rows
 
 
 def parse_waste(rows, ctx):
     out = []
     for (number, _), entries in group(
-        rows, lambda r: (clean(r["Atlaujas_numurs"]), clean(r["Atkritumu_apsaimniekotaja_registracijas_nr"]))
+        rows,
+        lambda r: (
+            clean(r["Atlaujas_numurs"]),
+            clean(r["Atkritumu_apsaimniekotaja_registracijas_nr"]),
+        ),
     ).items():
         line, row = entries[0]
-        name, reg = ctx.operator(row["Atkritumu_apsaimniekotajs"], row["Atkritumu_apsaimniekotaja_registracijas_nr"])
+        name, reg = ctx.operator(
+            row["Atkritumu_apsaimniekotajs"], row["Atkritumu_apsaimniekotaja_registracijas_nr"]
+        )
         label = clean(row["Statuss"])
         if not reg or not number:
             continue
         if label not in ISSUED:
             raise ValueError(f"Unexpected VVD waste permit status {label!r}; review required")
-        operations = [(c, text) for c, text in WASTE_OPERATIONS if any(clean(r[c]) == "Jā" for _, r in entries)]
+        operations = [
+            (c, text)
+            for c, text in WASTE_OPERATIONS
+            if any(clean(r[c]) == "Jā" for _, r in entries)
+        ]
         out.append(
             ctx.parent(
                 number, line, name, reg, status=ISSUED[label], status_label=label, valid_from=ctx.date(row['Deriga_no']),
@@ -327,7 +365,10 @@ def parse_waste_trade(rows, ctx):
             text
             for column, text in (
                 ("Atkritumu_tirdznieciba", "Atkritumu tirdzniecība"),
-                ("Atkritumu_apsaimniekosanas_starpnieciba", "Atkritumu apsaimniekošanas starpniecība"),
+                (
+                    "Atkritumu_apsaimniekosanas_starpnieciba",
+                    "Atkritumu apsaimniekošanas starpniecība",
+                ),
             )
             if clean(row[column]) == "Ir"
         ]
@@ -335,7 +376,9 @@ def parse_waste_trade(rows, ctx):
             number, line, name, reg, status=statuses[label], status_label=label, issued_on=ctx.date(row['Registracijas_datums']),
             cancelled_on=ctx.date(row['Izslegsanas_datums']), activity='; '.join(activity) or None,
         )  # fmt: skip
-        parent["details"] = [d for d in (detail("Finanšu nodrošinājums", row["Finansu_nodrosinajums"]),) if d]
+        parent["details"] = [
+            d for d in (detail("Finanšu nodrošinājums", row["Finansu_nodrosinajums"]),) if d
+        ]
         for _, r in entries:
             code = clean(r["Atkritumu_klases_kods"])
             if code:
@@ -356,10 +399,16 @@ def parse_waste_trade(rows, ctx):
 def parse_subsoil(rows, ctx):
     out = []
     for (number, _), entries in group(
-        rows, lambda r: (clean(r["Licences_numurs"]), clean(r["Zemes_dzilu_izmantotaja_registracijas_nr"]))
+        rows,
+        lambda r: (
+            clean(r["Licences_numurs"]),
+            clean(r["Zemes_dzilu_izmantotaja_registracijas_nr"]),
+        ),
     ).items():
         line, row = entries[0]
-        name, reg = ctx.operator(row["Zemes_dzilu_izmantotajs"], row["Zemes_dzilu_izmantotaja_registracijas_nr"])
+        name, reg = ctx.operator(
+            row["Zemes_dzilu_izmantotajs"], row["Zemes_dzilu_izmantotaja_registracijas_nr"]
+        )
         label = clean(row["Statuss"])
         if not reg or not number:
             continue
@@ -373,7 +422,10 @@ def parse_subsoil(rows, ctx):
         )  # fmt: skip
         parent["details"] = [
             d
-            for d in (detail("Piezīmes", row["Piezimes"]), detail("Atcelšanas lēmuma Nr.", row["Atcelsanas_lemuma_nr"]))
+            for d in (
+                detail("Piezīmes", row["Piezimes"]),
+                detail("Atcelšanas lēmuma Nr.", row["Atcelsanas_lemuma_nr"]),
+            )
             if d
         ]
         if len(entries) > 1:
@@ -391,7 +443,9 @@ def parse_minerals(rows, ctx):
     )
     for (number, _, issuer), entries in group(rows, key).items():
         line, row = entries[0]
-        name, reg = ctx.operator(row["Zemes_dzilu_izmantotajs"], row["Zemes_dzilu_izmantotaja_registracijas_nr"])
+        name, reg = ctx.operator(
+            row["Zemes_dzilu_izmantotajs"], row["Zemes_dzilu_izmantotaja_registracijas_nr"]
+        )
         label = clean(row["Statuss"])
         if not reg or not number:
             continue
@@ -402,7 +456,10 @@ def parse_minerals(rows, ctx):
             valid_until=ctx.date(row['Atlauja_deriga_lidz']), cancelled_on=ctx.date(row['Atlaujas_atcelsanas_datums']),
             installation_name=clean(row['Atradnes_objekta_nosaukums']), site_address=clean(row['Adrese']), issuer=issuer,
         )  # fmt: skip
-        sites = {clean(r["Atradnes_objekta_nosaukums"]) for _, r in entries} - {parent["installation_name"], None}
+        sites = {clean(r["Atradnes_objekta_nosaukums"]) for _, r in entries} - {
+            parent["installation_name"],
+            None,
+        }
         for site in sorted(sites):
             parent["items"].append(
                 {
@@ -447,7 +504,10 @@ def parse_water(rows, ctx):
         parent["details"] = [
             d
             for d in (
-                detail("Plānotais īpatnējais ūdens patēriņš", row["Plānotais īpatnējais ūdens patēriņš, kubikmetros"]),
+                detail(
+                    "Plānotais īpatnējais ūdens patēriņš",
+                    row["Plānotais īpatnējais ūdens patēriņš, kubikmetros"],
+                ),
                 detail("Hidroelektrostacija", row["HES"]),
             )
             if d
@@ -467,19 +527,27 @@ def parse_nature(rows, ctx):
         if not reg or not number:
             continue
         if label not in ISSUED:
-            raise ValueError(f"Unexpected VVD natural-resource permit status {label!r}; review required")
+            raise ValueError(
+                f"Unexpected VVD natural-resource permit status {label!r}; review required"
+            )
         parent = ctx.parent(
             number, line, name, reg, status=ISSUED[label], status_label=label, issued_on=ctx.date(row['Atlaujas_izsniegsanas_datums']),
             valid_from=ctx.date(row['Darbibas_uzsaksanas_datums']), valid_until=ctx.date(row['Darbibas_termins']),
             activity=clean(row['Saimnieciska_darbiba']), site_address=clean(row['Dabas_resursu_atrasanas_vieta']),
         )  # fmt: skip
         parent["details"] = [
-            d for d in (detail("Saimnieciskās darbības parametri", row["Saimnieciskas_darbibas_parametri"]),) if d
+            d
+            for d in (
+                detail("Saimnieciskās darbības parametri", row["Saimnieciskas_darbibas_parametri"]),
+            )
+            if d
         ]
         for _, r in entries:
             resource = clean(r["Dabas_resursa_veids"])
             if resource:
-                limit = detail("Limits", number_value(r["Limits"]) if clean(r["Limits"]) else None, "number")
+                limit = detail(
+                    "Limits", number_value(r["Limits"]) if clean(r["Limits"]) else None, "number"
+                )
                 parent["items"].append(
                     {
                         "key": f"resource:{resource}",
@@ -540,9 +608,13 @@ def parse_ghg(rows, ctx):
         if reg is None:
             continue
         if label not in ISSUED:
-            raise ValueError(f"Unexpected VVD greenhouse-gas permit status {label!r}; review required")
+            raise ValueError(
+                f"Unexpected VVD greenhouse-gas permit status {label!r}; review required"
+            )
         lat, lon = degrees(row["Z platuma koordinātas"]), degrees(row["A garuma koordinātas"])
-        if lat is None or not (LATVIA[0] <= lat <= LATVIA[1] and LATVIA[2] <= (lon or 0) <= LATVIA[3]):
+        if lat is None or not (
+            LATVIA[0] <= lat <= LATVIA[1] and LATVIA[2] <= (lon or 0) <= LATVIA[3]
+        ):
             lat = lon = None
         details = [d for d in (detail("Teritorijas kods", row["Teritorijas kods"]),) if d]
         out.append(
@@ -578,7 +650,9 @@ def finish(parents, ctx):
         for item in p.pop("items"):
             seen[item["key"]] += 1
             key = item["key"] if seen[item["key"]] == 1 else f"{item['key']}#{seen[item['key']]}"
-            items.append({**item, "permit_id": p["id"], "item_key": key, "source_key": p["source_key"]})
+            items.append(
+                {**item, "permit_id": p["id"], "item_key": key, "source_key": p["source_key"]}
+            )
     return parents, items
 
 
@@ -633,7 +707,9 @@ def parse_family(family, body, plants=None):
     elif family == "c":
         by_plant = plant_rows(plants) if plants else {}
         parents = parse_c(csv_rows(body, "c"), ctx, by_plant)
-        ctx.counts["combustion_plant_rows_without_registration"] = sum(len(v) for v in by_plant.values())
+        ctx.counts["combustion_plant_rows_without_registration"] = sum(
+            len(v) for v in by_plant.values()
+        )
     else:
         parents = CSV_PARSERS[family](csv_rows(body, family), ctx)
     if not parents:

@@ -77,10 +77,7 @@ def cases_for(kind, reference):
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='5s'"))
-        if not all(
-            conn.execute(text("SELECT to_regclass(:t)"), {"t": t}).scalar()
-            for t in TABLES
-        ):
+        if not all(conn.execute(text("SELECT to_regclass(:t)"), {"t": t}).scalar() for t in TABLES):
             return {"available": False, "kind": kind, "reference": reference}
         rows = conn.execute(
             text("""SELECT c.* FROM bis_construction_cases c

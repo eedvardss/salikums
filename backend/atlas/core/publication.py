@@ -59,7 +59,10 @@ def person_publication_enabled() -> bool:
     mode = os.environ.get("ATLAS_PUBLIC_MODE", "").strip().lower()
     if mode in _OFF:
         return True
-    return mode in _ON and os.environ.get("ATLAS_PERSON_PUBLICATION_APPROVED", "").strip().lower() == "true"
+    return (
+        mode in _ON
+        and os.environ.get("ATLAS_PERSON_PUBLICATION_APPROVED", "").strip().lower() == "true"
+    )
 
 
 def source_approved(variable: str) -> bool:

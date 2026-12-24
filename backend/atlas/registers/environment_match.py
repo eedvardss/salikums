@@ -37,7 +37,9 @@ FORM_PHRASES = (
 QUOTES = "\"„“”«»'‘’`´"
 _FORM = r"(?:SIA|AS|A/S|Akciju sabiedrība|Sabiedrība ar ierobežotu atbildību)"
 _QUOTED = rf"[{QUOTES}]+([^{QUOTES}]{{2,80}}?)[{QUOTES}]+"
-QUOTED_NAME = re.compile(rf"(?:(?<!\w)({_FORM})\s*)?{_QUOTED}(?:\s*,?\s*({_FORM})(?!\w))?", re.IGNORECASE)
+QUOTED_NAME = re.compile(
+    rf"(?:(?<!\w)({_FORM})\s*)?{_QUOTED}(?:\s*,?\s*({_FORM})(?!\w))?", re.IGNORECASE
+)
 
 
 def fold(text):
@@ -121,7 +123,8 @@ def link_installations(conn, installations, permits):
     known = {
         row[0]
         for row in conn.execute(
-            "SELECT registration_number FROM companies WHERE registration_number = ANY(%s)", (sorted(declared),)
+            "SELECT registration_number FROM companies WHERE registration_number = ANY(%s)",
+            (sorted(declared),),
         )
     }
     by_number = defaultdict(set)
@@ -132,7 +135,11 @@ def link_installations(conn, installations, permits):
             sites.append((permit, split_name(permit["operator_name"])[1]))
     for item in installations:
         link = _link(item, candidates[item["id"]], index, known, by_number, sites)
-        item["company_number"], item["match_method"], item["match_evidence"] = link or (None, None, None)
+        item["company_number"], item["match_method"], item["match_evidence"] = link or (
+            None,
+            None,
+            None,
+        )
     return installations
 
 
@@ -150,7 +157,8 @@ def _link(item, names, index, known, by_number, sites):
             for p, key in sites
             if len(key) >= MIN_KEY
             and key in text
-            and distance_m(item["latitude"], item["longitude"], p["latitude"], p["longitude"]) <= SITE_RADIUS_M
+            and distance_m(item["latitude"], item["longitude"], p["latitude"], p["longitude"])
+            <= SITE_RADIUS_M
         }
         if len({reg for reg, _ in near}) == 1:
             reg, record = min(near)

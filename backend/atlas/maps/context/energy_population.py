@@ -24,7 +24,9 @@ from ..cache import encode_snapshot, write_atomic
 
 ENERGY_SOURCE = "https://data.gov.lv/dati/lv/dataset/bis_ygdi8jmgg-bneuijz7wiwq"
 OBJECT_SOURCE = "https://data.gov.lv/dati/lv/dataset/bis_qbgz6cjn6lns86_-5svncq"
-CADASTRE_SOURCE = "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+CADASTRE_SOURCE = (
+    "https://data.gov.lv/dati/dataset/kadastra-informacijas-sistemas-atverti-telpiskie-dati"
+)
 POPULATION_SOURCE = "https://stat.gov.lv/en/statistics-themes/population/population/maps/k132-population-experimental-statistics"
 WHOLE_BUILDINGS = frozenset(
     (
@@ -53,7 +55,9 @@ CERTIFICATE_FIELDS = frozenset(
         "Energoefektivitates_novertesanas_veids",
     )
 )
-LINK_FIELDS = frozenset(("Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums"))
+LINK_FIELDS = frozenset(
+    ("Energosertifikata_numurs", "Kadastra_objekta_veids", "Kadastra_objekta_apzimejums")
+)
 ENERGY_NOTE = "Pagaidu, projektēšanas, ēkas daļas, neskaidri un spēku zaudējuši sertifikāti nav iekrāsoti. Krāsojums rāda jaunāko atbilstošo sertifikātu, nevis pašreizējo rēķinu vai faktisko patēriņu."
 
 
@@ -91,7 +95,8 @@ def _geometry(geom):
         raise ValueError("Invalid polygon geometry")
     w, s, e, n = geom.bounds
     if not all(math.isfinite(x) for x in (w, s, e, n)) or not (
-        LATVIA_BOUNDS[0] <= w <= e <= LATVIA_BOUNDS[2] and LATVIA_BOUNDS[1] <= s <= n <= LATVIA_BOUNDS[3]
+        LATVIA_BOUNDS[0] <= w <= e <= LATVIA_BOUNDS[2]
+        and LATVIA_BOUNDS[1] <= s <= n <= LATVIA_BOUNDS[3]
     ):
         raise ValueError("Geometry outside Latvia")
 
@@ -123,13 +128,21 @@ def _certificate_links(object_stream):
     links = defaultdict(set)
     for row in _rows(object_stream, LINK_FIELDS):
         document = _text(row["Energosertifikata_numurs"])
-        links[document].add((_text(row["Kadastra_objekta_veids"]), _text(row["Kadastra_objekta_apzimejums"])))
+        links[document].add(
+            (_text(row["Kadastra_objekta_veids"]), _text(row["Kadastra_objekta_apzimejums"]))
+        )
     return links
 
 
 def _exclusion(row, issued, expiry, today):
     """Why a certificate cannot colour a whole existing building, or None."""
-    if row["Statuss"].casefold() != "ir spēkā" or not expiry or expiry < today or not issued or issued > today:
+    if (
+        row["Statuss"].casefold() != "ir spēkā"
+        or not expiry
+        or expiry < today
+        or not issued
+        or issued > today
+    ):
         return "notCurrent"
     if (
         "pagaidu" in _text(row["Dokumenta_veids"]).casefold()
@@ -213,7 +226,9 @@ def _cadastre_metadata(db):
 
 def _footprint(db, reference):
     """The building's WGS84 footprint from local VZD geometry, or None."""
-    raw = db.execute("SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)).fetchall()
+    raw = db.execute(
+        "SELECT geometry FROM features WHERE kind='buildings' AND reference=?", (reference,)
+    ).fetchall()
     if not raw:
         return None
     # A source building can consist of multiple footprint pieces.
@@ -298,7 +313,11 @@ def population_density_collection(payload, spatial_metadata, source):
     features, seen = [], set()
     suppressed_count = 0
     for code, raw_geometry, raw_value in zip(*arrays, strict=False):
-        if not isinstance(code, str) or not re.fullmatch(r"1kmX\d{3,4}Y\d{3,4}", code) or code in seen:
+        if (
+            not isinstance(code, str)
+            or not re.fullmatch(r"1kmX\d{3,4}Y\d{3,4}", code)
+            or code in seen
+        ):
             raise ValueError("Invalid or duplicate population grid identity")
         seen.add(code)
         if not re.fullmatch(r"\d+", str(raw_value)):

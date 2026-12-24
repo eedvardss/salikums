@@ -21,11 +21,15 @@ def test_raster_plan_keeps_night_noise_tiles_inside_the_requested_bbox(monkeypat
     monkeypatch.setattr(layers, "_fetch_all", lambda urls, workers: requested.append(urls) or 0)
     layers.main(["--plan", "raster", "--minzoom", "12", "--maxzoom", "12"])
     bbox = (24.10, 56.94, 24.12, 56.96)
-    layers.main(["--plan", "raster", "--minzoom", "12", "--maxzoom", "12", "--bbox", *map(str, bbox)])
+    layers.main(
+        ["--plan", "raster", "--minzoom", "12", "--maxzoom", "12", "--bbox", *map(str, bbox)]
+    )
     everything, clipped = requested
     inside = set(layers.tiles_for(bbox, 12))
     assert clipped and len(clipped) < len(everything)
-    assert {(int(url.split("/")[-2]), int(url.split("/")[-1].split(".")[0])) for url in clipped} <= inside
+    assert {
+        (int(url.split("/")[-2]), int(url.split("/")[-1].split(".")[0])) for url in clipped
+    } <= inside
 
 
 def test_lad_plan_only_warms_addresses_inside_the_requested_bbox():

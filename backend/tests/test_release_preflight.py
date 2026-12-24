@@ -1,4 +1,5 @@
 """Public preflight must reject unsafe configuration without exposing secrets."""
+
 import importlib.util
 from pathlib import Path
 
@@ -27,15 +28,18 @@ def configured(tmp_path):
     }
 
 
-@pytest.mark.parametrize("url", [
-    "postgresql+psycopg://atlas:atlas%2Dlocal%2Ddev@db.example.invalid/atlas",
-    "postgresql://atlas:atlas-local-dev@db.example.invalid/atlas",
-    "https://example:synthetic-test-password@db.example.invalid/atlas",
-    "postgresql://example:synthetic-test-password@db.example.invalid:invalid/atlas",
-    "postgresql://example:synthetic-test-password@[invalid/atlas",
-    "postgresql://example:synthetic-test-password@db.example.invalid/",
-    "postgresql:///atlas",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "postgresql+psycopg://atlas:atlas%2Dlocal%2Ddev@db.example.invalid/atlas",
+        "postgresql://atlas:atlas-local-dev@db.example.invalid/atlas",
+        "https://example:synthetic-test-password@db.example.invalid/atlas",
+        "postgresql://example:synthetic-test-password@db.example.invalid:invalid/atlas",
+        "postgresql://example:synthetic-test-password@[invalid/atlas",
+        "postgresql://example:synthetic-test-password@db.example.invalid/",
+        "postgresql:///atlas",
+    ],
+)
 def test_database_configuration_cannot_bypass_preflight(tmp_path, url):
     config = configured(tmp_path)
     config["DATABASE_URL"] = url

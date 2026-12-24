@@ -1,6 +1,5 @@
 """Serve reviewed, manually imported community layers without upstream requests."""
 
-
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
 

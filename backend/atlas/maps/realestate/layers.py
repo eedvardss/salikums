@@ -137,15 +137,13 @@ def transaction_scope(bounds, kind):
         # The data table stores numeric IDs (loses leading zero), coordinates text.
         match = """AND LTRIM(c."BuiCadNr", '0') = d."BuiCadNr"::text """
     if kind == "landTransactions":
-        match = (
-            """AND (',' || replace(d."ParCadNrList", ' ', '') || ',') LIKE ('%,' || c."ParCadNr" || ',%') """
-        )
+        match = """AND (',' || replace(d."ParCadNrList", ' ', '') || ',') LIKE ('%,' || c."ParCadNr" || ',%') """
     category = """AND d."ObjType" = 'Dz' """ if kind == "apartmentTransactions" else ""
-    numeric = "CASE WHEN c.\"{0}\"::text ~ '^[0-9]+([.][0-9]+)?$' THEN c.\"{0}\"::numeric END"
+    numeric = 'CASE WHEN c."{0}"::text ~ \'^[0-9]+([.][0-9]+)?$\' THEN c."{0}"::numeric END'
     return (
         f'FROM "{coord}" c JOIN "{data}" d ON c."DeaId" = d."DeaId" {match}'
-        f'WHERE {numeric.format("DdE")} BETWEEN {west:.8f} AND {east:.8f} '
-        f'AND {numeric.format("DdN")} BETWEEN {south:.8f} AND {north:.8f} {category}'
+        f"WHERE {numeric.format('DdE')} BETWEEN {west:.8f} AND {east:.8f} "
+        f"AND {numeric.format('DdN')} BETWEEN {south:.8f} AND {north:.8f} {category}"
     )
 
 
@@ -186,12 +184,14 @@ def _transaction_collection(records, bounds, limit, kind):
             value = row.get(field)
             if isinstance(value, (str, int, float)) and not isinstance(value, bool):
                 props[target] = str(value).strip()[:500]
-        props["id"] = f'{row.get("DeaId")}-{row.get("_id")}'
-        props["amountScope"] = "Visa darījuma summa; darījumā var būt vairāki objekti vai domājamās daļas."
+        props["id"] = f"{row.get('DeaId')}-{row.get('_id')}"
+        props["amountScope"] = (
+            "Visa darījuma summa; darījumā var būt vairāki objekti vai domājamās daļas."
+        )
         features.append(
             {
                 "type": "Feature",
-                "id": f'{row.get("DeaId")}-{row.get("_id")}',
+                "id": f"{row.get('DeaId')}-{row.get('_id')}",
                 "geometry": {"type": "Point", "coordinates": [lng, lat]},
                 "properties": props,
             }
@@ -254,14 +254,16 @@ def _overview_query(kind, grid):
         )
     else:
         resource = _RESOURCE if kind == "newBuildings" else _OBJECT_RESOURCE
-        condition = "" if kind == "newBuildings" else f" AND \"Buvniecibas_veids\" = '{_KINDS[kind]}'"
+        condition = (
+            "" if kind == "newBuildings" else f" AND \"Buvniecibas_veids\" = '{_KINDS[kind]}'"
+        )
         objects = (
             f'SELECT "{_LNG}" AS lng, "{_LAT}" AS lat FROM "{resource}" '
             f'WHERE "{_LNG}" BETWEEN 20.9 AND 28.3 AND "{_LAT}" BETWEEN 55.6 AND 58.15{condition}'
         )
     return (
-        f'SELECT floor(lng / {dx}) AS x, floor(lat / {dy}) AS y, count(*) AS count '
-        f'FROM ({objects}) objects GROUP BY 1, 2 ORDER BY 1, 2 LIMIT {_OVERVIEW_MAX + 1}'
+        f"SELECT floor(lng / {dx}) AS x, floor(lat / {dy}) AS y, count(*) AS count "
+        f"FROM ({objects}) objects GROUP BY 1, 2 ORDER BY 1, 2 LIMIT {_OVERVIEW_MAX + 1}"
     )
 
 
@@ -317,7 +319,9 @@ def _overview_collection(records, kind, grid):
                 },
             }
         )
-    result.update(mode="overview", aggregates=True, total=total, countScope="objects", limit=_OVERVIEW_MAX)
+    result.update(
+        mode="overview", aggregates=True, total=total, countScope="objects", limit=_OVERVIEW_MAX
+    )
     result["source"]["note"] += (
         " Pārskatā apkopoti objekti režģa šūnās visā Latvijā; punkts rāda šūnas centru, nevis objekta adresi."
     )
@@ -385,22 +389,22 @@ def _snapshot_pages(kind):
             raise TimeoutError("Snapshot import deadline exceeded")
         query = _query(_LATVIA, page_size - 1, kind)
         identity = 'c."_id"' if kind in _TRANSACTIONS else '"_id"'
-        query = query.replace('WHERE ', f'WHERE {identity} > {after} AND ', 1)
+        query = query.replace("WHERE ", f"WHERE {identity} > {after} AND ", 1)
         query = query.replace('ORDER BY d."DeaDate" DESC, c."_id"', 'ORDER BY c."_id"')
         records = fetch_sql(query, page_size, timeout=20)
         if not records:
             return
-        last = max(int(row['_id']) for row in records)
+        last = max(int(row["_id"]) for row in records)
         if len(records) == page_size:
             # A joined coordinate can occur more than once. Re-read the final
             # identity in the next page rather than cutting through its matches.
-            records = [row for row in records if int(row['_id']) < last]
+            records = [row for row in records if int(row["_id"]) < last]
             if not records:
                 raise ValueError("Too many matches for one source identity")
-        yield feature_collection(records, _LATVIA, len(records), kind)['features']
-        if len(records) < page_size and last == max(int(row['_id']) for row in records):
+        yield feature_collection(records, _LATVIA, len(records), kind)["features"]
+        if len(records) < page_size and last == max(int(row["_id"]) for row in records):
             return
-        cursor = max(int(row['_id']) for row in records)
+        cursor = max(int(row["_id"]) for row in records)
         if cursor <= after:
             raise ValueError("Non-advancing source cursor")
         after = cursor
@@ -410,7 +414,7 @@ def _snapshot_pages(kind):
 def build_property_snapshot(kind):
     from . import index as realestate_index
 
-    source = feature_collection([], _LATVIA, 500, kind)['source']
+    source = feature_collection([], _LATVIA, 500, kind)["source"]
     return realestate_index.publish(kind, _snapshot_pages(kind), source)
 
 
@@ -424,17 +428,19 @@ def _snapshot_result(kind, bounds, limit, zoom):
     representation, source = snapshot
     result = feature_collection([], bounds, limit, kind)
     result.update(representation)
-    if representation['aggregates']:
-        result['source']['note'] += (
-            ' Punkti grupēti pieprasītajā kartes apgabalā; '
-            'skaits ietver visus šajā apgabalā indeksētos objektus.'
+    if representation["aggregates"]:
+        result["source"]["note"] += (
+            " Punkti grupēti pieprasītajā kartes apgabalā; "
+            "skaits ietver visus šajā apgabalā indeksētos objektus."
         )
-    result['source'].update({key: value for key, value in source.items() if key != 'note'})
+    result["source"].update({key: value for key, value in source.items() if key != "note"})
     return result
 
 
 def _json_response(encoded):
-    return Response(encoded, media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
+    return Response(
+        encoded, media_type="application/json", headers={"Cache-Control": "public, max-age=300"}
+    )
 
 
 def _cached_response(key):
@@ -490,7 +496,9 @@ def _join_point_request(key, retry):
         future = _POINT_PENDING.get(key)
         if future is None:
             if len(_POINT_PENDING) >= 64:
-                raise HTTPException(503, "Kartes dati tiek ielādēti. Mēģiniet vēlreiz.", headers=retry)
+                raise HTTPException(
+                    503, "Kartes dati tiek ielādēti. Mēģiniet vēlreiz.", headers=retry
+                )
             future = _POINT_POOL.submit(_property_response, kind, bbox, limit, zoom)
             _POINT_PENDING[key] = future
         _POINT_WAITERS[future] = _POINT_WAITERS.get(future, 0) + 1
@@ -504,7 +512,7 @@ def _forget_point_request(key, completed):
 
 
 async def _disconnected(request):
-    while (await request.receive())['type'] != 'http.disconnect':
+    while (await request.receive())["type"] != "http.disconnect":
         pass
 
 
@@ -627,7 +635,9 @@ _ENERGY_FIELDS = {
 
 
 def _energy_download_url():
-    url = "https://data.gov.lv/dati/api/3/action/resource_show?" + urlencode({"id": _ENERGY_RESOURCE})
+    url = "https://data.gov.lv/dati/api/3/action/resource_show?" + urlencode(
+        {"id": _ENERGY_RESOURCE}
+    )
     with HTTP.open(Request(url, headers={"Accept": "application/json"}), timeout=8) as response:
         raw = response.read(64 * 1024 + 1)
     if len(raw) > 64 * 1024:
@@ -668,7 +678,10 @@ def _parse_energy_csv(stream):
         identities = {value.strip() for value in listed if re.fullmatch(r"\d{14}", value.strip())}
         if not identities:
             continue
-        facts = {target: (row.get(source) or "").strip()[:250] for source, target in _ENERGY_FIELDS.items()}
+        facts = {
+            target: (row.get(source) or "").strip()[:250]
+            for source, target in _ENERGY_FIELDS.items()
+        }
         if not facts["documentNumber"]:
             continue
         # Key by document + assessment: different assessments must not be merged
@@ -684,7 +697,9 @@ def _parse_energy_csv(stream):
 
     def newest_first(records):
         return sorted(
-            records.values(), key=lambda item: (item["issuedAt"], item["documentNumber"]), reverse=True
+            records.values(),
+            key=lambda item: (item["issuedAt"], item["documentNumber"]),
+            reverse=True,
         )
 
     return {identity: newest_first(records) for identity, records in index.items()}
@@ -715,10 +730,16 @@ def _load_energy_index():
     request = Request(url, headers={"Accept": "text/csv", "User-Agent": USER_AGENT})
     with (
         HTTP.open(request, timeout=8) as response,
-        TextIOWrapper(BufferedReader(BoundedStream(response)), encoding="utf-8-sig", newline="") as text,
+        TextIOWrapper(
+            BufferedReader(BoundedStream(response)), encoding="utf-8-sig", newline=""
+        ) as text,
     ):
         index = _parse_energy_csv(text)
-    return {"buildings": index, "fetchedAt": datetime.now(UTC).isoformat(), "sourceModifiedAt": modified}
+    return {
+        "buildings": index,
+        "fetchedAt": datetime.now(UTC).isoformat(),
+        "sourceModifiedAt": modified,
+    }
 
 
 def _energy_index():
@@ -760,7 +781,9 @@ def building_energy(designation: str):
     except HTTPException:
         raise
     except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
-        raise HTTPException(502, "Energosertifikātu dati šobrīd nav pieejami. Mēģiniet vēlreiz.") from None
+        raise HTTPException(
+            502, "Energosertifikātu dati šobrīd nav pieejami. Mēģiniet vēlreiz."
+        ) from None
     records = loaded["buildings"].get(designation, [])
     today = date.today()
     items = [{**record, "validity": _energy_validity(record, today)} for record in records[:5]]

@@ -77,9 +77,7 @@ def aggregate(rows, kind):
             and ORGANISATION_ID.fullmatch(buyer)
             and ORGANISATION_ID.fullmatch(supplier)
         ):
-            discarded["party"] += (
-                1  # Natural persons, foreign suppliers, empty numbers.
-            )
+            discarded["party"] += 1  # Natural persons, foreign suppliers, empty numbers.
             continue
         try:
             year = datetime.strptime(clean(row.get(date_f)) or "", "%d.%m.%Y").year

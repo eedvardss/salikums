@@ -12,7 +12,7 @@ from . import chronology, events
 router = APIRouter()
 
 
-@router.get('/api/v1/funding/{reference}/trail')
+@router.get("/api/v1/funding/{reference}/trail")
 def project_money_trail(
     reference: str,
     limit: int = Query(default=10, ge=1, le=50),
@@ -22,7 +22,7 @@ def project_money_trail(
     return funding_projects.trail(reference, limit, offset)
 
 
-@router.get('/api/v1/funding/{reference}/indicators')
+@router.get("/api/v1/funding/{reference}/indicators")
 def project_indicators(
     reference: str,
     limit: int = Query(default=10, ge=1, le=50),
@@ -32,13 +32,13 @@ def project_indicators(
     return funding_indicators.load(reference, limit, offset)
 
 
-@router.get('/api/v1/companies/{registration_number}/before-after')
+@router.get("/api/v1/companies/{registration_number}/before-after")
 def company_before_after(
     registration_number: str,
-    event: str = Query(default='', pattern=r'^(?:[a-f0-9]{24})?$'),
+    event: str = Query(default="", pattern=r"^(?:[a-f0-9]{24})?$"),
     reference_year: int | None = Query(default=None, ge=1900, le=2200),
-    report_type: str = Query(default='UGP', max_length=20, pattern=r'^[A-Za-z0-9_]+$'),
-    currency: Literal['EUR', 'LVL'] = 'EUR',
+    report_type: str = Query(default="UGP", max_length=20, pattern=r"^[A-Za-z0-9_]+$"),
+    currency: Literal["EUR", "LVL"] = "EUR",
 ):
     require_publication()
     return events.load(
@@ -50,7 +50,7 @@ def company_before_after(
     )
 
 
-@router.get('/api/v1/companies/{registration_number}/chronology')
+@router.get("/api/v1/companies/{registration_number}/chronology")
 def company_chronology(
     registration_number: str,
     limit: int = Query(default=50, ge=1, le=chronology.MAX_LIMIT),
@@ -59,14 +59,16 @@ def company_chronology(
     """Dated register events, newest first. Without person approval, events naming people are omitted."""
     require_publication()
     if not registration_number.isdigit() or len(registration_number) != 11:
-        raise HTTPException(422, 'Nederīgs reģistrācijas numurs.')
+        raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
     try:
-        return chronology.load_company(registration_number, limit, offset, person_publication_enabled())
+        return chronology.load_company(
+            registration_number, limit, offset, person_publication_enabled()
+        )
     except chronology.CompanyMissing:
-        raise HTTPException(404, 'Uzņēmums nav atrasts.') from None
+        raise HTTPException(404, "Uzņēmums nav atrasts.") from None
 
 
-@router.get('/api/v1/people/{reference}/chronology')
+@router.get("/api/v1/people/{reference}/chronology")
 def person_chronology(
     reference: str,
     limit: int = Query(default=50, ge=1, le=chronology.MAX_LIMIT),

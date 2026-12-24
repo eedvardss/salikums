@@ -36,7 +36,9 @@ class LocationSymbolsTest(unittest.TestCase):
     def test_ambiguous_geography_never_gets_one_crest(self):
         self.assertIsNone(
             match_record(
-                "Salas pag.", [record("Salas pagasta ģerbonis")], {"Salas pag.": ["031550", "039420"]}
+                "Salas pag.",
+                [record("Salas pagasta ģerbonis")],
+                {"Salas pag.": ["031550", "039420"]},
             )
         )
 
@@ -44,7 +46,10 @@ class LocationSymbolsTest(unittest.TestCase):
         self.assertIsNone(
             match_record(
                 "Mārupe",
-                [record("Mārupes pilsētas ģerbonis", "1"), record("Mārupes pilsētas ģerbonis", "2")],
+                [
+                    record("Mārupes pilsētas ģerbonis", "1"),
+                    record("Mārupes pilsētas ģerbonis", "2"),
+                ],
                 {},
             )
         )
@@ -72,7 +77,9 @@ class LocationSymbolsTest(unittest.TestCase):
             image_extension(b"<html>Service unavailable</html>")
 
     def test_system_tls_fallback_keeps_certificate_verification(self):
-        certificate_error = URLError(ssl.SSLCertVerificationError("Missing issuer in Python trust store"))
+        certificate_error = URLError(
+            ssl.SSLCertVerificationError("Missing issuer in Python trust store")
+        )
         with (
             patch("update_location_symbols.urlopen", side_effect=certificate_error),
             patch("update_location_symbols.shutil.which", return_value="/usr/bin/curl"),
@@ -101,7 +108,10 @@ class LocationSymbolsTest(unittest.TestCase):
         filename = digest[:16] + ".gif"
         source = {"name": "Verified place", "image_url": "https://example.test/crest.gif"}
         cached = {**source, "file": filename, "sha256": digest}
-        with TemporaryDirectory() as directory, patch("update_location_symbols.fetch") as fetch_image:
+        with (
+            TemporaryDirectory() as directory,
+            patch("update_location_symbols.fetch") as fetch_image,
+        ):
             assets = Path(directory)
             (assets / filename).write_bytes(payload)
             self.assertEqual(
@@ -131,7 +141,8 @@ class LocationSymbolsTest(unittest.TestCase):
             "places": {name: {"symbol": symbol, "label": "City · " + name} for name in names},
         }
         self.assertEqual(
-            cached_districts(source, cached, names, symbol), [(name, "City · " + name) for name in names]
+            cached_districts(source, cached, names, symbol),
+            [(name, "City · " + name) for name in names],
         )
         self.assertIsNone(
             cached_districts(
@@ -139,10 +150,14 @@ class LocationSymbolsTest(unittest.TestCase):
             )
         )
         self.assertIsNone(
-            cached_districts({**source, "image_url": "https://example.test/new.jpg"}, cached, names, symbol)
+            cached_districts(
+                {**source, "image_url": "https://example.test/new.jpg"}, cached, names, symbol
+            )
         )
         self.assertIsNone(cached_districts(source, cached, names[:-1], symbol))
-        self.assertIsNone(cached_districts(source, cached, names, "/location-symbols/different.jpg"))
+        self.assertIsNone(
+            cached_districts(source, cached, names, "/location-symbols/different.jpg")
+        )
 
     def test_incomplete_or_mislabelled_district_cache_is_not_reused(self):
         source = {
@@ -237,7 +252,9 @@ class PdfArtworkTest(unittest.TestCase):
                 NameObject("/XObject"): DictionaryObject(
                     {NameObject("/Reviewed"): writer._add_object(image)}
                 ),
-                NameObject("/Font"): DictionaryObject({NameObject("/F1"): writer._add_object(font)}),
+                NameObject("/Font"): DictionaryObject(
+                    {NameObject("/F1"): writer._add_object(font)}
+                ),
             }
         )
         content = DecodedStreamObject()

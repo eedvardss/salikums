@@ -12,14 +12,14 @@ dashes, trailing punctuation, full-width digits); it never guesses a missing or 
 import re
 import unicodedata
 
-LEGAL_ENTITY = re.compile(r'[4-9][0-9]{10}')
+LEGAL_ENTITY = re.compile(r"[4-9][0-9]{10}")
 # Any number stored in companies.registration_number (legal entities and older 9-digit entries).
-COMPANY_NUMBER = r'[0-9]{9}|[0-9]{11}'
+COMPANY_NUMBER = r"[0-9]{9}|[0-9]{11}"
 # A legal-entity number written inside longer text, not part of a longer digit run.
-LEGAL_ENTITY_IN_TEXT = re.compile(r'(?<![0-9])([4-9][0-9]{10})(?![0-9])')
-_QUOTES = '\'"`´‘’‚„“”«»'
-_FORMATTING = re.compile(r'[\s.\-‐‑‒–—]')
-_DIGIT_SEPARATOR = re.compile(r'(?<=[0-9])[\s\-](?=[0-9])')
+LEGAL_ENTITY_IN_TEXT = re.compile(r"(?<![0-9])([4-9][0-9]{10})(?![0-9])")
+_QUOTES = "'\"`´‘’‚„“”«»"
+_FORMATTING = re.compile(r"[\s.\-‐‑‒–—]")
+_DIGIT_SEPARATOR = re.compile(r"(?<=[0-9])[\s\-](?=[0-9])")
 
 
 def legal_entity_number(value):
@@ -30,11 +30,11 @@ def legal_entity_number(value):
 def compact(value):
     """Number text without formatting: '"LV 4000 390 0008",' -> '40003900008'. Letters and digits stay."""
     if value is None or isinstance(value, bool):
-        return ''
-    text = unicodedata.normalize('NFKC', str(value)).strip().strip(_QUOTES).strip()
-    text = text.rstrip(',;:').strip().strip(_QUOTES)
-    text = re.sub(r'^LV(?=[\s\-]*[0-9])', '', text, flags=re.IGNORECASE)
-    return _FORMATTING.sub('', text)
+        return ""
+    text = unicodedata.normalize("NFKC", str(value)).strip().strip(_QUOTES).strip()
+    text = text.rstrip(",;:").strip().strip(_QUOTES)
+    text = re.sub(r"^LV(?=[\s\-]*[0-9])", "", text, flags=re.IGNORECASE)
+    return _FORMATTING.sub("", text)
 
 
 def legal_entity_number_from(value):
@@ -50,7 +50,7 @@ def company_number_from(value):
 
 def legal_entity_numbers_in(text, *, joined=False):
     """Legal-entity numbers written in a text, in order; ``joined`` first removes spaces/dashes between digits."""
-    text = unicodedata.normalize('NFKC', str(text or ''))
+    text = unicodedata.normalize("NFKC", str(text or ""))
     if joined:
-        text = _DIGIT_SEPARATOR.sub('', text)
+        text = _DIGIT_SEPARATOR.sub("", text)
     return LEGAL_ENTITY_IN_TEXT.findall(text)

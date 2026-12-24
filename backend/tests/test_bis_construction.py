@@ -157,9 +157,7 @@ def test_activity_uses_the_newest_submission_and_hides_placeholder_headcount():
         activity_row("2022", "2023-08-14", works="900", own="300"),
         activity_row("2022", "2023-09-01", works="1000", own="400"),
         activity_row("2022", "2023-08-20", works="1", own="1"),
-        activity_row(
-            "2025", "2026-06-04", works="", own="", revenue="144380389", staff="0"
-        ),
+        activity_row("2025", "2026-06-04", works="", own="", revenue="144380389", staff="0"),
         activity_row("2024", "2025-07-24", reg="40009999999"),
         activity_row("2024", "2025-07-24", country="LT"),
     ]
@@ -193,21 +191,15 @@ def test_subcontracted_share_is_derived_only_from_building_work_volumes():
     )
     assert construction_activity._year(row)["subcontracted_share"] == 0.6
     assert (
-        construction_activity._year({**row, "own_works_lv": 1500})[
-            "subcontracted_share"
-        ]
-        == 0.0
+        construction_activity._year({**row, "own_works_lv": 1500})["subcontracted_share"] == 0.0
     )  # Never negative.
     assert (
-        construction_activity._year(
-            {**row, "own_works_lv": None, "own_works_abroad": None}
-        )["subcontracted_share"]
+        construction_activity._year({**row, "own_works_lv": None, "own_works_abroad": None})[
+            "subcontracted_share"
+        ]
         is None
     )
-    assert (
-        construction_activity._year({**row, "works_lv": 0})["subcontracted_share"]
-        is None
-    )
+    assert construction_activity._year({**row, "works_lv": 0})["subcontracted_share"] is None
 
 
 def test_stage_groups_and_catalogue_checks():
@@ -313,20 +305,42 @@ def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_p
     x, y = 2680000.0, 7750000.0
     with sqlite3.connect(path) as db:
         db.executescript(SCHEMA)
-        db.executemany("INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", "t")])
+        db.executemany(
+            "INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", "t")]
+        )
         for kind, ref, geometry, props in [
             ("parcels", "01000150126", box(x, y, x + 100, y + 100), {}),
             ("parcels", "01000150127", box(x + 100, y, x + 200, y + 100), {}),
-            ("buildings", "01000150088025", box(x + 10, y + 10, x + 30, y + 30), {"parcel_reference": "01000150126"}),
+            (
+                "buildings",
+                "01000150088025",
+                box(x + 10, y + 10, x + 30, y + 30),
+                {"parcel_reference": "01000150126"},
+            ),
             # Neighbour's building overlapping the bounding box, related to its own parcel.
-            ("buildings", "01000150127001", box(x + 95, y + 10, x + 120, y + 30), {"parcel_reference": "01000150127"}),
+            (
+                "buildings",
+                "01000150127001",
+                box(x + 95, y + 10, x + 120, y + 30),
+                {"parcel_reference": "01000150127"},
+            ),
         ]:
             cursor = db.execute(
                 "INSERT INTO features(region,kind,reference,geometry,overview,area,properties) VALUES(?,?,?,?,?,?,?)",
-                ("0001000", kind, ref, to_wkb(geometry), to_wkb(geometry), geometry.area, json.dumps(props)),
+                (
+                    "0001000",
+                    kind,
+                    ref,
+                    to_wkb(geometry),
+                    to_wkb(geometry),
+                    geometry.area,
+                    json.dumps(props),
+                ),
             )
             b = geometry.bounds
-            db.execute("INSERT INTO spatial VALUES(?,?,?,?,?)", (cursor.lastrowid, b[0], b[2], b[1], b[3]))
+            db.execute(
+                "INSERT INTO spatial VALUES(?,?,?,?,?)", (cursor.lastrowid, b[0], b[2], b[1], b[3])
+            )
     assert construction_cases.parcel_buildings("01000150126") == ["01000150088025"]
     assert construction_cases.parcel_buildings("01000150088") == []
 
@@ -345,10 +359,16 @@ def test_parcel_cases_follow_the_vzd_building_relation_not_the_code_prefix(tmp_p
                 return type("R", (), {"scalar": lambda self: True})()
             if "bis_case_buildings" in sql:
                 seen.append((sql, params))
-                return type("R", (), {"mappings": lambda self: type("M", (), {"all": lambda self: []})()})()
+                return type(
+                    "R", (), {"mappings": lambda self: type("M", (), {"all": lambda self: []})()}
+                )()
             return None
 
-    monkeypatch.setattr(construction_cases, "engine", lambda: type("E", (), {"connect": lambda self: Connection()})())
+    monkeypatch.setattr(
+        construction_cases,
+        "engine",
+        lambda: type("E", (), {"connect": lambda self: Connection()})(),
+    )
     monkeypatch.setattr(construction_cases, "source_list", lambda *a: [])
     construction_cases.cases_for("parcel", "01000150126")
     assert len(seen) == 1

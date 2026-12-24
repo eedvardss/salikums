@@ -28,7 +28,9 @@ from . import models_3d as g
 router = APIRouter(prefix="/api/v1/map/georiga-3d")
 PREFIX = "/api/v1/map/georiga-3d"
 LOD1_LAYER = "georigaLod1"
-lod1_store = VectorStore(g.LOD1_PATH, (LOD1_LAYER,), f"{PREFIX}/lod1", maxzoom=16, tight_bounds=True)
+lod1_store = VectorStore(
+    g.LOD1_PATH, (LOD1_LAYER,), f"{PREFIX}/lod1", maxzoom=16, tight_bounds=True
+)
 IMMUTABLE = "public, max-age=31536000, immutable"
 # Hillshade and contour URLs carry no data version so the static map catalogue
 # can name them; a day of caching is a fair trade for an irregularly updated source.
@@ -195,7 +197,9 @@ def lod2_tile(generation: str, kind: str, key: str):
         raise HTTPException(404)
     _lod2_current(generation)
     with READ_ONLY.connect(g.LOD2_PATH, timeout=2) as db:
-        row = db.execute("SELECT data FROM tiles WHERE path = ?", (f"{kind}/{key}.b3dm",)).fetchone()
+        row = db.execute(
+            "SELECT data FROM tiles WHERE path = ?", (f"{kind}/{key}.b3dm",)
+        ).fetchone()
     if row is None:
         raise HTTPException(404)
     return Response(
@@ -289,7 +293,9 @@ def _dtm_tile(table, z, x, y):
     if not meta:
         return None, None
     with READ_ONLY.connect(g.DTM_PATH, timeout=2) as db:
-        row = db.execute(f"SELECT data FROM {table} WHERE z = ? AND x = ? AND y = ?", (z, x, y)).fetchone()
+        row = db.execute(
+            f"SELECT data FROM {table} WHERE z = ? AND x = ? AND y = ?", (z, x, y)
+        ).fetchone()
     return (row[0] if row else None), meta["generation"]
 
 
@@ -302,7 +308,9 @@ def dtm_hillshade(z: int, x: int, y: int):
     if data is None:
         # Transparent outside coverage: the map shows no tile error.
         return Response(blank_png(), media_type="image/png", headers=headers)
-    return Response(data, media_type="image/webp", headers={**headers, "ETag": f'"{generation}-{z}-{x}-{y}"'})
+    return Response(
+        data, media_type="image/webp", headers={**headers, "ETag": f'"{generation}-{z}-{x}-{y}"'}
+    )
 
 
 @router.get("/dtm/contours/{z}/{x}/{y}.mvt")
@@ -317,7 +325,9 @@ def dtm_contours(z: int, x: int, y: int):
     }
     if generation:
         headers["ETag"] = f'"{generation}-{z}-{x}-{y}"'
-    return Response(data or _empty_contours(), media_type="application/vnd.mapbox-vector-tile", headers=headers)
+    return Response(
+        data or _empty_contours(), media_type="application/vnd.mapbox-vector-tile", headers=headers
+    )
 
 
 @lru_cache(maxsize=64)

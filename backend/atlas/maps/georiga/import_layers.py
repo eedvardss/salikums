@@ -51,7 +51,9 @@ MAX_BYTES = 200 * 1024 * 1024
 MAX_EXPANDED = 400 * 1024 * 1024
 MAX_ROWS = 400_000
 SRIDS = {3059, 10306, 4326}
-DOWNLOAD = re.compile(r"/dati/dataset/[0-9a-f-]{36}/resource/[0-9a-f-]{36}/download/[A-Za-z0-9_.-]+")
+DOWNLOAD = re.compile(
+    r"/dati/dataset/[0-9a-f-]{36}/resource/[0-9a-f-]{36}/download/[A-Za-z0-9_.-]+"
+)
 _HTTP = no_redirect_opener()
 _TRANSFORMERS = {srid: Transformer.from_crs(srid, 3857, always_xy=True) for srid in SRIDS}
 
@@ -109,7 +111,9 @@ def package(name, cache=CACHE, refresh=False, fetcher=fetch):
     if payload.get("success") is not True or result.get("name") != name:
         raise SourceError(f"{name}: catalogue entry not found")
     if result.get("license_id") != LICENCE:
-        raise SourceError(f"{name}: licence changed to {result.get('license_id')!r}; review before import")
+        raise SourceError(
+            f"{name}: licence changed to {result.get('license_id')!r}; review before import"
+        )
     if (result.get("organization") or {}).get("title") != PUBLISHER:
         raise SourceError(f"{name}: publisher changed; review before import")
     if not path.exists() or refresh:
@@ -182,7 +186,9 @@ def geopackage_bytes(raw):
         infos = archive.infolist()
         if sum(info.file_size for info in infos) > MAX_EXPANDED:
             raise SourceError("ZIP expands beyond the allowed size")
-        members = [info for info in infos if info.filename.lower().endswith(".gpkg") and not info.is_dir()]
+        members = [
+            info for info in infos if info.filename.lower().endswith(".gpkg") and not info.is_dir()
+        ]
         if len(members) != 1:
             raise SourceError("Expected exactly one GeoPackage in the ZIP")
         data = archive.read(members[0])
@@ -227,11 +233,15 @@ def read_tables(raw, spec, counters):
             db.row_factory = sqlite3.Row
             tables = {
                 row["table_name"]: (row["column_name"], row["srs_id"])
-                for row in db.execute("SELECT table_name,column_name,srs_id FROM gpkg_geometry_columns")
+                for row in db.execute(
+                    "SELECT table_name,column_name,srs_id FROM gpkg_geometry_columns"
+                )
             }
             wanted = spec.tables or tuple(tables)
             if spec.tables is None and len(tables) != 1:
-                raise SourceError(f"{spec.filename}: expected one feature table, found {len(tables)}")
+                raise SourceError(
+                    f"{spec.filename}: expected one feature table, found {len(tables)}"
+                )
             missing = [name for name in wanted if name not in tables]
             if missing:
                 raise SourceError(f"{spec.filename}: missing tables {missing}")
@@ -278,7 +288,11 @@ def collect(layer, sources):
                 counters["skippedRows"] += 1
                 continue
             legend.setdefault(record.title, record.color)
-            item = {"title": record.title, "facts": record.facts, **({"url": record.url} if record.url else {})}
+            item = {
+                "title": record.title,
+                "facts": record.facts,
+                **({"url": record.url} if record.url else {}),
+            }
             key = record.key or f"{index}.{table_index}.{row['__rowid']}"
             if key in features:
                 feature = features[key]
@@ -310,6 +324,7 @@ def collect(layer, sources):
             }
         )
     if layer.extra.get("legendFromData"):
+
         def lower(label):
             match = re.search(r"\d+", label)
             return int(match.group()) if match else 0
@@ -394,7 +409,10 @@ def build(layer, sources, metas, directory):
         db.executemany(
             "INSERT INTO details VALUES(?,?)",
             (
-                (item["source_id"], json.dumps(item["items"], ensure_ascii=False, separators=(",", ":")))
+                (
+                    item["source_id"],
+                    json.dumps(item["items"], ensure_ascii=False, separators=(",", ":")),
+                )
                 for item in features
             ),
         )
@@ -425,7 +443,9 @@ def build(layer, sources, metas, directory):
 
 
 def layer_store(kind, path):
-    return VectorStore(path, (kind,), f"/api/v1/map/georiga/vector/{kind}", maxzoom=16, tight_bounds=True)
+    return VectorStore(
+        path, (kind,), f"/api/v1/map/georiga/vector/{kind}", maxzoom=16, tight_bounds=True
+    )
 
 
 def active(kind, root=ROOT):
@@ -486,17 +506,33 @@ def import_layer(kind, cache=CACHE, root=ROOT, refresh=False, allow_drop=False, 
     for child in folder.iterdir():
         if child.is_dir() and child.name not in keep:
             shutil.rmtree(child, ignore_errors=True)
-    return {"kind": kind, "status": "published", "token": token, "bytes": directory_size(folder / token), **summary}
+    return {
+        "kind": kind,
+        "status": "published",
+        "token": token,
+        "bytes": directory_size(folder / token),
+        **summary,
+    }
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("kinds", nargs="*", metavar="kind", help="Layer kinds (default: all; see --list)")
-    parser.add_argument("--refresh", action="store_true", help="Download catalogue entries and files again")
-    parser.add_argument("--allow-drop", action="store_true", help="Accept a layer losing over half its features")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "kinds", nargs="*", metavar="kind", help="Layer kinds (default: all; see --list)"
+    )
+    parser.add_argument(
+        "--refresh", action="store_true", help="Download catalogue entries and files again"
+    )
+    parser.add_argument(
+        "--allow-drop", action="store_true", help="Accept a layer losing over half its features"
+    )
     parser.add_argument("--input-dir", type=Path, default=CACHE, help="Download cache directory")
     parser.add_argument("--output-dir", type=Path, default=ROOT)
-    parser.add_argument("--list", action="store_true", help="Print the reviewed layer catalogue and exit")
+    parser.add_argument(
+        "--list", action="store_true", help="Print the reviewed layer catalogue and exit"
+    )
     args = parser.parse_args(argv)
     if args.list:
         for kind, layer in LAYERS.items():
@@ -508,7 +544,9 @@ def main(argv=None):
     failures = []
     for kind in args.kinds or list(LAYERS):
         try:
-            result = import_layer(kind, args.input_dir, args.output_dir, args.refresh, args.allow_drop)
+            result = import_layer(
+                kind, args.input_dir, args.output_dir, args.refresh, args.allow_drop
+            )
             print(json.dumps(result, ensure_ascii=False), flush=True)
         except Exception as error:  # noqa: BLE001 - one failing item must not stop the run
             failures.append(kind)

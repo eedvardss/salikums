@@ -167,22 +167,32 @@ PROCEEDINGS = {
 }
 COMPANY_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
-    ("Amatpersonu, dalībnieku, akcionāru, patieso labuma guvēju un pamatkapitāla datnes rāda pašreizējo "
-    "stāvokli. Iepriekšējās lomas un to beigas tajās nav publicētas, tāpēc šeit neparādās."),
-    ("Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
-    "iecelšanas vai lēmuma datuma. Ja avotā ir arī spēkā stāšanās vai dokumenta datums, abi norādīti atsevišķi."),
+    (
+        "Amatpersonu, dalībnieku, akcionāru, patieso labuma guvēju un pamatkapitāla datnes rāda pašreizējo "
+        "stāvokli. Iepriekšējās lomas un to beigas tajās nav publicētas, tāpēc šeit neparādās."
+    ),
+    (
+        "Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
+        "iecelšanas vai lēmuma datuma. Ja avotā ir arī spēkā stāšanās vai dokumenta datums, abi norādīti atsevišķi."
+    ),
     "Gada pārskati nav iekļauti: finanšu datu kopā publicēts tikai ieraksta izveides laiks, nevis iesniegšanas datums.",
     "PVN reģistrācijas notikumi ir no VID PVN maksātāju reģistra.",
-    ("VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
-    "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma."),
-    ("De minimis atbalsts ir no Finanšu ministrijas reģistra, kas rāda kārtējo un divus iepriekšējos fiskālos gadus; "
-    "datums ir atbalsta piešķiršanas datums."),
+    (
+        "VID, PTAC, IUB un UR sarakstu notikumi ir no šo iestāžu atvērtajiem datiem un rāda tikai to, ka "
+        "ieraksts publicēts. VID minimālās algas saraksts rāda tikai periodus, kas publicēti kopš importa sākuma."
+    ),
+    (
+        "De minimis atbalsts ir no Finanšu ministrijas reģistra, kas rāda kārtējo un divus iepriekšējos fiskālos gadus; "
+        "datums ir atbalsta piešķiršanas datums."
+    ),
 )
 PERSON_NOTES = (
     "Hronoloģijā redzami tikai notikumi ar datumu UR datu kopijā; vēsturiskie ieraksti var būt nepilnīgi.",
     "UR publicē pašreizējās lomas: beigušās lomas un iepriekšējie uzņēmumi šeit neparādās.",
-    ("Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
-    "iecelšanas datuma."),
+    (
+        "Reģistrācijas datums ir UR ieraksta datums; vecākiem ierakstiem tas var atšķirties no faktiskā "
+        "iecelšanas datuma."
+    ),
 )
 _REG = re.compile(r"\d{11}")
 
@@ -198,7 +208,7 @@ def source_date(value):
     if not match:
         return None
     parts = match.groups()
-    year, month, day = (parts if len(parts[0]) == 4 else parts[::-1])
+    year, month, day = parts if len(parts[0]) == 4 else parts[::-1]
     try:
         parsed = date(int(year), int(month), int(day))
     except ValueError:
@@ -261,7 +271,13 @@ def role_event(table, record, party):
         return event("officer", table, record_id, [("registered", record.get("registered_on"))],
                      party=party, role=officer_role(record))  # fmt: skip
     if table == "beneficial_owners":
-        return event("beneficial_owner", table, record_id, [("registered", record.get("registered_on"))], party=party)
+        return event(
+            "beneficial_owner",
+            table,
+            record_id,
+            [("registered", record.get("registered_on"))],
+            party=party,
+        )
     kind = "member" if table == "members" else "stockholder"
     return event(
         kind, table, record_id,
@@ -281,11 +297,15 @@ def role_party(table, company, record, resolutions):
     resolution = resolutions.get(reference) if reference else None
     name = resolution["display_name"] if resolution else display_name(record, {})
     registration = (
-        company_ref(record.get("legal_entity_registration_number")) if entity == "LEGAL_ENTITY" else None
+        company_ref(record.get("legal_entity_registration_number"))
+        if entity == "LEGAL_ENTITY"
+        else None
     )
     return {
         "name": name,
-        "kind": "person" if table == "beneficial_owners" or entity == "NATURAL_PERSON" else "entity",
+        "kind": "person"
+        if table == "beneficial_owners" or entity == "NATURAL_PERSON"
+        else "entity",
         "registration_number": registration,
         "person_ref": reference,
     }
@@ -303,7 +323,12 @@ def company_events(company, records, *, resolutions=None, company_names=None):
     reg = company["registration_number"]
     data = company.get("data") or {}
     events = [
-        event("registered", "register", reg, [("registered", company.get("registered_on") or data.get("registered"))]),
+        event(
+            "registered",
+            "register",
+            reg,
+            [("registered", company.get("registered_on") or data.get("registered"))],
+        ),
         event("terminated", "register", reg, [("registered", data.get("terminated"))]),
     ]
     undated = 0
@@ -322,7 +347,11 @@ def _named(registration, names):
     reg = clean(registration)
     if not reg:
         return None
-    return {"registration_number": reg if _REG.fullmatch(reg) else None, "code": reg, "name": names.get(reg)}
+    return {
+        "registration_number": reg if _REG.fullmatch(reg) else None,
+        "code": reg,
+        "name": names.get(reg),
+    }
 
 
 def _joined(separator, *values):
@@ -347,7 +376,10 @@ def _memorandum_events(reg, table, source_id, record, names):
 
 
 def _reorganization_events(reg, table, source_id, record, names):
-    before, after = clean(record.get("source_entity_regcode")), clean(record.get("final_entity_regcode"))
+    before, after = (
+        clean(record.get("source_entity_regcode")),
+        clean(record.get("final_entity_regcode")),
+    )
     if reg not in (before, after):
         return None
     return [event("reorganization", table, source_id, [("registered", record.get("registered"))],
@@ -356,7 +388,9 @@ def _reorganization_events(reg, table, source_id, record, names):
 
 
 def _liquidation_events(reg, table, source_id, record, names):
-    detail = _joined(" — ", record.get("liquidation_type_text"), record.get("grounds_for_liquidation"))
+    detail = _joined(
+        " — ", record.get("liquidation_type_text"), record.get("grounds_for_liquidation")
+    )
     return [event("liquidation", table, source_id,
                   [("effective", record.get("date_from")), ("registered", record.get("registered_on"))],
                   detail=detail)]  # fmt: skip
@@ -378,7 +412,11 @@ def _insolvency_events(reg, table, source_id, record, names):
 
 def _suspension_events(reg, table, source_id, record, names):
     detail = _joined(" — ", record.get("suspension_code_text"), record.get("ground_for"))
-    return [event("suspension", table, source_id, [("effective", record.get("date_from"))], detail=detail)]
+    return [
+        event(
+            "suspension", table, source_id, [("effective", record.get("date_from"))], detail=detail
+        )
+    ]
 
 
 def _securing_measure_events(reg, table, source_id, record, names):
@@ -397,8 +435,20 @@ def _sanction_events(reg, table, source_id, record, names):
 def _vat_events(reg, table, source_id, record, names):
     number_ = clean(record.get("Numurs"))
     return [
-        event("vat_registered", table, source_id, [("registered", record.get("Registrets"))], detail=number_),
-        event("vat_excluded", table, source_id, [("effective", record.get("Izslegts"))], detail=number_),
+        event(
+            "vat_registered",
+            table,
+            source_id,
+            [("registered", record.get("Registrets"))],
+            detail=number_,
+        ),
+        event(
+            "vat_excluded",
+            table,
+            source_id,
+            [("effective", record.get("Izslegts"))],
+            detail=number_,
+        ),
     ]
 
 
@@ -433,7 +483,10 @@ FACT_TYPES = {
     "public_benefit": "public_benefit",
     "interest_representatives": "interest_representative",
 }
-COMPLAINT_LABELS = {"buyer": "Sūdzība par iepirkumu (IUB)", "complainant": "Iesniegta sūdzība (IUB)"}
+COMPLAINT_LABELS = {
+    "buyer": "Sūdzība par iepirkumu (IUB)",
+    "complainant": "Iesniegta sūdzība (IUB)",
+}
 MAX_DETAIL = 280
 
 
@@ -450,10 +503,21 @@ def fact_events(facts):
         source, record = fact["source"], fact["record_number"]
         details = fact.get("details") or {}
         if kind == "min_wage":
-            events.append(event(kind, source, record, [("period", fact["start_on"]), ("period_end", fact["end_on"])]))
+            events.append(
+                event(
+                    kind,
+                    source,
+                    record,
+                    [("period", fact["start_on"]), ("period_end", fact["end_on"])],
+                )
+            )
         elif kind in ("ptac_blacklist", "ptac_decision", "ptac_commitment"):
             reference = details.get("reference")
-            parts = [fact.get("title"), f"Nr. {reference}" if reference else None, fact.get("status_label")]
+            parts = [
+                fact.get("title"),
+                f"Nr. {reference}" if reference else None,
+                fact.get("status_label"),
+            ]
             if kind == "ptac_blacklist":
                 parts.append(details.get("description"))
             events.append(event(kind, source, record, [("decision", fact["event_on"])],
@@ -467,7 +531,12 @@ def fact_events(facts):
                 "registration_number": company_ref(details.get("counterpart_number")),
                 "person_ref": None,
             } if other else None  # fmt: skip
-            detail = " · ".join(filter(None, (fact.get("title"), details.get("procurement_id"), fact.get("status_label"))))
+            detail = " · ".join(
+                filter(
+                    None,
+                    (fact.get("title"), details.get("procurement_id"), fact.get("status_label")),
+                )
+            )
             events.append(event(kind, source, record, [("received", fact["event_on"])], party=party,
                                 label=COMPLAINT_LABELS.get(fact.get("role"), LABELS[kind]),
                                 role=(details.get("counterpart_role") or "").lower() or None if party else None,
@@ -485,16 +554,29 @@ def fact_events(facts):
 def aid_events(rows):
     """One event per de minimis record (``deminimis.company_rows`` items), dated by the grant."""
     return [
-        event("state_aid", "deminimis", row["id"], [("assigned", row["assigned_on"])],
-              detail=_short(" · ".join(filter(None, (row["institution_short"] or row["institution"], row["programme"])))),
-              amount=row["amount"], currency=row["currency"])
+        event(
+            "state_aid",
+            "deminimis",
+            row["id"],
+            [("assigned", row["assigned_on"])],
+            detail=_short(
+                " · ".join(
+                    filter(None, (row["institution_short"] or row["institution"], row["programme"]))
+                )
+            ),
+            amount=row["amount"],
+            currency=row["currency"],
+        )
         for row in rows
     ]
 
 
 def order(events):
     """Newest first; same-day ties in a stable, readable type order."""
-    ordered = sorted(events, key=lambda e: (TYPE_ORDER[e["type"]], (e.get("party") or {}).get("name") or "", e["id"]))
+    ordered = sorted(
+        events,
+        key=lambda e: (TYPE_ORDER[e["type"]], (e.get("party") or {}).get("name") or "", e["id"]),
+    )
     return sorted(ordered, key=lambda e: e["date"], reverse=True)
 
 
@@ -521,7 +603,9 @@ def page(events, limit, offset):
 
 
 def _sources(conn, tables):
-    snapshot = conn.execute(text("SELECT observed_at,sources FROM snapshots WHERE id=1")).mappings().one()
+    snapshot = (
+        conn.execute(text("SELECT observed_at,sources FROM snapshots WHERE id=1")).mappings().one()
+    )
     seen, sources = set(), []
     for source in snapshot["sources"]:
         if source["name"] in tables and source["name"] not in seen:
@@ -541,7 +625,9 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
         conn.execute(text("SET LOCAL statement_timeout = '8s'"))
         company = (
             conn.execute(
-                text("SELECT registration_number,name,registered_on,data FROM companies WHERE registration_number=:reg"),
+                text(
+                    "SELECT registration_number,name,registered_on,data FROM companies WHERE registration_number=:reg"
+                ),
                 {"reg": registration_number},
             )
             .mappings()
@@ -553,12 +639,18 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
             text("""SELECT table_name,source_id,data FROM source_records
                 WHERE company_number=:reg AND table_name=ANY(:tables)
                 ORDER BY table_name,source_id LIMIT :cap"""),
-            {"reg": registration_number, "tables": list(COMPANY_TABLES), "cap": MAX_SOURCE_ROWS + 1},
+            {
+                "reg": registration_number,
+                "tables": list(COMPANY_TABLES),
+                "cap": MAX_SOURCE_ROWS + 1,
+            },
         ).all()
         truncated = len(rows) > MAX_SOURCE_ROWS
         rows = [(r.table_name, r.source_id, r.data) for r in rows[:MAX_SOURCE_ROWS]]
         if not persons:
-            rows = [r for r in rows if r[0] not in PERSON_TABLES or is_legal_entity_role(r[0], r[2])]
+            rows = [
+                r for r in rows if r[0] not in PERSON_TABLES or is_legal_entity_role(r[0], r[2])
+            ]
         others = sorted({
             code for table, _, data in rows if table == "reorganizations"
             for code in (clean(data.get("source_entity_regcode")), clean(data.get("final_entity_regcode")))
@@ -584,7 +676,11 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
             facts = register_facts.company_facts(conn, registration_number)
             used = {fact["source"] for fact in facts}
             sources += [
-                {"name": s["key"], "url": s["dataset_url"], "observed_at": s["source_modified_at"] or s["acquired_at"]}
+                {
+                    "name": s["key"],
+                    "url": s["dataset_url"],
+                    "observed_at": s["source_modified_at"] or s["acquired_at"],
+                }
                 for s in register_facts.sources(conn)
                 if s["key"] in used
             ]
@@ -594,7 +690,9 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
                 "name": aid_source["key"], "url": aid_source["dataset_url"],
                 "observed_at": aid_source["source_modified_at"] or aid_source["acquired_at"],
             })  # fmt: skip
-    events, undated = company_events(dict(company), rows, resolutions=resolutions, company_names=names)
+    events, undated = company_events(
+        dict(company), rows, resolutions=resolutions, company_names=names
+    )
     events = order(events + fact_events(facts) + [e for e in aid_events(aid) if e])
     return {
         "company_number": registration_number,

@@ -9,9 +9,7 @@ import re
 import unicodedata
 
 # Every Rīga street type in the VZD address register (checked 2 December 2026).
-_STREET_TYPES = (
-    "iela|gatve|bulvāris|prospekts|šoseja|krastmala|līnija|šķērslīnija|gāte|aleja|laukums|dambis|sēta|skvērs"
-)
+_STREET_TYPES = "iela|gatve|bulvāris|prospekts|šoseja|krastmala|līnija|šķērslīnija|gāte|aleja|laukums|dambis|sēta|skvērs"
 _BUILDING = re.compile(rf"(?:{_STREET_TYPES}) \d+[a-zā-ž]?(?:/\d+[a-zā-ž]?)?(?: k-\d+)?$")
 
 
@@ -26,7 +24,11 @@ def is_riga(address):
 
 
 def _riga_street_part(parts):
-    parts = [part for part in parts if normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.IGNORECASE)]
+    parts = [
+        part
+        for part in parts
+        if normalise(part) != "rīga" and not re.fullmatch(r"LV-\d{4}", part, re.IGNORECASE)
+    ]
     if len(parts) != 1:
         return None
     # Only an explicitly separated apartment suffix is removed. Building k-1 stays.

@@ -60,7 +60,9 @@ _TO_LKS = Transformer.from_crs(3857, 3059, always_xy=True)
 def download(path):
     request = Request(SOURCE_URL, headers={"User-Agent": USER_AGENT})
     with _HTTP.open(request, timeout=120) as response:
-        stream_download(response, path, MAX_ARCHIVE, "Relief archive too large", "Relief download incomplete")
+        stream_download(
+            response, path, MAX_ARCHIVE, "Relief archive too large", "Relief download incomplete"
+        )
 
 
 def read_points(chunks, grid):
@@ -94,7 +96,9 @@ def shade_grid(heights, cell, strip=512):
     for first in range(0, heights.shape[0], strip):
         top, bottom = max(first - 1, 0), min(first + strip + 1, heights.shape[0])
         block = hillshade(heights[top:bottom].astype(np.float64), cell, exaggeration=EXAGGERATION)
-        shade[first : min(first + strip, heights.shape[0])] = block[first - top : first - top + strip]
+        shade[first : min(first + strip, heights.shape[0])] = block[
+            first - top : first - top + strip
+        ]
     return shade
 
 
@@ -109,7 +113,12 @@ def sample(level, row, col):
     fr, fc = row - r0, col - c0
     total = np.zeros(row.shape)
     weight = np.zeros(row.shape)
-    for dr, dc, w in ((0, 0, (1 - fr) * (1 - fc)), (0, 1, (1 - fr) * fc), (1, 0, fr * (1 - fc)), (1, 1, fr * fc)):
+    for dr, dc, w in (
+        (0, 0, (1 - fr) * (1 - fc)),
+        (0, 1, (1 - fr) * fc),
+        (1, 0, fr * (1 - fc)),
+        (1, 1, fr * fc),
+    ):
         r, c = r0 + dr, c0 + dc
         inside = (r >= 0) & (r < rows) & (c >= 0) & (c < cols)
         value = np.full(row.shape, np.nan)
@@ -135,7 +144,9 @@ def render_tile(levels, grid, z, x, y):
     level = int(min(LEVELS - 1, max(0, math.floor(math.log2(max(ground / grid.cell, 1))))))
     factor = 2**level
     row, col = grid.position(easting, northing)
-    shade = sample(levels[level], (row - (factor - 1) / 2) / factor, (col - (factor - 1) / 2) / factor)
+    shade = sample(
+        levels[level], (row - (factor - 1) / 2) / factor, (col - (factor - 1) / 2) / factor
+    )
     rgba = shade_rgba(shade.reshape(256, 256).astype(np.float64), shadow=0.62, light=0.24)
     if not rgba[..., 3].any():
         return None
@@ -157,10 +168,14 @@ def palette_png(rgba):
     return output.getvalue()
 
 
-def write_tiles(levels, grid, path, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, bounds=LATVIA_LNGLAT, progress=None):
+def write_tiles(
+    levels, grid, path, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, bounds=LATVIA_LNGLAT, progress=None
+):
     db = sqlite3.connect(path)
     db.execute("PRAGMA journal_mode=OFF")
-    db.execute("CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID")
+    db.execute(
+        "CREATE TABLE tiles(z INTEGER, x INTEGER, y INTEGER, data BLOB NOT NULL, PRIMARY KEY(z,x,y)) WITHOUT ROWID"
+    )
     written = 0
     for scanned, (z, x, y) in enumerate(country_tiles(bounds, minzoom, maxzoom), 1):
         data = render_tile(levels, grid, z, x, y)
@@ -188,24 +203,35 @@ def add_overviews(path, low=MINZOOM, top=RENDER_MINZOOM):
     db = sqlite3.connect(path)
     written = 0
     for z in range(top - 1, low - 1, -1):
-        parents = {(x // 2, y // 2) for x, y in db.execute("SELECT x, y FROM tiles WHERE z=?", (z + 1,))}
+        parents = {
+            (x // 2, y // 2) for x, y in db.execute("SELECT x, y FROM tiles WHERE z=?", (z + 1,))
+        }
         for px, py in sorted(parents):
             canvas = np.zeros((512, 512, 4), dtype=np.uint8)
             for dx in (0, 1):
                 for dy in (0, 1):
                     row = db.execute(
-                        "SELECT data FROM tiles WHERE z=? AND x=? AND y=?", (z + 1, 2 * px + dx, 2 * py + dy)
+                        "SELECT data FROM tiles WHERE z=? AND x=? AND y=?",
+                        (z + 1, 2 * px + dx, 2 * py + dy),
                     ).fetchone()
                     if row:
                         canvas[dy * 256 : (dy + 1) * 256, dx * 256 : (dx + 1) * 256] = _rgba(row[0])
             # Premultiplied averaging: transparent ground does not darken or lighten the edges.
-            image = Image.fromarray(canvas, "RGBA").convert("RGBa").resize((256, 256), Image.Resampling.BOX)
+            image = (
+                Image.fromarray(canvas, "RGBA")
+                .convert("RGBa")
+                .resize((256, 256), Image.Resampling.BOX)
+            )
             rgba = np.array(image.convert("RGBA"))
             # Averaging flattens shading; lift opacity a step per level so the country view still reads.
-            rgba[..., 3] = np.clip(rgba[..., 3].astype(np.float32) * OVERVIEW_GAIN, 0, 255).astype(np.uint8)
+            rgba[..., 3] = np.clip(rgba[..., 3].astype(np.float32) * OVERVIEW_GAIN, 0, 255).astype(
+                np.uint8
+            )
             if not rgba[..., 3].any():
                 continue
-            db.execute("INSERT OR REPLACE INTO tiles VALUES(?,?,?,?)", (z, px, py, palette_png(rgba)))
+            db.execute(
+                "INSERT OR REPLACE INTO tiles VALUES(?,?,?,?)", (z, px, py, palette_png(rgba))
+            )
             written += 1
         db.commit()
     db.close()
@@ -232,14 +258,18 @@ def overviews_in_place(output=ROOT, log=print):
 
 
 def archive_lines(source, size=64 * 1024 * 1024):
-    process = subprocess.Popen(["bsdtar", "-xOf", str(source)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = subprocess.Popen(
+        ["bsdtar", "-xOf", str(source)], stdout=subprocess.PIPE, stderr=subprocess.PIPE
+    )
     while chunk := process.stdout.read(size):
         yield chunk
     if process.wait():
         raise ValueError("bsdtar failed: " + process.stderr.read().decode(errors="replace")[:300])
 
 
-def build(source, output=ROOT, grid=None, chunks=None, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, log=print):
+def build(
+    source, output=ROOT, grid=None, chunks=None, minzoom=RENDER_MINZOOM, maxzoom=MAXZOOM, log=print
+):
     grid = grid or Grid()
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -253,7 +283,14 @@ def build(source, output=ROOT, grid=None, chunks=None, minzoom=RENDER_MINZOOM, m
     log(f"shaded in {time.time() - started:.0f} s")
     stage = staging_file(output, "hillshade-stage-")
     stage.unlink()
-    count = write_tiles(levels, grid, stage, minzoom, maxzoom, progress=lambda a, b: log(f"tiles scanned {a}, written {b}"))
+    count = write_tiles(
+        levels,
+        grid,
+        stage,
+        minzoom,
+        maxzoom,
+        progress=lambda a, b: log(f"tiles scanned {a}, written {b}"),
+    )
     count += add_overviews(stage, MINZOOM, minzoom)
     cm = np.full(heights.shape, NODATA, dtype=np.int16)
     valid = np.isfinite(heights)
@@ -265,7 +302,13 @@ def build(source, output=ROOT, grid=None, chunks=None, minzoom=RENDER_MINZOOM, m
     height_stage.replace(output / HEIGHTS)
     stage.replace(output / TILES)
     metadata = {
-        "grid": {"east0": grid.east0, "north0": grid.north0, "cols": grid.cols, "rows": grid.rows, "cell": grid.cell},
+        "grid": {
+            "east0": grid.east0,
+            "north0": grid.north0,
+            "cols": grid.cols,
+            "rows": grid.rows,
+            "cell": grid.cell,
+        },
         "cells": covered,
         "tiles": count,
         "minzoom": min(MINZOOM, minzoom),
@@ -292,7 +335,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", type=Path, default=ROOT / "sources" / "DTM_Latvija_20m.7z")
     parser.add_argument("--output-dir", type=Path, default=ROOT)
-    parser.add_argument("--overviews-only", action="store_true", help="add zoom 5-7 overviews to the published tiles")
+    parser.add_argument(
+        "--overviews-only",
+        action="store_true",
+        help="add zoom 5-7 overviews to the published tiles",
+    )
     args = parser.parse_args()
     if args.overviews_only:
         overviews_in_place(args.output_dir)

@@ -59,9 +59,7 @@ MINIMUM = {
 
 def resource(package, name):
     """The newest CSV resource of a catalogue entry, after licence and publisher checks."""
-    candidates = [
-        r for r in package["resources"] if (r.get("format") or "").upper() == "CSV"
-    ]
+    candidates = [r for r in package["resources"] if (r.get("format") or "").upper() == "CSV"]
     if not candidates:
         raise ValueError(f"No CSV resource: {name}")
     found = max(candidates, key=lambda r: r.get("last_modified") or "")
@@ -113,9 +111,7 @@ def publish(result, *, allow_coverage_drop=False):
     with psycopg.connect(psycopg_url()) as conn:
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         for table, records in result["data"].items():
-            columns = [
-                c.split()[0] for c in TABLES[table].replace("\n", " ").split(",")
-            ]
+            columns = [c.split()[0] for c in TABLES[table].replace("\n", " ").split(",")]
             if len(records) < MINIMUM.get(table, 0):
                 raise ValueError(f"Suspiciously small {table}: {len(records)} rows")
             base.check_drop(conn, table, len(records), allow_coverage_drop)
@@ -155,9 +151,7 @@ def main(argv=None):
     result = collect()
     report = summary(result)
     if not args.dry_run:
-        report["published"] = publish(
-            result, allow_coverage_drop=args.allow_coverage_drop
-        )
+        report["published"] = publish(result, allow_coverage_drop=args.allow_coverage_drop)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 

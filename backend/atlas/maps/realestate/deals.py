@@ -60,19 +60,11 @@ def _party(value, labels):
     count, kind, kinds = value
     kind = labels.get(kind) or ""
     # "Fiziskā(s) persona(s)" is the publisher's singular/plural form.
-    kind = (
-        kind.replace("(s)", "")
-        if (count or 1) <= 1
-        else kind.replace("(", "").replace(")", "")
-    )
+    kind = kind.replace("(s)", "") if (count or 1) <= 1 else kind.replace("(", "").replace(")", "")
     return {
         "count": count,
         "type": kind or None,
-        "kinds": [
-            {"label": labels[label], "count": n}
-            for label, n in kinds
-            if label in labels
-        ],
+        "kinds": [{"label": labels[label], "count": n} for label, n in kinds if label in labels],
     }
 
 
@@ -93,9 +85,7 @@ def _object(row, data, labels, single):
         floor = data.get("floor")
         item.update(
             reference=row["unit"],
-            label=_unit_label(
-                row["address"], row["unit"], single, row["object"] == "Dz"
-            ),
+            label=_unit_label(row["address"], row["unit"], single, row["object"] == "Dz"),
             type="Dzīvoklis"
             if row["object"] == "Dz"
             else ("Telpu grupa · " + item["type"] if item["type"] else "Telpu grupa"),
@@ -235,10 +225,7 @@ def timeline_from(db, kind, reference, unit=None, today=None):
                 "priceM2": _price(first["kind"], {**data, "amount": amount}, total)
                 if len(group["rows"]) == 1
                 else None,
-                "objects": [
-                    _object(row, data, labels, total == 1)
-                    for row, data in group["rows"]
-                ],
+                "objects": [_object(row, data, labels, total == 1) for row, data in group["rows"]],
                 "seller": _party(data.get("seller"), labels),
                 "buyer": _party(data.get("buyer"), labels),
             }
@@ -264,9 +251,7 @@ def timeline_from(db, kind, reference, unit=None, today=None):
                     entry["label"] = item["label"]
     if unit:
         deals = [
-            deal
-            for deal in deals
-            if any(item.get("reference") == unit for item in deal["objects"])
+            deal for deal in deals if any(item.get("reference") == unit for item in deal["objects"])
         ]
     sources = {resource["kind"]: resource for resource in snapshot.get("resources", [])}
     return {
@@ -315,20 +300,13 @@ def _natural(label):
 def timeline(kind, reference, unit=None, path=None):
     if (
         kind not in _KINDS
-        or not re.fullmatch(
-            r"\d{14}" if kind == "building" else r"\d{11}", reference or ""
-        )
-        or (
-            unit
-            and (kind != "building" or not re.fullmatch(reference + r"\d{3}", unit))
-        )
+        or not re.fullmatch(r"\d{14}" if kind == "building" else r"\d{11}", reference or "")
+        or (unit and (kind != "building" or not re.fullmatch(reference + r"\d{3}", unit)))
     ):
         raise HTTPException(422, "Nederīgs kadastra apzīmējums.")
     path = path or SNAPSHOT
     try:
-        with closing(
-            sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
-        ) as db:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)) as db:
             return timeline_from(db, kind, reference, unit or None)
     except (sqlite3.Error, ValueError, KeyError):
         raise HTTPException(503, "Darījumu vēsture vēl nav sagatavota.") from None

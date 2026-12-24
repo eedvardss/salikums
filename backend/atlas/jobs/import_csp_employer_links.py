@@ -24,16 +24,18 @@ def progress(state):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument(
-        '--dry-run',
-        action='store_true',
-        help='decide everything, write nothing to the database',
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     parser.add_argument(
-        '--keep-text',
-        action='store_true',
-        help='keep the temporary ad texts after the run',
+        "--dry-run",
+        action="store_true",
+        help="decide everything, write nothing to the database",
+    )
+    parser.add_argument(
+        "--keep-text",
+        action="store_true",
+        help="keep the temporary ad texts after the run",
     )
     args = parser.parse_args(argv)
     client = csp.HumanCapitalClient()
@@ -43,17 +45,17 @@ def main(argv=None):
             conn.commit()
             index = employer_names.load_index(conn)
             plan = links.make_plan(client, conn, index, progress=progress)
-            links.save_json('plan.json', plan)
-            result = {'status': 'planned', 'requests': client.requests, **plan['stats']}
-            result['links'] = len(plan['links'])
-            result['agency_ads'] = len(plan['updates'])
+            links.save_json("plan.json", plan)
+            result = {"status": "planned", "requests": client.requests, **plan["stats"]}
+            result["links"] = len(plan["links"])
+            result["agency_ads"] = len(plan["updates"])
             if not args.dry_run:
-                result['status'] = 'complete'
-                result['applied'] = links.apply_plan(client, conn, plan, progress=progress)
-                result['requests'] = client.requests
-                result['snapshot'] = links.record_snapshot(conn, client.requests, result)
+                result["status"] = "complete"
+                result["applied"] = links.apply_plan(client, conn, plan, progress=progress)
+                result["requests"] = client.requests
+                result["snapshot"] = links.record_snapshot(conn, client.requests, result)
     except (csp.CspError, psycopg.Error, OSError) as error:
-        print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False, indent=2))
+        print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False, indent=2))
         sys.exit(1)
     finally:
         if not args.keep_text:
@@ -61,5 +63,5 @@ def main(argv=None):
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

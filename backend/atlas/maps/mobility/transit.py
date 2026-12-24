@@ -22,9 +22,7 @@ from ...core.paths import RUNTIME
 from ..cache import encode_snapshot, write_atomic
 
 ROOT = RUNTIME / "map-mobility"
-GTFS_DATASET = (
-    "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam"
-)
+GTFS_DATASET = "https://data.gov.lv/dati/lv/dataset/marsrutu-saraksti-rigas-satiksme-sabiedriskajam-transportam"
 OSM_SOURCE = "https://www.openstreetmap.org/copyright"
 KINDS = ("publicTransport", "evCharging", "fuelStations")
 MAX_BYTES = 50 * 1024 * 1024
@@ -172,7 +170,11 @@ def _timetable_url(route):
     # Preserve the publisher's case-sensitive timetable fragment.
     url = text(route.get("route_url"))
     parts = urlsplit(url)
-    if parts.scheme != "https" or parts.netloc != "saraksti.lv" or not parts.fragment.startswith("riga/"):
+    if (
+        parts.scheme != "https"
+        or parts.netloc != "saraksti.lv"
+        or not parts.fragment.startswith("riga/")
+    ):
         return None
     return url
 
@@ -245,10 +247,16 @@ def gtfs_collection(raw, resource, fetched_at=None):
     """Use supplied shapes only; never infer routes by joining stop points."""
     archive = _open_gtfs(raw)
     routes = _gtfs_indexed(
-        archive, "routes.txt", "route_id", {"route_type", "route_short_name", "route_long_name"}, 5000
+        archive,
+        "routes.txt",
+        "route_id",
+        {"route_type", "route_short_name", "route_long_name"},
+        5000,
     )
     trips = _gtfs_indexed(archive, "trips.txt", "trip_id", {"route_id", "shape_id"}, 100000)
-    stops = _gtfs_indexed(archive, "stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 20000)
+    stops = _gtfs_indexed(
+        archive, "stops.txt", "stop_id", {"stop_name", "stop_lat", "stop_lon"}, 20000
+    )
     shapes = _gtfs_shapes(archive)
     route_shapes = _route_shapes(trips, routes, shapes)
     stop_routes = _stop_routes(archive, trips, stops)
@@ -272,7 +280,11 @@ def gtfs_collection(raw, resource, fetched_at=None):
 
 
 def _osm_snapshot_date(data):
-    if data.get("remark") or not isinstance(data.get("elements"), list) or len(data["elements"]) > 30000:
+    if (
+        data.get("remark")
+        or not isinstance(data.get("elements"), list)
+        or len(data["elements"]) > 30000
+    ):
         raise ValueError("Incomplete OSM response")
     updated = data.get("osm3s", {}).get("timestamp_osm_base")
     if not updated:
@@ -306,7 +318,9 @@ def _osm_point(element, element_type):
 
 
 def _osm_address(tags):
-    street = " ".join(filter(None, [text(tags.get("addr:street")), text(tags.get("addr:housenumber"))]))
+    street = " ".join(
+        filter(None, [text(tags.get("addr:street")), text(tags.get("addr:housenumber"))])
+    )
     place = text(tags.get("addr:city")) or text(tags.get("addr:subdistrict"))
     return ", ".join(filter(None, [street or text(tags.get("addr:housename")), place]))
 
@@ -325,7 +339,9 @@ def _socket_label(tags, socket, label):
 
 
 def _osm_connectors(tags):
-    return " · ".join(filter(None, (_socket_label(tags, socket, label) for socket, label in SOCKETS.items())))
+    return " · ".join(
+        filter(None, (_socket_label(tags, socket, label) for socket, label in SOCKETS.items()))
+    )
 
 
 def _osm_fuels(tags):

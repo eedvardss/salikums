@@ -34,7 +34,7 @@ CACHE = ROOT / ".runtime/reality-tiles" / VERSION
 LOCKS = [threading.Lock() for _ in range(64)]
 NETWORK = threading.BoundedSemaphore(14)
 METADATA = threading.BoundedSemaphore(24)
-_META_POOL = ThreadPoolExecutor(max_workers=24, thread_name_prefix='reality-meta')
+_META_POOL = ThreadPoolExecutor(max_workers=24, thread_name_prefix="reality-meta")
 # Rīga's mesh is static: keep generously (override with ATLAS_REALITY_CACHE_GB).
 CACHE_LIMIT = int(float(os.environ.get("ATLAS_REALITY_CACHE_GB", "128")) * 1024**3)
 ROOT_DEPTH = 3
@@ -106,7 +106,11 @@ def compact_node(node):
     if "mbs" not in node:
         # The service lists a few children whose node document is empty.
         return {"ghost": True, "mbs": [0, 0, 0, 0.001], "lodSelection": [], "children": []}
-    result = {"id": node.get("id"), "mbs": node["mbs"], "lodSelection": node.get("lodSelection", [])}
+    result = {
+        "id": node.get("id"),
+        "mbs": node["mbs"],
+        "lodSelection": node.get("lodSelection", []),
+    }
     if node.get("geometryData"):
         result["geometryData"] = True
     result["children"] = [{"id": c["id"], "mbs": c["mbs"]} for c in node.get("children", [])]
@@ -152,7 +156,10 @@ def upstream(scene_id, path):
                     break
             raw = bytes(buffer)
     else:
-        with NETWORK, HTTP.open(Request(url, headers={"Accept-Encoding": "gzip"}), timeout=20) as res:
+        with (
+            NETWORK,
+            HTTP.open(Request(url, headers={"Accept-Encoding": "gzip"}), timeout=20) as res,
+        ):
             raw = res.read(_SOURCE_BUDGET + 1)
     if len(raw) > _SOURCE_BUDGET:
         raise ValueError("Tile exceeds source budget")
@@ -175,7 +182,12 @@ def error(node):
     if not node.get("children"):
         return 0
     threshold = next(
-        (s["maxError"] for s in node.get("lodSelection", []) if s["metricType"] == "maxScreenThreshold"), 320
+        (
+            s["maxError"]
+            for s in node.get("lodSelection", [])
+            if s["metricType"] == "maxScreenThreshold"
+        ),
+        320,
     )
     return 32 * node["mbs"][3] / max(1, threshold)
 
@@ -228,7 +240,9 @@ def load_nodes(scene_id):
             with METADATA:
                 return source_json(scene_id, f"nodes/{child['id']}")
 
-        return list(_META_POOL.map(one, children)) if len(children) > 1 else [one(c) for c in children]
+        return (
+            list(_META_POOL.map(one, children)) if len(children) > 1 else [one(c) for c in children]
+        )
 
     return load
 
@@ -299,7 +313,9 @@ def read_soup(geometry, schema):
         length = count * spec["valuesPerElement"] * size
         if offset + length > len(geometry):
             raise ValueError("Truncated geometry")
-        attrs[name] = np.frombuffer(geometry, dtype=NUMPY_TYPES[code], count=length // size, offset=offset)
+        attrs[name] = np.frombuffer(
+            geometry, dtype=NUMPY_TYPES[code], count=length // size, offset=offset
+        )
         offset += length
     return count, attrs
 
@@ -310,7 +326,9 @@ def make_glb(scene, node, geometry, texture, schema):
     cx, cy, cz, _ = node["mbs"]
     origin = _ECEF[wkid].transform(cx, cy, cz)
     positions = attrs["position"].astype(np.float64).reshape(count, 3)
-    x, y, z = _ECEF[wkid].transform(cx + positions[:, 0], cy + positions[:, 1], cz + positions[:, 2])
+    x, y, z = _ECEF[wkid].transform(
+        cx + positions[:, 0], cy + positions[:, 1], cz + positions[:, 2]
+    )
     result = np.empty((count, 3), dtype=np.float32)
     for axis, values in enumerate((x, y, z)):
         result[:, axis] = np.asarray(values, dtype=np.float64) - origin[axis]
@@ -323,7 +341,9 @@ def make_glb(scene, node, geometry, texture, schema):
     minimum = [float(result[:, a].min()) for a in range(3)]
     span = [float(result[:, a].max()) - minimum[a] or 1 for a in range(3)]
     uv = attrs["uv0"].astype(np.float32).reshape(count, 2)
-    q = np.rint((result.astype(np.float64) - np.array(minimum)) / np.array(span) * 65535).astype(np.uint16)
+    q = np.rint((result.astype(np.float64) - np.array(minimum)) / np.array(span) * 65535).astype(
+        np.uint16
+    )
     keys = np.empty(count, dtype=[("q", "<u2", 3), ("uv", "<f4", 2)])
     keys["q"], keys["uv"] = q, uv
     _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
@@ -342,7 +362,9 @@ def repack_b3dm(data):
     Both the old padded layout and the nonconforming six-byte layout are
     accepted. An empty legacy tile is never reusable: it may encode an outage.
     """
-    _magic, _, _, feature_json, feature_bin, batch_json, batch_bin = struct.unpack_from("<4sIIIIII", data)
+    _magic, _, _, feature_json, feature_bin, batch_json, batch_bin = struct.unpack_from(
+        "<4sIIIIII", data
+    )
     start = 28 + feature_json + feature_bin + batch_json + batch_bin
     glb = data[start:]
     json_length = struct.unpack_from("<I", glb, 12)[0]
@@ -350,7 +372,9 @@ def repack_b3dm(data):
     views = document.get("bufferViews", [])
     if not document.get("meshes"):
         raise InvalidMesh("Legacy empty tile must be retried")
-    positions = {p["attributes"]["POSITION"] for mesh in document["meshes"] for p in mesh["primitives"]}
+    positions = {
+        p["attributes"]["POSITION"] for mesh in document["meshes"] for p in mesh["primitives"]
+    }
     converted = {}
     for index in positions:
         accessor = document["accessors"][index]
@@ -369,7 +393,10 @@ def repack_b3dm(data):
         if accessor.pop("normalized", False):
             values /= 65535
         accessor.update(
-            componentType=5126, byteOffset=0, min=values.min(axis=0).tolist(), max=values.max(axis=0).tolist()
+            componentType=5126,
+            byteOffset=0,
+            min=values.min(axis=0).tolist(),
+            max=values.max(axis=0).tolist(),
         )
         converted[accessor["bufferView"]] = values.tobytes()
     if not converted:
@@ -440,7 +467,9 @@ def pack_b3dm(origin, vertices, uv, indices, jpg):
 
     minimum = [float(vertices[:, a].min()) for a in range(3)]
     span = [float(vertices[:, a].max()) - minimum[a] or 1 for a in range(3)]
-    q = np.rint((vertices.astype(np.float64) - np.array(minimum)) / np.array(span) * 65535).astype(np.uint16)
+    q = np.rint((vertices.astype(np.float64) - np.array(minimum)) / np.array(span) * 65535).astype(
+        np.uint16
+    )
     count = len(indices)
     count_vertices = len(vertices)
     # Tightly packed (no byteStride): the strided/interleaved layout forces
@@ -500,7 +529,11 @@ def pack_b3dm(origin, vertices, uv, indices, jpg):
             }
         ],
         "meshes": [
-            {"primitives": [{"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}]}
+            {
+                "primitives": [
+                    {"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}
+                ]
+            }
         ],
         "nodes": [{"mesh": 0, "scale": span, "translation": minimum}],
         "scenes": [{"nodes": [0]}],
@@ -530,7 +563,10 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
     metres = (xs[-1] - xs[0]) / max(width - 1, 1)
     z = int(np.clip(np.ceil(np.log2(78271.516964 / max(metres, 0.01))), 8, maps_photo.MAX_ZOOM))
     size = 2 * half / 2**z
-    tile_x, tile_y = np.floor((xs + half) / size).astype(int), np.floor((half - ys) / size).astype(int)
+    tile_x, tile_y = (
+        np.floor((xs + half) / size).astype(int),
+        np.floor((half - ys) / size).astype(int),
+    )
     px = np.clip((((xs + half) / size - tile_x) * 512).astype(int), 0, 511)
     py = np.clip((((half - ys) / size - tile_y) * 512).astype(int), 0, 511)
     wanted = [(tx, ty) for tx in np.unique(tile_x) for ty in np.unique(tile_y)]
@@ -543,7 +579,9 @@ def photo_texture(scene, node, min_x, max_y, pixel, width, height):
         for attempt in range(3):
             try:
                 body = maps_photo.fetch_tile(z, int(tile[0]), int(tile[1]))
-                return tile, (np.asarray(Image.open(BytesIO(body)).convert("RGB")) if body else None)
+                return tile, (
+                    np.asarray(Image.open(BytesIO(body)).convert("RGB")) if body else None
+                )
             except Exception:  # noqa: BLE001 - transient failure, retried
                 time.sleep(0.4 * (attempt + 1))
         raise RuntimeError("photo tile unavailable for overview")
@@ -631,9 +669,9 @@ def _surface_samples(parts, pixel):
     for corners, coords, texture_rgb in parts:
         th, tw = texture_rgb.shape[:2]
         reach = (
-            np.hypot(*(corners[:, :, :2] - np.roll(corners[:, :, :2], 1, axis=1)).transpose(2, 0, 1)).max(
-                axis=1
-            )
+            np.hypot(
+                *(corners[:, :, :2] - np.roll(corners[:, :, :2], 1, axis=1)).transpose(2, 0, 1)
+            ).max(axis=1)
             / pixel
         )
         steps = np.clip(np.ceil(reach * 1.5), 1, 64).astype(int)
@@ -692,7 +730,9 @@ def _height_grid_mesh(top, scene, node, min_x, max_y, pixel):
     cx, cy, cz, _ = node["mbs"]
     wkid = 3857 if scene["wkid"] in (3857, 102100) else 4326
     origin = _ECEF[wkid].transform(cx, cy, cz)
-    x, y, z = _ECEF[wkid].transform(cx + min_x + cc * cell_m, cy + max_y - rr * cell_m, cz + corner_z[rr, cc])
+    x, y, z = _ECEF[wkid].transform(
+        cx + min_x + cc * cell_m, cy + max_y - rr * cell_m, cz + corner_z[rr, cc]
+    )
     vertices = np.column_stack(
         [np.asarray(v, dtype=np.float64) - o for v, o in zip((x, y, z), origin, strict=False)]
     ).astype(np.float32)
@@ -705,7 +745,10 @@ def _corner_heights(blocks):
     grid_y, grid_x = blocks.shape
     padded = np.full((grid_y + 2, grid_x + 2), -np.inf)
     padded[1:-1, 1:-1] = blocks
-    return np.max([padded[dy : dy + grid_y + 1, dx : dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)], axis=0)
+    return np.max(
+        [padded[dy : dy + grid_y + 1, dx : dx + grid_x + 1] for dy in (0, 1) for dx in (0, 1)],
+        axis=0,
+    )
 
 
 def _cell_indices(ids, used):
@@ -725,7 +768,9 @@ def overview_sources(scene_id, limit=16):
     for _ in range(5):
         nodes = [source_json(scene_id, f"nodes/{i}") for i in frontier]
         found = [
-            i for i, n in zip(frontier, nodes, strict=False) if n.get("geometryData") and not n.get("ghost")
+            i
+            for i, n in zip(frontier, nodes, strict=False)
+            if n.get("geometryData") and not n.get("ghost")
         ]
         if found:
             return found[:limit]
@@ -757,7 +802,9 @@ def prepare_overview(scene, node_id):
 
 def empty_b3dm():
     """A valid tile with nothing to draw, for source nodes with unusable data."""
-    return _b3dm([0, 0, 0], _glb({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "scene": 0}))
+    return _b3dm(
+        [0, 0, 0], _glb({"asset": {"version": "2.0"}, "scenes": [{"nodes": []}], "scene": 0})
+    )
 
 
 def prepare_or_empty(scene, node_id, overview=False):
@@ -771,7 +818,9 @@ def prepare_or_empty(scene, node_id, overview=False):
 
 
 def cache_key(scene_id, rev, node_file):
-    return f"{scene_id}/{rev}/{TILESET_LAYOUT + '/' if node_file.endswith('.json') else ''}{node_file}"
+    return (
+        f"{scene_id}/{rev}/{TILESET_LAYOUT + '/' if node_file.endswith('.json') else ''}{node_file}"
+    )
 
 
 def prepare(scene, node_id):
@@ -784,7 +833,9 @@ def prepare(scene, node_id):
         texture = pool.submit(upstream, scene["id"], f"nodes/{node_id}/textures/0")
         geometry_bytes, texture_bytes = geometry.result(), texture.result()
     try:
-        return make_glb(scene, node, geometry_bytes, texture_bytes, layer["store"]["defaultGeometrySchema"])
+        return make_glb(
+            scene, node, geometry_bytes, texture_bytes, layer["store"]["defaultGeometrySchema"]
+        )
     except (ValueError, OSError, struct.error) as exc:
         raise InvalidMesh(str(exc)) from exc
 
@@ -825,12 +876,16 @@ def prepare_cached_mesh(scene, node_id, overview=False):
 
 @lru_cache(maxsize=1)
 def _catalog_body():
-    return compact([{**s, "tileset": f"{base(s)}/nodes/root.json?v={TILESET_LAYOUT}"} for s in CATALOG])
+    return compact(
+        [{**s, "tileset": f"{base(s)}/nodes/root.json?v={TILESET_LAYOUT}"} for s in CATALOG]
+    )
 
 
 @router.get("/api/v1/map/reality/catalog")
 def catalog():
-    return Response(_catalog_body(), media_type="application/json", headers={"Cache-Control": "no-cache"})
+    return Response(
+        _catalog_body(), media_type="application/json", headers={"Cache-Control": "no-cache"}
+    )
 
 
 @router.get("/api/v1/map/reality/{scene_id}/{rev}/nodes/{node_file}")

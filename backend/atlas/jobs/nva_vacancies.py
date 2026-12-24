@@ -29,15 +29,15 @@ from ..core.paths import RUNTIME
 from ..core.registration_numbers import legal_entity_number_from
 from ..registers.ptac_licences import clean
 
-REGISTER = 'nva'
-SOURCE_KEY = 'nva:vacancies'
-PUBLISHER = 'Nodarbinātības valsts aģentūra'
-ORGANIZATION = 'nodarbinatibas-valsts-agentura'
-PACKAGE = 'vakances'
-LICENCE = 'CC0-1.0'
-RAW_ROOT = RUNTIME / 'nva-vacancies'
+REGISTER = "nva"
+SOURCE_KEY = "nva:vacancies"
+PUBLISHER = "Nodarbinātības valsts aģentūra"
+ORGANIZATION = "nodarbinatibas-valsts-agentura"
+PACKAGE = "vakances"
+LICENCE = "CC0-1.0"
+RAW_ROOT = RUNTIME / "nva-vacancies"
 MAX_BYTES = 32 * 1024 * 1024
-POSTING_PREFIX = 'https://cvvp.nva.gov.lv/'
+POSTING_PREFIX = "https://cvvp.nva.gov.lv/"
 HOURLY_BELOW = Decimal(100)
 COLUMNS = (
     'Vakances_Nr', 'Aktualizacijas_datums', 'Iestades_registracijas_numurs', 'Vakances_nosaukums',
@@ -45,12 +45,12 @@ COLUMNS = (
     'Darba_stundas_nedela', 'Pieteiksanas_termins', 'Vieta', 'Vakances_paplasinats_apraksts',
 )  # fmt: skip
 LABELS = {
-    'family': 'Vakances',
-    'valid_until': 'Pieteikšanās termiņš',
-    'updated_on': 'Atjaunots',
-    'posted_on': 'Izsludināts',
-    'category': 'Nozare (NVA)',
-    'location': 'Darba vieta',
+    "family": "Vakances",
+    "valid_until": "Pieteikšanās termiņš",
+    "updated_on": "Atjaunots",
+    "posted_on": "Izsludināts",
+    "category": "Nozare (NVA)",
+    "location": "Darba vieta",
 }
 
 
@@ -61,9 +61,9 @@ def amount(value, column, line):
     try:
         parsed = Decimal(value)
     except InvalidOperation:
-        raise ValueError(f'NVA row {line}: invalid {column}') from None
+        raise ValueError(f"NVA row {line}: invalid {column}") from None
     if not parsed.is_finite() or parsed < 0:
-        raise ValueError(f'NVA row {line}: invalid {column}')
+        raise ValueError(f"NVA row {line}: invalid {column}")
     return parsed or None  # 0 means "not stated"
 
 
@@ -74,12 +74,12 @@ def day(value, column, line):
     try:
         return date.fromisoformat(value)
     except ValueError:
-        raise ValueError(f'NVA row {line}: invalid {column}') from None
+        raise ValueError(f"NVA row {line}: invalid {column}") from None
 
 
 def posted_on(number):
     """Registration date encoded as the vacancy number's yymmdd prefix, else None."""
-    prefix = number.split('-')[0]
+    prefix = number.split("-")[0]
     if len(prefix) != 6 or not prefix.isdigit():
         return None
     try:
@@ -92,36 +92,39 @@ def salary_unit(low, high):
     figures = [value for value in (low, high) if value is not None]
     if not figures:
         return None
-    return 'hour' if max(figures) < HOURLY_BELOW else 'month'
+    return "hour" if max(figures) < HOURLY_BELOW else "month"
 
 
 def parse(body):
-    reader = csv.DictReader(io.StringIO(body.decode('utf-8-sig')))
+    reader = csv.DictReader(io.StringIO(body.decode("utf-8-sig")))
     missing = [column for column in COLUMNS if column not in (reader.fieldnames or [])]
     if missing:
-        raise ValueError(f'NVA vacancies schema changed; missing {missing}')
+        raise ValueError(f"NVA vacancies schema changed; missing {missing}")
     records, seen = [], set()
-    diagnostics = {'rows': 0, 'not_legal_entity': 0, 'no_posting_link': 0}
+    diagnostics = {"rows": 0, "not_legal_entity": 0, "no_posting_link": 0}
     for line, row in enumerate(reader, start=2):
-        diagnostics['rows'] += 1
-        number = clean(row['Vakances_Nr'])
+        diagnostics["rows"] += 1
+        number = clean(row["Vakances_Nr"])
         if not number or number in seen:
-            raise ValueError(f'NVA row {line}: missing or duplicate vacancy number')
+            raise ValueError(f"NVA row {line}: missing or duplicate vacancy number")
         seen.add(number)
-        company = legal_entity_number_from(clean(row['Iestades_registracijas_numurs']))
+        company = legal_entity_number_from(clean(row["Iestades_registracijas_numurs"]))
         if not company:
-            diagnostics['not_legal_entity'] += 1
+            diagnostics["not_legal_entity"] += 1
             continue
-        title = clean(row['Vakances_nosaukums'])
+        title = clean(row["Vakances_nosaukums"])
         if not title:
-            raise ValueError(f'NVA row {line}: vacancy without a title')
-        low, high = amount(row['Alga_no'], 'Alga_no', line), amount(row['Alga_lidz'], 'Alga_lidz', line)
-        url = clean(row['Vakances_paplasinats_apraksts'])
+            raise ValueError(f"NVA row {line}: vacancy without a title")
+        low, high = (
+            amount(row["Alga_no"], "Alga_no", line),
+            amount(row["Alga_lidz"], "Alga_lidz", line),
+        )
+        url = clean(row["Vakances_paplasinats_apraksts"])
         if url and not url.startswith(POSTING_PREFIX):
             url = None
         if url is None:
-            diagnostics['no_posting_link'] += 1
-        hours = amount(row['Darba_stundas_nedela'], 'Darba_stundas_nedela', line)
+            diagnostics["no_posting_link"] += 1
+        hours = amount(row["Darba_stundas_nedela"], "Darba_stundas_nedela", line)
         records.append({
             'id': f'{SOURCE_KEY}:{number}', 'source_key': SOURCE_KEY, 'record_number': number,
             'company_number': company, 'title': title, 'category': clean(row['Vakances_kategorija']),
@@ -132,7 +135,7 @@ def parse(body):
             'valid_until': day(row['Pieteiksanas_termins'], 'Pieteiksanas_termins', line), 'url': url,
         })  # fmt: skip
     if not records:
-        raise ValueError('Empty NVA vacancies publication')
+        raise ValueError("Empty NVA vacancies publication")
     return records, diagnostics
 
 
@@ -140,12 +143,16 @@ def fetch_snapshot(read=open_data.read_url, acquired_at=None, raw_root=RAW_ROOT)
     """The vacancies currently published, with source provenance (raw file archived)."""
     result = open_data.package(PACKAGE, ORGANIZATION, LICENCE, read)
     resource = open_data.newest_resource(result)
-    body = read(resource['url'], MAX_BYTES)
-    modified = open_data.timestamp(resource.get('last_modified'))
+    body = read(resource["url"], MAX_BYTES)
+    modified = open_data.timestamp(resource.get("last_modified"))
     digest, path = open_data.archive_raw(raw_root, body, modified)
     records, diagnostics = parse(body)
     source = open_data.source_entry(
         SOURCE_KEY, REGISTER, 'vacancies', 'list', result, resource, publisher=PUBLISHER,
         acquired=acquired_at or datetime.now(UTC), digest=digest, size=len(body), rows=len(records), labels=LABELS,
     )  # fmt: skip
-    return {'sources': [source], 'vacancies': records, 'diagnostics': {**diagnostics, 'raw_file': str(path)}}
+    return {
+        "sources": [source],
+        "vacancies": records,
+        "diagnostics": {**diagnostics, "raw_file": str(path)},
+    }

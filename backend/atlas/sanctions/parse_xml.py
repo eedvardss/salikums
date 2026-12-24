@@ -17,6 +17,7 @@ OFAC_PUBLISH_DATE = ("%m/%d/%Y",)
 OFAC_BIRTH_DATE = ("%d %b %Y",)
 UK_DATE = ("%d/%m/%Y",)
 
+
 def _text(element, path):
     found = element.find(path) if element is not None else None
     return clean(found.text) if found is not None and found.text else None
@@ -93,20 +94,14 @@ def _eu_entry(node):
         weak_aliases=weak,
         identifiers=_eu_identifiers(node),
         birth_dates=[
-            b.get("birthdate") or b.get("year")
-            for b in node.findall(f"{EU_NS}birthdate")
+            b.get("birthdate") or b.get("year") for b in node.findall(f"{EU_NS}birthdate")
         ],
-        nationalities=[
-            c.get("countryDescription") for c in node.findall(f"{EU_NS}citizenship")
-        ],
+        nationalities=[c.get("countryDescription") for c in node.findall(f"{EU_NS}citizenship")],
         regimes=[r.get("programme") for r in regulations],
-        legal_reference="; ".join(unique(r.get("numberTitle") for r in regulations))
-        or None,
+        legal_reference="; ".join(unique(r.get("numberTitle") for r in regulations)) or None,
         listed_on=iso(listed, ISO_DATE),
         url=_text(first, f"{EU_NS}publicationUrl") if first is not None else None,
-        countries=[
-            a.get("countryDescription") for a in node.findall(f"{EU_NS}address")
-        ],
+        countries=[a.get("countryDescription") for a in node.findall(f"{EU_NS}address")],
         details={"un_reference": node.get("unitedNationId") or None},
     )
 
@@ -143,9 +138,7 @@ def _un_aliases(node, alias_tag):
 
 def _un_entry(node, kind, tag, alias_tag):
     """One INDIVIDUAL/ENTITY node as an entry; None when it has no name."""
-    parts = [
-        _text(node, f) for f in ("FIRST_NAME", "SECOND_NAME", "THIRD_NAME", "FOURTH_NAME")
-    ]
+    parts = [_text(node, f) for f in ("FIRST_NAME", "SECOND_NAME", "THIRD_NAME", "FOURTH_NAME")]
     name = clean(" ".join(p for p in parts if p))
     if not name:
         return None
@@ -206,9 +199,7 @@ def parse_ofac(source, body):
 
 def _ofac_name(node, ns):
     return clean(
-        " ".join(
-            filter(None, (_text(node, f"{ns}firstName"), _text(node, f"{ns}lastName")))
-        )
+        " ".join(filter(None, (_text(node, f"{ns}firstName"), _text(node, f"{ns}lastName"))))
     )
 
 
@@ -216,9 +207,7 @@ def _ofac_aliases(node, ns):
     """(strong aliases, weak aliases)."""
     strong, weak = [], []
     for aka in node.findall(f"{ns}akaList/{ns}aka"):
-        (weak if _text(aka, f"{ns}category") == "weak" else strong).append(
-            _ofac_name(aka, ns)
-        )
+        (weak if _text(aka, f"{ns}category") == "weak" else strong).append(_ofac_name(aka, ns))
     return strong, weak
 
 
@@ -252,9 +241,7 @@ def _ofac_entry(source, node, ns):
         identifiers=_ofac_identifiers(node, ns),
         birth_dates=[
             iso(v, OFAC_BIRTH_DATE) or v
-            for v in _texts(
-                node, f"{ns}dateOfBirthList/{ns}dateOfBirthItem/{ns}dateOfBirth"
-            )
+            for v in _texts(node, f"{ns}dateOfBirthList/{ns}dateOfBirthItem/{ns}dateOfBirth")
         ],
         nationalities=_texts(node, f"{ns}nationalityList/{ns}nationality/{ns}country")
         + _texts(node, f"{ns}citizenshipList/{ns}citizenship/{ns}country"),
@@ -275,9 +262,7 @@ def parse_uk(body):
     if root.tag != "Designations":
         raise ValueError("UK sanctions schema changed")
     entries = [
-        item
-        for node in root.findall("Designation")
-        if (item := _uk_entry(node)) is not None
+        item for node in root.findall("Designation") if (item := _uk_entry(node)) is not None
     ]
     return entries, iso(_text(root, "DateGenerated"), UK_DATE)
 
@@ -322,9 +307,7 @@ def _uk_entry(node):
         birth_dates=[
             iso(v, UK_DATE) or v for v in _texts(node, "IndividualDetails/Individual/DOBs/DOB")
         ],
-        nationalities=_texts(
-            node, "IndividualDetails/Individual/Nationalities/Nationality"
-        ),
+        nationalities=_texts(node, "IndividualDetails/Individual/Nationalities/Nationality"),
         regimes=[_text(node, "RegimeName")],
         legal_reference=_text(node, "RegimeName"),
         listed_on=iso(_text(node, "DateDesignated"), UK_DATE),

@@ -47,7 +47,13 @@ MAX_BYTES = 4 * 1024**3
 LICENCES = {"cc0-1.0", "cc-zero", "cc-by-4.0", "cc-by"}
 
 # Every table the importer reads, by publisher (data.gov.lv organisation).
-REGISTER_TABLES = (*REQUIRED_TABLES, *COMPANY_KEYS, "members_joint_owners", "stockholders_joint_owners", "reorganizations")
+REGISTER_TABLES = (
+    *REQUIRED_TABLES,
+    *COMPANY_KEYS,
+    "members_joint_owners",
+    "stockholders_joint_owners",
+    "reorganizations",
+)
 REGISTER_PUBLISHERS = ("ur", "valsts-ienemumu-dienests")
 EIS_PUBLISHER = "vdaa"
 EIS_FILE = re.compile(r"eis_e_iepirkumi_rezultati_\d{4}\.csv")
@@ -101,7 +107,9 @@ def published_files(package):
 def source(package, url):
     licence = (package.get("license_id") or "").lower()
     if licence not in LICENCES:
-        raise ValueError(f"{package['name']}: licence {licence or 'missing'} is not on the reuse list")
+        raise ValueError(
+            f"{package['name']}: licence {licence or 'missing'} is not on the reuse list"
+        )
     return {
         "url": url,
         "dataset": f"https://data.gov.lv/dati/dataset/{package['name']}",
@@ -126,7 +134,9 @@ def _register_plan(offered):
     for table in REGISTER_TABLES:
         matches = offered.get(f"{table}.csv", [])
         if len(matches) != 1:
-            raise ValueError(f"{table}.csv is published {len(matches)} times in the register catalogue, expected once")
+            raise ValueError(
+                f"{table}.csv is published {len(matches)} times in the register catalogue, expected once"
+            )
         plan[f"{table}.csv"] = source(*matches[0])
     return plan
 
@@ -137,7 +147,9 @@ def _eis_plan(offered):
     if not years:
         raise ValueError("No EIS procurement result files in the catalogue")
     if twice := [name for name in years if len(offered[name]) != 1]:
-        raise ValueError(f"{', '.join(twice)} published more than once in the EIS catalogue, expected once")
+        raise ValueError(
+            f"{', '.join(twice)} published more than once in the EIS catalogue, expected once"
+        )
     return {name: source(*offered[name][0]) for name in years}
 
 
@@ -173,7 +185,9 @@ def download_all(target):
             part.unlink()
             raise ValueError(f"{name} downloaded empty")
         part.replace(target / name)
-        entry.update(sha256=digest, bytes=size, downloaded_at=datetime.now(UTC).isoformat(timespec="seconds"))
+        entry.update(
+            sha256=digest, bytes=size, downloaded_at=datetime.now(UTC).isoformat(timespec="seconds")
+        )
         log(f"Downloaded {name} ({size / 1e6:,.1f} MB)")
     (target / "sources.json").write_text(json.dumps(plan, indent=2, ensure_ascii=False) + "\n")
     return plan
@@ -200,7 +214,9 @@ def numeric_columns(path, table):
         for row in reader:
             if len(row) != len(header):
                 continue
-            candidates -= {i for i in candidates if (v := row[i].strip()) and not DECIMAL.fullmatch(v)}
+            candidates -= {
+                i for i in candidates if (v := row[i].strip()) and not DECIMAL.fullmatch(v)
+            }
             if not candidates:
                 break
     return header, candidates
@@ -214,7 +230,9 @@ def load_csv(db, path):
     """Load one CSV into a table named after it; return (rows loaded, rows skipped)."""
     table = path.stem
     header, numeric = numeric_columns(path, table)
-    columns = ", ".join(f"{quote(name)} {'NUMERIC' if i in numeric else 'TEXT'}" for i, name in enumerate(header))
+    columns = ", ".join(
+        f"{quote(name)} {'NUMERIC' if i in numeric else 'TEXT'}" for i, name in enumerate(header)
+    )
     db.execute(f"DROP TABLE IF EXISTS {quote(table)}")
     db.execute(f"CREATE TABLE {quote(table)} ({columns})")
     insert = f"INSERT INTO {quote(table)} VALUES ({','.join('?' * len(header))})"
@@ -226,7 +244,12 @@ def load_csv(db, path):
             if len(row) != len(header):
                 skipped += 1
                 continue
-            batch.append([(v.strip() or None) if i in numeric else (v if v.strip() else None) for i, v in enumerate(row)])
+            batch.append(
+                [
+                    (v.strip() or None) if i in numeric else (v if v.strip() else None)
+                    for i, v in enumerate(row)
+                ]
+            )
             if len(batch) == 50_000:
                 db.executemany(insert, batch)
                 loaded += len(batch)
@@ -235,7 +258,9 @@ def load_csv(db, path):
         loaded += len(batch)
     for name in header:
         if IDENTIFIER.search(name):
-            db.execute(f"CREATE INDEX {quote(f'{table}__{name}')} ON {quote(table)} ({quote(name)})")
+            db.execute(
+                f"CREATE INDEX {quote(f'{table}__{name}')} ON {quote(table)} ({quote(name)})"
+            )
     db.commit()
     return loaded, skipped
 
@@ -247,16 +272,27 @@ def keep_quarter_history(db, previous):
     db.execute("ATTACH DATABASE ? AS previous", (f"file:{previous}?mode=ro",))
     try:
         table = quote(QUARTERLY_TAX)
-        if not db.execute("SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name=?", (QUARTERLY_TAX,)).fetchone():
+        if not db.execute(
+            "SELECT 1 FROM previous.sqlite_master WHERE type='table' AND name=?", (QUARTERLY_TAX,)
+        ).fetchone():
             return 0
         columns = [row[1] for row in db.execute(f"PRAGMA main.table_info({table})")]
         if columns != [row[1] for row in db.execute(f"PRAGMA previous.table_info({table})")]:
-            raise ValueError(f"{QUARTERLY_TAX} columns changed; refusing to merge the previous quarters")
+            raise ValueError(
+                f"{QUARTERLY_TAX} columns changed; refusing to merge the previous quarters"
+            )
         # A blank or reworded quarter label would drop (NOT IN with a NULL) or double-count quarters.
         for schema in ("main", "previous"):
-            labels = [row[0] for row in db.execute(f"SELECT DISTINCT {quote(QUARTER)} FROM {schema}.{table}")]
-            if bad := [label for label in labels if label is None or not QUARTER_LABEL.fullmatch(label)]:
-                raise ValueError(f"{QUARTERLY_TAX} ({schema}) has unrecognised quarters {bad[:3]}; refusing to merge")
+            labels = [
+                row[0]
+                for row in db.execute(f"SELECT DISTINCT {quote(QUARTER)} FROM {schema}.{table}")
+            ]
+            if bad := [
+                label for label in labels if label is None or not QUARTER_LABEL.fullmatch(label)
+            ]:
+                raise ValueError(
+                    f"{QUARTERLY_TAX} ({schema}) has unrecognised quarters {bad[:3]}; refusing to merge"
+                )
         listed = ",".join(quote(c) for c in columns)
         db.execute(f"ALTER TABLE {table} RENAME TO latest_quarter")
         db.execute(f"CREATE TABLE {table} ({', '.join(f'{quote(c)} TEXT' for c in columns)})")
@@ -266,7 +302,9 @@ def keep_quarter_history(db, previous):
         ).rowcount
         db.execute(f"INSERT INTO {table} SELECT {listed} FROM latest_quarter")
         db.execute("DROP TABLE latest_quarter")
-        db.execute(f"CREATE INDEX {quote(f'{QUARTERLY_TAX}__Registracijas_kods')} ON {table} (Registracijas_kods)")
+        db.execute(
+            f"CREATE INDEX {quote(f'{QUARTERLY_TAX}__Registracijas_kods')} ON {table} (Registracijas_kods)"
+        )
         db.commit()
         return kept
     finally:
@@ -315,7 +353,9 @@ def fix_unit_flags(db, tolerance=5, jump=200):
         for year, report, flag, euros, raw in entries:
             other = "ONES" if flag == "THOUSANDS" else "THOUSANDS"
             alternative = raw * UNIT[other]
-            neighbours = [e for e in entries if e[0] < year][-1:] + [e for e in entries if e[0] > year][:1]
+            neighbours = [e for e in entries if e[0] < year][-1:] + [
+                e for e in entries if e[0] > year
+            ][:1]
             values = [e[3] for e in neighbours]
             if not neighbours or not far(euros, values) or not matches(alternative, values):
                 continue
@@ -335,7 +375,8 @@ def fix_unit_flags(db, tolerance=5, jump=200):
         and (witnesses is None or any(w not in candidates for w in witnesses))
     ]
     db.executemany(
-        "UPDATE financial_statements SET rounded_to_nearest = ? WHERE id = ?", [(new, r) for r, _, new in changes]
+        "UPDATE financial_statements SET rounded_to_nearest = ? WHERE id = ?",
+        [(new, r) for r, _, new in changes],
     )
     db.commit()
     return changes
@@ -354,12 +395,17 @@ def build_database(directory, history=None):
     db.execute("PRAGMA synchronous = OFF")
     for name in names:
         loaded, skipped = load_csv(db, directory / name)
-        log(f"Loaded {name}: {loaded:,} rows" + (f", skipped {skipped:,} malformed" if skipped else ""))
+        log(
+            f"Loaded {name}: {loaded:,} rows"
+            + (f", skipped {skipped:,} malformed" if skipped else "")
+        )
     log(f"Earlier VID quarters kept: {keep_quarter_history(db, history or output):,} rows")
     changes = fix_unit_flags(db)
     log(f"Unit flags corrected: {len(changes)}")
     # The VID suspension list wraps registration numbers in apostrophes; no other list does.
-    db.execute("UPDATE pdb_saimndarbibaaptureta_odata SET Registracijas_kods = trim(Registracijas_kods, '''')")
+    db.execute(
+        "UPDATE pdb_saimndarbibaaptureta_odata SET Registracijas_kods = trim(Registracijas_kods, '''')"
+    )
     db.commit()
     db.close()
     partial.replace(output)
@@ -368,9 +414,15 @@ def build_database(directory, history=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("directory", nargs="?", type=Path, default=DEFAULT_DIR, help="Where the files go")
-    parser.add_argument("--skip-download", action="store_true", help="Use the CSVs already in the directory")
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "directory", nargs="?", type=Path, default=DEFAULT_DIR, help="Where the files go"
+    )
+    parser.add_argument(
+        "--skip-download", action="store_true", help="Use the CSVs already in the directory"
+    )
     parser.add_argument(
         "--history-from",
         type=Path,

@@ -87,6 +87,7 @@ from .webpresence import publication as webpresence_publication
 # Search text travels in query strings; keep it out of the access log.
 log_privacy.install()
 
+
 @asynccontextmanager
 async def lifespan(_app):
     warmup.start()
@@ -249,9 +250,7 @@ def search(q: SearchText = "", limit: Limit = 20, offset: Offset = 0):
     "/api/v1/companies/{registration_number}/relationships",
     response_model=Relationships,
 )
-def relationships(
-    registration_number: str, depth: Annotated[int, Query(ge=1, le=4)] = 1
-):
+def relationships(registration_number: str, depth: Annotated[int, Query(ge=1, le=4)] = 1):
     return services.get_relationships(registration_number, depth)
 
 
@@ -269,9 +268,7 @@ def financial_export(registration_number: str):
     return Response(
         "﻿" + output.getvalue(),
         media_type="text/csv; charset=utf-8",
-        headers={
-            "Content-Disposition": f'attachment; filename="{filename}-financials.csv"'
-        },
+        headers={"Content-Disposition": f'attachment; filename="{filename}-financials.csv"'},
     )
 
 
@@ -288,9 +285,7 @@ def industry_comparison(
     require_publication()
     if not re.fullmatch(r"[0-9]{11}", registration_number):
         raise HTTPException(422, "Nederīgs reģistrācijas numurs.")
-    result = load_competitors(
-        registration_number, year, scope, sort, direction, similar, offset
-    )
+    result = load_competitors(registration_number, year, scope, sort, direction, similar, offset)
     if result is None:
         raise services.CompanyNotFound(registration_number)
     return result
@@ -325,9 +320,7 @@ def company_address(
 @app.get("/api/v1/companies/{registration_number}/licences")
 def company_licences(
     registration_number: str,
-    source: Annotated[
-        str | None, Query(pattern=r"^[a-z]+:[a-z_]+$", max_length=64)
-    ] = None,
+    source: Annotated[str | None, Query(pattern=r"^[a-z]+:[a-z_]+$", max_length=64)] = None,
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
     limit: Annotated[int, Query(ge=1, le=licences.MAX_PAGE)] = licences.PAGE,
 ):

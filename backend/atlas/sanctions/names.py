@@ -197,8 +197,6 @@ def entity_key(name):
     return "e:" + " ".join(sorted(tokens))
 
 
-
-
 def entry_keys(entry):
     """Match keys of one list entry as (kind, key, matched name)."""
     keys = _identifier_keys(entry) | _name_keys(entry)
@@ -235,9 +233,7 @@ def _name_keys(entry):
 def _strongest_per_key(keys):
     """A key reached by both the full and the patronymic-free form keeps the full kind."""
     best = {}
-    for kind, key, name in sorted(
-        keys, key=lambda k: (k[1], k[0] != "name_full", k[2] or "")
-    ):
+    for kind, key, name in sorted(keys, key=lambda k: (k[1], k[0] != "name_full", k[2] or "")):
         best.setdefault(
             (kind if kind in ("identifier", "register_link") else "name", key),
             (kind, key, name),

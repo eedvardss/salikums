@@ -71,9 +71,7 @@ def ensure_schema(conn, schema="public"):
         conn.execute(
             sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(
                 sql.Identifier(schema, table),
-                sql.SQL(definition).format(
-                    sources=sql.Identifier(schema, "sanctions_sources")
-                ),
+                sql.SQL(definition).format(sources=sql.Identifier(schema, "sanctions_sources")),
             )
         )
     for name, table, expression in INDEXES:
@@ -82,7 +80,6 @@ def ensure_schema(conn, schema="public"):
                 sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
             )
         )
-
 
 
 def validate(snapshot):
@@ -169,13 +166,12 @@ def _record_source(conn, schema, source, published_at):
         for column in SOURCE_COLUMNS
     )
     updates = sql.SQL(",").join(
-        sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c))
-        for c in SOURCE_COLUMNS[1:]
+        sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
     )
     conn.execute(
-        sql.SQL(
-            "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
-        ).format(_table(schema, "sanctions_sources"), source_columns, placeholders, updates),
+        sql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}").format(
+            _table(schema, "sanctions_sources"), source_columns, placeholders, updates
+        ),
         values,
     )
     conn.execute(
@@ -197,16 +193,12 @@ def _delete_list(conn, schema, key):
 def _copy_entries(conn, schema, entries):
     columns = sql.SQL(",").join(map(sql.Identifier, ENTRY_COLUMNS))
     with conn.cursor().copy(
-        sql.SQL("COPY {} ({}) FROM STDIN").format(
-            _table(schema, "sanctions_entries"), columns
-        )
+        sql.SQL("COPY {} ({}) FROM STDIN").format(_table(schema, "sanctions_entries"), columns)
     ) as copy:
         for item in entries:
             copy.write_row(
                 tuple(
-                    json.dumps(item[c], ensure_ascii=False)
-                    if c in JSON_COLUMNS
-                    else item[c]
+                    json.dumps(item[c], ensure_ascii=False) if c in JSON_COLUMNS else item[c]
                     for c in ENTRY_COLUMNS
                 )
             )
@@ -217,9 +209,7 @@ def _copy_keys(conn, schema, key, entries):
     key_columns = sql.SQL(",").join(map(sql.Identifier, KEY_COLUMNS))
     written = 0
     with conn.cursor().copy(
-        sql.SQL("COPY {} ({}) FROM STDIN").format(
-            _table(schema, "sanctions_keys"), key_columns
-        )
+        sql.SQL("COPY {} ({}) FROM STDIN").format(_table(schema, "sanctions_keys"), key_columns)
     ) as copy:
         for item in entries:
             for kind, match_key, name in entry_keys(item):

@@ -187,7 +187,9 @@ class _PaymentBlocks:
             raise ValueError("LAD measure line without a beneficiary")
         if self.block["skip"]:
             return
-        self.block["records"] += [self._payment(row, measure, *line) for line in self.layout["amounts"](row)]
+        self.block["records"] += [
+            self._payment(row, measure, *line) for line in self.layout["amounts"](row)
+        ]
 
     def _payment(self, row, measure, fund, eu, national):
         block, layout, period = self.block, self.layout, self.period
@@ -229,7 +231,9 @@ class _PaymentBlocks:
     def mark_duplicate_names(self):
         """Flag records whose name and municipality open more than one block."""
         for record in self.records:
-            record["duplicate_name"] = self.blocks[(record["beneficiary_name"], record["municipality"])] > 1
+            record["duplicate_name"] = (
+                self.blocks[(record["beneficiary_name"], record["municipality"])] > 1
+            )
 
 
 def parse_payments(rows, source, period):
@@ -274,11 +278,7 @@ def _crisis_lines(row):
 
 def _eu_total(row):
     parts = [amount(row[i]) for i in (9, 14)]
-    return (
-        sum(p for p in parts if p is not None)
-        if any(p is not None for p in parts)
-        else None
-    )
+    return sum(p for p in parts if p is not None) if any(p is not None for p in parts) else None
 
 
 LAYOUTS = {
@@ -297,15 +297,9 @@ def read_csv(body, kind):
     """Rows of a beneficiary list without its header lines; fails on an unexpected header."""
     layout = LAYOUTS[kind]
     text_ = body.decode(layout["encoding"])
-    rows = [
-        r
-        for r in csv.reader(io.StringIO(text_), delimiter=";")
-        if any(c.strip() for c in r)
-    ]
+    rows = [r for r in csv.reader(io.StringIO(text_), delimiter=";") if any(c.strip() for c in r)]
     header, rows = rows[: layout["header"]], rows[layout["header"] :]
-    if len(header[-1]) != layout["width"] or any(
-        len(r) != layout["width"] for r in rows[:50]
-    ):
+    if len(header[-1]) != layout["width"] or any(len(r) != layout["width"] for r in rows[:50]):
         raise ValueError("Unexpected LAD list header")
     return rows
 

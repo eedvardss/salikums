@@ -32,13 +32,19 @@ Row = namedtuple("Row", "number line category address key amount delayed")
 
 def _categorise(reading, negative=False):
     if reading.key is None:
-        other_place = not is_riga(reading.address) and re.search(r",\s*LV-\d{4}\s*$", reading.address)
+        other_place = not is_riga(reading.address) and re.search(
+            r",\s*LV-\d{4}\s*$", reading.address
+        )
         return "outside_riga" if other_place else "unparsed"
     return "non_positive" if negative or reading.amount <= 0 else "parsed"
 
 
 def _without_sign(line, candidate):
-    return line[: candidate.start("sign")] + " " * len(candidate["sign"]) + line[candidate.end("sign") :]
+    return (
+        line[: candidate.start("sign")]
+        + " " * len(candidate["sign"])
+        + line[candidate.end("sign") :]
+    )
 
 
 def classify_line(line, kind):
@@ -64,12 +70,19 @@ def account(text, kind):
         if classified is None:
             continue
         category, reading = classified
-        fields = (reading.address, reading.key, reading.amount, reading.delayed) if reading else (None,) * 4
+        fields = (
+            (reading.address, reading.key, reading.amount, reading.delayed)
+            if reading
+            else (None,) * 4
+        )
         rows.append(Row(number, line.strip(), category, *fields))
     seen = Counter(row.key for row in rows if row.category == "parsed")
     # An ambiguous duplicate is never summed or resolved by picking one row.
     return [
-        row._replace(category="duplicate") if row.category == "parsed" and seen[row.key] > 1 else row for row in rows
+        row._replace(category="duplicate")
+        if row.category == "parsed" and seen[row.key] > 1
+        else row
+        for row in rows
     ]
 
 
@@ -83,7 +96,9 @@ def parser_disagreement(rows, parsed):
     accepted = {key: float(row.amount) for key, row in buildings(rows).items()}
     published = {key: record["amount"] for key, record in records.items() if record}
     duplicates = {row.key for row in rows if row.category == "duplicate"}
-    if accepted != published or duplicates != {key for key, record in records.items() if record is None}:
+    if accepted != published or duplicates != {
+        key for key, record in records.items() if record is None
+    }:
         return "Accounting disagrees with the publication parser"
     return None
 
@@ -97,14 +112,20 @@ def date_problem(as_of, source_url):
     """Why the in-report date is implausible for the file name, or None when it fits."""
     stamped = filename_date(source_url)
     if stamped is None:
-        return f"Source URL has no DD.MM.YYYY.pdf file name to check the report date {as_of} against"
+        return (
+            f"Source URL has no DD.MM.YYYY.pdf file name to check the report date {as_of} against"
+        )
     if not timedelta(0) <= stamped - as_of <= MAX_FILENAME_LAG:
         return f"Report states balances as of {as_of}, but its file name is dated {stamped}"
     return None
 
 
 def page_problems(pages):
-    return [f"Page {number} has no extractable text" for number, text in enumerate(pages, 1) if not text.strip()]
+    return [
+        f"Page {number} has no extractable text"
+        for number, text in enumerate(pages, 1)
+        if not text.strip()
+    ]
 
 
 def unparsed_problems(rows):

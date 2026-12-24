@@ -1,4 +1,5 @@
 """Exercise PostgreSQL ranking and pagination without changing public records."""
+
 import os
 from contextlib import nullcontext
 from types import SimpleNamespace
@@ -13,19 +14,25 @@ from atlas.core.db import engine
 @pytest.mark.skipif(not os.environ.get("ATLAS_INTEGRATION"), reason="Requires local PostgreSQL")
 def test_active_companies_precede_inactive_exact_matches_across_pages(monkeypatch):
     with engine().begin() as conn:
-        conn.execute(text("""CREATE TEMP TABLE companies (
+        conn.execute(
+            text("""CREATE TEMP TABLE companies (
             registration_number text, name text, status text, address text,
             registered_on date, search_name text, data jsonb
-        ) ON COMMIT DROP"""))
-        conn.execute(text("""INSERT INTO companies
+        ) ON COMMIT DROP""")
+        )
+        conn.execute(
+            text("""INSERT INTO companies
             (registration_number, name, status, search_name, data) VALUES
             ('10000000001', 'Alpha Growth', 'active', 'alpha growth', '{"name_in_quotes":"Alpha Growth"}'),
             ('10000000002', 'Alpha', 'inactive', 'alpha', '{"name_in_quotes":"Alpha"}'),
             ('10000000003', 'Alpha', 'active', 'alpha', '{"name_in_quotes":"Alpha"}'),
             ('10000000004', 'Alpha Legacy', 'inactive', 'alpha legacy', '{"name_in_quotes":"Alpha Legacy"}'),
             ('10000000005', 'Alpha Branch', 'active', 'alpha branch', '{"name_in_quotes":"Alpha Branch"}')
-        """))
-        monkeypatch.setattr(services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(conn)))
+        """)
+        )
+        monkeypatch.setattr(
+            services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(conn))
+        )
         result = services.search_companies("Alpha")
         assert result["total"] == 5
         assert [row["status"] for row in result["items"]] == ["active"] * 3 + ["inactive"] * 2
@@ -47,7 +54,9 @@ def test_formatted_and_vat_numbers_search_the_exact_registration_number(monkeypa
             return SimpleNamespace(scalar_one=lambda: 0, mappings=list)
 
     monkeypatch.delenv("ATLAS_PUBLIC_MODE", raising=False)
-    monkeypatch.setattr(services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(Conn())))
+    monkeypatch.setattr(
+        services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(Conn()))
+    )
     for query in ("LV40003900008", "lv 4000 390 0008", "4000-390-0008", "４０００３９００００８"):
         seen.clear()
         services.search_companies(query)
@@ -63,23 +72,36 @@ def test_a_typo_falls_back_to_the_most_similar_names_and_says_so(monkeypatch):
         # Repeated statements would be server-prepared against the temp table and break the next
         # test that reuses this pooled connection on the real one.
         monkeypatch.setattr(conn.connection.dbapi_connection, "prepare_threshold", None)
-        conn.execute(text("""CREATE TEMP TABLE companies (
+        conn.execute(
+            text("""CREATE TEMP TABLE companies (
             registration_number text, name text, status text, address text,
             registered_on date, search_name text, data jsonb
-        ) ON COMMIT DROP"""))
-        conn.execute(text("""INSERT INTO companies
+        ) ON COMMIT DROP""")
+        )
+        conn.execute(
+            text("""INSERT INTO companies
             (registration_number, name, status, search_name, data) VALUES
             ('10000000011', 'Akciju sabiedrība "Paraugenergo"', 'active', 'akciju sabiedriba "paraugenergo"', '{}'),
             ('10000000012', 'Paraugenergo sporta klubs', 'inactive', 'paraugenergo sporta klubs', '{}'),
             ('10000000013', 'Zvejnieku kooperatīvs', 'active', 'zvejnieku kooperativs', '{}')
-        """))
-        monkeypatch.setattr(services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(conn)))
+        """)
+        )
+        monkeypatch.setattr(
+            services, "engine", lambda: SimpleNamespace(connect=lambda: nullcontext(conn))
+        )
         exact = services.search_companies("paraugenergo")
         assert exact["match"] == "exact" and exact["total"] == 2
         typo = services.search_companies("paraugenergp")
         assert typo["match"] == "similar"
-        assert [row["registration_number"] for row in typo["items"]] == ["10000000011", "10000000012"]
-        assert services.search_companies("zzzzqqqq") == {**services.search_companies("zzzzqqqq"), "total": 0, "items": []}
+        assert [row["registration_number"] for row in typo["items"]] == [
+            "10000000011",
+            "10000000012",
+        ]
+        assert services.search_companies("zzzzqqqq") == {
+            **services.search_companies("zzzzqqqq"),
+            "total": 0,
+            "items": [],
+        }
         # Numbers and very short queries are never fuzzed.
         assert services.search_companies("10000000019")["match"] == "exact"
         assert services.search_companies("par")["match"] == "exact"

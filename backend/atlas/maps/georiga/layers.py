@@ -59,7 +59,9 @@ def layer_manifest(kind, root=None):
         return base
     manifest = store.manifest()
     detail = next((item for item in manifest.get("layers", []) if item.get("id") == kind), {})
-    ready = state["ready"].get("generation") == manifest.get("generation") and manifest.get("complete")
+    ready = state["ready"].get("generation") == manifest.get("generation") and manifest.get(
+        "complete"
+    )
     return {
         **base,
         "available": bool(ready),
@@ -106,7 +108,9 @@ def detail_items(db, source_ids):
     if not source_ids:
         return {}
     marks = ",".join("?" for _ in source_ids)
-    rows = db.execute(f"SELECT source_id,items FROM details WHERE source_id IN ({marks})", source_ids)
+    rows = db.execute(
+        f"SELECT source_id,items FROM details WHERE source_id IN ({marks})", source_ids
+    )
     return {source_id: json.loads(items) for source_id, items in rows}
 
 
@@ -211,8 +215,12 @@ def property_facts(designation, root=None, limit=40):
                     "title": LAYERS[kind].title,
                     "url": metadata.get("sourceUrl"),
                     "attribution": ATTRIBUTION,
-                    "publishedAt": max((s.get("resourceModified") or "" for s in sources), default="") or None,
-                    "fetchedAt": max((s.get("fetchedAt") or "" for s in sources), default="") or None,
+                    "publishedAt": max(
+                        (s.get("resourceModified") or "" for s in sources), default=""
+                    )
+                    or None,
+                    "fetchedAt": max((s.get("fetchedAt") or "" for s in sources), default="")
+                    or None,
                 },
             }
         )

@@ -96,12 +96,12 @@ def _style(layer, color):
     # Values are exclusively fixed in PLANNING_LAYERS; no user XML, filters or URLs.
     return (
         f'<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld">'
-        f'<NamedLayer><Name>{layer}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer>'
+        f"<NamedLayer><Name>{layer}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer>"
         f'<Fill><CssParameter name="fill">{color}</CssParameter>'
         '<CssParameter name="fill-opacity">0.28</CssParameter></Fill>'
         f'<Stroke><CssParameter name="stroke">{color}</CssParameter>'
         '<CssParameter name="stroke-width">0.8</CssParameter></Stroke>'
-        '</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>'
+        "</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>"
     )
 
 
@@ -114,7 +114,10 @@ _LATVIA = (*_mercator(20.75, 55.55), *_mercator(28.55, 58.2))
 
 def _outside_latvia(bounds):
     return (
-        bounds[2] < _LATVIA[0] or bounds[0] > _LATVIA[2] or bounds[3] < _LATVIA[1] or bounds[1] > _LATVIA[3]
+        bounds[2] < _LATVIA[0]
+        or bounds[0] > _LATVIA[2]
+        or bounds[3] < _LATVIA[1]
+        or bounds[1] > _LATVIA[3]
     )
 
 
@@ -171,7 +174,9 @@ def prepare_overview(kind, z):
             for x in range(x0, x1 + 1):
                 for y in range(y0, y1 + 1):
                     left, top = (x - x0) * 256, (y - y0) * 256
-                    source.crop((left, top, left + 256, top + 256)).save(destination / f"{x}-{y}.png", "PNG")
+                    source.crop((left, top, left + 256, top + 256)).save(
+                        destination / f"{x}-{y}.png", "PNG"
+                    )
         manifest = {
             "version": 1,
             "fetched_at": time.time(),
@@ -340,7 +345,9 @@ def _detail_schedule(key):
     with _DETAIL_LOCK:
         if key in _DETAIL_FLIGHTS:
             return _DETAIL_FLIGHTS[key]
-        if _DETAIL_RETRY.get(key, 0) > time.monotonic() or not _DETAIL_PENDING.acquire(blocking=False):
+        if _DETAIL_RETRY.get(key, 0) > time.monotonic() or not _DETAIL_PENDING.acquire(
+            blocking=False
+        ):
             return None
         future = Future()
         _DETAIL_FLIGHTS[key] = future
@@ -474,7 +481,9 @@ def planning_tile(kind: str, z: int, x: int, y: int):
         raise
     except Exception as exc:
         raise HTTPException(502, "TAPIS kartes avots pašlaik nav pieejams") from exc
-    return Response(data, media_type="image/png", headers={"Cache-Control": "public, max-age=900", **headers})
+    return Response(
+        data, media_type="image/png", headers={"Cache-Control": "public, max-age=900", **headers}
+    )
 
 
 @router.get("/{kind}/{z}/{x}/{y}.png")
@@ -513,10 +522,14 @@ async def get_planning_tile(kind: str, z: int, x: int, y: int):
 if __name__ == "__main__":
     import argparse
 
-    parser = argparse.ArgumentParser(description="Prepare durable official TAPIS national overviews")
+    parser = argparse.ArgumentParser(
+        description="Prepare durable official TAPIS national overviews"
+    )
     parser.add_argument("--prepare-overviews", action="store_true")
     parser.add_argument(
-        "--status", action="store_true", help="Check complete prepared coverage without network requests"
+        "--status",
+        action="store_true",
+        help="Check complete prepared coverage without network requests",
     )
     args = parser.parse_args()
     if args.status:

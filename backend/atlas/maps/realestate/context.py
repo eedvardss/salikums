@@ -38,7 +38,10 @@ def group_objects(rows):
             "kind": kind,
             "reference": reference,
             "geometry": unary_union([from_wkb(row[2]) for row in parts]),
-            "properties": {**json.loads(parts[0][3]), **({"area_m2": None} if len(parts) > 1 else {})},
+            "properties": {
+                **json.loads(parts[0][3]),
+                **({"area_m2": None} if len(parts) > 1 else {}),
+            },
             "region": parts[0][4],
         }
         for (kind, reference), parts in groups.items()
@@ -61,7 +64,12 @@ def _feature(item):
     point = geometry.representative_point()
     p = item["properties"]
     area = p.get("area_m2")
-    if isinstance(area, bool) or not isinstance(area, (int, float)) or not math.isfinite(area) or area <= 0:
+    if (
+        isinstance(area, bool)
+        or not isinstance(area, (int, float))
+        or not math.isfinite(area)
+        or area <= 0
+    ):
         area = None
     return {
         "type": "Feature",
@@ -80,7 +88,12 @@ def _feature(item):
 
 
 def property_context(lng, lat):
-    if not math.isfinite(lng) or not math.isfinite(lat) or not 20 <= lng <= 29 or not 55 <= lat <= 59:
+    if (
+        not math.isfinite(lng)
+        or not math.isfinite(lat)
+        or not 20 <= lng <= 29
+        or not 55 <= lat <= 59
+    ):
         raise HTTPException(400, "Nederīgs kartes punkts.")
     point = Point(*_PROJECT(lng, lat))
     with store.connect() as db:
@@ -90,15 +103,22 @@ def property_context(lng, lat):
             raise HTTPException(503, "Kadastra dati vēl tiek sagatavoti.")
         hits = _point_hits(db, point)
         hit = hits[0] if hits else None
-        parcel = _complete_object(db, next((item for item in hits if item["kind"] == "parcels"), None))
-        building = _complete_object(db, next((item for item in hits if item["kind"] == "buildings"), None))
+        parcel = _complete_object(
+            db, next((item for item in hits if item["kind"] == "parcels"), None)
+        )
+        building = _complete_object(
+            db, next((item for item in hits if item["kind"] == "buildings"), None)
+        )
         if building:
             parcel = _source_parcel(db, building) or parcel
         buildings, limited = _parcel_buildings(db, parcel) if parcel else ([], False)
         if building and not any(item["reference"] == building["reference"] for item in buildings):
             buildings.append(building)
         buildings.sort(
-            key=lambda item: (item["reference"] != (building or {}).get("reference"), item["reference"])
+            key=lambda item: (
+                item["reference"] != (building or {}).get("reference"),
+                item["reference"],
+            )
         )
         limited = limited or len(buildings) > 60
         return {
@@ -123,7 +143,9 @@ def _point_hits(db, point):
         raise HTTPException(503, "Punktā ir pārāk daudz objektu; izvēlies tuvāku skatu.")
     hits = [item for item in group_objects(candidates) if item["geometry"].covers(point)]
     # Prefer the exact footprint, never a nearby house or a bounding-box hit.
-    hits.sort(key=lambda item: (item["kind"] != "buildings", item["geometry"].area, item["reference"]))
+    hits.sort(
+        key=lambda item: (item["kind"] != "buildings", item["geometry"].area, item["reference"])
+    )
     return hits
 
 
@@ -169,7 +191,7 @@ def get_context(lng: float = Query(ge=20, le=29), lat: float = Query(ge=55, le=5
     return property_context(lng, lat)
 
 
-@router.get('/{kind}/{reference}/companies')
+@router.get("/{kind}/{reference}/companies")
 def get_companies(kind: str, reference: str, offset: int = Query(default=0, ge=0, le=10000)):
     from .companies import property_companies
 

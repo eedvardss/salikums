@@ -40,7 +40,9 @@ POINTS = (
 def request(base, path):
     started = time.perf_counter()
     try:
-        with urlopen(Request(base + path, headers={"Accept-Encoding": "gzip"}), timeout=20) as response:
+        with urlopen(
+            Request(base + path, headers={"Accept-Encoding": "gzip"}), timeout=20
+        ) as response:
             data = response.read(24 * 1024 * 1024)
             return {
                 "path": path,
@@ -58,7 +60,12 @@ def request(base, path):
             "error": error.read(400).decode(errors="replace"),
         }
     except Exception as error:  # noqa: BLE001 - a stress run records every failure as a result
-        return {"path": path, "status": 0, "ms": (time.perf_counter() - started) * 1000, "error": str(error)}
+        return {
+            "path": path,
+            "status": 0,
+            "ms": (time.perf_counter() - started) * 1000,
+            "error": str(error),
+        }
 
 
 RIGA = (24.121, 56.954)
@@ -136,7 +143,9 @@ def main():
     paths, missing, sources = urls(args.base.rstrip("/"))
     if not paths:
         raise SystemExit("No ready local sources")
-    queue = (paths * math.ceil(max(args.requests, len(paths)) / len(paths)))[: max(args.requests, len(paths))]
+    queue = (paths * math.ceil(max(args.requests, len(paths)) / len(paths)))[
+        : max(args.requests, len(paths))
+    ]
     random.Random(42).shuffle(queue)
     started = time.perf_counter()
     with ThreadPoolExecutor(max_workers=workers) as pool:

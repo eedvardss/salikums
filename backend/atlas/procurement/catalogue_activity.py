@@ -30,9 +30,7 @@ SIDES = {
 
 
 def tables_ready(conn):
-    return bool(
-        conn.execute(text("SELECT to_regclass('catalogue_order_totals')")).scalar()
-    )
+    return bool(conn.execute(text("SELECT to_regclass('catalogue_order_totals')")).scalar())
 
 
 def counts(conn, registration_number):
@@ -107,9 +105,7 @@ def _side(conn, reg, side):
             "last_year": whole["last_year"],
             "parties": whole["parties"],
         },
-        "catalogues": [
-            {"code": r["code"], "label": r["label"], **_totals(r)} for r in catalogues
-        ],
+        "catalogues": [{"code": r["code"], "label": r["label"], **_totals(r)} for r in catalogues],
         "parties": [
             {
                 "company": {

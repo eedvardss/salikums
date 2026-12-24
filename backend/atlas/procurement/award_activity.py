@@ -133,9 +133,7 @@ def company_awards(registration_number, role="all", limit=10, offset=0):
             ).mappings()
         }  # fmt: skip
         total = conn.execute(
-            text(
-                f"SELECT count(*) FROM procurement_awards a WHERE {side} AND {NOT_IN_EIS}"
-            ),
+            text(f"SELECT count(*) FROM procurement_awards a WHERE {side} AND {NOT_IN_EIS}"),
             params,
         ).scalar_one()
         rows = conn.execute(

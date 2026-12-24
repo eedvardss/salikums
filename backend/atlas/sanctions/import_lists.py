@@ -70,9 +70,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     unknown = [key for key in args.sources if key not in SOURCES]
     if unknown:
-        parser.error(
-            f"unknown list {', '.join(unknown)}; choose from {', '.join(SOURCES)}"
-        )
+        parser.error(f"unknown list {', '.join(unknown)}; choose from {', '.join(SOURCES)}")
     results, failed = {}, False
     for key in args.sources or SOURCES:
         try:

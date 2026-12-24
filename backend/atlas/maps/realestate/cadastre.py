@@ -33,13 +33,17 @@ except ImportError:  # httpx is an optional dependency; retain the base install 
 router = APIRouter(prefix="/api/v1/map/cadastre", tags=["map"])
 SOURCES = {
     "parcels": (
-        ("https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Zemes_vien_296_ko1IlI/"
-        "818190b9-5cfd-4435-9707-17ca24f22de5"),
+        (
+            "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Zemes_vien_296_ko1IlI/"
+            "818190b9-5cfd-4435-9707-17ca24f22de5"
+        ),
         "CP.CadastralParcel",
     ),
     "buildings": (
-        ("https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/"
-        "aa10065e-0b8f-43b9-a40e-4834058ae5c4"),
+        (
+            "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/Ekas_un_bu_219_tpaJSL/"
+            "aa10065e-0b8f-43b9-a40e-4834058ae5c4"
+        ),
         "BU.Building",
     ),
 }
@@ -174,7 +178,12 @@ _LATVIA = (*_mercator(20.9, 55.6), *_mercator(28.3, 58.15))
 
 
 def _outside_latvia(bounds):
-    return bounds[2] < _LATVIA[0] or bounds[0] > _LATVIA[2] or bounds[3] < _LATVIA[1] or bounds[1] > _LATVIA[3]
+    return (
+        bounds[2] < _LATVIA[0]
+        or bounds[0] > _LATVIA[2]
+        or bounds[3] < _LATVIA[1]
+        or bounds[1] > _LATVIA[3]
+    )
 
 
 def _tile(kind, z, x, y):
@@ -203,11 +212,11 @@ def _tile(kind, z, x, y):
         params["SLD_BODY"] = (
             '<StyledLayerDescriptor version="1.0.0" xmlns="http://www.opengis.net/sld" '
             'xmlns:ogc="http://www.opengis.net/ogc">'
-            f'<NamedLayer><Name>{layer}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer>'
-            '<Geometry><ogc:PropertyName>geom</ogc:PropertyName></Geometry>'
+            f"<NamedLayer><Name>{layer}</Name><UserStyle><FeatureTypeStyle><Rule><PolygonSymbolizer>"
+            "<Geometry><ogc:PropertyName>geom</ogc:PropertyName></Geometry>"
             f'<Stroke><CssParameter name="stroke">{color}</CssParameter>'
             '<CssParameter name="stroke-width">0.4</CssParameter></Stroke>'
-            '</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>'
+            "</PolygonSymbolizer></Rule></FeatureTypeStyle></UserStyle></NamedLayer></StyledLayerDescriptor>"
         )
     url = endpoint + "?" + urlencode(params)
     with _SLOTS:
@@ -245,7 +254,9 @@ def _geometry(value):
     """Validate but preserve projected coordinates; conversion remains client-side."""
     if not isinstance(value, dict) or value.get("type") not in ("Polygon", "MultiPolygon"):
         return None
-    polygons = [value.get("coordinates")] if value["type"] == "Polygon" else value.get("coordinates")
+    polygons = (
+        [value.get("coordinates")] if value["type"] == "Polygon" else value.get("coordinates")
+    )
     if not isinstance(polygons, list) or not polygons or not _valid_polygons(polygons):
         return None
     return {"type": value["type"], "coordinates": value["coordinates"]}
@@ -304,7 +315,11 @@ def _inspect(kind, lng, lat):
                 continue
             if isinstance(value, str):
                 props[key] = value[:1500]
-            elif isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value):
+            elif (
+                isinstance(value, (int, float))
+                and not isinstance(value, bool)
+                and math.isfinite(value)
+            ):
                 props[key] = value
         geometry = _geometry(feature.get("geometry") or original.get("geom"))
         features.append({"type": "Feature", "properties": props, "geometry": geometry})
@@ -323,4 +338,6 @@ def cadastre_inspect(
         raise
     except Exception as exc:
         raise HTTPException(502, "VZD dati pašlaik nav pieejami") from exc
-    return Response(data, media_type="application/json", headers={"Cache-Control": "public, max-age=300"})
+    return Response(
+        data, media_type="application/json", headers={"Cache-Control": "public, max-age=300"}
+    )

@@ -16,7 +16,7 @@ def latvia_tm(wkt):
     code = crs.to_epsg()
     if code is None:
         authority = crs.to_authority(min_confidence=20)
-        code = int(authority[1]) if authority and authority[0] == 'EPSG' else None
+        code = int(authority[1]) if authority and authority[0] == "EPSG" else None
     if code not in LATVIA_TM or crs.coordinate_operation is None:
         return None
     official = CRS.from_epsg(code)

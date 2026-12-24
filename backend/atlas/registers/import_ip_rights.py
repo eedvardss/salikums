@@ -21,10 +21,16 @@ from .lrpv_ip import fetch_snapshot
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--dry-run', action='store_true', help='validate without writing to the database')
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
-        '--allow-drop', action='store_true', help='accept a register losing over half of its published rows'
+        "--dry-run", action="store_true", help="validate without writing to the database"
+    )
+    parser.add_argument(
+        "--allow-drop",
+        action="store_true",
+        help="accept a register losing over half of its published rows",
     )
     args = parser.parse_args(argv)
     try:
@@ -32,22 +38,25 @@ def main(argv=None):
             snapshot = fetch_snapshot(conn)
             validate_snapshot(snapshot)
             result = {
-                'status': 'validated',
-                'sources': {
-                    s['source_key']: {k: s[k] for k in ('source_row_count', 'row_count', 'source_modified_at', 'sha256')}
-                    for s in snapshot['sources']
+                "status": "validated",
+                "sources": {
+                    s["source_key"]: {
+                        k: s[k]
+                        for k in ("source_row_count", "row_count", "source_modified_at", "sha256")
+                    }
+                    for s in snapshot["sources"]
                 },
-                'diagnostics': snapshot['diagnostics'],
+                "diagnostics": snapshot["diagnostics"],
             }
             if not args.dry_run:
-                result['publication'] = publish(conn, snapshot, allow_drop=args.allow_drop)
-                result['status'] = 'imported'
+                result["publication"] = publish(conn, snapshot, allow_drop=args.allow_drop)
+                result["status"] = "imported"
     except (IpSnapshotError, ValueError, OSError) as error:
         # The previous published snapshot is untouched.
-        print(json.dumps({'status': 'failed', 'error': str(error)}, ensure_ascii=False))
+        print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False))
         sys.exit(1)
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

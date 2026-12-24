@@ -1,4 +1,5 @@
 """Source/period selection keeps verified WMS contours and geographic scope."""
+
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -6,13 +7,21 @@ import pytest
 from atlas.maps.context import tiles
 
 
-@pytest.mark.parametrize("kind,layer", [
-    ("noiseRigaRoad", "3"), ("noiseRigaRoadNight", "2"),
-    ("noiseRigaRail", "5"), ("noiseRigaRailNight", "4"),
-    ("noiseRigaAirport", "1"), ("noiseRigaAirportNight", "0"),
-    ("noiseRigaIndustry", "7"), ("noiseRigaIndustryNight", "6"),
-    ("noiseRailNight", "1"), ("noiseAirportNight", "0"),
-])
+@pytest.mark.parametrize(
+    "kind,layer",
+    [
+        ("noiseRigaRoad", "3"),
+        ("noiseRigaRoadNight", "2"),
+        ("noiseRigaRail", "5"),
+        ("noiseRigaRailNight", "4"),
+        ("noiseRigaAirport", "1"),
+        ("noiseRigaAirportNight", "0"),
+        ("noiseRigaIndustry", "7"),
+        ("noiseRigaIndustryNight", "6"),
+        ("noiseRailNight", "1"),
+        ("noiseAirportNight", "0"),
+    ],
+)
 def test_noise_choice_uses_exact_allowlisted_contour(kind, layer):
     url = tiles._url(kind, (1, 2, 3, 4))
     parsed = urlsplit(url)

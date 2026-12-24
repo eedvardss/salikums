@@ -16,7 +16,11 @@ PRIVATE_FIELD_TOKENS = (
 
 
 def public_record(row):
-    return {k: v for k, v in row.items() if not any(token in k.lower() for token in PRIVATE_FIELD_TOKENS)}
+    return {
+        k: v
+        for k, v in row.items()
+        if not any(token in k.lower() for token in PRIVATE_FIELD_TOKENS)
+    }
 
 
 def clean(value):
@@ -61,9 +65,9 @@ def number(value, multiplier=1):
     if value is None or (isinstance(value, str) and not value.strip()):
         return None
     try:
-        result = Decimal(str(value).replace("\u00a0", "").replace(" ", "").replace(",", ".")) * Decimal(
-            multiplier
-        )
+        result = Decimal(
+            str(value).replace("\u00a0", "").replace(" ", "").replace(",", ".")
+        ) * Decimal(multiplier)
         if not result.is_finite():
             return None
         return int(result) if result == result.to_integral_value() else float(result)
@@ -128,14 +132,19 @@ def latest_reports(reports):
 
 
 def financial_view(report):
-    m, income, balance, cash = (report.get(k) or {} for k in ("metadata", "income", "balance", "cash_flow"))
+    m, income, balance, cash = (
+        report.get(k) or {} for k in ("metadata", "income", "balance", "cash_flow")
+    )
     # Unknown scales are not guessed; values remain available in raw metadata.
     scale = {"ONES": 1, "THOUSANDS": 1000}.get(m.get("rounded_to_nearest"))
 
     def money(row, key):
         return number(row.get(key), scale) if scale else None
 
-    current, non_current = money(balance, "current_liabilities"), money(balance, "non_current_liabilities")
+    current, non_current = (
+        money(balance, "current_liabilities"),
+        money(balance, "non_current_liabilities"),
+    )
     total_equities, equity = money(balance, "total_equities"), money(balance, "equity")
     provisions = money(balance, "provisions")
     liabilities = (

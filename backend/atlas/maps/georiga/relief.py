@@ -56,7 +56,9 @@ def block_mean(values, factor):
     return out.astype(np.float32)
 
 
-def hillshade(values, cell, azimuths=((315, 0.6), (270, 0.2), (360, 0.2)), altitude=45, exaggeration=1.0):
+def hillshade(
+    values, cell, azimuths=((315, 0.6), (270, 0.2), (360, 0.2)), altitude=45, exaggeration=1.0
+):
     """Multi-directional Horn hillshade in 0..1 (flat ground = sin(altitude)).
 
     ``values`` should carry a one-cell halo; edge cells use one-sided slopes.

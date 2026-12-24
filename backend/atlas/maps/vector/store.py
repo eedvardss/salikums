@@ -25,13 +25,13 @@ from ..tiles import WORLD, checked_tile_bounds
 
 EXTENT = 8192
 # native-3: z<11 point cells use floor, so west/south buffer points no longer share cell 0.
-RENDER_VERSION = 'native-3'
+RENDER_VERSION = "native-3"
 DEFAULT_BOUNDS = [20.8, 55.5, 28.4, 58.2]
 # Fast prepared-file reads never wait behind per-source geometry encoding.
-_READ_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix='vector-cache-read')
+_READ_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="vector-cache-read")
 # feature_kind is not created for new snapshots: UNIQUE(kind,source_id) already
 # indexes every kind lookup. Older snapshots keep their (harmless) extra index.
-SCHEMA = '''
+SCHEMA = """
 CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
 CREATE TABLE layers(kind TEXT PRIMARY KEY,metadata TEXT NOT NULL);
 CREATE TABLE features(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,source_id TEXT NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE features(id INTEGER PRIMARY KEY,kind TEXT NOT NULL,source_id TEXT N
  UNIQUE(kind,source_id));
 CREATE VIRTUAL TABLE spatial USING rtree(id,minx,maxx,miny,maxy);
 CREATE INDEX feature_area ON features(area);
-'''
+"""
 # Every source geometry must lie in this generous EPSG:3857 Latvia envelope.
 _IMPORT_ENVELOPE = (1900000, 7000000, 3500000, 8500000)
 # Tiles entirely outside this envelope are empty without any lookup.
@@ -53,7 +53,7 @@ def tile_bounds(z, x, y, maxzoom=16):
 def geometry_parts(geom):
     if geom.is_empty:
         return []
-    if geom.geom_type == 'GeometryCollection':
+    if geom.geom_type == "GeometryCollection":
         return [part for item in geom.geoms for part in geometry_parts(item)]
     return [geom]
 
@@ -61,8 +61,8 @@ def geometry_parts(geom):
 def gzip_tile(layers, bounds, extent=EXTENT):
     """Deterministic gzip-compressed MVT bytes for {name: features} quantized to bounds."""
     encoded = mapbox_vector_tile.encode(
-        [{'name': name, 'features': features} for name, features in layers.items()],
-        default_options={'quantize_bounds': bounds, 'extents': extent},
+        [{"name": name, "features": features} for name, features in layers.items()],
+        default_options={"quantize_bounds": bounds, "extents": extent},
     )
     return gzip.compress(encoded, compresslevel=3, mtime=0)
 
@@ -70,12 +70,12 @@ def gzip_tile(layers, bounds, extent=EXTENT):
 def tile_response(data, generation, z, x, y, started):
     return Response(
         data,
-        media_type='application/vnd.mapbox-vector-tile',
+        media_type="application/vnd.mapbox-vector-tile",
         headers={
-            'Content-Encoding': 'gzip',
-            'Cache-Control': 'public, max-age=86400, immutable',
-            'ETag': f'"{generation}-{z}-{x}-{y}"',
-            'Server-Timing': f'vector;dur={(time.perf_counter() - started) * 1000:.2f}',
+            "Content-Encoding": "gzip",
+            "Cache-Control": "public, max-age=86400, immutable",
+            "ETag": f'"{generation}-{z}-{x}-{y}"',
+            "Server-Timing": f"vector;dur={(time.perf_counter() - started) * 1000:.2f}",
         },
     )
 
@@ -102,16 +102,20 @@ def geographic_bounds(extent):
 
 def backfill_geographic_bounds(path):
     """Explicit offline metadata migration; never scans the RTree on requests."""
-    with sqlite3.connect(f'file:{Path(path)}?mode=rw', uri=True) as db:
-        db.execute('BEGIN IMMEDIATE')
-        metadata = dict(db.execute('SELECT key,value FROM metadata'))
-        if metadata.get('complete') != 'true':
-            raise ValueError('Complete vector snapshot required')
-        extent = db.execute('SELECT min(minx),min(miny),max(maxx),max(maxy) FROM spatial').fetchone()
+    with sqlite3.connect(f"file:{Path(path)}?mode=rw", uri=True) as db:
+        db.execute("BEGIN IMMEDIATE")
+        metadata = dict(db.execute("SELECT key,value FROM metadata"))
+        if metadata.get("complete") != "true":
+            raise ValueError("Complete vector snapshot required")
+        extent = db.execute(
+            "SELECT min(minx),min(miny),max(maxx),max(maxy) FROM spatial"
+        ).fetchone()
         bounds = geographic_bounds(extent)
         if bounds is None:
-            raise ValueError('Snapshot has no spatial coverage')
-        db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)', ('geographic_bounds', json.dumps(bounds)))
+            raise ValueError("Snapshot has no spatial coverage")
+        db.execute(
+            "INSERT OR REPLACE INTO metadata VALUES(?,?)", ("geographic_bounds", json.dumps(bounds))
+        )
     return bounds
 
 
@@ -128,18 +132,18 @@ def _valid_property(key, value):
 def _validated_geometry(geom):
     """Repair invalid source geometry; return (geometry, repaired) or raise."""
     if geom is None or geom.is_empty:
-        raise ValueError('Missing source geometry')
+        raise ValueError("Missing source geometry")
     repaired = not geom.is_valid
     if repaired:
         geom = make_valid(geom)
     if geom.is_empty:
-        raise ValueError('Unusable repaired geometry')
+        raise ValueError("Unusable repaired geometry")
     west, south, east, north = geom.bounds
     minx, miny, maxx, maxy = _IMPORT_ENVELOPE
     if not all(math.isfinite(v) for v in geom.bounds) or not (
         minx <= west <= east <= maxx and miny <= south <= north <= maxy
     ):
-        raise ValueError('Source geometry outside Latvia import envelope')
+        raise ValueError("Source geometry outside Latvia import envelope")
     return geom, repaired
 
 
@@ -153,35 +157,39 @@ def publish_snapshot(path, layer_metadata, features):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     _check_layer_metadata(layer_metadata)
-    stage = staging_file(path.parent, path.stem + '-stage-')
+    stage = staging_file(path.parent, path.stem + "-stage-")
     db = sqlite3.connect(stage)
     digest = hashlib.sha256()
     try:
-        db.execute('PRAGMA journal_mode=OFF')
+        db.execute("PRAGMA journal_mode=OFF")
         db.executescript(SCHEMA)
         counts, repairs, extent = _write_features(db, layer_metadata, features, digest)
         for kind, meta in layer_metadata.items():
             full = {
                 **meta,
-                'id': kind,
-                'sourceLayer': kind,
-                'complete': True,
-                'featureCount': counts[kind],
-                'repairedGeometries': repairs[kind],
+                "id": kind,
+                "sourceLayer": kind,
+                "complete": True,
+                "featureCount": counts[kind],
+                "repairedGeometries": repairs[kind],
             }
-            db.execute('INSERT INTO layers VALUES(?,?)', (kind, json.dumps(full, separators=(',', ':'))))
+            db.execute(
+                "INSERT INTO layers VALUES(?,?)", (kind, json.dumps(full, separators=(",", ":")))
+            )
         snapshot = digest.hexdigest()[:24]
-        db.executemany('INSERT INTO metadata VALUES(?,?)', [('complete', 'true'), ('generation', snapshot)])
+        db.executemany(
+            "INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", snapshot)]
+        )
         if extent is not None:
             db.execute(
-                'INSERT INTO metadata VALUES(?,?)',
-                ('geographic_bounds', json.dumps(geographic_bounds(extent))),
+                "INSERT INTO metadata VALUES(?,?)",
+                ("geographic_bounds", json.dumps(geographic_bounds(extent))),
             )
         db.commit()
-        db.execute('PRAGMA optimize')
+        db.execute("PRAGMA optimize")
         db.close()
         stage.replace(path)
-        return {'generation': snapshot, 'counts': counts, 'repairedGeometries': repairs}
+        return {"generation": snapshot, "counts": counts, "repairedGeometries": repairs}
     except BaseException:  # Ctrl-C too: never leave the stage file behind
         db.close()
         stage.unlink(missing_ok=True)
@@ -190,11 +198,11 @@ def publish_snapshot(path, layer_metadata, features):
 
 def _check_layer_metadata(layer_metadata):
     if not layer_metadata or any(
-        not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]{0,63}', kind) for kind in layer_metadata
+        not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]{0,63}", kind) for kind in layer_metadata
     ):
-        raise ValueError('Invalid vector layer names')
-    if any(meta.get('complete') is False for meta in layer_metadata.values()):
-        raise ValueError('Cannot publish an incomplete layer')
+        raise ValueError("Invalid vector layer names")
+    if any(meta.get("complete") is False for meta in layer_metadata.values()):
+        raise ValueError("Cannot publish an incomplete layer")
 
 
 def _write_features(db, layer_metadata, features, digest):
@@ -224,40 +232,40 @@ def _widened(extent, bounds):
 
 
 def _source_identity(item):
-    source_id = str(item['source_id'])
+    source_id = str(item["source_id"])
     if not source_id or len(source_id) > 160:
-        raise ValueError('Invalid source identity')
+        raise ValueError("Invalid source identity")
     return source_id
 
 
 def _encoded_properties(item):
     """Validated tile properties without nulls, as compact sorted JSON."""
-    props = item.get('properties') or {}
+    props = item.get("properties") or {}
     if not isinstance(props, dict) or len(props) > 24:
-        raise ValueError('Too many tile properties')
+        raise ValueError("Too many tile properties")
     if not all(_valid_property(key, value) for key, value in props.items()):
-        raise ValueError('Invalid tile property')
+        raise ValueError("Invalid tile property")
     props = {k: v for k, v in props.items() if v is not None}
-    return json.dumps(props, separators=(',', ':'), sort_keys=True)
+    return json.dumps(props, separators=(",", ":"), sort_keys=True)
 
 
 def _visibility_area(item):
     """Optional non-negative finite area that ranks a part as visibly as its parent."""
-    visibility = item.get('visibility_area')
+    visibility = item.get("visibility_area")
     if visibility is not None and (
         type(visibility) not in (int, float) or not math.isfinite(visibility) or visibility < 0
     ):
-        raise ValueError('Invalid parent visibility area')
+        raise ValueError("Invalid parent visibility area")
     return visibility
 
 
 def _write_feature(db, item, layer_metadata, digest):
     """Validate and insert one feature and fold it into ``digest``; return (kind, repaired, bounds)."""
-    kind = item['kind']
+    kind = item["kind"]
     if kind not in layer_metadata:
-        raise ValueError('Unlisted source layer')
+        raise ValueError("Unlisted source layer")
     source_id = _source_identity(item)
-    geom, repaired = _validated_geometry(item['geometry'])
+    geom, repaired = _validated_geometry(item["geometry"])
     bounds = geom.bounds
     encoded = _encoded_properties(item)
     visibility = _visibility_area(item)
@@ -267,24 +275,24 @@ def _write_feature(db, item, layer_metadata, digest):
     # always retained and used at detail scales and for object lookup.
     overview = to_wkb(geom.simplify(60, preserve_topology=True))
     cursor = db.execute(
-        'INSERT INTO features(kind,source_id,geometry,overview,area,properties) VALUES(?,?,?,?,?,?)',
+        "INSERT INTO features(kind,source_id,geometry,overview,area,properties) VALUES(?,?,?,?,?,?)",
         (kind, source_id, raw, overview, priority, encoded),
     )
     db.execute(
-        'INSERT INTO spatial VALUES(?,?,?,?,?)',
+        "INSERT INTO spatial VALUES(?,?,?,?,?)",
         (cursor.lastrowid, bounds[0], bounds[2], bounds[1], bounds[3]),
     )
-    digest.update(kind.encode() + b'\0' + source_id.encode() + b'\0' + raw + encoded.encode())
+    digest.update(kind.encode() + b"\0" + source_id.encode() + b"\0" + raw + encoded.encode())
     if visibility is not None:
-        digest.update(b'visibility-area:' + repr(priority).encode())
+        digest.update(b"visibility-area:" + repr(priority).encode())
     return kind, repaired, bounds
 
 
 def occupied_tiles(db, minzoom, maxzoom, limit=100000):
     """Tiles touched by any RTree bound (plus a 1/512-tile clip margin)."""
     tiles = set()
-    query = '''SELECT DISTINCT CAST((minx+?)/? AS INTEGER),CAST((maxx+?)/? AS INTEGER),
-        CAST((?-maxy)/? AS INTEGER),CAST((?-miny)/? AS INTEGER) FROM spatial'''
+    query = """SELECT DISTINCT CAST((minx+?)/? AS INTEGER),CAST((maxx+?)/? AS INTEGER),
+        CAST((?-maxy)/? AS INTEGER),CAST((?-miny)/? AS INTEGER) FROM spatial"""
     for z in range(minzoom, maxzoom + 1):
         span = 2 * WORLD / 2**z
         padding = span / 512
@@ -305,7 +313,7 @@ def occupied_tiles(db, minzoom, maxzoom, limit=100000):
             for x in range(max(0, firstx), min(last, lastx) + 1):
                 tiles.update((z, x, y) for y in range(max(0, firsty), min(last, lasty) + 1))
             if len(tiles) > limit:
-                raise ValueError(f'Preparation exceeds {limit}-tile limit')
+                raise ValueError(f"Preparation exceeds {limit}-tile limit")
     return sorted(tiles)
 
 
@@ -336,12 +344,14 @@ class TileDelivery:
             if key in self.flights:
                 return self.flights[key]
             if len(self.flights) >= self.MAX_FLIGHTS:
-                raise HTTPException(503, 'Karte ir noslogota.')
+                raise HTTPException(503, "Karte ir noslogota.")
             future = Future()
             self.flights[key] = future
         future.add_done_callback(partial(self._flight_completed, key))
         try:
-            _READ_POOL.submit(lookup).add_done_callback(partial(self._flight_looked_up, future, generate))
+            _READ_POOL.submit(lookup).add_done_callback(
+                partial(self._flight_looked_up, future, generate)
+            )
         except Exception as error:  # noqa: BLE001 - the failure is handed to the waiting request
             future.set_exception(error)
         return future
@@ -386,7 +396,7 @@ class TileDelivery:
         """Admit one encoding (503 past MAX_ENCODING) and settle ``future`` when it ends."""
         with self.lock:
             if self.encoding >= self.MAX_ENCODING:
-                raise HTTPException(503, 'Karte ir noslogota.')
+                raise HTTPException(503, "Karte ir noslogota.")
             self.encoding += 1
         try:
             generated = self.pool.submit(generate)
@@ -405,15 +415,15 @@ class VectorStore(TileDelivery):
 
     def __init__(self, path, layer_names, tile_prefix, *, maxzoom=16, tight_bounds=False):
         super().__init__(
-            ThreadPoolExecutor(max_workers=3, thread_name_prefix='local-vector'),
+            ThreadPoolExecutor(max_workers=3, thread_name_prefix="local-vector"),
             ByteLRU(8192, 96 * 1024 * 1024),
         )
         self.path = Path(path)
         self.layer_names = tuple(layer_names)
-        self.tile_prefix = tile_prefix.rstrip('/')
+        self.tile_prefix = tile_prefix.rstrip("/")
         self.maxzoom = maxzoom
         self.tight_bounds = tight_bounds
-        self.detail_path = self.path.with_suffix('.tiles.sqlite')
+        self.detail_path = self.path.with_suffix(".tiles.sqlite")
         self.disk_lock = threading.Lock()
         self.disk_ready = False
         self._detail_stats = None
@@ -422,31 +432,40 @@ class VectorStore(TileDelivery):
     @contextmanager
     def connect(self):
         if not self.path.is_file():
-            raise HTTPException(503, 'Vektoru dati vēl nav sagatavoti.')
+            raise HTTPException(503, "Vektoru dati vēl nav sagatavoti.")
         with READ_ONLY.connect(self.path, timeout=2) as db:
             yield db
 
     def generation(self, snapshot):
-        return hashlib.sha256(f'{snapshot}:{RENDER_VERSION}:{self.maxzoom}'.encode()).hexdigest()[:16]
+        return hashlib.sha256(f"{snapshot}:{RENDER_VERSION}:{self.maxzoom}".encode()).hexdigest()[
+            :16
+        ]
 
     def tile_file(self, generation, z, x, y):
-        return self.path.parent / (self.path.stem + '-tiles') / generation / str(z) / str(x) / f'{y}.mvt.gz'
+        return (
+            self.path.parent
+            / (self.path.stem + "-tiles")
+            / generation
+            / str(z)
+            / str(x)
+            / f"{y}.mvt.gz"
+        )
 
     def validate_generation(self, db, generation):
         """Start a read snapshot and require it to be the complete ``generation``."""
-        db.execute('BEGIN')
-        metadata = dict(db.execute('SELECT key,value FROM metadata'))
-        if metadata.get('complete') != 'true':
-            raise HTTPException(503, 'Vektoru dati vēl nav sagatavoti.')
-        if self.generation(metadata.get('generation', '')) != generation:
-            raise HTTPException(404, 'Datu versija ir mainījusies.')
+        db.execute("BEGIN")
+        metadata = dict(db.execute("SELECT key,value FROM metadata"))
+        if metadata.get("complete") != "true":
+            raise HTTPException(503, "Vektoru dati vēl nav sagatavoti.")
+        if self.generation(metadata.get("generation", "")) != generation:
+            raise HTTPException(404, "Datu versija ir mainījusies.")
         return metadata
 
     def _manifest_bounds(self, metadata):
         if not self.tight_bounds:
             return DEFAULT_BOUNDS
         try:
-            candidate = json.loads(metadata.get('geographic_bounds', 'null'))
+            candidate = json.loads(metadata.get("geographic_bounds", "null"))
         except (ValueError, TypeError):
             return DEFAULT_BOUNDS
         if (
@@ -461,63 +480,71 @@ class VectorStore(TileDelivery):
 
     def manifest(self):
         if not self.path.is_file():
-            return {'available': False, 'complete': False, 'layers': []}
+            return {"available": False, "complete": False, "layers": []}
         with self.connect() as db:
-            metadata = dict(db.execute('SELECT key,value FROM metadata'))
-            layers = [json.loads(row[0]) for row in db.execute('SELECT metadata FROM layers ORDER BY kind')]
-        complete = metadata.get('complete') == 'true'
+            metadata = dict(db.execute("SELECT key,value FROM metadata"))
+            layers = [
+                json.loads(row[0])
+                for row in db.execute("SELECT metadata FROM layers ORDER BY kind")
+            ]
+        complete = metadata.get("complete") == "true"
         bounds = self._manifest_bounds(metadata)
-        generation = self.generation(metadata.get('generation', ''))
-        tiles = [f'{self.tile_prefix}/{generation}/{{z}}/{{x}}/{{y}}.mvt']
+        generation = self.generation(metadata.get("generation", ""))
+        tiles = [f"{self.tile_prefix}/{generation}/{{z}}/{{x}}/{{y}}.mvt"]
         common = {
-            'available': complete,
-            'generation': generation,
-            'tiles': tiles,
-            'minzoom': 4,
-            'maxzoom': self.maxzoom,
+            "available": complete,
+            "generation": generation,
+            "tiles": tiles,
+            "minzoom": 4,
+            "maxzoom": self.maxzoom,
         }
         return {
-            'available': complete,
-            'complete': complete,
-            'generation': generation,
-            'tiles': tiles,
-            'minzoom': 4,
-            'maxzoom': self.maxzoom,
-            'overviewGeneralized': True,
-            'bounds': bounds,
-            'layers': [{**layer, **common, 'bounds': bounds} for layer in layers],
+            "available": complete,
+            "complete": complete,
+            "generation": generation,
+            "tiles": tiles,
+            "minzoom": 4,
+            "maxzoom": self.maxzoom,
+            "overviewGeneralized": True,
+            "bounds": bounds,
+            "layers": [{**layer, **common, "bounds": bounds} for layer in layers],
         }
 
     def _feature_rows(self, db, z, clip_bounds, threshold):
-        columns = (
-            'SELECT f.id,f.kind,f.source_id,CASE WHEN ? THEN f.overview ELSE f.geometry END,f.properties'
-        )
-        predicates = 's.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=?'
+        columns = "SELECT f.id,f.kind,f.source_id,CASE WHEN ? THEN f.overview ELSE f.geometry END,f.properties"
+        predicates = "s.minx<=? AND s.maxx>=? AND s.miny<=? AND s.maxy>=?"
         west, south, east, north = clip_bounds
         params = (z < 10, east, west, north, south)
-        if z < 10 and db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_area'").fetchone():
+        if (
+            z < 10
+            and db.execute("SELECT 1 FROM sqlite_master WHERE name='feature_area'").fetchone()
+        ):
             if z >= 8:
                 # At regional scales the spatial window is far more selective
                 # than the global area range, especially for millions of forests.
                 # Preserve area-index order exactly so immutable bytes stay valid.
-                base = columns + ' FROM spatial s CROSS JOIN features f ON f.id=s.id WHERE ' + predicates
+                base = (
+                    columns
+                    + " FROM spatial s CROSS JOIN features f ON f.id=s.id WHERE "
+                    + predicates
+                )
                 query = (
-                    'SELECT * FROM (' + base + ' AND f.area>=? ORDER BY f.area,f.id) UNION ALL '
-                    'SELECT * FROM (' + base + ' AND f.area=0 ORDER BY f.id)'
+                    "SELECT * FROM (" + base + " AND f.area>=? ORDER BY f.area,f.id) UNION ALL "
+                    "SELECT * FROM (" + base + " AND f.area=0 ORDER BY f.id)"
                 )
             else:
                 base = (
                     columns
-                    + ' FROM features f INDEXED BY feature_area CROSS JOIN spatial s ON s.id=f.id WHERE '
+                    + " FROM features f INDEXED BY feature_area CROSS JOIN spatial s ON s.id=f.id WHERE "
                     + predicates
                 )
-                query = base + ' AND f.area>=? UNION ALL ' + base + ' AND f.area=0'
+                query = base + " AND f.area>=? UNION ALL " + base + " AND f.area=0"
             return db.execute(query, (*params, threshold, *params))
         query = (
             columns
-            + ' FROM spatial s JOIN features f ON f.id=s.id WHERE '
+            + " FROM spatial s JOIN features f ON f.id=s.id WHERE "
             + predicates
-            + ' AND (f.area=0 OR f.area>=?)'
+            + " AND (f.area=0 OR f.area>=?)"
         )
         return db.execute(query, (*params, threshold))
 
@@ -537,11 +564,11 @@ class VectorStore(TileDelivery):
             except GEOSException:
                 geometry = make_valid(geometry).intersection(clip)
             for part in geometry_parts(geometry):
-                if z < 14 and part.geom_type not in ('Point', 'MultiPoint'):
+                if z < 14 and part.geom_type not in ("Point", "MultiPoint"):
                     part = part.simplify(span / 256 * 0.12, preserve_topology=True)
                 if part.is_empty:
                     continue
-                if z < 11 and part.geom_type == 'Point':
+                if z < 11 and part.geom_type == "Point":
                     # floor, not int(): buffer points west/south of the tile get
                     # negative cells instead of colliding with the tile's own cell 0.
                     cell = (
@@ -553,9 +580,9 @@ class VectorStore(TileDelivery):
                     point_cells[kind].add(cell)
                 layers[kind].append(
                     {
-                        'id': fid,
-                        'geometry': part,
-                        'properties': {**json.loads(props), 'source_id': source_id, 'kind': kind},
+                        "id": fid,
+                        "geometry": part,
+                        "properties": {**json.loads(props), "source_id": source_id, "kind": kind},
                     }
                 )
         return gzip_tile(layers, bounds)
@@ -567,14 +594,14 @@ class VectorStore(TileDelivery):
             try:
                 # WAL with NORMAL sync: a crash can lose the latest cached tile,
                 # never corrupt the cache, and each put avoids a full fsync.
-                db.execute('PRAGMA synchronous=NORMAL')
+                db.execute("PRAGMA synchronous=NORMAL")
                 if not self.disk_ready:
-                    db.execute('PRAGMA journal_mode=WAL')
+                    db.execute("PRAGMA journal_mode=WAL")
                     db.execute(
-                        'CREATE TABLE IF NOT EXISTS tiles(key TEXT PRIMARY KEY,data BLOB NOT NULL,'
-                        'touched REAL NOT NULL)'
+                        "CREATE TABLE IF NOT EXISTS tiles(key TEXT PRIMARY KEY,data BLOB NOT NULL,"
+                        "touched REAL NOT NULL)"
                     )
-                    db.execute('CREATE INDEX IF NOT EXISTS touched ON tiles(touched)')
+                    db.execute("CREATE INDEX IF NOT EXISTS touched ON tiles(touched)")
                     self.disk_ready = True
                 yield db
                 db.commit()
@@ -586,9 +613,9 @@ class VectorStore(TileDelivery):
         if not self.disk_lock.acquire(blocking=False):
             return
         try:
-            touch = sqlite3.connect(f'file:{self.detail_path}?mode=rw', uri=True, timeout=0)
+            touch = sqlite3.connect(f"file:{self.detail_path}?mode=rw", uri=True, timeout=0)
             try:
-                touch.execute('UPDATE tiles SET touched=? WHERE key=?', (time.time(), key))
+                touch.execute("UPDATE tiles SET touched=? WHERE key=?", (time.time(), key))
                 touch.commit()
             finally:
                 touch.close()
@@ -604,7 +631,7 @@ class VectorStore(TileDelivery):
             # WAL readers need neither the writer mutex nor a write transaction.
             # A busy detail writer must not occupy all shared cache-read threads.
             with READ_ONLY.connect(self.detail_path, timeout=0) as db:
-                row = db.execute('SELECT data,touched FROM tiles WHERE key=?', (key,)).fetchone()
+                row = db.execute("SELECT data,touched FROM tiles WHERE key=?", (key,)).fetchone()
         except (OSError, sqlite3.Error):
             return None
         if row is None:
@@ -616,11 +643,11 @@ class VectorStore(TileDelivery):
     def detail_put(self, key, data):
         try:
             with self.detail_cache() as db:
-                old = db.execute('SELECT length(data) FROM tiles WHERE key=?', (key,)).fetchone()
-                db.execute('INSERT OR REPLACE INTO tiles VALUES(?,?,?)', (key, data, time.time()))
+                old = db.execute("SELECT length(data) FROM tiles WHERE key=?", (key,)).fetchone()
+                db.execute("INSERT OR REPLACE INTO tiles VALUES(?,?,?)", (key, data, time.time()))
                 if self._detail_stats is None:
                     count, size = db.execute(
-                        'SELECT count(*),coalesce(sum(length(data)),0) FROM tiles'
+                        "SELECT count(*),coalesce(sum(length(data)),0) FROM tiles"
                     ).fetchone()
                 else:
                     count = self._detail_stats[0] + (0 if old else 1)
@@ -628,9 +655,10 @@ class VectorStore(TileDelivery):
                 if count > self.DETAIL_MAX_TILES or size > self.DETAIL_MAX_BYTES:
                     # Drop the least recently used 2 % in one pass.
                     evicted = db.execute(
-                        'SELECT key,length(data) FROM tiles ORDER BY touched LIMIT ?', (max(1, count // 50),)
+                        "SELECT key,length(data) FROM tiles ORDER BY touched LIMIT ?",
+                        (max(1, count // 50),),
                     ).fetchall()
-                    db.executemany('DELETE FROM tiles WHERE key=?', [(row[0],) for row in evicted])
+                    db.executemany("DELETE FROM tiles WHERE key=?", [(row[0],) for row in evicted])
                     count -= len(evicted)
                     size -= sum(row[1] for row in evicted)
                 self._detail_stats = (count, size)
@@ -647,7 +675,7 @@ class VectorStore(TileDelivery):
             disk = self.tile_file(generation, z, x, y)
             if disk.is_file():
                 return disk.read_bytes()
-            return self.detail_get(f'{generation}/{z}/{x}/{y}') if z > 10 else None
+            return self.detail_get(f"{generation}/{z}/{x}/{y}") if z > 10 else None
 
     def _generate(self, generation, z, x, y):
         disk = self.tile_file(generation, z, x, y)
@@ -655,7 +683,7 @@ class VectorStore(TileDelivery):
             self.validate_generation(db, generation)
             if disk.is_file():
                 return disk.read_bytes()
-            key = f'{generation}/{z}/{x}/{y}'
+            key = f"{generation}/{z}/{x}/{y}"
             if z > 10:
                 cached = self.detail_get(key)
                 if cached is not None:
@@ -674,13 +702,13 @@ class VectorStore(TileDelivery):
         """Encode one tile straight to its durable file; returns its size in bytes."""
         destination = self.tile_file(generation, z, x, y)
         with self.connect() as db:
-            db.execute('BEGIN')
-            metadata = dict(db.execute('SELECT key,value FROM metadata'))
+            db.execute("BEGIN")
+            metadata = dict(db.execute("SELECT key,value FROM metadata"))
             if (
-                metadata.get('complete') != 'true'
-                or self.generation(metadata.get('generation', '')) != generation
+                metadata.get("complete") != "true"
+                or self.generation(metadata.get("generation", "")) != generation
             ):
-                raise ValueError('Source snapshot changed during tile preparation')
+                raise ValueError("Source snapshot changed during tile preparation")
             if destination.is_file():
                 return destination.stat().st_size
             data = self.encode(db, z, x, y)
@@ -688,21 +716,21 @@ class VectorStore(TileDelivery):
             write_atomic(destination, data)
             persisted = destination.stat().st_size == len(data)
         except OSError as error:
-            raise OSError(f'Prepared vector tile was not persisted: {destination}') from error
+            raise OSError(f"Prepared vector tile was not persisted: {destination}") from error
         if not persisted:
-            raise OSError(f'Prepared vector tile was not persisted: {destination}')
+            raise OSError(f"Prepared vector tile was not persisted: {destination}")
         return len(data)
 
     def empty_tile(self):
         if self._empty is None:
-            layers = [{'name': kind, 'features': []} for kind in self.layer_names]
+            layers = [{"name": kind, "features": []} for kind in self.layer_names]
             self._empty = gzip.compress(mapbox_vector_tile.encode(layers), mtime=0)
         return self._empty
 
     def _future(self, generation, z, x, y):
         west, south, east, north = tile_bounds(z, x, y, self.maxzoom)
-        if not re.fullmatch(r'[a-f0-9]{16}', generation):
-            raise HTTPException(404, 'Nezināma datu versija.')
+        if not re.fullmatch(r"[a-f0-9]{16}", generation):
+            raise HTTPException(404, "Nezināma datu versija.")
         minx, miny, maxx, maxy = _SERVED_ENVELOPE
         if east < minx or west > maxx or north < miny or south > maxy:
             result = Future()
@@ -728,17 +756,19 @@ def prepared_manifest(store):
     """Store manifest, available only once its overview pyramid was prepared."""
     manifest = store.manifest()
     try:
-        ready = json.loads(store.path.with_suffix('.ready.json').read_text())
-        prepared = ready.get('complete') is True and ready.get('generation') == manifest.get('generation')
+        ready = json.loads(store.path.with_suffix(".ready.json").read_text())
+        prepared = ready.get("complete") is True and ready.get("generation") == manifest.get(
+            "generation"
+        )
     except (OSError, ValueError):
         prepared = False
     return {
         **manifest,
-        'available': bool(manifest.get('complete') and prepared),
-        'overviewPrepared': prepared,
-        'layers': [
-            {**layer, 'available': bool(layer.get('complete') and prepared)}
-            for layer in manifest.get('layers', [])
+        "available": bool(manifest.get("complete") and prepared),
+        "overviewPrepared": prepared,
+        "layers": [
+            {**layer, "available": bool(layer.get("complete") and prepared)}
+            for layer in manifest.get("layers", [])
         ],
     }
 
@@ -760,11 +790,11 @@ def prepared_router(prefix, store, **options):
 
     router = APIRouter(prefix=prefix, **options)
 
-    @router.get('/manifest')
+    @router.get("/manifest")
     def manifest():
         return prepared_manifest(store)
 
-    @router.get('/{generation}/{z}/{x}/{y}.mvt')
+    @router.get("/{generation}/{z}/{x}/{y}.mvt")
     async def tile(generation: str, z: int, x: int, y: int):
         return await store.tile_response(generation, z, x, y)
 

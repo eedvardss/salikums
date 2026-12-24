@@ -61,59 +61,65 @@ def allowed(tags):
 
 
 CAR_SPEEDS = {
-    'motorway': 100,
-    'motorway_link': 40,
-    'trunk': 80,
-    'trunk_link': 40,
-    'primary': 60,
-    'primary_link': 30,
-    'secondary': 50,
-    'secondary_link': 30,
-    'tertiary': 40,
-    'tertiary_link': 25,
-    'unclassified': 35,
-    'residential': 30,
-    'living_street': 15,
-    'service': 15,
+    "motorway": 100,
+    "motorway_link": 40,
+    "trunk": 80,
+    "trunk_link": 40,
+    "primary": 60,
+    "primary_link": 30,
+    "secondary": 50,
+    "secondary_link": 30,
+    "tertiary": 40,
+    "tertiary_link": 25,
+    "unclassified": 35,
+    "residential": 30,
+    "living_street": 15,
+    "service": 15,
 }
 
 
 def car_allowed(tags):
-    if tags.get('highway') not in CAR_SPEEDS or tags.get('area') == 'yes':
-        return False
-    if any(tags.get(k) == 'yes' for k in ('disused', 'abandoned', 'demolished', 'construction', 'proposed')):
+    if tags.get("highway") not in CAR_SPEEDS or tags.get("area") == "yes":
         return False
     if any(
-        tags.get(k + ':conditional') for k in ('access', 'vehicle', 'motor_vehicle', 'motorcar', 'oneway')
+        tags.get(k) == "yes"
+        for k in ("disused", "abandoned", "demolished", "construction", "proposed")
     ):
         return False
-    access = next((tags[k] for k in ('motorcar', 'motor_vehicle', 'vehicle', 'access') if k in tags), None)
-    return access not in DENIED and access != 'destination'
+    if any(
+        tags.get(k + ":conditional")
+        for k in ("access", "vehicle", "motor_vehicle", "motorcar", "oneway")
+    ):
+        return False
+    access = next(
+        (tags[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in tags), None
+    )
+    return access not in DENIED and access != "destination"
 
 
 def car_speed(tags):
     import re
 
-    speed = CAR_SPEEDS.get(tags.get('highway'), 30)
-    limit = tags.get('maxspeed', '')
-    match = re.fullmatch(r'(\d+(?:\.\d+)?)\s*(mph)?', limit)
+    speed = CAR_SPEEDS.get(tags.get("highway"), 30)
+    limit = tags.get("maxspeed", "")
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s*(mph)?", limit)
     if match:
         speed = min(speed, float(match[1]) * (1.609344 if match[2] else 1))
-    if tags.get('surface') in {'gravel', 'unpaved', 'ground', 'dirt', 'sand'}:
+    if tags.get("surface") in {"gravel", "unpaved", "ground", "dirt", "sand"}:
         speed = min(speed, 25)
     return max(5, speed) * 1000 / 60
 
 
 def car_direction(tags):
-    value = tags.get('oneway:motorcar', tags.get('oneway'))
-    if value in {'no', '0', 'false'}:
+    value = tags.get("oneway:motorcar", tags.get("oneway"))
+    if value in {"no", "0", "false"}:
         return 0
-    if value in {'-1', 'reverse'}:
+    if value in {"-1", "reverse"}:
         return -1
     if (
-        value in {'yes', '1', 'true'}
-        or tags.get('junction') == 'roundabout'
-        or tags.get('highway') == 'motorway'
+        value in {"yes", "1", "true"}
+        or tags.get("junction") == "roundabout"
+        or tags.get("highway") == "motorway"
     ):
         return 1
     return 0
@@ -163,14 +169,19 @@ SCHEMA = """
 
 
 def _blocks_cars(tags):
-    access = next((tags[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in tags), None)
+    access = next(
+        (tags[k] for k in ("motorcar", "motor_vehicle", "vehicle", "access") if k in tags), None
+    )
     return tags.get("barrier") not in {None, "no", "entrance", "cattle_grid"} or access in DENIED
 
 
 def _blocks_walkers(tags):
     return (
         tags.get("foot") in DENIED
-        or (tags.get("access") in DENIED and tags.get("foot") not in {"yes", "designated", "permissive"})
+        or (
+            tags.get("access") in DENIED
+            and tags.get("foot") not in {"yes", "designated", "permissive"}
+        )
         or tags.get("barrier") in {"wall", "fence", "block"}
     )
 
@@ -259,7 +270,9 @@ class NetworkWriter:
         speed, direction = edge_profile(tags, self.mode)
         for a, b, length in _segments(nodes, self.blocked):
             self.eid += 1
-            self.edges.append((self.eid, a[0], b[0], a[1], a[2], b[1], b[2], length, length / speed, direction))
+            self.edges.append(
+                (self.eid, a[0], b[0], a[1], a[2], b[1], b[2], length, length / speed, direction)
+            )
         if len(self.edges) > 10000:
             self.flush_edges()
 
@@ -267,7 +280,10 @@ class NetworkWriter:
         self.db.executemany("INSERT INTO edges VALUES(?,?,?,?,?,?,?,?,?,?)", self.edges)
         self.db.executemany(
             "INSERT INTO edge_bounds VALUES(?,?,?,?,?)",
-            [(e[0], min(e[3], e[5]), max(e[3], e[5]), min(e[4], e[6]), max(e[4], e[6])) for e in self.edges],
+            [
+                (e[0], min(e[3], e[5]), max(e[3], e[5]), min(e[4], e[6]), max(e[4], e[6]))
+                for e in self.edges
+            ],
         )
         self.edges.clear()
 

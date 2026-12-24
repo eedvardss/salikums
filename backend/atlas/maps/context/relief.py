@@ -78,7 +78,9 @@ def tile(z: int, x: int, y: int):
     data = None
     if MINZOOM <= z <= MAXZOOM:
         with READ_ONLY.connect(path, timeout=2) as db:
-            row = db.execute("SELECT data FROM tiles WHERE z=? AND x=? AND y=?", (z, x, y)).fetchone()
+            row = db.execute(
+                "SELECT data FROM tiles WHERE z=? AND x=? AND y=?", (z, x, y)
+            ).fetchone()
         data = row[0] if row else None
     # A missing prepared tile is open ground or sea: nothing to draw.
     return Response(

@@ -143,9 +143,7 @@ def resolve(portal_page, fisheries_page):
                 "start": date(first, 10, 16),
                 "end": date(last, 10, 15),
             }
-        elif match := re.search(
-            r"pilnu sarakstu par (\d{4})\.\s*gadā izmaksāto atbalstu", text
-        ):
+        elif match := re.search(r"pilnu sarakstu par (\d{4})\.\s*gadā izmaksāto atbalstu", text):
             found["crisis_aid"] = {
                 "url": url,
                 "year": int(match[1]),
@@ -167,9 +165,7 @@ def licence(catalogue):
     """The dataset's licence; the run stops unless it is CC0-1.0."""
     result = json.loads(catalogue)["result"]
     if result.get("license_id") != "CC0-1.0" or result.get("name") != PACKAGE:
-        raise ValueError(
-            "The LAD beneficiary dataset is no longer published under CC0-1.0"
-        )
+        raise ValueError("The LAD beneficiary dataset is no longer published under CC0-1.0")
     return result["license_id"]
 
 
@@ -186,11 +182,7 @@ def ejzaf_rows(body):
     finally:
         workbook.close()
     start = next(
-        (
-            i
-            for i, r in enumerate(rows)
-            if str(r[0] or "").startswith("Darbības numurs")
-        ),
+        (i for i, r in enumerate(rows) if str(r[0] or "").startswith("Darbības numurs")),
         None,
     )
     if start is None or len(rows[start]) != 15:
@@ -244,9 +236,7 @@ def collect(root=ROOT, companies=None, fetcher=fetch):
             payments += records
         else:
             if kind == "ejzf":
-                rows = list(
-                    csv.reader(io.StringIO(body.decode("utf-8-sig")), delimiter=";")
-                )[1:]
+                rows = list(csv.reader(io.StringIO(body.decode("utf-8-sig")), delimiter=";"))[1:]
                 projects_in = [lad.ejzf_project(r) for r in rows if any(r)]
             else:
                 projects_in = [lad.ejzaf_project(r) for r in ejzaf_rows(body)]
@@ -267,12 +257,8 @@ def collect(root=ROOT, companies=None, fetcher=fetch):
     }
     # A sole trader that matches no company may carry a private person's name: not kept.
     dropped = {
-        "payments": sum(
-            1 for r in payments if r["sole_trader"] and not r["company_number"]
-        ),
-        "projects": sum(
-            1 for r in projects if r["sole_trader"] and not r["company_number"]
-        ),
+        "payments": sum(1 for r in payments if r["sole_trader"] and not r["company_number"]),
+        "projects": sum(1 for r in projects if r["sole_trader"] and not r["company_number"]),
     }
     payments = [r for r in payments if r["company_number"] or not r["sole_trader"]]
     projects = [r for r in projects if r["company_number"] or not r["sole_trader"]]
@@ -322,7 +308,9 @@ def publish(snapshot, *, allow_coverage_drop=False):
         bulk_publish.copy_rows(conn, "lad_support_sources", SOURCE_COLUMNS, sources)
         bulk_publish.copy_rows(conn, "lad_support_snapshots", SOURCE_COLUMNS, sources)
         bulk_publish.copy_rows(conn, "lad_support_payments", PAYMENT_COLUMNS, snapshot["payments"])
-        bulk_publish.copy_rows(conn, "lad_fisheries_projects", PROJECT_COLUMNS, snapshot["projects"])
+        bulk_publish.copy_rows(
+            conn, "lad_fisheries_projects", PROJECT_COLUMNS, snapshot["projects"]
+        )
         for table in ("lad_support_payments", "lad_fisheries_projects"):
             conn.execute(f"ANALYZE {table}")
     return counts

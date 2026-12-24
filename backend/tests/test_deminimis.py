@@ -48,14 +48,21 @@ def test_only_legal_entity_numbers_are_kept_and_personal_codes_never_reach_a_rec
     assert [r["company_number"] for r in records] == ["40000000001", "50000000002", "90000000003"]
     assert counters["dropped_natural_or_unknown_identifier"] == 5 and counters["rows"] == 8
     # Names and codes of dropped rows appear nowhere in what is kept.
-    assert "GEISTERS" not in json.dumps(records, default=str) and "111297" not in json.dumps(records, default=str)
+    assert "GEISTERS" not in json.dumps(records, default=str) and "111297" not in json.dumps(
+        records, default=str
+    )
     assert all("name" not in r and "person_title" not in r for r in records)
 
 
 def test_labels_are_latvian_without_list_codes_and_the_listing_window_is_three_fiscal_years():
-    (record,), _ = deminimis.parse(export(line(instrument="01 Tiešais maksājums (grants)", programme="  Programma \n  A ")))
+    (record,), _ = deminimis.parse(
+        export(line(instrument="01 Tiešais maksājums (grants)", programme="  Programma \n  A "))
+    )
     assert record["instrument"] == "Tiešais maksājums (dotācija)"
-    assert (record["regulation_code"], record["regulation"]) == ("2023/2831", "Vispārējā tautsaimniecība")
+    assert (record["regulation_code"], record["regulation"]) == (
+        "2023/2831",
+        "Vispārējā tautsaimniecība",
+    )
     assert record["programme"] == "Programma A"
     assert record["amount"] == Decimal("1200.50") and record["assigned_on"] == date(2026, 3, 1)
     assert record["listed_until"] == date(2028, 12, 31)
@@ -66,7 +73,9 @@ def test_labels_are_latvian_without_list_codes_and_the_listing_window_is_three_f
 
 
 def test_record_ids_are_stable_unique_and_independent_of_row_order_and_recipient_name():
-    first, _ = deminimis.parse(export(line(), line(), line(amount="5"), line(name="OTHER NAME SIA")))
+    first, _ = deminimis.parse(
+        export(line(), line(), line(amount="5"), line(name="OTHER NAME SIA"))
+    )
     again, _ = deminimis.parse(export(line(amount="5"), line(), line(), line()))
     ids = [r["id"] for r in first]
     assert len(set(ids)) == 4 and all(i.startswith("fm:deminimis:") for i in ids)
@@ -84,9 +93,14 @@ def test_unexpected_headers_and_mostly_unreadable_exports_fail_closed():
 
 
 def test_only_registered_companies_are_linked_and_sole_traders_are_flagged():
-    records, _ = deminimis.parse(export(line("40000000001"), line("40000000002"), line("40000000009")))
+    records, _ = deminimis.parse(
+        export(line("40000000001"), line("40000000002"), line("40000000009"))
+    )
     kept, counters = deminimis.link(records, {"40000000001": "SIA", "40000000002": "IK"})
-    assert [(r["company_number"], r["sole_trader"]) for r in kept] == [("40000000001", False), ("40000000002", True)]
+    assert [(r["company_number"], r["sole_trader"]) for r in kept] == [
+        ("40000000001", False),
+        ("40000000002", True),
+    ]
     assert counters == {"dropped_not_in_register": 1, "kept": 2}
     assert deminimis.link(records, {"40000000001": "IND"})[0][0]["sole_trader"] is True
 
@@ -111,7 +125,14 @@ def test_publisher_licence_dataset_and_export_url_are_verified_on_every_run():
         {"license_id": "CC-BY-4.0"},
         {"organization": {"name": "cita-organizacija", "title": "Cita"}},
         {"name": "cits-datu-kopums"},
-        {"resources": [{"format": "XLSX", "url": "https://deminimis.fm.gov.lv/public/mekletajs/export_xlsx"}]},
+        {
+            "resources": [
+                {
+                    "format": "XLSX",
+                    "url": "https://deminimis.fm.gov.lv/public/mekletajs/export_xlsx",
+                }
+            ]
+        },
     ):
         with pytest.raises(ValueError):
             importer.catalogue_entry(catalogue(**changes))
@@ -139,15 +160,26 @@ def test_collect_logs_provenance_archives_the_raw_file_and_keeps_stable_ids(tmp_
     snapshot = importer.collect(tmp_path, {"40000000001": "SIA"}, fetcher)
     source = snapshot["source"]
     assert source["licence_id"] == "CC0-1.0" and source["publisher"] == "Finanšu ministrija"
-    assert source["resource_url"].endswith("/export_csv") and source["source_modified_at"] == modified
-    assert source["row_count"] == 2 and len(source["sha256"]) == 64 and source["byte_size"] == len(body)
-    assert (source["window_start"], source["latest_assigned_on"]) == (date(2025, 5, 5), date(2026, 3, 1))
+    assert (
+        source["resource_url"].endswith("/export_csv") and source["source_modified_at"] == modified
+    )
+    assert (
+        source["row_count"] == 2
+        and len(source["sha256"]) == 64
+        and source["byte_size"] == len(body)
+    )
+    assert (source["window_start"], source["latest_assigned_on"]) == (
+        date(2025, 5, 5),
+        date(2026, 3, 1),
+    )
     assert source["counters"] == {"rows": 4, "dropped_natural_or_unknown_identifier": 1, "dropped_not_in_register": 1, "kept": 2}  # fmt: skip
     assert len(list(tmp_path.iterdir())) == 1
     again = importer.collect(tmp_path, {"40000000001": "SIA"}, fetcher)
     assert [r["id"] for r in again["awards"]] == [r["id"] for r in snapshot["awards"]]
     report = importer.summary(snapshot)
-    assert report["companies"] == 1 and report["institutions"] == 2 and report["amount_eur"] == 1210.5
+    assert (
+        report["companies"] == 1 and report["institutions"] == 2 and report["amount_eur"] == 1210.5
+    )
     with pytest.raises(ValueError, match="linked"):
         importer.collect(tmp_path, {}, fetcher)
 
@@ -200,7 +232,9 @@ class Recorder:
                 return scalar
 
             def mappings(self_):
-                return type("M", (list,), {"all": lambda s: list(s), "first": lambda s: s[0] if s else None})(rows)
+                return type(
+                    "M", (list,), {"all": lambda s: list(s), "first": lambda s: s[0] if s else None}
+                )(rows)
 
         return Result()
 
@@ -211,7 +245,9 @@ ITEM = {"id": "fm:deminimis:a", "assigned_on": date(2026, 3, 1), "listed_until":
 
 
 def use(monkeypatch, conn):
-    monkeypatch.setattr(deminimis, "engine", lambda: type("E", (), {"connect": lambda self: conn})())
+    monkeypatch.setattr(
+        deminimis, "engine", lambda: type("E", (), {"connect": lambda self: conn})()
+    )
 
 
 def test_company_aid_is_clean_json_with_provider_programme_year_and_source(monkeypatch):
@@ -225,10 +261,14 @@ def test_company_aid_is_clean_json_with_provider_programme_year_and_source(monke
     assert (liaa["institution_short"], liaa["programmes"][0]["programme"]) == ("LIAA", "ESF")
     item = body["items"][0]
     # The register publishes no removal date; a derived one was already contradicted by its exports.
-    assert item["id"] == "fm:deminimis:a" and item["listed_until"] is None and item["amount"] == 1200
+    assert (
+        item["id"] == "fm:deminimis:a" and item["listed_until"] is None and item["amount"] == 1200
+    )
     assert not any("divos iepriekšējos" in note for note in body["notes"])
     assert item["currency"] == "EUR" and item["regulation_code"] == "2023/2831"
-    assert body["source"]["licence_id"] == "CC0-1.0" and body["source"]["source_modified_at"].startswith("2026-10-10")
+    assert body["source"]["licence_id"] == "CC0-1.0" and body["source"][
+        "source_modified_at"
+    ].startswith("2026-10-10")
     assert [y["year"] for y in body["years"]] == [2024, 2026] and body["notes"]
     # Clean JSON: no recipient name, no personal-code field anywhere.
     assert not {"person_title", "person_reg_nr", "name"} & set(json.dumps(body))
@@ -257,13 +297,18 @@ def test_company_only_mode_withholds_sole_traders_but_local_mode_does_not(monkey
     conn.statements.clear()
     summaries, source = deminimis.batch_summary(conn, ["40000000001"])
     assert any("NOT sole_trader" in s for s in conn.statements)
-    assert summaries["40000000001"]["institutions"] == ["ALTUM", "Cēsu novada pašvaldība"] and source["key"] == "fm:deminimis"
+    assert (
+        summaries["40000000001"]["institutions"] == ["ALTUM", "Cēsu novada pašvaldība"]
+        and source["key"] == "fm:deminimis"
+    )
 
 
 def test_endpoint_is_empty_without_tables_validates_the_number_and_respects_the_gate(monkeypatch):
     use(monkeypatch, Recorder(present=False))
     body = client.get("/api/v1/companies/40000000001/state-aid").json()
-    assert body["available"] is False and body["total"] == 0 and body["items"] == [] and body["notes"]
+    assert (
+        body["available"] is False and body["total"] == 0 and body["items"] == [] and body["notes"]
+    )
     assert deminimis.aid_count(Recorder(present=False), "40000000001") is None
     assert deminimis.batch_summary(Recorder(present=False), ["40000000001"]) == ({}, None)
     assert client.get("/api/v1/companies/4000000001/state-aid").status_code == 422
@@ -279,8 +324,17 @@ def test_chronology_dates_each_record_by_its_grant_with_provider_programme_and_a
                             "programme": None, "assigned_on": date(2025, 1, 5)})},
     ]  # fmt: skip
     first, second = chronology.aid_events(rows)
-    assert (first["type"], first["category"], first["label"]) == ("state_aid", "support", "De minimis atbalsts")
-    assert (first["date"], first["date_label"], first["amount"], first["currency"]) == ("2026-03-01", "Piešķirts", 1200, "EUR")
+    assert (first["type"], first["category"], first["label"]) == (
+        "state_aid",
+        "support",
+        "De minimis atbalsts",
+    )
+    assert (first["date"], first["date_label"], first["amount"], first["currency"]) == (
+        "2026-03-01",
+        "Piešķirts",
+        1200,
+        "EUR",
+    )
     assert first["detail"] == "ALTUM · Aizdevumu garantijas" and first["source"] == {"table": "deminimis", "record_id": "fm:deminimis:a"}  # fmt: skip
     assert second["detail"] == "Cēsu novada pašvaldība" and first["id"] != second["id"]
     assert chronology.order([second, first])[0] is first
@@ -330,7 +384,9 @@ def snapshot_for(count):
     return {"source": source, "awards": kept}
 
 
-def test_publish_replaces_awards_and_the_stale_register_copy_in_one_transaction_and_logs_the_snapshot(monkeypatch):
+def test_publish_replaces_awards_and_the_stale_register_copy_in_one_transaction_and_logs_the_snapshot(
+    monkeypatch,
+):
     db = Database(previous=10)
     monkeypatch.setattr(importer.psycopg, "connect", lambda url: db)
     result = importer.publish(snapshot_for(10))

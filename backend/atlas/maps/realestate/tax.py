@@ -18,9 +18,9 @@ uncultivated farmland (1.¹), 3 % for dilapidated buildings (1.⁴), rural-land 
 Ambiguities are reported as a range or omitted, never guessed.
 """
 
-LAW_URL = 'https://likumi.lv/ta/id/43913-par-nekustama-ipasuma-nodokli'
+LAW_URL = "https://likumi.lv/ta/id/43913-par-nekustama-ipasuma-nodokli"
 BASE_RATE = 0.015
-HOUSING_BANDS = ((56_915, 0.002), (106_715, 0.004), (float('inf'), 0.006))
+HOUSING_BANDS = ((56_915, 0.002), (106_715, 0.004), (float("inf"), 0.006))
 LOWEST_HOUSING_RATE = HOUSING_BANDS[0][1]
 
 
@@ -36,7 +36,7 @@ def housing(value):
 
 def residential(use_code):
     # Būvju klasifikācija group 11 is residential buildings (1110, 1121, 1122, 1130).
-    return isinstance(use_code, str) and use_code.startswith('11')
+    return isinstance(use_code, str) and use_code.startswith("11")
 
 
 def estimate(objects):
@@ -46,32 +46,32 @@ def estimate(objects):
     Returns {'natural': {'min', 'max'} | None, 'merchant': float, 'reason': str} or {'reason'}.
     A building without a known use code is never assumed non-residential.
     """
-    if not objects or any(not isinstance(o.get('value'), (int, float)) for o in objects):
-        return {'reason': 'missing-value'}
-    if any(o['type'] == 'building' and not o.get('useCode') for o in objects):
-        return {'reason': 'missing-use'}
-    land = sum(o['value'] for o in objects if o['type'] == 'parcel')
-    buildings = [o for o in objects if o['type'] == 'building']
-    houses = [o['value'] for o in buildings if residential(o.get('useCode'))]
-    others = [o for o in buildings if not residential(o.get('useCode'))]
+    if not objects or any(not isinstance(o.get("value"), (int, float)) for o in objects):
+        return {"reason": "missing-value"}
+    if any(o["type"] == "building" and not o.get("useCode") for o in objects):
+        return {"reason": "missing-use"}
+    land = sum(o["value"] for o in objects if o["type"] == "parcel")
+    buildings = [o for o in objects if o["type"] == "building"]
+    houses = [o["value"] for o in buildings if residential(o.get("useCode"))]
+    others = [o for o in buildings if not residential(o.get("useCode"))]
     base = land * BASE_RATE
     # 1.⁷–1.⁸: a merchant's housing is 1.5 % unless let with a registered lease.
-    merchant = base + sum(o['value'] for o in buildings) * BASE_RATE
-    result = {'merchant': round(merchant, 2), 'natural': None, 'reason': ''}
+    merchant = base + sum(o["value"] for o in buildings) * BASE_RATE
+    result = {"merchant": round(merchant, 2), "natural": None, "reason": ""}
     if not houses:
-        if any(o.get('flatArea') for o in others):
+        if any(o.get("flatArea") for o in others):
             # Flats inside a non-residential building may take housing rates; share unknown.
-            result['reason'] = 'flats-in-non-residential'
+            result["reason"] = "flats-in-non-residential"
         else:
-            result['natural'] = {'min': round(merchant, 2), 'max': round(merchant, 2)}
+            result["natural"] = {"min": round(merchant, 2), "max": round(merchant, 2)}
         return result
-    if any(o.get('flatArea') for o in others):
-        result['reason'] = 'flats-in-non-residential'
+    if any(o.get("flatArea") for o in others):
+        result["reason"] = "flats-in-non-residential"
         return result
-    extra = sum(o['value'] for o in others)
+    extra = sum(o["value"] for o in others)
     # Bounds hold whether the bands apply per house or to all houses together (housing is
     # superadditive), and whether other buildings are auxiliary (1.²) or taxed at 1.5 %.
     low = base + sum(housing(v) for v in houses) + extra * LOWEST_HOUSING_RATE
     high = base + housing(sum(houses)) + extra * BASE_RATE
-    result['natural'] = {'min': round(low, 2), 'max': round(high, 2)}
+    result["natural"] = {"min": round(low, 2), "max": round(high, 2)}
     return result

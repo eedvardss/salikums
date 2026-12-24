@@ -77,18 +77,29 @@ def test_basemap_style_is_rewritten_to_local_urls(monkeypatch):
             "glyphs": "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
             "sources": {
                 "openmaptiles": {"type": "vector", "url": "https://tiles.openfreemap.org/planet"},
-                "ne2_shaded": {"type": "raster", "tiles": ["https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png"]},
+                "ne2_shaded": {
+                    "type": "raster",
+                    "tiles": ["https://tiles.openfreemap.org/natural_earth/ne2sr/{z}/{x}/{y}.png"],
+                },
             },
             "layers": [],
         },
-        base.PLANET_PATH: {"tiles": ["https://tiles.openfreemap.org/planet/20260927_080001_pt/{z}/{x}/{y}.pbf"], "maxzoom": 14, "attribution": "OpenFreeMap"},
+        base.PLANET_PATH: {
+            "tiles": ["https://tiles.openfreemap.org/planet/20260927_080001_pt/{z}/{x}/{y}.pbf"],
+            "maxzoom": 14,
+            "attribution": "OpenFreeMap",
+        },
     }
     monkeypatch.setattr(base, "_json", lambda path: documents[path])
     style, version = base.local_style()
     assert version == "20260927_080001_pt"
-    assert style["sources"]["openmaptiles"]["tiles"] == ["/api/v1/map/base/tiles/20260927_080001_pt/{z}/{x}/{y}.pbf"]
+    assert style["sources"]["openmaptiles"]["tiles"] == [
+        "/api/v1/map/base/tiles/20260927_080001_pt/{z}/{x}/{y}.pbf"
+    ]
     assert style["sources"]["ne2_shaded"]["tiles"] == ["/api/v1/map/base/ne/ne2sr/{z}/{x}/{y}.png"]
-    assert style["sprite"].startswith("/api/v1/map/base/sprite/") and style["glyphs"].startswith("/api/v1/map/base/fonts/")
+    assert style["sprite"].startswith("/api/v1/map/base/sprite/") and style["glyphs"].startswith(
+        "/api/v1/map/base/fonts/"
+    )
     assert "tiles.openfreemap.org" not in json.dumps(style)
     assert documents[base.STYLE_PATH]["sources"]["openmaptiles"]["url"]  # original untouched
 

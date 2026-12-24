@@ -48,9 +48,7 @@ def iso(value, formats):
     for pattern in formats:
         try:
             return (
-                datetime.strptime(
-                    value[:10] if pattern == "%Y-%m-%d" else value, pattern
-                )
+                datetime.strptime(value[:10] if pattern == "%Y-%m-%d" else value, pattern)
                 .date()
                 .isoformat()
             )

@@ -1,4 +1,5 @@
 """Publication decisions apply before database access in REST/MCP services."""
+
 import importlib
 from unittest.mock import Mock
 
@@ -55,7 +56,11 @@ def publication_environment(monkeypatch):
         "persons.professional_service",
     ):
         module = importlib.import_module("atlas." + name)
-        monkeypatch.setattr(module, "engine", lambda: pytest.fail("Publication gate must run before database access"))
+        monkeypatch.setattr(
+            module,
+            "engine",
+            lambda: pytest.fail("Publication gate must run before database access"),
+        )
 
 
 def approve(monkeypatch, *, person=False, professional=False):
@@ -165,8 +170,10 @@ def test_company_services_proceed_after_launch_approval_with_or_without_person_a
     monkeypatch, name, args, person
 ):
     approve(monkeypatch, person=person)
+
     class DataAccessReached(Exception):
         pass
+
     database = Mock(side_effect=DataAccessReached)
     monkeypatch.setattr(services, "engine", database)
     with pytest.raises(DataAccessReached):
@@ -176,7 +183,9 @@ def test_company_services_proceed_after_launch_approval_with_or_without_person_a
 
 @pytest.mark.parametrize("public_mode", [False, True])
 @pytest.mark.parametrize("name,alias,args", ALIASES)
-def test_wrapped_aliases_preserve_delegation_after_approval(monkeypatch, public_mode, name, alias, args):
+def test_wrapped_aliases_preserve_delegation_after_approval(
+    monkeypatch, public_mode, name, alias, args
+):
     if public_mode:
         approve(monkeypatch, person=True, professional=True)
     result = {"source_result": True}
@@ -193,16 +202,37 @@ API_CALLS = (
     ("financial_export", {"registration_number": "40003900010"}),
     ("people_search", {"q": "query", "limit": 20, "offset": 0}),
     ("person_directory", {"q": "query", "limit": 20, "offset": 0}),
-    ("person_overview", {"reference": "officers:40003900010:example", "limit": 20, "offset": 0, "candidate_offset": 0}),
+    (
+        "person_overview",
+        {
+            "reference": "officers:40003900010:example",
+            "limit": 20,
+            "offset": 0,
+            "candidate_offset": 0,
+        },
+    ),
     ("professionals", {"q": "query", "limit": 20, "offset": 0}),
-    ("professional", {"reference": "bis:specialist:example", "limit": 50, "affiliation_offset": 0, "credential_offset": 0, "history_offset": 0}),
-    ("person_professionals", {"reference": "officers:40003900010:example", "limit": 20, "offset": 0}),
+    (
+        "professional",
+        {
+            "reference": "bis:specialist:example",
+            "limit": 50,
+            "affiliation_offset": 0,
+            "credential_offset": 0,
+            "history_offset": 0,
+        },
+    ),
+    (
+        "person_professionals",
+        {"reference": "officers:40003900010:example", "limit": 20, "offset": 0},
+    ),
 )
 
 
 @pytest.mark.parametrize("name,kwargs", API_CALLS)
 def test_rest_entry_functions_use_shared_publication_gate(monkeypatch, name, kwargs):
     from atlas import api
+
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "true")
     # Invoke the actual endpoint functions; HTTP exception rendering is separate.
     with pytest.raises(PublicationUnavailable):
@@ -226,6 +256,7 @@ MCP_CALLS = (
 def test_mcp_entry_functions_cannot_bypass_shared_publication_gate(monkeypatch, name, args):
     pytest.importorskip("mcp")
     from atlas import mcp_server
+
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "true")
     with pytest.raises(PublicationUnavailable):
         getattr(mcp_server, name)(*args)

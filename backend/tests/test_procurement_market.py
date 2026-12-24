@@ -38,9 +38,7 @@ def test_live_parts_count_once_and_suppliers_get_their_own_award_value():
             )
         }
     # A part with awards in two years, or of two amount kinds, is still one part.
-    assert result["total_parts"] == parts and result["total_amount"] == round(
-        float(once or 0), 2
-    )
+    assert result["total_parts"] == parts and result["total_amount"] == round(float(once or 0), 2)
     # A supplier is credited with its own award in a part, not with the part's largest contract.
     for supplier in result["suppliers"]:
         assert supplier["amount"] == round(own[supplier["registration_number"]], 2)

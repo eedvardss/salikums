@@ -117,9 +117,7 @@ def catalogue_entry(catalogue):
         or organisation.get("name") != ORGANISATION
         or result.get("license_id") != "CC0-1.0"
     ):
-        raise ValueError(
-            "The de minimis dataset is no longer Finanšu ministrija's under CC0-1.0"
-        )
+        raise ValueError("The de minimis dataset is no longer Finanšu ministrija's under CC0-1.0")
     exports = [
         r["url"]
         for r in result.get("resources", [])
@@ -134,9 +132,7 @@ def load_companies():
     """{registration number: register type} of every company in the database."""
     with psycopg.connect(psycopg_url()) as conn:
         return dict(
-            conn.execute(
-                "SELECT registration_number, data->>'type' FROM companies"
-            ).fetchall()
+            conn.execute("SELECT registration_number, data->>'type' FROM companies").fetchall()
         )
 
 
@@ -147,9 +143,7 @@ def collect(root=ROOT, companies=None, fetcher=fetch):
     body, modified = fetcher(url)
     digest = hashlib.sha256(body).hexdigest()
     records, parsed = aid.parse(body)
-    records, linked = aid.link(
-        records, companies if companies is not None else load_companies()
-    )
+    records, linked = aid.link(records, companies if companies is not None else load_companies())
     if not records:
         raise ValueError("No de minimis rows could be linked to companies")
     root.mkdir(parents=True, exist_ok=True)
@@ -180,9 +174,7 @@ def publish(snapshot, *, allow_coverage_drop=False):
         conn.execute("DELETE FROM deminimis_awards")
         conn.execute("DELETE FROM deminimis_sources")
         # The 2023 copy loaded with the register snapshot; the dedicated tables replace it.
-        stale = conn.execute(
-            "DELETE FROM source_records WHERE table_name='deminimis'"
-        ).rowcount
+        stale = conn.execute("DELETE FROM source_records WHERE table_name='deminimis'").rowcount
         bulk_publish.copy_rows(conn, "deminimis_sources", SOURCE_COLUMNS, [source])
         bulk_publish.copy_rows(conn, "deminimis_snapshots", SOURCE_COLUMNS, [source])
         bulk_publish.copy_rows(conn, "deminimis_awards", AWARD_COLUMNS, awards)

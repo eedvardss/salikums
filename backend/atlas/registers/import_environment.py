@@ -36,7 +36,10 @@ def published_permits(conn):
     if not conn.execute("SELECT to_regclass('env_permits')").fetchone()[0]:
         return []
     names = [c.strip() for c in PERMIT_FIELDS.split(",")]
-    return [dict(zip(names, row, strict=True)) for row in conn.execute(f"SELECT {PERMIT_FIELDS} FROM env_permits")]
+    return [
+        dict(zip(names, row, strict=True))
+        for row in conn.execute(f"SELECT {PERMIT_FIELDS} FROM env_permits")
+    ]
 
 
 def permit_summary(snapshot):
@@ -57,16 +60,27 @@ def emission_summary(snapshot):
         "emission_rows": len(snapshot["emissions"]),
         "company_links": dict(methods),
         "installations_by_kind_and_link": {
-            f"{kind}:{'linked' if linked else 'unlinked'}": n for (kind, linked), n in sorted(kinds.items())
+            f"{kind}:{'linked' if linked else 'unlinked'}": n
+            for (kind, linked), n in sorted(kinds.items())
         },
         "diagnostics": snapshot["diagnostics"],
     }
 
 
 def rematch(conn):
-    names = ("id", "kind", "name", "holder_name", "holder_identifier", "latitude", "longitude", "permit_number")
+    names = (
+        "id",
+        "kind",
+        "name",
+        "holder_name",
+        "holder_identifier",
+        "latitude",
+        "longitude",
+        "permit_number",
+    )
     installations = [
-        dict(zip(names, row, strict=True)) for row in conn.execute(f"SELECT {', '.join(names)} FROM env_installations")
+        dict(zip(names, row, strict=True))
+        for row in conn.execute(f"SELECT {', '.join(names)} FROM env_installations")
     ]
     link_installations(conn, installations, published_permits(conn))
     with conn.transaction():
@@ -75,17 +89,28 @@ def rematch(conn):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument("group", choices=("permits", "emissions", "rematch"))
-    parser.add_argument("--dry-run", action="store_true", help="validate without writing to the database")
     parser.add_argument(
-        "--allow-drop", action="store_true", help="accept a source losing over half of its published rows"
+        "--dry-run", action="store_true", help="validate without writing to the database"
+    )
+    parser.add_argument(
+        "--allow-drop",
+        action="store_true",
+        help="accept a source losing over half of its published rows",
     )
     args = parser.parse_args(argv)
     try:
         with psycopg.connect(psycopg_url()) as conn:
             if args.group == "rematch":
-                print(json.dumps({"status": "rematched", "company_links": dict(rematch(conn))}, ensure_ascii=False))
+                print(
+                    json.dumps(
+                        {"status": "rematched", "company_links": dict(rematch(conn))},
+                        ensure_ascii=False,
+                    )
+                )
                 return
             if args.group == "permits":
                 group, snapshot = "vvd", vvd_permits.fetch_snapshot()
@@ -93,9 +118,14 @@ def main(argv=None):
                 group, snapshot = "emissions", env_emissions.fetch_snapshot()
                 link_installations(conn, snapshot["installations"], published_permits(conn))
             validate_snapshot(group, snapshot)
-            result = {"status": "validated", **(permit_summary if group == "vvd" else emission_summary)(snapshot)}
+            result = {
+                "status": "validated",
+                **(permit_summary if group == "vvd" else emission_summary)(snapshot),
+            }
             if not args.dry_run:
-                result["publication"] = publish_group(conn, group, snapshot, allow_drop=args.allow_drop)
+                result["publication"] = publish_group(
+                    conn, group, snapshot, allow_drop=args.allow_drop
+                )
                 result["status"] = "imported"
     except (EnvironmentSnapshotError, ValueError, OSError) as error:
         # The previous published snapshot is untouched.

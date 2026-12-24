@@ -51,7 +51,12 @@ COVERAGE_NOTE = (
 
 def _official_bytes(url):
     parts = urlsplit(url)
-    if parts.scheme != "https" or parts.hostname != "data.gov.lv" or parts.username or parts.password:
+    if (
+        parts.scheme != "https"
+        or parts.hostname != "data.gov.lv"
+        or parts.username
+        or parts.password
+    ):
         raise ValueError("Unexpected official source URL")
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -89,7 +94,9 @@ def download(folder):
         observed_at=datetime.now(UTC).isoformat(),
         content_sha256=hashlib.sha256(payload).hexdigest(),
     )
-    (folder / "resource.json").write_text(json.dumps(metadata, ensure_ascii=False), encoding="utf-8")
+    (folder / "resource.json").write_text(
+        json.dumps(metadata, ensure_ascii=False), encoding="utf-8"
+    )
     return path, metadata
 
 
@@ -177,8 +184,12 @@ def import_plans(path, metadata, *, allow_coverage_drop=False):
         )""")
         conn.execute("DROP TABLE IF EXISTS procurement_opportunities_previous")
         if old:
-            conn.execute("ALTER TABLE procurement_opportunities RENAME TO procurement_opportunities_previous")
-        conn.execute("ALTER TABLE procurement_opportunities_next RENAME TO procurement_opportunities")
+            conn.execute(
+                "ALTER TABLE procurement_opportunities RENAME TO procurement_opportunities_previous"
+            )
+        conn.execute(
+            "ALTER TABLE procurement_opportunities_next RENAME TO procurement_opportunities"
+        )
         conn.execute(
             """INSERT INTO procurement_plan_source VALUES(1,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT(id) DO UPDATE SET observed_at=EXCLUDED.observed_at,
@@ -196,7 +207,11 @@ def import_plans(path, metadata, *, allow_coverage_drop=False):
             ),
         )
         conn.execute("ANALYZE procurement_opportunities")
-    return {"plan_occurrences": len(records), "source_url": SOURCE_URL, "observed_at": observed.isoformat()}
+    return {
+        "plan_occurrences": len(records),
+        "source_url": SOURCE_URL,
+        "observed_at": observed.isoformat(),
+    }
 
 
 def present(row, as_of, *, terms=(), company="", project=""):
@@ -219,7 +234,11 @@ def present(row, as_of, *, terms=(), company="", project=""):
         "kind": "planned",
         "subject": row["subject"],
         "planned_on": planned,
-        "date_state": "undated" if not planned else "upcoming" if planned >= as_of else "date_passed",
+        "date_state": "undated"
+        if not planned
+        else "upcoming"
+        if planned >= as_of
+        else "date_passed",
         "procedure": row["procedure"],
         "legal_framework": row["legal_framework"],
         "project_number": row["project_number"],
@@ -287,9 +306,13 @@ def search(q="", period="upcoming", company="", project="", limit=20, offset=0, 
             .mappings()
             .all()
         )
-        source = conn.execute(text("SELECT * FROM procurement_plan_source WHERE id=1")).mappings().one()
+        source = (
+            conn.execute(text("SELECT * FROM procurement_plan_source WHERE id=1")).mappings().one()
+        )
     return {
-        "items": [present(row, today, terms=terms, company=company, project=project) for row in rows],
+        "items": [
+            present(row, today, terms=terms, company=company, project=project) for row in rows
+        ],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -311,7 +334,8 @@ def main():
     path, metadata = download(args.folder)
     print(
         json.dumps(
-            import_plans(path, metadata, allow_coverage_drop=args.allow_coverage_drop), ensure_ascii=False
+            import_plans(path, metadata, allow_coverage_drop=args.allow_coverage_drop),
+            ensure_ascii=False,
         )
     )
 

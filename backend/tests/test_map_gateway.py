@@ -24,7 +24,9 @@ def test_feature_info_url_uses_fixed_layers_and_filters():
     forest = query(gateway.feature_info_url("forestStands", 24.108, 56.956))
     left, _, right, _ = map(float, forest["BBOX"].split(","))
     assert right - left == pytest.approx(30)
-    assert gateway.feature_info_url("zoning", 24.1, 56.9).startswith("https://geo-dpps.viss.gov.lv/")
+    assert gateway.feature_info_url("zoning", 24.1, 56.9).startswith(
+        "https://geo-dpps.viss.gov.lv/"
+    )
 
 
 def test_unknown_layers_and_points_outside_latvia_are_rejected():
@@ -42,7 +44,9 @@ def test_info_passes_valid_json_through_and_rejects_invalid(monkeypatch):
     response = client.get("/api/v1/map/gateway/zoning/info?lng=24.10001&lat=56.95001")
     assert response.status_code == 200 and response.content == body
     monkeypatch.setattr(gateway, "_get", lambda url, accept: (b"<html>", "text/html"))
-    assert client.get("/api/v1/map/gateway/zoning/info?lng=24.10002&lat=56.95002").status_code == 502
+    assert (
+        client.get("/api/v1/map/gateway/zoning/info?lng=24.10002&lat=56.95002").status_code == 502
+    )
 
 
 def test_legend_is_stored_and_survives_an_outage(monkeypatch, tmp_path):
@@ -90,7 +94,10 @@ def test_rural_layers_use_their_own_formats_and_reach():
     assert right - left == pytest.approx(24)
     melioration = query(gateway.feature_info_url("melioration", 23.72, 56.55))
     assert melioration["INFO_FORMAT"] == "application/json"
-    assert "zmni_ditches" in melioration["QUERY_LAYERS"] and "zmni_catchment" not in melioration["QUERY_LAYERS"]
+    assert (
+        "zmni_ditches" in melioration["QUERY_LAYERS"]
+        and "zmni_catchment" not in melioration["QUERY_LAYERS"]
+    )
 
 
 def test_arcgis_xml_becomes_json_features_and_doctypes_are_refused(monkeypatch):
@@ -99,8 +106,13 @@ def test_arcgis_xml_becomes_json_features_and_doctypes_are_refused(monkeypatch):
     response = client.get("/api/v1/map/gateway/declaredFields/info?lng=23.72001&lat=56.55001")
     assert response.status_code == 200
     assert response.json()["features"][0]["properties"]["PRODUCT_DESCRIPTION"] == "Kvieši, ziemas"
-    monkeypatch.setattr(gateway, "_get", lambda url, accept: (b'<!DOCTYPE x [<!ENTITY a "b">]><x/>', "text/xml"))
-    assert client.get("/api/v1/map/gateway/fieldBlocks/info?lng=23.72002&lat=56.55002").status_code == 502
+    monkeypatch.setattr(
+        gateway, "_get", lambda url, accept: (b'<!DOCTYPE x [<!ENTITY a "b">]><x/>', "text/xml")
+    )
+    assert (
+        client.get("/api/v1/map/gateway/fieldBlocks/info?lng=23.72002&lat=56.55002").status_code
+        == 502
+    )
 
 
 def test_info_cache_key_and_upstream_query_use_the_same_point(monkeypatch):

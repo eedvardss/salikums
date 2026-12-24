@@ -54,7 +54,9 @@ def wgs_many(points):
     """``wgs`` for many points with one vectorized projection call."""
     if not points:
         return []
-    xs, ys = untransformer().transform(np.array([p[0] for p in points]), np.array([p[1] for p in points]))
+    xs, ys = untransformer().transform(
+        np.array([p[0] for p in points]), np.array([p[1] for p in points])
+    )
     return [[round(float(x), 7), round(float(y), 7)] for x, y in zip(xs, ys, strict=True)]
 
 
@@ -64,7 +66,9 @@ def snap(point, edges):
     for edge in edges:
         _, _, _, x1, y1, x2, y2, _, _, _ = edge
         dx, dy = x2 - x1, y2 - y1
-        fraction = max(0, min(1, ((point[0] - x1) * dx + (point[1] - y1) * dy) / (dx * dx + dy * dy)))
+        fraction = max(
+            0, min(1, ((point[0] - x1) * dx + (point[1] - y1) * dy) / (dx * dx + dy * dy))
+        )
         at = (x1 + fraction * dx, y1 + fraction * dy)
         distance = math.hypot(point[0] - at[0], point[1] - at[1])
         if best is None or distance < best[0]:
@@ -146,7 +150,10 @@ def reachable_segments(edges, start, distances, budget):
             else:
                 merged.append([a, b])
         for a, b in merged:
-            ends += [(x1 + (x2 - x1) * a, y1 + (y2 - y1) * a), (x1 + (x2 - x1) * b, y1 + (y2 - y1) * b)]
+            ends += [
+                (x1 + (x2 - x1) * a, y1 + (y2 - y1) * a),
+                (x1 + (x2 - x1) * b, y1 + (y2 - y1) * b),
+            ]
     points = wgs_many(ends)
     return [points[i : i + 2] for i in range(0, len(points), 2)]
 
@@ -216,7 +223,9 @@ def calculate(path, lng, lat, minutes=15, mode="foot"):
         ).fetchall()
         if len(edges) > (1500000 if mode == "car" else 300000):
             raise ValueError("Šajā vietā ceļu tīkls ir pārāk blīvs aprēķinam.")
-        spatial = STRtree(linestrings(np.array([e[3:7] for e in edges], dtype=float).reshape(-1, 2, 2)))
+        spatial = STRtree(
+            linestrings(np.array([e[3:7] for e in edges], dtype=float).reshape(-1, 2, 2))
+        )
         start = snap_indexed(point, edges, spatial)
         if start is None or start[0] > 100:
             raise ValueError("Šeit nav tuvumā atbilstoša ceļa. Atzīmē sākumu tuvāk ielai.")
@@ -225,7 +234,9 @@ def calculate(path, lng, lat, minutes=15, mode="foot"):
             "SELECT p.* FROM places p JOIN place_bounds r ON r.id=p.id WHERE r.maxx>=? AND r.minx<=? AND r.maxy>=? AND r.miny<=?",
             bounds,
         ).fetchall()
-        metadata = json.loads(db.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0])
+        metadata = json.loads(
+            db.execute("SELECT value FROM metadata WHERE key='source'").fetchone()[0]
+        )
     items = _reachable_places(pois, edges, spatial, start, traversal, minutes, (lng, lat))
     counts = {key: sum(i["category"] == key for i in items) for key in CATEGORIES}
     return {

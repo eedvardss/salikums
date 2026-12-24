@@ -123,9 +123,7 @@ def resource_from(kind, metadata):
     slug, rid, _ = DATASETS[kind]
     if metadata.get("name") != slug or metadata.get("license_id") != "CC-BY-4.0":
         raise ValueError(f"Unexpected {kind} deal dataset or licence")
-    resource = next(
-        (r for r in metadata.get("resources", []) if r.get("id") == rid), None
-    )
+    resource = next((r for r in metadata.get("resources", []) if r.get("id") == rid), None)
     if resource is None:
         raise ValueError(f"Missing {kind} deal resource")
     url = urlparse(resource.get("url", ""))
@@ -136,10 +134,7 @@ def resource_from(kind, metadata):
         or f"/resource/{rid}/download/" not in url.path
     ):
         raise ValueError("Unexpected deal resource URL")
-    if (
-        not resource.get("last_modified")
-        or not 0 < int(resource.get("size") or 0) <= MAX_DOWNLOAD
-    ):
+    if not resource.get("last_modified") or not 0 < int(resource.get("size") or 0) <= MAX_DOWNLOAD:
         raise ValueError("Missing resource version or invalid size")
     return resource
 
@@ -184,11 +179,7 @@ def _number(value):
 
 def _count(value):
     number = _number(value)
-    return (
-        int(number)
-        if number is not None and number >= 0 and number == int(number)
-        else None
-    )
+    return int(number) if number is not None and number >= 0 and number == int(number) else None
 
 
 def _area(value):
@@ -245,9 +236,7 @@ def _party(row, prefix, labels):
 
 
 def _parcels(value):
-    return [
-        ref for ref in re.split(r"[\s,;]+", value or "") if re.fullmatch(r"\d{11}", ref)
-    ]
+    return [ref for ref in re.split(r"[\s,;]+", value or "") if re.fullmatch(r"\d{11}", ref)]
 
 
 def building_code(value):
@@ -356,9 +345,7 @@ def publish_snapshot(files, catalogues, destination=SNAPSHOT, *, minimum=None):
     resources = {kind: resource_from(kind, catalogues[kind]) for kind in DATASETS}
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
-    fd, name = tempfile.mkstemp(
-        prefix="deals-", suffix=".sqlite.tmp", dir=destination.parent
-    )
+    fd, name = tempfile.mkstemp(prefix="deals-", suffix=".sqlite.tmp", dir=destination.parent)
     os.close(fd)
     staging = Path(name)
     db = None

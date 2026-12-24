@@ -43,11 +43,12 @@ def download(url, maximum):
         or parsed.fragment
     ):
         raise ValueError("Unapproved public source URL")
-    request = Request(
-        url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"}
-    )
+    request = Request(url, headers={"User-Agent": USER_AGENT, "Accept-Encoding": "identity"})
     with HTTP.open(request, timeout=45) as response:
-        if response.headers.get("Content-Length") and int(response.headers["Content-Length"]) > maximum:
+        if (
+            response.headers.get("Content-Length")
+            and int(response.headers["Content-Length"]) > maximum
+        ):
             raise ValueError("Upstream source exceeds size limit")
         raw = response.read(maximum + 1)
         if len(raw) > maximum:
@@ -151,17 +152,22 @@ def import_population(output, fetched_at):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--kind", choices=("all", "buildingEnergy", "populationDensity"), default="all")
+    parser.add_argument(
+        "--kind", choices=("all", "buildingEnergy", "populationDensity"), default="all"
+    )
     parser.add_argument("--output", type=Path, default=ROOT / ".runtime" / "map-community")
     parser.add_argument("--cadastre", type=Path, default=ROOT / ".runtime" / "cadastre.sqlite")
     args = parser.parse_args()
     fetched_at = datetime.now(UTC).isoformat()
     if args.kind in ("all", "buildingEnergy"):
         print(
-            json.dumps(import_energy(args.output, args.cadastre, fetched_at), ensure_ascii=False), flush=True
+            json.dumps(import_energy(args.output, args.cadastre, fetched_at), ensure_ascii=False),
+            flush=True,
         )
     if args.kind in ("all", "populationDensity"):
-        print(json.dumps(import_population(args.output, fetched_at), ensure_ascii=False), flush=True)
+        print(
+            json.dumps(import_population(args.output, fetched_at), ensure_ascii=False), flush=True
+        )
 
 
 if __name__ == "__main__":

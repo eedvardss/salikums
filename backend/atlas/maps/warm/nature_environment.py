@@ -15,16 +15,16 @@ from ..context import environment, nature
 def prepare(item):
     family, kind, force = item
     start = time.perf_counter()
-    if family == 'natureRaster':
+    if family == "natureRaster":
         meta = nature.warm_protected_raster(force)
         return {
             "family": family,
             "kind": kind,
-            "tiles": meta['tileCount'],
+            "tiles": meta["tileCount"],
             "seconds": round(time.perf_counter() - start, 3),
-            "fetchedAt": meta['fetched_at'],
+            "fetchedAt": meta["fetched_at"],
         }
-    if family == 'nature':
+    if family == "nature":
         records = nature.warm_overview(kind, force)
         status = nature.overview_status(kind)
     else:
@@ -41,17 +41,17 @@ def prepare(item):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--refresh', action='store_true')
+    parser.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
     jobs = (
-        [('nature', kind, args.refresh) for kind in nature.LAYERS]
-        + [('environment', kind, args.refresh) for kind in environment.SOURCES]
-        + [('natureRaster', 'protectedAreas', args.refresh)]
+        [("nature", kind, args.refresh) for kind in nature.LAYERS]
+        + [("environment", kind, args.refresh) for kind in environment.SOURCES]
+        + [("natureRaster", "protectedAreas", args.refresh)]
     )
     with ThreadPoolExecutor(max_workers=3) as pool:
         for result in pool.map(prepare, jobs):
             print(json.dumps(result, ensure_ascii=False), flush=True)
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

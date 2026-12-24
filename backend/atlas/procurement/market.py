@@ -82,7 +82,7 @@ def _children(conn, prefix):
             ORDER BY 2 DESC LIMIT 12"""),
         {"prefix": prefix + "%", "first": FIRST_YEAR},
     ).mappings()
-    return [dict(row) for row in rows if row["code"][len(prefix):].strip("0")]
+    return [dict(row) for row in rows if row["code"][len(prefix) :].strip("0")]
 
 
 def overview(cpv, *, today=None):
@@ -119,7 +119,12 @@ def _overview(prefix, today):
             ).mappings()
         ]
         if not years:
-            return {"available": False, "cpv": prefix, "label": label, "children": _children(conn, prefix)}
+            return {
+                "available": False,
+                "cpv": prefix,
+                "label": label,
+                "children": _children(conn, prefix),
+            }
         total = sum(float(y["amount"]) for y in years)
         suppliers = [
             dict(row)
@@ -150,8 +155,9 @@ def _overview(prefix, today):
                 params,
             ).mappings()
         ]
-        competition = conn.execute(
-            text(f"""WITH parts AS ({_PARTS}),
+        competition = (
+            conn.execute(
+                text(f"""WITH parts AS ({_PARTS}),
                 offers AS (
                     SELECT DISTINCT ON (p.procedure_id, p.lot) p.procedure_id, p.lot, o.offers
                     FROM parts p JOIN procurement_lot_offers o
@@ -160,8 +166,11 @@ def _overview(prefix, today):
                 )
                 SELECT count(*) FILTER (WHERE offers > 0) AS parts, avg(offers) FILTER (WHERE offers > 0) AS average,
                        count(*) FILTER (WHERE offers = 1) AS single FROM offers"""),
-            params,
-        ).mappings().one()
+                params,
+            )
+            .mappings()
+            .one()
+        )
         open_tenders = conn.execute(
             text("""SELECT count(*) FROM procurement_tenders t WHERE t.deadline_at > now() AND (t.cpv_code LIKE :prefix
                 OR EXISTS (SELECT 1 FROM jsonb_array_elements(t.cpv_additional) e WHERE e->>'code' LIKE :prefix))"""),
@@ -176,24 +185,39 @@ def _overview(prefix, today):
         "label": label,
         "from_year": FIRST_YEAR,
         "years": [
-            {"year": y["year"], "parts": y["parts"], "frameworks": y["frameworks"], "amount": round(float(y["amount"]), 2)}
+            {
+                "year": y["year"],
+                "parts": y["parts"],
+                "frameworks": y["frameworks"],
+                "amount": round(float(y["amount"]), 2),
+            }
             for y in years
         ],
         "total_amount": round(total, 2),
         "total_parts": sum(y["parts"] for y in years),
         "suppliers": [
-            {**s, "amount": round(float(s["amount"]), 2), "share": round(float(s["amount"]) / total, 3) if total else None}
+            {
+                **s,
+                "amount": round(float(s["amount"]), 2),
+                "share": round(float(s["amount"]) / total, 3) if total else None,
+            }
             for s in suppliers
         ],
         "top5_share": round(top5 / total, 3) if total else None,
         "buyers": [
-            {**b, "amount": round(float(b["amount"]), 2), "share": round(float(b["amount"]) / total, 3) if total else None}
+            {
+                **b,
+                "amount": round(float(b["amount"]), 2),
+                "share": round(float(b["amount"]) / total, 3) if total else None,
+            }
             for b in buyers
         ],
         "competition": {
             "parts": with_offers,
             "average_offers": round(float(competition["average"]), 1) if with_offers else None,
-            "single_offer_share": round(competition["single"] / with_offers, 3) if with_offers else None,
+            "single_offer_share": round(competition["single"] / with_offers, 3)
+            if with_offers
+            else None,
         },
         "open_tenders": open_tenders,
         "children": children,

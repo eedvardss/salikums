@@ -38,9 +38,17 @@ CATALOG = "https://data.gov.lv/dati/api/3/action/package_show?"
 LICENCE = "CC0-1.0"
 EIS_DATASETS = {
     # key: (package, resource kind in EIS_E_IEPIRKUMI_{KIND}_{YEAR}.csv, title)
-    "eis_announced": ("izsludinato-iepirkumu-datu-grupa", "IZSLUDINATIE", "EIS izsludinātie iepirkumi"),
+    "eis_announced": (
+        "izsludinato-iepirkumu-datu-grupa",
+        "IZSLUDINATIE",
+        "EIS izsludinātie iepirkumi",
+    ),
     "eis_amendments": ("iepirkumu-grozijumu-datu-grupa", "GROZIJUMI", "EIS iepirkumu grozījumi"),
-    "eis_openings": ("iepirkumu-piedavajumu-atversanu-datu-grupa", "ATVERSANA", "EIS piedāvājumu atvēršana"),
+    "eis_openings": (
+        "iepirkumu-piedavajumu-atversanu-datu-grupa",
+        "ATVERSANA",
+        "EIS piedāvājumu atvēršana",
+    ),
 }
 EIS_PUBLISHER = "vdaa"
 IUB_PACKAGE = "publisko-iepirkumu-pazinojumi"
@@ -75,7 +83,10 @@ TABLES = {
 }
 INDEXES = {
     "procurement_tenders": ["(deadline_at, id)", "(buyer_number)", "(cpv_code)"],
-    "procurement_bids": ["(bidder_number) WHERE bidder_number IS NOT NULL", "(procurement_id, lot)"],
+    "procurement_bids": [
+        "(bidder_number) WHERE bidder_number IS NOT NULL",
+        "(procurement_id, lot)",
+    ],
     "procurement_lot_offers": ["(buyer_number, year)"],
     "procurement_cpv_labels": [],
 }
@@ -87,7 +98,13 @@ SOURCE_TABLE = """CREATE TABLE IF NOT EXISTS {table}(
 
 def _check_url(url, host):
     parts = urlsplit(url)
-    if parts.scheme != "https" or parts.hostname != host or parts.username or parts.password or parts.port not in (None, 443):
+    if (
+        parts.scheme != "https"
+        or parts.hostname != host
+        or parts.username
+        or parts.password
+        or parts.port not in (None, 443)
+    ):
         raise ValueError(f"Unexpected source URL: {url}")
 
 
@@ -109,8 +126,13 @@ def read_source(url, host, maximum):
 
 
 def catalogue_package(name, publisher):
-    package = json.loads(read_source(CATALOG + urlencode({"id": name}), "data.gov.lv", 2 * 1024 * 1024))["result"]
-    if package.get("license_id") != LICENCE or (package.get("organization") or {}).get("name") != publisher:
+    package = json.loads(
+        read_source(CATALOG + urlencode({"id": name}), "data.gov.lv", 2 * 1024 * 1024)
+    )["result"]
+    if (
+        package.get("license_id") != LICENCE
+        or (package.get("organization") or {}).get("name") != publisher
+    ):
         raise ValueError(f"Licence or publisher changed; review required: {name}")
     return package
 
@@ -123,7 +145,11 @@ def eis_resources(key, years, root=ROOT):
     files = []
     for resource in package["resources"]:
         match = pattern.fullmatch(resource.get("name") or "")
-        if not match or int(match[1]) not in years or (resource.get("format") or "").upper() != "CSV":
+        if (
+            not match
+            or int(match[1]) not in years
+            or (resource.get("format") or "").upper() != "CSV"
+        ):
             continue
         folder = root / "eis" / key
         folder.mkdir(parents=True, exist_ok=True)
@@ -135,7 +161,10 @@ def eis_resources(key, years, root=ROOT):
         if not (current and known.get("projected") and path.exists()):
             temporary = path.with_suffix(".part")
             digest = hashlib.sha256()
-            with open_source(resource["url"], "data.gov.lv") as response, temporary.open("wb") as out:
+            with (
+                open_source(resource["url"], "data.gov.lv") as response,
+                temporary.open("wb") as out,
+            ):
                 size = 0
                 while chunk := response.read(1024 * 1024):
                     size += len(chunk)
@@ -165,12 +194,17 @@ def project_csv(source, target, columns, label):
     """Keep only the columns the import reads, then drop the full download."""
     columns = sorted(columns)
     partial = target.with_suffix(".projecting")
-    with open(source, encoding="utf-8-sig", newline="") as handle, partial.open("w", newline="") as out:
+    with (
+        open(source, encoding="utf-8-sig", newline="") as handle,
+        partial.open("w", newline="") as out,
+    ):
         reader = csv_reader(handle)
         notices.require_columns(reader.fieldnames, set(columns), label)
         writer = csv.DictWriter(out, fieldnames=columns, extrasaction="ignore")
         writer.writeheader()
-        writer.writerows({k: notices.unwrap(v) for k, v in row.items() if k in columns} for row in reader)
+        writer.writerows(
+            {k: notices.unwrap(v) for k, v in row.items() if k in columns} for row in reader
+        )
     partial.replace(target)
     source.unlink()
 
@@ -187,7 +221,9 @@ def eis_rows(files, required, label):
                 yield row
 
 
-def iub_days(first, last, refresh_days, root=ROOT, folder="iub-notices", project=notices.iub_projection):
+def iub_days(
+    first, last, refresh_days, root=ROOT, folder="iub-notices", project=notices.iub_projection
+):
     """Daily IUB notice files; days already archived are reused except the newest ones.
 
     ``project`` reduces each notice to an allowlist before it is cached under ``folder``;
@@ -217,7 +253,9 @@ def iub_days(first, last, refresh_days, root=ROOT, folder="iub-notices", project
                 batch = json.loads(body)
                 if not isinstance(batch, list):
                     raise ValueError(f"Unexpected IUB notice file: {name}")
-                projected = [p for p in (project(n) for n in batch if isinstance(n, dict)) if p is not None]
+                projected = [
+                    p for p in (project(n) for n in batch if isinstance(n, dict)) if p is not None
+                ]
                 path.write_bytes(gzip.compress(json.dumps(projected, ensure_ascii=False).encode()))
                 missing.unlink(missing_ok=True)
             elif not recent:
@@ -248,14 +286,24 @@ def collect(now, from_year, iub_first, refresh_days, root=ROOT):
     recent_years = {current - 1, current}
     announced_package, announced_files = eis_resources("eis_announced", recent_years, root)
     amendment_package, amendment_files = eis_resources("eis_amendments", recent_years, root)
-    opening_package, opening_files = eis_resources("eis_openings", set(range(from_year, current + 1)), root)
+    opening_package, opening_files = eis_resources(
+        "eis_openings", set(range(from_year, current + 1)), root
+    )
     eis = notices.announced(eis_rows(announced_files, notices.ANNOUNCED_COLUMNS, "EIS announced"))
-    changes = notices.amendments(eis_rows(amendment_files, notices.AMENDMENT_COLUMNS, "EIS amendments"))
-    bids, offers = notices.openings(eis_rows(opening_files, notices.OPENING_COLUMNS, "EIS openings"))
+    changes = notices.amendments(
+        eis_rows(amendment_files, notices.AMENDMENT_COLUMNS, "EIS amendments")
+    )
+    bids, offers = notices.openings(
+        eis_rows(opening_files, notices.OPENING_COLUMNS, "EIS openings")
+    )
     iub_files = iub_days(iub_first, now.astimezone(notices.RIGA).date(), refresh_days, root)
     iub = iub_records(iub_files)
-    labels = {t["cpv_code"]: t["cpv_label"] for t in eis.values() if t["cpv_code"] and t["cpv_label"]}
-    labels.update({c["code"]: c["label"] for t in eis.values() for c in t["cpv_additional"] if c["label"]})
+    labels = {
+        t["cpv_code"]: t["cpv_label"] for t in eis.values() if t["cpv_code"] and t["cpv_label"]
+    }
+    labels.update(
+        {c["code"]: c["label"] for t in eis.values() for c in t["cpv_additional"] if c["label"]}
+    )
     tenders = notices.open_tenders(eis, changes, iub, now, labels)
     offers += notices.iub_offers(iub, eis_opened(bids, offers))
     acquired = datetime.now(UTC)
@@ -283,12 +331,20 @@ def collect(now, from_year, iub_first, refresh_days, root=ROOT):
          "acquired_at": acquired, "rows": len(iub)},
     ]  # fmt: skip
     cpv_labels = [{"code": code, "label": label} for code, label in sorted(labels.items())]
-    return {"tenders": tenders, "bids": bids, "offers": offers, "cpv_labels": cpv_labels, "sources": sources}
+    return {
+        "tenders": tenders,
+        "bids": bids,
+        "offers": offers,
+        "cpv_labels": cpv_labels,
+        "sources": sources,
+    }
 
 
 def _rows(table, records):
     columns = [c.split()[0] for c in TABLES[table].split(",")]
-    return [tuple(Jsonb(r[c]) if c == "cpv_additional" else r.get(c) for c in columns) for r in records]
+    return [
+        tuple(Jsonb(r[c]) if c == "cpv_additional" else r.get(c) for c in columns) for r in records
+    ]
 
 
 def swap_table(conn, table, ddl, indexes, rows):
@@ -305,7 +361,9 @@ def swap_table(conn, table, ddl, indexes, rows):
     if existing:
         conn.execute(f"ALTER TABLE {table} RENAME TO {table}_previous")
         for position in range(len(indexes)):
-            conn.execute(f"ALTER INDEX IF EXISTS {table}_{position} RENAME TO {table}_previous_{position}")
+            conn.execute(
+                f"ALTER INDEX IF EXISTS {table}_{position} RENAME TO {table}_previous_{position}"
+            )
     conn.execute(f"ALTER TABLE {table}_next RENAME TO {table}")
     for position in range(len(indexes)):
         conn.execute(f"ALTER INDEX {table}_next_{position} RENAME TO {table}_{position}")
@@ -366,11 +424,17 @@ def summary(result):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
-    parser.add_argument("--from-year", type=int, default=2018, help="first year of EIS offer openings")
+    parser.add_argument(
+        "--from-year", type=int, default=2018, help="first year of EIS offer openings"
+    )
     parser.add_argument("--iub-days", type=int, default=730, help="days of IUB notices to read")
-    parser.add_argument("--iub-refresh-days", type=int, default=7, help="recent IUB days to download again")
+    parser.add_argument(
+        "--iub-refresh-days", type=int, default=7, help="recent IUB days to download again"
+    )
     parser.add_argument("--folder", type=Path, default=ROOT)
-    parser.add_argument("--dry-run", action="store_true", help="download and parse without publishing")
+    parser.add_argument(
+        "--dry-run", action="store_true", help="download and parse without publishing"
+    )
     parser.add_argument("--allow-coverage-drop", action="store_true")
     parser.add_argument("--clear-cache", action="store_true")
     args = parser.parse_args(argv)

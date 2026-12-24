@@ -78,10 +78,12 @@ GENERIC_NAME = {
     "group",
 }
 CONTACT = re.compile(
-    r"kontakt|contact|rekviz|privat|privacy|legal|noteikum|terms|cookies?|s[iī]kdat|about|par-mums", re.IGNORECASE
+    r"kontakt|contact|rekviz|privat|privacy|legal|noteikum|terms|cookies?|s[iī]kdat|about|par-mums",
+    re.IGNORECASE,
 )
 EXCLUDED_PAGE = re.compile(
-    r"/(?:news|jaunumi|blog|article|companies|uznemumi|suppliers|clients|partners)(?:/|$)", re.IGNORECASE
+    r"/(?:news|jaunumi|blog|article|companies|uznemumi|suppliers|clients|partners)(?:/|$)",
+    re.IGNORECASE,
 )
 PHONE = re.compile(r"(?<![\w+])(?:(?:\+371|00371)[ .()-]*)?([2689](?:[ .()-]*\d){7})(?![ .()-]*\d)")
 
@@ -91,16 +93,25 @@ def now():
 
 
 def normalized(value):
-    return "".join(c for c in unicodedata.normalize("NFKD", value.casefold()) if not unicodedata.combining(c))
+    return "".join(
+        c for c in unicodedata.normalize("NFKD", value.casefold()) if not unicodedata.combining(c)
+    )
 
 
 def tokens(name):
-    return [t for t in re.findall(r"[a-z0-9]+", normalized(name)) if len(t) >= 2 and t not in GENERIC_NAME]
+    return [
+        t
+        for t in re.findall(r"[a-z0-9]+", normalized(name))
+        if len(t) >= 2 and t not in GENERIC_NAME
+    ]
 
 
 def name_matches(name, text):
     text = re.sub(
-        r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu|net|org)\b", " ", text, flags=re.IGNORECASE
+        r"(?:https?://|www\.)\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu|net|org)\b",
+        " ",
+        text,
+        flags=re.IGNORECASE,
     )
     parts = tokens(name)
     haystack = set(re.findall(r"[a-z0-9]+", normalized(text)))
@@ -113,7 +124,9 @@ def denied_host(url):
         host = (urlsplit(url).hostname or "").lower().rstrip(".")
     except ValueError:
         return True
-    return host.endswith(".gov.lv") or any(host == d or host.endswith("." + d) for d in DENIED_HOSTS)
+    return host.endswith(".gov.lv") or any(
+        host == d or host.endswith("." + d) for d in DENIED_HOSTS
+    )
 
 
 def permitted_candidate(url):
@@ -246,7 +259,8 @@ def business_phones(page):
         if re.search(r"(?:fax|fakss?)\s*[:.]?\s*$", context):
             continue
         if not re.search(
-            r"talrun|\btalr\.|phone|telephone|zvan|biroj|administracij|klientu (?:servis|centr)", context
+            r"talrun|\btalr\.|phone|telephone|zvan|biroj|administracij|klientu (?:servis|centr)",
+            context,
         ):
             continue
         if re.search(
@@ -292,7 +306,9 @@ class SafeFetcher:
             raise FetchError("unsafe_url")
         port = p.port or (443 if p.scheme == "https" else 80)
         addresses = list(
-            dict.fromkeys(x[4][0] for x in socket.getaddrinfo(p.hostname, port, type=socket.SOCK_STREAM))
+            dict.fromkeys(
+                x[4][0] for x in socket.getaddrinfo(p.hostname, port, type=socket.SOCK_STREAM)
+            )
         )
         if not addresses or any(not ipaddress.ip_address(a).is_global for a in addresses):
             raise FetchError("non_public_address")
@@ -307,7 +323,9 @@ class SafeFetcher:
             try:
                 sock = socket.create_connection((addresses[0], port), timeout=8)
                 if p.scheme == "https":
-                    sock = ssl.create_default_context().wrap_socket(sock, server_hostname=p.hostname)
+                    sock = ssl.create_default_context().wrap_socket(
+                        sock, server_hostname=p.hostname
+                    )
                 conn.sock = sock
                 conn.request(
                     "GET",
@@ -336,7 +354,9 @@ class SafeFetcher:
                 raise FetchError("denied_host_redirect")
             # Re-check permission at every redirected target, including a different host.
             if not robots_fetch and not self.allowed(target):
-                raise FetchError(self.robots_errors.get(origin(target), "robots_disallowed") + "_redirect")
+                raise FetchError(
+                    self.robots_errors.get(origin(target), "robots_disallowed") + "_redirect"
+                )
             return self.raw(target, redirects + 1, robots_fetch=robots_fetch)
         return status, mime, data, url
 
@@ -374,7 +394,9 @@ class SafeFetcher:
                     )
             except (OSError, ValueError, FetchError, http.client.HTTPException) as exc:
                 entry = False
-                self.robots_errors[key] = "robots_fetch_" + type(exc).__name__ + ": " + str(exc)[:100]
+                self.robots_errors[key] = (
+                    "robots_fetch_" + type(exc).__name__ + ": " + str(exc)[:100]
+                )
             with self.guard:
                 self.robots[key] = entry
         return entry if isinstance(entry, bool) else entry.can_fetch(USER_AGENT, url)
@@ -393,7 +415,11 @@ class SafeFetcher:
         except LookupError:
             html = data.decode("utf-8", "replace")
         if (
-            re.search(r"verify you are human|captcha|access denied|just a moment", html[:15000], re.IGNORECASE)
+            re.search(
+                r"verify you are human|captcha|access denied|just a moment",
+                html[:15000],
+                re.IGNORECASE,
+            )
             and len(html) < 50000
         ):
             raise FetchError("challenge_or_denied")
@@ -402,34 +428,36 @@ class SafeFetcher:
 
 def verified_contact_phones(company, pages, website):
     """Single public contact, corroborated by registry address on a verified site."""
-    address = set(re.findall(r'[a-z0-9]+', normalized(company.get('address') or '')))
+    address = set(re.findall(r"[a-z0-9]+", normalized(company.get("address") or "")))
     if len(address) < 4 or not any(t.isdigit() for t in address):
         return []
     result = []
     for page in pages:
         if host_key(page.url) != host_key(website) or not re.search(
-            r'/(?:kontakti|contacts?)/?$', urlsplit(page.url).path, re.IGNORECASE
+            r"/(?:kontakti|contacts?)/?$", urlsplit(page.url).path, re.IGNORECASE
         ):
             continue
         text = normalized(page.text)
-        if not address.issubset(set(re.findall(r'[a-z0-9]+', text))) or not name_matches(
-            company['name'], page.text
+        if not address.issubset(set(re.findall(r"[a-z0-9]+", text))) or not name_matches(
+            company["name"], page.text
         ):
             continue
         if re.search(
-            r'\b(?:vaditajs|vaditaja|specialists|specialiste|parstavis|parstave|darbinieki'
-            r'|manager|director|employee|preses|mediju)\b',
+            r"\b(?:vaditajs|vaditaja|specialists|specialiste|parstavis|parstave|darbinieki"
+            r"|manager|director|employee|preses|mediju)\b",
             text,
         ):
             continue
-        ids = set(re.findall(r'(?<!\d)(\d{11})(?!\d)', text))
-        if ids - {company['registration_number']}:
+        ids = set(re.findall(r"(?<!\d)(\d{11})(?!\d)", text))
+        if ids - {company["registration_number"]}:
             continue
         phones = business_phones(page)
-        links = {re.sub(r'[^+0-9]', '', u[4:]) for u, label in page.links if u.startswith('tel:')}
-        if len(phones) != 1 or links != {phones[0]['number']}:
+        links = {re.sub(r"[^+0-9]", "", u[4:]) for u, label in page.links if u.startswith("tel:")}
+        if len(phones) != 1 or links != {phones[0]["number"]}:
             continue
-        result.append({**phones[0], 'rule': 'single_contact_on_verified_site_with_registry_address'})
+        result.append(
+            {**phones[0], "rule": "single_contact_on_verified_site_with_registry_address"}
+        )
     return result
 
 
@@ -498,7 +526,11 @@ def _link_priority(url):
 
 def _contact_links(page, host):
     """Same-host links whose label or path looks like a contact/legal page."""
-    return [u for u, label in page.links if host_key(u) == host and CONTACT.search(label + " " + urlsplit(u).path)]
+    return [
+        u
+        for u, label in page.links
+        if host_key(u) == host and CONTACT.search(label + " " + urlsplit(u).path)
+    ]
 
 
 def _host_page(fetcher, url, host):
@@ -524,7 +556,9 @@ def _crawl_host(company, host, seeds, fetcher, verify, attempts):
             attempts.append({"url": url, "final_url": page.url, "status": "fetched"})
             if evidence is None:
                 evidence = verify(company, page, pages[0])
-            queue = sorted(dict.fromkeys([*queue, *_contact_links(page, host)[:16]]), key=_link_priority)
+            queue = sorted(
+                dict.fromkeys([*queue, *_contact_links(page, host)[:16]]), key=_link_priority
+            )
         except _FETCH_ERRORS as exc:
             attempts.append({"url": url, "status": "blocked_or_failed", "reason": str(exc)[:160]})
             continue
@@ -606,7 +640,7 @@ REPORT_HEAD = (
 
 def _evidence(summary, source_url, excerpt):
     return (
-        f"<details><summary>{summary}</summary><a href=\"{escape(source_url, quote=True)}\">Source</a>"
+        f'<details><summary>{summary}</summary><a href="{escape(source_url, quote=True)}">Source</a>'
         f"<pre>{escape(excerpt)}</pre></details>"
     )
 
@@ -615,7 +649,9 @@ def report_html(summary, results):
     rows = []
     for r in results:
         sites = r["websites"]
-        websites = "".join(f'<a href="{escape(w["url"], quote=True)}">{escape(w["url"])}</a>' for w in sites)
+        websites = "".join(
+            f'<a href="{escape(w["url"], quote=True)}">{escape(w["url"])}</a>' for w in sites
+        )
         evidence = "".join(
             _evidence("Matching evidence", w["evidence"]["source_url"], w["evidence"]["excerpt"])
             for w in sites
@@ -629,7 +665,7 @@ def report_html(summary, results):
             _evidence(escape(p["number"] + " · " + p["label"]), p["source_url"], p["evidence"])
             for p in r["phones"]
         )
-        company = f'{icons} <strong>{escape(r["name"])}</strong><br><small>{r["registration_number"]}</small>'
+        company = f"{icons} <strong>{escape(r['name'])}</strong><br><small>{r['registration_number']}</small>"
         rows.append(
             f"<tr><td>{company}</td><td>{r['status']}</td><td>{websites}{evidence}</td><td>{phones}</td></tr>"
         )
@@ -652,7 +688,8 @@ def select_sample(output, limit):
             "snapshot_at": result["snapshot_at"],
         },
         "companies": [
-            {k: row.get(k) for k in ("registration_number", "name", "address")} for row in result["items"]
+            {k: row.get(k) for k in ("registration_number", "name", "address")}
+            for row in result["items"]
         ],
     }
     save_json(output, sample)
@@ -679,7 +716,13 @@ def enrich_all(companies, records, output, workers, results):
             try:
                 result = future.result()
             except Exception as exc:  # noqa: BLE001 - one broken company must not stop the batch
-                result = {**c, "status": "error", "reason": type(exc).__name__, "websites": [], "phones": []}
+                result = {
+                    **c,
+                    "status": "error",
+                    "reason": type(exc).__name__,
+                    "websites": [],
+                    "phones": [],
+                }
                 result["checked_at"] = now()
             results.append(result)
             save_json(output / "companies" / (c["registration_number"] + ".json"), result)
@@ -699,7 +742,9 @@ def current_phones(result):
         for phone in result.get("phones", [])
         if any(
             p["number"] == phone["number"]
-            for p in business_phones(Page("<p>" + escape(phone["evidence"]) + "</p>", phone["source_url"]))
+            for p in business_phones(
+                Page("<p>" + escape(phone["evidence"]) + "</p>", phone["source_url"])
+            )
         )
     ]
 
@@ -721,7 +766,9 @@ def main():
         select_sample(args.output, args.limit)
         return
     sample = json.loads(args.sample.read_text())
-    records = {r["registration_number"]: r for r in json.loads(args.search_results.read_text())["records"]}
+    records = {
+        r["registration_number"]: r for r in json.loads(args.search_results.read_text())["records"]
+    }
     args.output.mkdir(parents=True, exist_ok=True)
     fingerprint = hashlib.sha256(
         args.sample.read_bytes() + args.search_results.read_bytes() + str(VERSION).encode()
@@ -757,7 +804,9 @@ def main():
         save_json(args.output / "companies" / (result["registration_number"] + ".json"), result)
     ordering = {c["registration_number"]: i for i, c in enumerate(sample["companies"])}
     results.sort(key=lambda c: ordering[c["registration_number"]])
-    counts = {s: sum(r["status"] == s for r in results) for s in sorted({r["status"] for r in results})}
+    counts = {
+        s: sum(r["status"] == s for r in results) for s in sorted({r["status"] for r in results})
+    }
     summary = {
         "companies": len(results),
         "statuses": counts,

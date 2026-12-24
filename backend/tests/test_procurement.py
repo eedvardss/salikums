@@ -1,4 +1,5 @@
 """Public projection checks and opt-in, read-only local EIS integration checks."""
+
 import os
 import unittest
 from unittest.mock import patch
@@ -49,7 +50,9 @@ def verified_row(**updates):
 class ProcurementProjectionTest(unittest.TestCase):
     def test_projection_retains_document_lineage_without_raw_person_fields(self):
         result = module.present(verified_row())
-        self.assertEqual(result["company"], {"registration_number": "40000000001", "name": "Example SIA"})
+        self.assertEqual(
+            result["company"], {"registration_number": "40000000001", "name": "Example SIA"}
+        )
         self.assertEqual(result["role"], "supplier")
         self.assertEqual(result["document_id"], "456")
         self.assertEqual(result["related_document_id"], "455")
@@ -66,7 +69,11 @@ class ProcurementProjectionTest(unittest.TestCase):
         self.assertIn(":eis_e_iepirkumi_rezultati_2026:12", result["id"])
 
     def test_unverified_counterpart_stays_null_without_raw_name_fallback(self):
-        result = module.present(verified_row(buyer_number=None, buyer_name=None, supplier_number=None, supplier_name=None))
+        result = module.present(
+            verified_row(
+                buyer_number=None, buyer_name=None, supplier_number=None, supplier_name=None
+            )
+        )
         self.assertIsNone(result["buyer"])
         self.assertIsNone(result["supplier"])
         self.assertNotIn("PRIVATE_", repr(result))
@@ -75,10 +82,26 @@ class ProcurementProjectionTest(unittest.TestCase):
             module.present(bad)
 
     def test_unknown_and_zero_amounts_dates_and_currencies_remain_distinct(self):
-        for raw, expected in [(None, None), ("", None), ("0", 0), ("-2,5", -2.5), ("NaN", None), ("Infinity", None), ("1e1000", None), ("not money", None)]:
+        for raw, expected in [
+            (None, None),
+            ("", None),
+            ("0", 0),
+            ("-2,5", -2.5),
+            ("NaN", None),
+            ("Infinity", None),
+            ("1e1000", None),
+            ("not money", None),
+        ]:
             with self.subTest(raw=raw):
                 self.assertEqual(module.source_amount(raw), expected)
-        for raw, expected in [("29.02.2024", "2024-02-29"), ("29.02.2025", None), ("2024-01-31", "2024-01-31"), ("01.02.2024.", "2024-02-01"), ("2026", None), ("", None)]:
+        for raw, expected in [
+            ("29.02.2024", "2024-02-29"),
+            ("29.02.2025", None),
+            ("2024-01-31", "2024-01-31"),
+            ("01.02.2024.", "2024-02-01"),
+            ("2026", None),
+            ("", None),
+        ]:
             with self.subTest(raw=raw):
                 self.assertEqual(module.source_date(raw), expected)
         row = verified_row()
@@ -89,7 +112,16 @@ class ProcurementProjectionTest(unittest.TestCase):
 
     def test_official_link_allowlist_rejects_host_and_credential_tricks(self):
         row = verified_row()
-        for value in ["javascript:alert(1)", "https://www.eis.gov.lv.evil.invalid/x", "https://www.eis.gov.lv@evil.invalid/x", "https://user@www.eis.gov.lv/x", "http://www.eis.gov.lv/x", "https://www.eis.gov.lv:8443/x", "https://[invalid", "https://www.eis.gov.lv/\nfoo"]:
+        for value in [
+            "javascript:alert(1)",
+            "https://www.eis.gov.lv.evil.invalid/x",
+            "https://www.eis.gov.lv@evil.invalid/x",
+            "https://user@www.eis.gov.lv/x",
+            "http://www.eis.gov.lv/x",
+            "https://www.eis.gov.lv:8443/x",
+            "https://[invalid",
+            "https://www.eis.gov.lv/\nfoo",
+        ]:
             with self.subTest(value=value):
                 row["data"]["Hipersaite_EIS_kura_pieejams_zinojums"] = value
                 self.assertEqual(module.present(row)["source_url"], module.SOURCE_URL)
@@ -124,23 +156,37 @@ class ProcurementProjectionTest(unittest.TestCase):
                 self.assertIsNone(module.present(row)["iub_url"])
 
     def test_publication_gate_runs_before_validation_or_database_access(self):
-        with patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}), patch.object(module, "engine") as database:
+        with (
+            patch.dict(
+                os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}
+            ),
+            patch.object(module, "engine") as database,
+        ):
             with self.assertRaises(PublicationUnavailable):
                 module.search(company="malformed")
             database.assert_not_called()
 
     def test_invalid_role_or_nonexact_company_never_opens_database(self):
-        with patch.object(module, "require_publication"), patch.object(module, "engine") as database:
-            for kwargs in [{"role": "other"}, {"company": "400030"}, {"company": "40003900010 OR 1=1"}, {"company": "４０００３９０００１０"}]:
+        with (
+            patch.object(module, "require_publication"),
+            patch.object(module, "engine") as database,
+        ):
+            for kwargs in [
+                {"role": "other"},
+                {"company": "400030"},
+                {"company": "40003900010 OR 1=1"},
+                {"company": "４０００３９０００１０"},
+            ]:
                 with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                     module.search(**kwargs)
             database.assert_not_called()
 
     def test_unfiltered_first_pages_are_cached_but_filters_and_the_gate_are_not(self):
         module._list_cache = module.ByteLRU(max_entries=4, size=lambda _: 1)
-        with patch.object(module, "_search", side_effect=lambda *a: {"args": a}) as search, patch.object(
-            module, "require_publication"
-        ) as gate:
+        with (
+            patch.object(module, "_search", side_effect=lambda *a: {"args": a}) as search,
+            patch.object(module, "require_publication") as gate,
+        ):
             self.assertEqual(module.search(), module.search())
             self.assertEqual(search.call_count, 1)
             self.assertEqual(gate.call_count, 2)
@@ -159,14 +205,20 @@ class ProcurementIntegrationTest(unittest.TestCase):
     def setUpClass(cls):
         with module.engine().connect() as conn:
             conn.execute(text("SET TRANSACTION READ ONLY"))
-            counts = conn.execute(text(f"""
+            counts = (
+                conn.execute(
+                    text(f"""
                 SELECT r.company_number AS company, count(*) AS total,
                     count(*) FILTER (WHERE r.data->>'role' = 'Piegādātājs') AS supplier,
                     count(*) FILTER (WHERE r.data->>'role' = 'Piegādātājs' AND buyer.registration_number IS NOT NULL)
                         AS supplier_with_buyer
                 {module.FROM} WHERE r.table_name = 'eis_contracts' AND c.registration_number ~ '^[0-9]{{11}}$'
                     AND {module.ASSOCIATION}
-                GROUP BY 1 ORDER BY 1""")).mappings().all()
+                GROUP BY 1 ORDER BY 1""")
+                )
+                .mappings()
+                .all()
+            )
         # Several pages (more than MAX_LIMIT rows), a mid-sized one and one with a single verified supplier row.
         large = [r for r in counts if 3 * module.MAX_LIMIT < r["total"] <= 600]
         medium = [r for r in counts if module.MAX_LIMIT < r["total"] <= 3 * module.MAX_LIMIT]
@@ -188,12 +240,24 @@ class ProcurementIntegrationTest(unittest.TestCase):
         with module.engine().connect() as conn:
             conn.execute(text("SET TRANSACTION READ ONLY"))
             conn.execute(text("SET LOCAL statement_timeout='8s'"))
-            rows = conn.execute(text("""
+            rows = (
+                conn.execute(
+                    text(
+                        """
                 SELECT r.source_id, r.data,
                     c.registration_number AS company_number, c.name AS company_name,
                     buyer.registration_number AS buyer_number, buyer.name AS buyer_name,
                     supplier.registration_number AS supplier_number, supplier.name AS supplier_name
-            """ + module.FROM + " WHERE r.table_name='eis_contracts' AND r.company_number=:company AND " + module.ASSOCIATION), {"company": company}).mappings().all()
+            """
+                        + module.FROM
+                        + " WHERE r.table_name='eis_contracts' AND r.company_number=:company AND "
+                        + module.ASSOCIATION
+                    ),
+                    {"company": company},
+                )
+                .mappings()
+                .all()
+            )
         return rows
 
     def test_representative_companies_have_complete_stable_pagination(self):
@@ -206,18 +270,30 @@ class ProcurementIntegrationTest(unittest.TestCase):
                 self.assertEqual(first["total"], observed_count)
                 self.assertEqual(second["total"], observed_count)
                 self.assertEqual(first["items"], module.search(company=company, limit=20)["items"])
-                self.assertFalse({r["id"] for r in first["items"]} & {r["id"] for r in second["items"]})
-                self.assertTrue(all(r["company"]["registration_number"] == company for r in first["items"] + second["items"]))
+                self.assertFalse(
+                    {r["id"] for r in first["items"]} & {r["id"] for r in second["items"]}
+                )
+                self.assertTrue(
+                    all(
+                        r["company"]["registration_number"] == company
+                        for r in first["items"] + second["items"]
+                    )
+                )
                 self.assertTrue(first["snapshot_at"])
                 self.assertEqual(first["source_url"], module.SOURCE_URL)
                 self.assertIn("nevis unikāli", first["coverage_note"])
                 last = module.search(company=company, offset=observed_count - 1)
                 self.assertEqual(len(last["items"]), 1)
                 self.assertEqual(module.search(company=company, offset=observed_count)["items"], [])
-                self.assertEqual(len(module.search(company=company, limit=999)["items"]), min(observed_count, module.MAX_LIMIT))
+                self.assertEqual(
+                    len(module.search(company=company, limit=999)["items"]),
+                    min(observed_count, module.MAX_LIMIT),
+                )
         # Walking every page of the multi-page company returns each row exactly once.
-        pages = [module.search(company=self.large, limit=module.MAX_LIMIT, offset=offset)["items"]
-                 for offset in range(0, self.counts[self.large], module.MAX_LIMIT)]
+        pages = [
+            module.search(company=self.large, limit=module.MAX_LIMIT, offset=offset)["items"]
+            for offset in range(0, self.counts[self.large], module.MAX_LIMIT)
+        ]
         ids = [item["id"] for page in pages for item in page]
         self.assertEqual(len(ids), self.counts[self.large])
         self.assertEqual(len(set(ids)), len(ids))
@@ -231,28 +307,59 @@ class ProcurementIntegrationTest(unittest.TestCase):
         buyer_number = supplier["buyer"]["registration_number"]
         buyer = module.search(company=buyer_number, role="buyer", limit=50)
         self.assertGreater(buyer["total"], 0)
-        self.assertTrue(all(item["role"] == "buyer" and item["company"]["registration_number"] == buyer_number for item in buyer["items"]))
+        self.assertTrue(
+            all(
+                item["role"] == "buyer" and item["company"]["registration_number"] == buyer_number
+                for item in buyer["items"]
+            )
+        )
         self.assertEqual(len({item["id"] for item in buyer["items"]}), len(buyer["items"]))
 
     def test_titles_latin_latvian_and_literal_metacharacters(self):
         company = self.medium
         rows = self.population(company)
-        fields = ("Iepirkuma_nosaukums", "Iepirkuma_dalas_nosaukums", "Iepirkuma_identifikacijas_numurs")
+        fields = (
+            "Iepirkuma_nosaukums",
+            "Iepirkuma_dalas_nosaukums",
+            "Iepirkuma_identifikacijas_numurs",
+        )
         # A word with Latvian diacritics from one of the company's own titles, in capitals.
-        words = sorted({word for row in rows for word in str(row["data"].get("Iepirkuma_nosaukums") or "").split()
-                        if len(word) > 5 and word.isalpha() and search_text(word) != word.lower()})
-        for query in ["%", "_", "\\", "Grāmatvedības", *[word.upper() for word in words[:1]], "' OR 1=1 --"]:
+        words = sorted(
+            {
+                word
+                for row in rows
+                for word in str(row["data"].get("Iepirkuma_nosaukums") or "").split()
+                if len(word) > 5 and word.isalpha() and search_text(word) != word.lower()
+            }
+        )
+        for query in [
+            "%",
+            "_",
+            "\\",
+            "Grāmatvedības",
+            *[word.upper() for word in words[:1]],
+            "' OR 1=1 --",
+        ]:
             needle = search_text(query)
             expected = 0
             for row in rows:
-                corporate_names = [row.get(f"{prefix}_name") for prefix in ("company", "buyer", "supplier")]
+                corporate_names = [
+                    row.get(f"{prefix}_name") for prefix in ("company", "buyer", "supplier")
+                ]
                 values = corporate_names + [row["data"].get(field) for field in fields]
                 expected += any(needle in search_text(value) for value in values if value)
             self.assertEqual(module.search(q=query, company=company)["total"], expected)
         # Capitals with diacritics and their plain ASCII spelling find the same single-row company.
         for company in self.singles[:200]:
             title = str(self.population(company)[0]["data"].get("Iepirkuma_nosaukums") or "")
-            word = next((w for w in title.split() if len(w) > 5 and w.isalpha() and search_text(w) != w.lower()), None)
+            word = next(
+                (
+                    w
+                    for w in title.split()
+                    if len(w) > 5 and w.isalpha() and search_text(w) != w.lower()
+                ),
+                None,
+            )
             if word:
                 break
         else:
@@ -266,7 +373,9 @@ class ProcurementIntegrationTest(unittest.TestCase):
         result = module.search(limit=7)
         with module.engine().connect() as conn:
             conn.execute(text("SET TRANSACTION READ ONLY"))
-            expected = conn.execute(text("SELECT count(*) FROM source_records WHERE table_name='eis_contracts'" )).scalar_one()
+            expected = conn.execute(
+                text("SELECT count(*) FROM source_records WHERE table_name='eis_contracts'")
+            ).scalar_one()
         # Includes source codes surrounded by tabs: matching must mirror the
         # importer's whitespace cleanup rather than silently drop ten rows.
         self.assertEqual(result["total"], expected)
@@ -293,16 +402,26 @@ class ProcurementIntegrationTest(unittest.TestCase):
             conn.execute(text("SET LOCAL statement_timeout='8s'"))
             for host in ("pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv"):
                 with self.subTest(host=host):
-                    urls = conn.execute(text("""
+                    urls = (
+                        conn.execute(
+                            text("""
                         SELECT data->>'Hipersaite_uz_IUB_publikaciju'
                         FROM source_records WHERE table_name='eis_contracts'
                           AND data->>'source_file' IN ('eis_e_iepirkumi_rezultati_2025.csv', 'eis_e_iepirkumi_rezultati_2026.csv')
                           AND data->>'Hipersaite_uz_IUB_publikaciju' LIKE :prefix
                         LIMIT 20
-                    """), {"prefix": f"https://{host}/%"}).scalars().all()
+                    """),
+                            {"prefix": f"https://{host}/%"},
+                        )
+                        .scalars()
+                        .all()
+                    )
                     self.assertGreater(len(urls), 0)
                     # Compare counts so failures do not print source documents.
-                    retained = sum(module.official_url(url, module.IUB_PUBLICATION_HOSTS) == url for url in urls)
+                    retained = sum(
+                        module.official_url(url, module.IUB_PUBLICATION_HOSTS) == url
+                        for url in urls
+                    )
                     self.assertEqual(retained, len(urls))
 
 

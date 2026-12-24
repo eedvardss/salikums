@@ -73,9 +73,7 @@ def _fetch(task):
             while chunk := response.read(1024 * 1024):
                 size += len(chunk)
                 if size > base.MAX_CSV:
-                    raise ValueError(
-                        f"Resource exceeds import bound: {resource['name']}"
-                    )
+                    raise ValueError(f"Resource exceeds import bound: {resource['name']}")
                 digest.update(chunk)
                 temp.write(chunk)
         temp.flush()
@@ -117,23 +115,15 @@ def collect(from_year, root=base.ROOT, workers=3):
         for key, files in by_kind.items()
     }
     parties = {
-        n: name
-        for files in by_kind.values()
-        for f in files
-        for n, name in f["parties"].items()
+        n: name for files in by_kind.values() for f in files for n, name in f["parties"].items()
     }
     labels = {
-        c: label
-        for files in by_kind.values()
-        for f in files
-        for c, label in f["labels"].items()
+        c: label for files in by_kind.values() for f in files for c, label in f["labels"].items()
     }
     acquired = datetime.now(UTC)
     sources = []
     for key, files in by_kind.items():
-        modified = max(
-            (f["last_modified"] for f in files if f["last_modified"]), default=None
-        )
+        modified = max((f["last_modified"] for f in files if f["last_modified"]), default=None)
         sources.append({
             "key": f"eis_catalogue_{key}", "title": DATASETS[key][3], "publisher": "VDAA (EIS)",
             "dataset_url": f"https://data.gov.lv/dati/dataset/{packages[key]['name']}", "licence": packages[key]["license_id"],
@@ -154,9 +144,7 @@ TOTAL_KEYS = ("year", "buyer_number", "supplier_number", "catalogue", "order_lin
 
 def publish(result, *, allow_coverage_drop=False):
     data = {
-        "catalogue_order_totals": [
-            tuple(r[k] for k in TOTAL_KEYS) for r in result["totals"]
-        ],
+        "catalogue_order_totals": [tuple(r[k] for k in TOTAL_KEYS) for r in result["totals"]],
         "catalogue_parties": sorted(result["parties"].items()),
         "catalogue_labels": sorted(result["labels"].items()),
     }
@@ -212,9 +200,7 @@ def main(argv=None):
     result = collect(args.from_year, args.folder)
     report = summary(result)
     if not args.dry_run:
-        report["published"] = publish(
-            result, allow_coverage_drop=args.allow_coverage_drop
-        )
+        report["published"] = publish(result, allow_coverage_drop=args.allow_coverage_drop)
     print(json.dumps(report, ensure_ascii=False, indent=2))
 
 

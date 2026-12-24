@@ -1,4 +1,5 @@
 """Official plan schema, publication projection and live pagination checks."""
+
 import csv
 import hashlib
 import io
@@ -18,22 +19,30 @@ from atlas.procurement.api import router
 
 def payload(rows):
     output = io.StringIO()
-    writer = csv.DictWriter(output, fieldnames=[
-        "ProjektaNumurs", "IepirkumaLigumaPrieksmets", "TiesiskaisRegulejums",
-        "PlanotaIepirkumaProcedura", "IepirkumaProcedurasIzsludinasanasTermins",
-        "future_private_field",
-    ])
+    writer = csv.DictWriter(
+        output,
+        fieldnames=[
+            "ProjektaNumurs",
+            "IepirkumaLigumaPrieksmets",
+            "TiesiskaisRegulejums",
+            "PlanotaIepirkumaProcedura",
+            "IepirkumaProcedurasIzsludinasanasTermins",
+            "future_private_field",
+        ],
+    )
     writer.writeheader()
     for row in rows:
-        writer.writerow({
-            "ProjektaNumurs": "1.2.3.4/26/A/001",
-            "IepirkumaLigumaPrieksmets": "Datortehnikas iegāde",
-            "TiesiskaisRegulejums": "Publisko iepirkumu likums",
-            "PlanotaIepirkumaProcedura": "Atklāts konkurss",
-            "IepirkumaProcedurasIzsludinasanasTermins": "31.12.2026",
-            "future_private_field": "PRIVATE_SOURCE",
-            **row,
-        })
+        writer.writerow(
+            {
+                "ProjektaNumurs": "1.2.3.4/26/A/001",
+                "IepirkumaLigumaPrieksmets": "Datortehnikas iegāde",
+                "TiesiskaisRegulejums": "Publisko iepirkumu likums",
+                "PlanotaIepirkumaProcedura": "Atklāts konkurss",
+                "IepirkumaProcedurasIzsludinasanasTermins": "31.12.2026",
+                "future_private_field": "PRIVATE_SOURCE",
+                **row,
+            }
+        )
     return output.getvalue().encode("utf-8-sig")
 
 
@@ -50,7 +59,12 @@ def test_plan_ids_preserve_identical_occurrences_without_inventing_unique_tender
 
 
 def test_import_rejects_changed_schema_and_missing_project_or_subject():
-    for source in [b"OtherColumn\nvalue\n", payload([]), payload([{"ProjektaNumurs": ""}]), payload([{"IepirkumaLigumaPrieksmets": ""}])]:
+    for source in [
+        b"OtherColumn\nvalue\n",
+        payload([]),
+        payload([{"ProjektaNumurs": ""}]),
+        payload([{"IepirkumaLigumaPrieksmets": ""}]),
+    ]:
         with pytest.raises(ValueError):
             module.parse_rows(source)
     # Malformed dates reject an import; blank dates remain explicitly unknown.
@@ -64,16 +78,30 @@ def test_source_identity_licence_and_hash_fail_before_opening_database(tmp_path)
     source = payload([{}])
     path = tmp_path / "source.csv"
     path.write_bytes(source)
-    valid = {"id": module.RESOURCE_ID, "license_id": "CC0-1.0", "content_sha256": hashlib.sha256(source).hexdigest(), "observed_at": "2026-09-30T12:00:00+00:00"}
+    valid = {
+        "id": module.RESOURCE_ID,
+        "license_id": "CC0-1.0",
+        "content_sha256": hashlib.sha256(source).hexdigest(),
+        "observed_at": "2026-09-30T12:00:00+00:00",
+    }
     with patch.object(module.psycopg, "connect") as db:
-        for change in [{"id": "other"}, {"license_id": "unknown"}, {"content_sha256": "other"}, {"observed_at": "2026-09-30T12:00:00"}]:
+        for change in [
+            {"id": "other"},
+            {"license_id": "unknown"},
+            {"content_sha256": "other"},
+            {"observed_at": "2026-09-30T12:00:00"},
+        ]:
             with pytest.raises(ValueError):
                 module.import_plans(path, {**valid, **change})
         db.assert_not_called()
 
 
 def test_public_projection_labels_plan_dates_and_specific_match_reason():
-    row = {**module.parse_rows(payload([{}]))[0], "planned_on": date(2026, 12, 31), "project_data": None}
+    row = {
+        **module.parse_rows(payload([{}]))[0],
+        "planned_on": date(2026, 12, 31),
+        "project_data": None,
+    }
     future = module.present(row, "2026-09-30", terms=["datortehnikas"])
     assert future["date_state"] == "upcoming"
     assert future["kind"] == "planned"
@@ -90,11 +118,21 @@ def test_public_projection_labels_plan_dates_and_specific_match_reason():
 
 def test_invalid_context_is_rejected_before_database_and_publication_is_first():
     with patch.object(module, "engine") as database:
-        for kwargs in [{"period": "open"}, {"company": "400"}, {"company": "４０００００００００１"}, {"project": "arbitrary"}]:
+        for kwargs in [
+            {"period": "open"},
+            {"company": "400"},
+            {"company": "４０００００００００１"},
+            {"project": "arbitrary"},
+        ]:
             with pytest.raises(ValueError):
                 module.search(**kwargs)
         database.assert_not_called()
-    with patch.dict(os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}), patch.object(module, "engine") as database:
+    with (
+        patch.dict(
+            os.environ, {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}
+        ),
+        patch.object(module, "engine") as database,
+    ):
         with pytest.raises(PublicationUnavailable):
             module.search(company="malformed")
         database.assert_not_called()
@@ -108,11 +146,16 @@ def test_router_validates_bounds_and_preserves_selected_context():
         assert client.get("/api/v1/opportunities?offset=10001").status_code == 422
         assert client.get("/api/v1/opportunities?limit=0").status_code == 422
         search.assert_not_called()
-        assert client.get("/api/v1/opportunities?q=IT&company=40000000001&period=all").status_code == 200
+        assert (
+            client.get("/api/v1/opportunities?q=IT&company=40000000001&period=all").status_code
+            == 200
+        )
         search.assert_called_once_with("IT", "all", "40000000001", "", 20, 0)
 
 
-@pytest.mark.skipif(os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported official CFLA plans")
+@pytest.mark.skipif(
+    os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported official CFLA plans"
+)
 def test_live_plan_pagination_and_future_date_boundary():
     first = module.search(limit=20, as_of="2026-09-30")
     second = module.search(limit=20, offset=20, as_of="2026-09-30")

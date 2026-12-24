@@ -64,9 +64,7 @@ def _tokens(query):
 def _search_sql(tokens, limit):
     normalized = "translate(lower(\"STD\"),'āčēģīķļņšūž','acegiklnsuz')"
     conditions = ["\"STATUSS\"='EKS'", '"TIPS_CD"=108']
-    number = next(
-        (token for token in tokens if token.isascii() and token.isdigit()), None
-    )
+    number = next((token for token in tokens if token.isascii() and token.isdigit()), None)
     # Exact house number, then suffixes/korpuss, then Rīga, so the bounded source
     # page keeps the likeliest rows; the page is re-ranked locally.
     order = []
@@ -79,9 +77,7 @@ def _search_sql(tokens, limit):
     for token in tokens:
         if token.isascii() and token.isdigit():
             # 105 can match 105A, but must not match the postcode LV-1050.
-            conditions.append(
-                f"({normalized}) ~ '(^|[^[:digit:]]){token}([^[:digit:]]|$)'"
-            )
+            conditions.append(f"({normalized}) ~ '(^|[^[:digit:]]){token}([^[:digit:]]|$)'")
         else:
             conditions.append(f"({normalized}) LIKE '%{token}%'")
     columns = ",".join(f'"{name}"' for name in _FIELDS)
@@ -121,10 +117,7 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
         if (
             not isinstance(rows, list)
             or len(rows) > limit + 1
-            or any(
-                not isinstance(row, dict) or not set(_FIELDS) <= row.keys()
-                for row in rows
-            )
+            or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)
         ):
             raise addresses.AddressSourceUnavailable("Changed address search schema")
         codes = Counter(addresses.parse_address_code(row["KODS"]) for row in rows)
@@ -157,9 +150,7 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
         )
         result.update(items=items[:limit], has_more=len(rows) > limit)
         if skipped:
-            result["notes"].append(
-                "Neapstiprināti vai dublēti avota ieraksti nav parādīti."
-            )
+            result["notes"].append("Neapstiprināti vai dublēti avota ieraksti nav parādīti.")
         result["notes"].append(
             "Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts."
         )
@@ -179,9 +170,7 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
 def _search_local(tokens, limit):
     """Ranked search in the local VZD snapshot index; None when it is not built."""
     try:
-        rows, has_more, info = search_index.search(
-            tokens, limit, _matches, search_index.INDEX
-        )
+        rows, has_more, info = search_index.search(tokens, limit, _matches, search_index.INDEX)
     except search_index.IndexUnavailable:
         return None
     return {
@@ -298,9 +287,7 @@ def get_address(address_code, limit=20, offset=0):
         "Juridiskā adrese norāda reģistrācijas vietu, nevis īpašumtiesības vai darbības vietu.",
     ]
     if limited:
-        notes.append(
-            "Šajā skatā sasniegta adresē reģistrēto uzņēmumu lapošanas robeža."
-        )
+        notes.append("Šajā skatā sasniegta adresē reģistrēto uzņēmumu lapošanas robeža.")
     return {
         **resolution,
         "registered_companies": {

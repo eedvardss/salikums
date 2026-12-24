@@ -30,7 +30,9 @@ PROCUREMENT_CONTEXT_INDEX = (
     "source_records",
     f"(({documents.source_field('Iepirkuma_ID', alias=None)})) WHERE table_name='eis_contracts'",
 )
-_EXCLUDED_STATE_KEYS = frozenset({"id", "history_reference", "role", "company", "source_id", "source_file"})
+_EXCLUDED_STATE_KEYS = frozenset(
+    {"id", "history_reference", "role", "company", "source_id", "source_file"}
+)
 COVERAGE_NOTE = (
     "Istorija savieno tikai avotā norādītus dokumentu ID un saistītā līguma ID "
     "viena iepirkuma, daļas un UR kopijā pārbaudītu darījuma pušu ietvaros. "
@@ -41,7 +43,9 @@ COVERAGE_NOTE = (
 )
 
 
-TRUNCATED_WARNING = "Avota konteksts pārsniedz 5 000 ierakstus; pilnu dokumentu saiti nevar apstiprināt."
+TRUNCATED_WARNING = (
+    "Avota konteksts pārsniedz 5 000 ierakstus; pilnu dokumentu saiti nevar apstiprināt."
+)
 NO_CONTEXT_WARNING = "Nav visu pārbaudīto pušu vai dokumenta identifikatoru; parādīts tikai izvēlētais avota ieraksts."
 CONFLICT_WARNING = (
     "Dokumentam ir pretrunīgi saistītie ID; saite nav droši nosakāma "
@@ -157,7 +161,10 @@ def build_history(anchor, candidates, *, truncated=False):
     by_occurrence[anchor_id] = anchor
     rows = list(by_occurrence.values())
     has_context = bool(
-        anchor["procurement_id"] and anchor["document_id"] and anchor["buyer"] and anchor["supplier"]
+        anchor["procurement_id"]
+        and anchor["document_id"]
+        and anchor["buyer"]
+        and anchor["supplier"]
     )
     warnings = []
     if truncated:
@@ -198,7 +205,12 @@ def history(reference):
         anchor = documents.present(row)
         candidates = [anchor]
         truncated = False
-        if anchor["buyer"] and anchor["supplier"] and anchor["procurement_id"] and anchor["document_id"]:
+        if (
+            anchor["buyer"]
+            and anchor["supplier"]
+            and anchor["procurement_id"]
+            and anchor["document_id"]
+        ):
             params.update(
                 procurement_id=anchor["procurement_id"],
                 lot=anchor["lot_number"] or "",
@@ -214,7 +226,9 @@ def history(reference):
             truncated = len(rows) > MAX_OCCURRENCES
             candidates = [documents.present(item) for item in rows[:MAX_OCCURRENCES]]
         result = build_history(anchor, candidates, truncated=truncated)
-        observed_at = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
+        observed_at = conn.execute(
+            text("SELECT observed_at FROM snapshots WHERE id=1")
+        ).scalar_one_or_none()
     return {
         **result,
         "snapshot_at": observed_at.isoformat() if observed_at else None,

@@ -44,7 +44,14 @@ _FIELDS = {
         "VOLUME",
         "ATIS_DESCRIPTION",
     ),
-    "notableTrees": ("OBJECTID", "LOCALNAME", "SPECIES_LV", "HEIGHT", "CIRCUMF_1_3", "CIRC_LAND1_3"),
+    "notableTrees": (
+        "OBJECTID",
+        "LOCALNAME",
+        "SPECIES_LV",
+        "HEIGHT",
+        "CIRCUMF_1_3",
+        "CIRC_LAND1_3",
+    ),
 }
 _MAX_BYTES = 2 * 1024 * 1024
 _TTL = 3600
@@ -101,7 +108,11 @@ def _point_snapshot_path(kind):
 def _snapshot_age(raw):
     """Seconds since the snapshot's finite fetch timestamp; None when unusable or in the future."""
     fetched = raw["fetched_at"]
-    if isinstance(fetched, bool) or not isinstance(fetched, (int, float)) or not math.isfinite(fetched):
+    if (
+        isinstance(fetched, bool)
+        or not isinstance(fetched, (int, float))
+        or not math.isfinite(fetched)
+    ):
         return None
     age = time.time() - fetched
     return None if age < 0 else age
@@ -111,10 +122,10 @@ def _point_snapshot_matches(path, raw, kind):
     """A bounded point list; v3 snapshots must also name this layer's source and representation."""
     if not isinstance(raw["points"], list) or len(raw["points"]) > _OVERVIEW_LIMIT:
         return False
-    if not path.name.endswith('-v3.json'):
+    if not path.name.endswith("-v3.json"):
         return True
-    return raw.get('source') == f"{_BASE}/{LAYERS[kind][0]}" and raw.get('representation') == (
-        'exact-points' if kind == 'notableTrees' else 'overview-centres'
+    return raw.get("source") == f"{_BASE}/{LAYERS[kind][0]}" and raw.get("representation") == (
+        "exact-points" if kind == "notableTrees" else "overview-centres"
     )
 
 
@@ -149,7 +160,8 @@ def _write_point_snapshot(kind, points, fetched_at=None):
     }
     with suppress(OSError):
         write_atomic(
-            _SNAPSHOT_DIR / (kind + "-v3.json"), json.dumps(snapshot, separators=(",", ":"), allow_nan=False)
+            _SNAPSHOT_DIR / (kind + "-v3.json"),
+            json.dumps(snapshot, separators=(",", ":"), allow_nan=False),
         )
 
 
@@ -257,7 +269,12 @@ def _representative_point(geometry):
         point = (geometry["x"], geometry["y"])
     else:
         rings = geometry.get("rings")
-        if not isinstance(rings, list) or not rings or not isinstance(rings[0], list) or not rings[0]:
+        if (
+            not isinstance(rings, list)
+            or not rings
+            or not isinstance(rings[0], list)
+            or not rings[0]
+        ):
             raise ValueError("Invalid overview rings")
         vertices = rings[0]
         if len(vertices) > 10000:
@@ -277,7 +294,10 @@ def _representative_point(geometry):
             (min(v[0] for v in vertices) + max(v[0] for v in vertices)) / 2,
             (min(v[1] for v in vertices) + max(v[1] for v in vertices)) / 2,
         )
-    if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in point):
+    if any(
+        isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v)
+        for v in point
+    ):
         raise ValueError("Invalid overview coordinates")
     if not (2200000 <= point[0] <= 3300000 and 7300000 <= point[1] <= 8200000):
         raise ValueError("Overview outside Latvia")
@@ -337,7 +357,9 @@ def _page_points(kind, features, seen):
         geometry = feature.get("geometry")
         if geometry is None:
             continue
-        if kind == "notableTrees" and (not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry):
+        if kind == "notableTrees" and (
+            not isinstance(geometry, dict) or "x" not in geometry or "y" not in geometry
+        ):
             raise ValueError("Tree source must contain exact point geometry")
         points.append(_representative_point(geometry))
     return points
@@ -360,7 +382,9 @@ def _fetch_overview_points(kind, layer):
     for offset in range(0, _OVERVIEW_LIMIT, 3000):
         if time.monotonic() > deadline:
             raise ValueError("Overview source deadline exceeded")
-        raw = json.loads(_download(f"{_BASE}/{layer}/query?{urlencode(_overview_params(kind, offset))}"))
+        raw = json.loads(
+            _download(f"{_BASE}/{layer}/query?{urlencode(_overview_params(kind, offset))}")
+        )
         features = _overview_features(raw)
         points.extend(_page_points(kind, features, seen))
         if not raw.get("exceededTransferLimit"):
@@ -381,7 +405,12 @@ def _read_detail_disk(key):
     try:
         with READ_ONLY.connect(path, timeout=0.25) as db:
             row = db.execute("SELECT fetched,png FROM tiles WHERE key=?", (key,)).fetchone()
-        if row and math.isfinite(row[0]) and 0 <= row[0] <= time.time() and len(row[1]) <= _MAX_BYTES:
+        if (
+            row
+            and math.isfinite(row[0])
+            and 0 <= row[0] <= time.time()
+            and len(row[1]) <= _MAX_BYTES
+        ):
             with Image.open(BytesIO(row[1])) as image:
                 if image.format != "PNG" or image.size != (512, 512):
                     return None
@@ -403,7 +432,9 @@ def _write_detail_disk(key, fetched, data):
             )
             db.execute("CREATE INDEX IF NOT EXISTS tile_age ON tiles(fetched)")
             db.execute("INSERT OR REPLACE INTO tiles VALUES(?,?,?)", (key, fetched, data))
-            count, size = db.execute("SELECT COUNT(*),COALESCE(SUM(length(png)),0) FROM tiles").fetchone()
+            count, size = db.execute(
+                "SELECT COUNT(*),COALESCE(SUM(length(png)),0) FROM tiles"
+            ).fetchone()
             if count > _DETAIL_DISK_ROWS or size > _DETAIL_DISK_BYTES:
                 for old, byte_count in db.execute(
                     "SELECT key,length(png) FROM tiles ORDER BY fetched"
@@ -539,9 +570,13 @@ def _raster_meta_fetched_ok(meta):
 def _raster_meta_extent_ok(meta, z):
     """Integer tile bounds inside zoom ``z``, spanning fewer than 12 tiles each way."""
     for name in ("minX", "maxX", "minY", "maxY"):
-        if isinstance(meta.get(name), bool) or not isinstance(meta.get(name), int) or not 0 <= meta[name] < 2**z:
+        if (
+            isinstance(meta.get(name), bool)
+            or not isinstance(meta.get(name), int)
+            or not 0 <= meta[name] < 2**z
+        ):
             return False
-    return 0 <= meta['maxX'] - meta['minX'] < 12 and 0 <= meta['maxY'] - meta['minY'] < 12
+    return 0 <= meta["maxX"] - meta["minX"] < 12 and 0 <= meta["maxY"] - meta["minY"] < 12
 
 
 def _raster_snapshot(kind, z):
@@ -556,7 +591,9 @@ def _raster_snapshot(kind, z):
             return None
         meta = json.loads(path.read_bytes())
         if not (
-            _raster_meta_identifies(meta, kind, z) and _raster_meta_fetched_ok(meta) and _raster_meta_extent_ok(meta, z)
+            _raster_meta_identifies(meta, kind, z)
+            and _raster_meta_fetched_ok(meta)
+            and _raster_meta_extent_ok(meta, z)
         ):
             return None
         _RASTER_SNAPSHOTS[key] = meta
@@ -620,7 +657,9 @@ def prepare_protected_raster():
             "maxY": maxy,
             "tileCount": (maxx - minx + 1) * (maxy - miny + 1),
         }
-        write_atomic(_SNAPSHOT_DIR / "protectedAreas-z8-v1.json", json.dumps(meta, separators=(",", ":")))
+        write_atomic(
+            _SNAPSHOT_DIR / "protectedAreas-z8-v1.json", json.dumps(meta, separators=(",", ":"))
+        )
         _RASTER_SNAPSHOTS[("protectedAreas", 8)] = meta
         return meta
     finally:
@@ -649,14 +688,14 @@ def _schedule_raster_refresh():
 
 def _local_raster_tile(kind, z, x, y):
     meta = _raster_snapshot(kind, z)
-    if not meta or not (meta['minX'] <= x <= meta['maxX'] and meta['minY'] <= y <= meta['maxY']):
+    if not meta or not (meta["minX"] <= x <= meta["maxX"] and meta["minY"] <= y <= meta["maxY"]):
         return None
     path = _SNAPSHOT_DIR / f"protectedAreas-z8-{meta['generation']}" / f"{x}-{y}.png"
     try:
         data = path.read_bytes()
     except OSError:
         return None
-    if time.time() - meta['fetched_at'] >= _TTL:
+    if time.time() - meta["fetched_at"] >= _TTL:
         _schedule_raster_refresh()
     return data
 
@@ -704,7 +743,7 @@ def _tile_version(kind, is_overview, raster, detail):
     if is_overview:
         return _OVERVIEW_FETCHED.get(kind)
     if raster:
-        return raster['generation']
+        return raster["generation"]
     return detail[0] if detail else "blank"
 
 
@@ -717,8 +756,8 @@ def _tile_headers(kind, z, raster, detail):
         if status["fetchedAt"] is not None:
             headers["X-Data-Fetched-At"] = str(status["fetchedAt"])
     elif raster:
-        headers["X-Data-Fetched-At"] = str(raster['fetched_at'])
-        headers["X-Data-Stale"] = str(time.time() - raster['fetched_at'] >= _TTL).lower()
+        headers["X-Data-Fetched-At"] = str(raster["fetched_at"])
+        headers["X-Data-Stale"] = str(time.time() - raster["fetched_at"] >= _TTL).lower()
     elif detail:
         headers["X-Data-Fetched-At"] = str(detail[0])
         headers["X-Data-Stale"] = str(time.time() - detail[0] >= _TTL).lower()
@@ -739,7 +778,7 @@ def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
         if is_overview and in_latvia:
             _overview_points(kind)
         raster = _raster_snapshot(kind, z) if not is_overview else None
-        if raster and time.time() - raster['fetched_at'] >= _TTL:
+        if raster and time.time() - raster["fetched_at"] >= _TTL:
             _schedule_raster_refresh()
         detail = None
         if not is_overview and not raster and in_latvia:
@@ -747,7 +786,9 @@ def nature_tile(kind: str, z: int, x: int, y: int, *, detail_override=None):
         version = _tile_version(kind, is_overview, raster, detail)
         data = _cached(
             f"tile:{kind}:{version}:{z}:{x}:{y}",
-            (lambda: _crop_detail(detail[1], x % 2, y % 2)) if detail else (lambda: _tile(kind, z, x, y)),
+            (lambda: _crop_detail(detail[1], x % 2, y % 2))
+            if detail
+            else (lambda: _tile(kind, z, x, y)),
             use_slots=False,
         )
     except HTTPException:
@@ -767,7 +808,11 @@ async def nature_tile_route(kind: str, z: int, x: int, y: int):
     inside = _in_latvia(_bounds(z, x, y))
     is_detail = kind != "notableTrees" and z >= _DETAIL_ZOOM[kind]
     try:
-        raster = await loop.run_in_executor(_LOCAL_POOL, _raster_snapshot, kind, z) if is_detail else None
+        raster = (
+            await loop.run_in_executor(_LOCAL_POOL, _raster_snapshot, kind, z)
+            if is_detail
+            else None
+        )
         if is_detail and not raster and inside:
             mx, my = x - x % 2, y - y % 2
             detail = await loop.run_in_executor(_LOCAL_POOL, _detail_cached_item, kind, z, mx, my)
@@ -833,11 +878,19 @@ def _inspection(kind: str, lng: float, lat: float):
             if text:
                 facts.append({"label": label, "value": text + unit})
         title = (
-            _text(p.get("NAME")) or _text(p.get("LOCALNAME")) or _text(p.get("SPECIES_LV")) or "Dabas objekts"
+            _text(p.get("NAME"))
+            or _text(p.get("LOCALNAME"))
+            or _text(p.get("SPECIES_LV"))
+            or "Dabas objekts"
         )
-        items.append({"id": f"{kind}-{p.get('OBJECTID', len(items))}", "title": title, "facts": facts})
+        items.append(
+            {"id": f"{kind}-{p.get('OBJECTID', len(items))}", "title": title, "facts": facts}
+        )
     return json.dumps(
-        {"items": items, "limited": len(raw["features"]) > 6 or bool(raw.get("exceededTransferLimit"))},
+        {
+            "items": items,
+            "limited": len(raw["features"]) > 6 or bool(raw.get("exceededTransferLimit")),
+        },
         ensure_ascii=False,
     ).encode()
 
@@ -854,7 +907,9 @@ def nature_inspect(
         raise
     except Exception as exc:
         raise HTTPException(502, "DAP dati pašlaik nav pieejami") from exc
-    return Response(data, media_type="application/json", headers={"Cache-Control": "public, max-age=3600"})
+    return Response(
+        data, media_type="application/json", headers={"Cache-Control": "public, max-age=3600"}
+    )
 
 
 @router.get("/{kind}/status")

@@ -61,7 +61,9 @@ def _source_problem(source_url, fixture):
     if parts.scheme != "https":
         return "Source URL must be https"
     if fixture and not host.endswith(".invalid"):
-        return "Fixture source URLs must use a .invalid host so they can never pass as a real report"
+        return (
+            "Fixture source URLs must use a .invalid host so they can never pass as a real report"
+        )
     if not fixture and host not in OFFICIAL_HOSTS:
         return "Source URL must be the official rigasudens.lv address of the report"
     return None
@@ -165,12 +167,16 @@ def _statistics(report, outcomes):
         "ambiguous": count["ambiguous"],
         "unmatched": count["unmatched"],
         "excluded_duplicate_rows": count["duplicate"],
-        "excluded_duplicate_buildings": len({row.key for row in rows if row.category == "duplicate"}),
+        "excluded_duplicate_buildings": len(
+            {row.key for row in rows if row.category == "duplicate"}
+        ),
         "outside_riga_rows": count["outside_riga"],
         "non_positive_rows": count["non_positive"],
         "unparsed_rows": count["unparsed"],
         "sum_parsed_eur": _cents(row.amount for row in rows if row.category == "parsed"),
-        "sum_matched_eur": _cents(row.amount for method, row, _ in outcomes if method in {"exact", "key"}),
+        "sum_matched_eur": _cents(
+            row.amount for method, row, _ in outcomes if method in {"exact", "key"}
+        ),
     }
     accounted = (
         stats["parsed_buildings"]
@@ -190,10 +196,14 @@ def report_entry(report, index):
     outcomes = []
     for row in report_rows.buildings(report.rows).values():
         method, place = match(row, index)
-        outcomes.append((method, row, _feature(row, method, place, index, report.kind) if place else None))
+        outcomes.append(
+            (method, row, _feature(row, method, place, index, report.kind) if place else None)
+        )
 
     def addresses(category):
-        return sorted(row.address for row in report.rows if row.category == category and row.address)
+        return sorted(
+            row.address for row in report.rows if row.category == category and row.address
+        )
 
     return {
         "kind": report.kind,
@@ -203,12 +213,18 @@ def report_entry(report, index):
         "pages": report.pages,
         "date_check": report.date_check,
         "statistics": _statistics(report, outcomes),
-        "features": sorted((feature for _, _, feature in outcomes if feature), key=lambda item: item["std"]),
+        "features": sorted(
+            (feature for _, _, feature in outcomes if feature), key=lambda item: item["std"]
+        ),
         "ambiguous": sorted(row.address for method, row, _ in outcomes if method == "ambiguous"),
         "unmatched": sorted(row.address for method, row, _ in outcomes if method == "unmatched"),
         "excluded_duplicates": addresses("duplicate"),
         "outside_riga": addresses("outside_riga"),
-        "unparsed_lines": [{"line": row.number, "text": row.line} for row in report.rows if row.category == "unparsed"],
+        "unparsed_lines": [
+            {"line": row.number, "text": row.line}
+            for row in report.rows
+            if row.category == "unparsed"
+        ],
     }
 
 
@@ -223,7 +239,9 @@ def build_snapshot(reports, index, register, fixture):
         "source_url": sections[0]["source_url"],
         "address_register": {
             "imported_at": register.get("imported_at"),
-            "source_modified_at": [resource.get("source_modified_at") for resource in register.get("resources", [])],
+            "source_modified_at": [
+                resource.get("source_modified_at") for resource in register.get("resources", [])
+            ],
         },
         "reports": sections,
     }
@@ -234,7 +252,9 @@ def publish(snapshot, directory):
     active = directory / ACTIVE
     if active.exists():
         write_atomic(directory / PREVIOUS, active.read_bytes(), durable=True)
-    write_atomic(active, json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), durable=True)
+    write_atomic(
+        active, json.dumps(snapshot, ensure_ascii=False, separators=(",", ":")), durable=True
+    )
     return active
 
 
@@ -250,7 +270,9 @@ def remove(fixture):
 
 def _pair_problems(reports):
     if len(reports) == 2 and reports[0].as_of != reports[1].as_of:
-        return [f"Debt report is as of {reports[0].as_of} but the repayment report as of {reports[1].as_of}"]
+        return [
+            f"Debt report is as of {reports[0].as_of} but the repayment report as of {reports[1].as_of}"
+        ]
     return []
 
 
@@ -258,7 +280,16 @@ def summary(snapshot, problems):
     sections = [
         {
             key: section[key]
-            for key in ("kind", "as_of", "source_url", "sha256", "pages", "date_check", "statistics", "unparsed_lines")
+            for key in (
+                "kind",
+                "as_of",
+                "source_url",
+                "sha256",
+                "pages",
+                "date_check",
+                "statistics",
+                "unparsed_lines",
+            )
         }
         for section in snapshot["reports"]
     ]
@@ -268,15 +299,29 @@ def summary(snapshot, problems):
 def _arguments(argv):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n", 1)[0])
     parser.add_argument("--pdf", type=Path, help="complete official reported-debt PDF")
-    parser.add_argument("--source-url", help="official URL the PDF was published at (dated file name)")
+    parser.add_argument(
+        "--source-url", help="official URL the PDF was published at (dated file name)"
+    )
     parser.add_argument("--repayment-pdf", type=Path, help="optional repayment-agreement (_MP) PDF")
     parser.add_argument("--repayment-source-url")
-    parser.add_argument("--fixture", action="store_true", help="synthetic test data: separate folder, always labelled")
-    parser.add_argument("--dry-run", action="store_true", help="validate, match and print statistics; publish nothing")
     parser.add_argument(
-        "--force-date", action="store_true", help="accept a report date that does not fit the file name"
+        "--fixture",
+        action="store_true",
+        help="synthetic test data: separate folder, always labelled",
     )
-    parser.add_argument("--remove", action="store_true", help="unpublish the active snapshot (or the fixture)")
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="validate, match and print statistics; publish nothing",
+    )
+    parser.add_argument(
+        "--force-date",
+        action="store_true",
+        help="accept a report date that does not fit the file name",
+    )
+    parser.add_argument(
+        "--remove", action="store_true", help="unpublish the active snapshot (or the fixture)"
+    )
     args = parser.parse_args(argv)
     if not args.remove and not (args.pdf and args.source_url):
         parser.error("--pdf and --source-url are required")
@@ -289,7 +334,13 @@ def _import(args):
     reports = [read_report(args.pdf, args.source_url, DEBT, args.fixture, args.force_date)]
     if args.repayment_pdf:
         reports.append(
-            read_report(args.repayment_pdf, args.repayment_source_url, REPAYMENT, args.fixture, args.force_date)
+            read_report(
+                args.repayment_pdf,
+                args.repayment_source_url,
+                REPAYMENT,
+                args.fixture,
+                args.force_date,
+            )
         )
     problems = [problem for report in reports for problem in report.problems]
     problems += [] if args.force_date else _pair_problems(reports)

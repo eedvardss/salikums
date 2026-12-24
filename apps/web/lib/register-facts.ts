@@ -134,8 +134,7 @@ export function currentMinWage(items: readonly RegisterFact[]) {
   );
 }
 
-const factDate = (item: RegisterFact) =>
-  item.event_on || item.start_on || null;
+const factDate = (item: RegisterFact) => item.event_on || item.start_on || null;
 
 /** "avots atjaunināts 25.09.2026., kopija iegūta 09.10.2026." */
 export function factSourceCaption(source: FactSource) {

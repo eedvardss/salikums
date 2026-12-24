@@ -49,7 +49,9 @@ class _ReportIndex:
     def __init__(self, report):
         self.report = report
         self.by_std = {normalise(feature["std"]): feature for feature in report["features"]}
-        self.by_key = {feature["key"]: feature for feature in report["features"] if feature["key_unique"]}
+        self.by_key = {
+            feature["key"]: feature for feature in report["features"] if feature["key_unique"]
+        }
         # Keys the report mentions but cannot attribute to one register address.
         self.unresolved = {}
         for feature in report["features"]:
@@ -166,7 +168,10 @@ def _record(report, feature):
 
 
 def _unresolved_reason(loaded, key):
-    return next((index.unresolved[key] for index in loaded.reports.values() if key in index.unresolved), None)
+    return next(
+        (index.unresolved[key] for index in loaded.reports.values() if key in index.unresolved),
+        None,
+    )
 
 
 def lookup(address):
@@ -191,7 +196,9 @@ def lookup(address):
         reason = "unrecognised-address" if is_riga(address) else "outside-riga"
         return {**result, "status": "not-attributable", "reason": reason, "records": []}
     found = {kind: index.find(address, key) for kind, index in loaded.reports.items()}
-    records = [_record(loaded.reports[kind].report, feature) for kind, feature in found.items() if feature]
+    records = [
+        _record(loaded.reports[kind].report, feature) for kind, feature in found.items() if feature
+    ]
     if found[DEBT]:
         return {**result, "status": "listed", "records": records}
     if reason := _unresolved_reason(loaded, key):
@@ -226,7 +233,9 @@ def _feature(report, feature, fixture):
 
 
 def _inside(feature, bounds):
-    return not bounds or (bounds[0] <= feature["lng"] <= bounds[2] and bounds[1] <= feature["lat"] <= bounds[3])
+    return not bounds or (
+        bounds[0] <= feature["lng"] <= bounds[2] and bounds[1] <= feature["lat"] <= bounds[3]
+    )
 
 
 def _headers(meta):

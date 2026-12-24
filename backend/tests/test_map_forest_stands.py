@@ -12,7 +12,19 @@ TODAY = date(2026, 10, 9)
 
 
 def row(objectid, trees, *, stand="1", area=2.0, category="10", year=2016, restriction=None):
-    return (objectid, "3", stand, area, area, category, "1", year, restriction, 0, json.dumps(trees))
+    return (
+        objectid,
+        "3",
+        stand,
+        area,
+        area,
+        category,
+        "1",
+        year,
+        restriction,
+        0,
+        json.dumps(trees),
+    )
 
 
 def test_form_factor_uses_height_table_and_birch_for_other_species():
@@ -85,7 +97,9 @@ def test_parcel_summary_totals_shares_and_age_classes(tmp_path, monkeypatch):
         "plantation,trees,parcel) VALUES(?,?,?,?,?,?,?,?,?,?,?,'70900060069')",
         rows,
     )
-    db.execute("INSERT INTO metadata VALUES('meta',?)", (json.dumps({"sourceUpdated": "2026-07-08"}),))
+    db.execute(
+        "INSERT INTO metadata VALUES('meta',?)", (json.dumps({"sourceUpdated": "2026-07-08"}),)
+    )
     db.commit()
     db.close()
     monkeypatch.setattr(forest, "PATH", path)

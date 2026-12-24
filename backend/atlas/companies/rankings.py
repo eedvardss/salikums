@@ -29,13 +29,13 @@ from .discovery import INDUSTRY_CODE_SQL, LATEST_TAX, default_year, options_for,
 from .industry_catalogue import catalogue, industry_name
 
 MAX_LIMIT = 100
-STATEMENT_TIMEOUT = '15s'
-RANKING_METHOD = 'standard_competition'
+STATEMENT_TIMEOUT = "15s"
+RANKING_METHOD = "standard_competition"
 # A municipality name is shown only when most of its companies' register
 # addresses agree on it; otherwise the code stays unlabelled rather than guessed.
 LABEL_AGREEMENT = 0.8
-MUNICIPALITY_CODE = re.compile(r'^[0-9]{3}$')
-ATVK_PATTERN = '^[0-9]{6}$'
+MUNICIPALITY_CODE = re.compile(r"^[0-9]{3}$")
+ATVK_PATTERN = "^[0-9]{6}$"
 
 
 @dataclass(frozen=True)
@@ -48,20 +48,20 @@ class Metric:
 
 
 METRICS = {
-    'turnover': Metric('Apgrozījums', 'EUR', additive=True),
-    'profit_after_tax': Metric('Peļņa pēc nodokļiem', 'EUR', additive=False),
-    'employees': Metric('Darbinieki', 'persons', additive=True),
-    'assets': Metric('Aktīvi', 'EUR', additive=True),
-    'equity': Metric('Pašu kapitāls', 'EUR', additive=False),
+    "turnover": Metric("Apgrozījums", "EUR", additive=True),
+    "profit_after_tax": Metric("Peļņa pēc nodokļiem", "EUR", additive=False),
+    "employees": Metric("Darbinieki", "persons", additive=True),
+    "assets": Metric("Aktīvi", "EUR", additive=True),
+    "equity": Metric("Pašu kapitāls", "EUR", additive=False),
 }
-STATUSES = ('active', 'all')
+STATUSES = ("active", "all")
 
 # Without the derived column (an index built before it existed) the same code is
 # read from the same newest VID annual tax row in source_records: identical
 # membership, only slower.
-CODES_FROM_SOURCE = f'''LEFT JOIN (SELECT company_number,
+CODES_FROM_SOURCE = f"""LEFT JOIN (SELECT company_number,
         nullif(trim(data->>'Juridiska_adrese_ATVK_kods'),'') AS municipality_code
-    FROM ({LATEST_TAX}) latest_tax) a ON a.company_number=c.registration_number'''
+    FROM ({LATEST_TAX}) latest_tax) a ON a.company_number=c.registration_number"""
 
 # (snapshot imported_at) -> municipality catalogue and classification years.
 _catalogue_cache = {}
@@ -87,15 +87,15 @@ def ranked_items(rows, limit):
     shared by a company beyond the list.
     """
     shown, following = rows[:limit], rows[limit : limit + 1]
-    values = [row['value'] for row in shown]
+    values = [row["value"] for row in shown]
     ranks = standard_ranks(values)
-    after = following[0]['value'] if following else None
+    after = following[0]["value"] if following else None
     items = []
     for position, row in enumerate(shown):
         neighbours = values[max(position - 1, 0) : position] + values[position + 1 : position + 2]
         if position == len(shown) - 1 and following:
             neighbours.append(after)
-        items.append({**row, 'rank': ranks[position], 'tied': row['value'] in neighbours})
+        items.append({**row, "rank": ranks[position], "tied": row["value"] in neighbours})
     return items, bool(shown and following and after == values[-1])
 
 
@@ -105,7 +105,9 @@ def with_shares(items, total, additive):
     return [
         {
             **item,
-            'share': float(item['value']) / float(total) if meaningful and item['value'] >= 0 else None,
+            "share": float(item["value"]) / float(total)
+            if meaningful and item["value"] >= 0
+            else None,
         }
         for item in items
     ]
@@ -113,10 +115,10 @@ def with_shares(items, total, additive):
 
 def municipality_label(segment):
     """A register address's first segment as a municipality name ("Ogres nov." -> "Ogres novads")."""
-    segment = ' '.join((segment or '').split())
+    segment = " ".join((segment or "").split())
     if not segment:
         return None
-    return segment[: -len(' nov.')] + ' novads' if segment.endswith(' nov.') else segment
+    return segment[: -len(" nov.")] + " novads" if segment.endswith(" nov.") else segment
 
 
 def municipality_catalogue(rows):
@@ -127,35 +129,36 @@ def municipality_catalogue(rows):
     """
     groups = defaultdict(list)
     for row in rows:
-        groups[row['municipality']].append(row)
+        groups[row["municipality"]].append(row)
     catalogue_rows = []
     for code, segments in groups.items():
-        if not MUNICIPALITY_CODE.match(code or ''):
+        if not MUNICIPALITY_CODE.match(code or ""):
             continue
-        total = sum(row['companies'] for row in segments)
-        top = min(segments, key=lambda row: (-row['companies'], row['segment'] or ''))
-        agreement = top['companies'] / total if total else 0
-        name = municipality_label(top['segment']) if agreement >= LABEL_AGREEMENT else None
+        total = sum(row["companies"] for row in segments)
+        top = min(segments, key=lambda row: (-row["companies"], row["segment"] or ""))
+        agreement = top["companies"] / total if total else 0
+        name = municipality_label(top["segment"]) if agreement >= LABEL_AGREEMENT else None
         catalogue_rows.append(
             {
-                'code': code,
-                'name': name,
-                'companies': total,
-                'active_companies': sum(row['active'] for row in segments),
-                'label_agreement': round(agreement, 4),
+                "code": code,
+                "name": name,
+                "companies": total,
+                "active_companies": sum(row["active"] for row in segments),
+                "label_agreement": round(agreement, 4),
             }
         )
     # Accent-folded alphabetical order keeps "Ādažu novads" with the other A names.
     return sorted(
-        catalogue_rows, key=lambda row: (row['name'] is None, search_text(row['name'] or ''), row['code'])
+        catalogue_rows,
+        key=lambda row: (row["name"] is None, search_text(row["name"] or ""), row["code"]),
     )
 
 
 def _has_code_column(conn):
     return bool(
         conn.execute(
-            text('''SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('discovery_companies')
-                AND attname='municipality_code' AND NOT attisdropped''')
+            text("""SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('discovery_companies')
+                AND attname='municipality_code' AND NOT attisdropped""")
         ).first()
     )
 
@@ -163,27 +166,35 @@ def _has_code_column(conn):
 def _code_source(conn):
     """(SQL join, code expression, method) for the municipality code of `c`."""
     if _has_code_column(conn):
-        return '', 'c.municipality_code', 'discovery_index'
-    return CODES_FROM_SOURCE, 'a.municipality_code', 'source_records'
+        return "", "c.municipality_code", "discovery_index"
+    return CODES_FROM_SOURCE, "a.municipality_code", "source_records"
 
 
 def _aggregate_catalogue(conn):
     join, code, _method = _code_source(conn)
-    rows = conn.execute(
-        text(f'''SELECT left({code},3) AS municipality, split_part(c.address, ',', 1) AS segment,
+    rows = (
+        conn.execute(
+            text(f"""SELECT left({code},3) AS municipality, split_part(c.address, ',', 1) AS segment,
                 count(*) AS companies, count(*) FILTER (WHERE c.status='active') AS active
             FROM discovery_companies c {join}
             WHERE {code} ~ '{ATVK_PATTERN}'
-            GROUP BY 1, 2''')
-    ).mappings().all()
-    years = conn.execute(
-        text('''SELECT min(industry_year) AS first, max(industry_year) AS last
-            FROM discovery_companies WHERE industry_year ~ '^[0-9]{4}$' ''')
-    ).mappings().first()
+            GROUP BY 1, 2""")
+        )
+        .mappings()
+        .all()
+    )
+    years = (
+        conn.execute(
+            text("""SELECT min(industry_year) AS first, max(industry_year) AS last
+            FROM discovery_companies WHERE industry_year ~ '^[0-9]{4}$' """)
+        )
+        .mappings()
+        .first()
+    )
     return {
-        'municipalities': municipality_catalogue(rows),
-        'classification_years': [int(years['first']), int(years['last'])] if years['first'] else [],
-        'metric_years': metric_years(conn),
+        "municipalities": municipality_catalogue(rows),
+        "classification_years": [int(years["first"]), int(years["last"])] if years["first"] else [],
+        "metric_years": metric_years(conn),
     }
 
 
@@ -193,9 +204,9 @@ def _legacy_years(conn, metric):
     return [
         row[0]
         for row in conn.execute(
-            text(f'''SELECT y.year FROM (SELECT DISTINCT year FROM discovery_financials) y
+            text(f"""SELECT y.year FROM (SELECT DISTINCT year FROM discovery_financials) y
                 WHERE EXISTS (SELECT 1 FROM {source} f WHERE f.year=y.year AND f.{metric} IS NOT NULL)
-                ORDER BY y.year DESC''')
+                ORDER BY y.year DESC""")
         ).all()
     ]
 
@@ -204,15 +215,21 @@ def metric_years(conn):
     """A filing year may have no known values for a particular metric."""
     if filings.source(conn) == filings.LEGACY_SOURCE:
         return {key: _legacy_years(conn, key) for key in METRICS}
-    columns = ', '.join(f'count({key}) AS {key}' for key in METRICS)
-    rows = conn.execute(text(f'''SELECT year, {columns} FROM discovery_financials
-        GROUP BY year ORDER BY year DESC''')).mappings().all()
-    return {key: [row['year'] for row in rows if row[key]] for key in METRICS}
+    columns = ", ".join(f"count({key}) AS {key}" for key in METRICS)
+    rows = (
+        conn.execute(
+            text(f"""SELECT year, {columns} FROM discovery_financials
+        GROUP BY year ORDER BY year DESC""")
+        )
+        .mappings()
+        .all()
+    )
+    return {key: [row["year"] for row in rows if row[key]] for key in METRICS}
 
 
 def _published_catalogue(conn):
     at = ready(conn)
-    state = conn.execute(text('SELECT imported_at FROM discovery_state')).scalar()
+    state = conn.execute(text("SELECT imported_at FROM discovery_state")).scalar()
     cached = _catalogue_cache.get(state)
     if cached is None:
         cached = _aggregate_catalogue(conn)
@@ -223,100 +240,107 @@ def _published_catalogue(conn):
 
 def options():
     with engine().connect() as conn:
-        conn.execute(text('SET TRANSACTION READ ONLY'))
+        conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at, cached = _published_catalogue(conn)
         base = options_for(conn)
-    years = cached.pop('metric_years')
+    years = cached.pop("metric_years")
     return {
         # Each metric lists only the years it can rank; `years` keeps every filing year.
-        'metrics': [
-            {'key': key, 'label': m.label, 'unit': m.unit, 'share': m.additive, 'years': years[key]}
+        "metrics": [
+            {"key": key, "label": m.label, "unit": m.unit, "share": m.additive, "years": years[key]}
             for key, m in METRICS.items()
         ],
-        'years': base['years'],
-        'default_year': base['default_year'],
-        'industries': base['industries'],
-        'industry_classification': base['industry_classification'],
-        'industry_source_url': base['industry_source_url'],
+        "years": base["years"],
+        "default_year": base["default_year"],
+        "industries": base["industries"],
+        "industry_classification": base["industry_classification"],
+        "industry_source_url": base["industry_source_url"],
         **cached,
-        'max_limit': MAX_LIMIT,
-        'ranking_method': RANKING_METHOD,
-        'snapshot_at': at.isoformat(),
+        "max_limit": MAX_LIMIT,
+        "ranking_method": RANKING_METHOD,
+        "snapshot_at": at.isoformat(),
     }
 
 
-def cohort_sql(metric, industry='', municipality='', status='active', code='c.municipality_code'):
+def cohort_sql(metric, industry="", municipality="", status="active", code="c.municipality_code"):
     """(industry predicate, municipality predicate, status predicate, value expression, params)."""
     params = {}
-    industry_condition = municipality_condition = 'TRUE'
+    industry_condition = municipality_condition = "TRUE"
     if industry:
-        industry_condition = f'{INDUSTRY_CODE_SQL} LIKE :industry'
-        params['industry'] = industry + '%'
+        industry_condition = f"{INDUSTRY_CODE_SQL} LIKE :industry"
+        params["industry"] = industry + "%"
     if municipality:
         # The prefix LIKE can use the derived index; the pattern rejects malformed codes.
         municipality_condition = f"{code} LIKE :municipality AND {code} ~ '{ATVK_PATTERN}'"
-        params['municipality'] = municipality + '%'
-    status_condition = "c.status='active'" if status == 'active' else 'TRUE'
-    return industry_condition, municipality_condition, status_condition, f'f.{metric}', params
+        params["municipality"] = municipality + "%"
+    status_condition = "c.status='active'" if status == "active" else "TRUE"
+    return industry_condition, municipality_condition, status_condition, f"f.{metric}", params
 
 
 def _joins(source, inner, code_join):
-    kind = 'JOIN' if inner else 'LEFT JOIN'
-    joins = f'''FROM discovery_companies c
-        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year'''
-    return joins + (' ' + code_join if code_join else '')
+    kind = "JOIN" if inner else "LEFT JOIN"
+    joins = f"""FROM discovery_companies c
+        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year"""
+    return joins + (" " + code_join if code_join else "")
 
 
 def validate(metric, year, industry, municipality, status, limit):
     if metric not in METRICS:
-        raise RankingError('Nezināms rādītājs.')
+        raise RankingError("Nezināms rādītājs.")
     if year is not None and not (isinstance(year, int) and 1900 <= year <= 2200):
-        raise RankingError('Nederīgs pārskata gads.')
-    industry = (industry or '').replace('.', '')
-    if industry and not re.fullmatch(r'[0-9]{1,4}', industry):
-        raise RankingError('Nederīgs NACE kods.')
+        raise RankingError("Nederīgs pārskata gads.")
+    industry = (industry or "").replace(".", "")
+    if industry and not re.fullmatch(r"[0-9]{1,4}", industry):
+        raise RankingError("Nederīgs NACE kods.")
     if municipality and not MUNICIPALITY_CODE.match(municipality):
-        raise RankingError('Nederīgs pašvaldības kods.')
+        raise RankingError("Nederīgs pašvaldības kods.")
     if status not in STATUSES:
-        raise RankingError('Nederīgs statuss.')
+        raise RankingError("Nederīgs statuss.")
     if not (isinstance(limit, int) and 1 <= limit <= MAX_LIMIT):
-        raise RankingError(f'Sarakstā var būt no 1 līdz {MAX_LIMIT} uzņēmumiem.')
-    return industry, municipality or ''
+        raise RankingError(f"Sarakstā var būt no 1 līdz {MAX_LIMIT} uzņēmumiem.")
+    return industry, municipality or ""
 
 
-def rank(metric='turnover', year=None, industry='', municipality='', status='active', limit=MAX_LIMIT):
+def rank(
+    metric="turnover", year=None, industry="", municipality="", status="active", limit=MAX_LIMIT
+):
     industry, municipality = validate(metric, year, industry, municipality, status, limit)
     definition = METRICS[metric]
     with engine().connect() as conn:
-        conn.execute(text('SET TRANSACTION READ ONLY'))
+        conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at, cached = _published_catalogue(conn)
         if year is None:
             year = default_year(conn)
         source = filings.source(conn) if metric in filings.ADDITIONAL_METRICS else filings.TABLE
-        known = {row['code']: row for row in cached['municipalities']}
+        known = {row["code"]: row for row in cached["municipalities"]}
         if municipality and municipality not in known:
-            raise RankingError('Nezināma pašvaldība.')
+            raise RankingError("Nezināma pašvaldība.")
         code_join, code, method = _code_source(conn)
         industry_condition, municipality_condition, status_condition, value, params = cohort_sql(
             metric, industry, municipality, status, code
         )
-        params['year'] = year
-        cohort_join = code_join if municipality else ''
-        where = f'({status_condition}) AND ({industry_condition}) AND ({municipality_condition})'
+        params["year"] = year
+        cohort_join = code_join if municipality else ""
+        where = f"({status_condition}) AND ({industry_condition}) AND ({municipality_condition})"
         # Shares divide by the sum of non-negative values (a negative turnover or assets
         # figure would shrink the total and push listed shares above 100%).
-        total = f'sum({value}) FILTER (WHERE {value} >= 0)' if definition.additive else 'NULL'
-        stats = conn.execute(
-            text(f'''SELECT count(*) AS cohort, count(f.company_number) AS with_report,
+        total = f"sum({value}) FILTER (WHERE {value} >= 0)" if definition.additive else "NULL"
+        stats = (
+            conn.execute(
+                text(f"""SELECT count(*) AS cohort, count(f.company_number) AS with_report,
                     count({value}) AS ranked, {total} AS total
-                {_joins(source, False, cohort_join)} WHERE {where}'''),
-            params,
-        ).mappings().first()
+                {_joins(source, False, cohort_join)} WHERE {where}"""),
+                params,
+            )
+            .mappings()
+            .first()
+        )
         has_code = f"coalesce({code} ~ '{ATVK_PATTERN}', false)"
-        gaps = conn.execute(
-            text(f'''SELECT
+        gaps = (
+            conn.execute(
+                text(f"""SELECT
                     count(*) FILTER (WHERE c.industry IS NULL AND {municipality_condition}) AS no_industry,
                     count(f.company_number) FILTER (WHERE c.industry IS NULL AND {municipality_condition})
                         AS no_industry_reported,
@@ -326,67 +350,84 @@ def rank(metric='turnover', year=None, industry='', municipality='', status='act
                 FROM discovery_companies c
                 LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
                 {code_join}
-                WHERE ({status_condition}) AND (c.industry IS NULL OR NOT {has_code})'''),
-            params,
-        ).mappings().first()
-        rows = conn.execute(
-            text(f'''SELECT c.registration_number, c.name, c.status, c.industry, c.industry_year,
+                WHERE ({status_condition}) AND (c.industry IS NULL OR NOT {has_code})"""),
+                params,
+            )
+            .mappings()
+            .first()
+        )
+        rows = (
+            conn.execute(
+                text(f"""SELECT c.registration_number, c.name, c.status, c.industry, c.industry_year,
                     c.municipality AS territory, f.source_id AS report_id, {value} AS value
                 {_joins(source, True, cohort_join)}
                 WHERE {where} AND {value} IS NOT NULL
                 ORDER BY {value} DESC NULLS LAST, c.registration_number
-                LIMIT :fetch'''),
-            {**params, 'fetch': limit + 1},
-        ).mappings().all()
+                LIMIT :fetch"""),
+                {**params, "fetch": limit + 1},
+            )
+            .mappings()
+            .all()
+        )
         items, tie_continues = ranked_items([dict(row) for row in rows], limit)
         boundary_ties = None
         if tie_continues:
             boundary_ties = conn.execute(
-                text(f'''SELECT count(*) {_joins(source, True, cohort_join)}
-                    WHERE {where} AND {value} = :boundary'''),
-                {**params, 'boundary': items[-1]['value']},
+                text(f"""SELECT count(*) {_joins(source, True, cohort_join)}
+                    WHERE {where} AND {value} = :boundary"""),
+                {**params, "boundary": items[-1]["value"]},
             ).scalar_one()
     names = catalogue()
     for item in items:
-        item['industry_name'] = industry_name(item['industry'], item.get('industry_year'))[0]
-    items = with_shares(items, stats['total'], definition.additive)
+        item["industry_name"] = industry_name(item["industry"], item.get("industry_year"))[0]
+    items = with_shares(items, stats["total"], definition.additive)
     selected = known.get(municipality)
     return {
-        'metric': {'key': metric, 'label': definition.label, 'unit': definition.unit, 'share': definition.additive},
-        'year': year,
-        'status': status,
-        'limit': limit,
-        'industry': {'code': industry, 'name': (names.get(industry) or {}).get('name')} if industry else None,
-        'municipality': {'code': municipality, 'name': selected['name']} if selected else None,
-        'items': items,
-        'tie_continues': tie_continues,
+        "metric": {
+            "key": metric,
+            "label": definition.label,
+            "unit": definition.unit,
+            "share": definition.additive,
+        },
+        "year": year,
+        "status": status,
+        "limit": limit,
+        "industry": {"code": industry, "name": (names.get(industry) or {}).get("name")}
+        if industry
+        else None,
+        "municipality": {"code": municipality, "name": selected["name"]} if selected else None,
+        "items": items,
+        "tie_continues": tie_continues,
         # Companies sharing the last listed value, listed or not (only when the tie continues).
-        'boundary_ties': boundary_ties,
-        'ranking_method': RANKING_METHOD,
-        'coverage': {
-            'cohort': stats['cohort'],
-            'with_report': stats['with_report'],
-            'ranked': stats['ranked'],
-            'without_report': stats['cohort'] - stats['with_report'],
-            'without_value': stats['with_report'] - stats['ranked'],
-            'without_industry': {'companies': gaps['no_industry'], 'with_report': gaps['no_industry_reported']},
-            'without_municipality': {
-                'companies': gaps['no_municipality'],
-                'with_report': gaps['no_municipality_reported'],
+        "boundary_ties": boundary_ties,
+        "ranking_method": RANKING_METHOD,
+        "coverage": {
+            "cohort": stats["cohort"],
+            "with_report": stats["with_report"],
+            "ranked": stats["ranked"],
+            "without_report": stats["cohort"] - stats["with_report"],
+            "without_value": stats["with_report"] - stats["ranked"],
+            "without_industry": {
+                "companies": gaps["no_industry"],
+                "with_report": gaps["no_industry_reported"],
+            },
+            "without_municipality": {
+                "companies": gaps["no_municipality"],
+                "with_report": gaps["no_municipality_reported"],
             },
         },
-        'cohort_total': stats['total'] if definition.additive else None,
-        'basis': {
-            'report_type': 'individual',
-            'currency': 'EUR',
-            'period': 'calendar_year',
-            'year': year,
-            'profit_measure': 'profit_after_tax' if metric == 'profit_after_tax' else None,
-            'cohort_total': 'sum_of_non_negative_values' if definition.additive else None,
-            'industry_source': 'vid_annual_tax_nace',
-            'municipality_method': 'vid_atvk_code',
-            'municipality_code_source': method,
-            'classification_years': cached['classification_years'],
+        "cohort_total": stats["total"] if definition.additive else None,
+        "basis": {
+            "report_type": "individual",
+            "currency": "EUR",
+            "period": "calendar_year",
+            "year": year,
+            "profit_measure": "profit_after_tax" if metric == "profit_after_tax" else None,
+            "cohort_total": "sum_of_non_negative_values" if definition.additive else None,
+            "industry_source": "vid_annual_tax_nace",
+            "municipality_method": "vid_atvk_code",
+            "municipality_code_source": method,
+            "classification_years": cached["classification_years"],
         },
-        'snapshot_at': at.isoformat(),
+        "snapshot_at": at.isoformat(),
     }

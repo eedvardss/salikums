@@ -65,7 +65,8 @@ def test_only_organisations_remain_among_role_holders():
     people = {
         "officers": [role("NATURAL_PERSON"), role("LEGAL_ENTITY")],
         "members": [
-            role(t, kind="members") for t in ("NATURAL_PERSON", "LEGAL_ENTITY", "FOREIGN_ENTITY", "JOINT_OWNERS")
+            role(t, kind="members")
+            for t in ("NATURAL_PERSON", "LEGAL_ENTITY", "FOREIGN_ENTITY", "JOINT_OWNERS")
         ],
         "beneficial_owners": [{"raw": {}, "name": "Owner"}],
     }
@@ -93,10 +94,18 @@ def test_graph_leaves_out_people_but_keeps_organisations():
         }
 
     assert relationship_network.relation(row("officers", "NATURAL_PERSON"), persons=False) is None
-    assert relationship_network.relation(row("beneficial_owners", None, forename="A", surname="B"), False) is None
-    assert relationship_network.relation(row("officers", "NATURAL_PERSON"))[0][1]["type"] == "person"
+    assert (
+        relationship_network.relation(
+            row("beneficial_owners", None, forename="A", surname="B"), False
+        )
+        is None
+    )
+    assert (
+        relationship_network.relation(row("officers", "NATURAL_PERSON"))[0][1]["type"] == "person"
+    )
     nodes, _ = relationship_network.relation(
-        row("members", "LEGAL_ENTITY", legal_entity_registration_number="40000000002"), persons=False
+        row("members", "LEGAL_ENTITY", legal_entity_registration_number="40000000002"),
+        persons=False,
     )
     assert nodes[1]["registration_number"] == "40000000002"
 
@@ -105,7 +114,12 @@ def test_sanctions_screening_skips_people_without_approval():
     records = {
         "officers": [{"id": 1, "entity_type": "NATURAL_PERSON", "name": "Anna Testiņa"}],
         "members": [
-            {"id": 2, "entity_type": "LEGAL_ENTITY", "name": "Owner SIA", "legal_entity_registration_number": "40000000002"}
+            {
+                "id": 2,
+                "entity_type": "LEGAL_ENTITY",
+                "name": "Owner SIA",
+                "legal_entity_registration_number": "40000000002",
+            }
         ],
         "beneficial_owners": [{"id": 3, "forename": "Anna", "surname": "Testiņa"}],
     }
@@ -196,14 +210,19 @@ class TestAgainstImportedData:
 
     def test_profile_keeps_organisations_and_drops_natural_persons(self, monkeypatch, number):
         everything = services.get_company(number)
-        assert any(o["raw"]["entity_type"] == "NATURAL_PERSON" for o in everything["people"]["officers"])
+        assert any(
+            o["raw"]["entity_type"] == "NATURAL_PERSON" for o in everything["people"]["officers"]
+        )
         assert not everything["people"]["withheld"]
         company_only(monkeypatch)
         profile = services.get_company(number)
         people = profile["people"]
         assert people["withheld"] and people["beneficial_owners"] == []
         roles = [*people["officers"], *people["members"]]
-        assert all(r["raw"]["entity_type"] in ("LEGAL_ENTITY", "FOREIGN_ENTITY", "DEPOSITORY") for r in roles)
+        assert all(
+            r["raw"]["entity_type"] in ("LEGAL_ENTITY", "FOREIGN_ENTITY", "DEPOSITORY")
+            for r in roles
+        )
         assert any(r["raw"]["entity_type"] == "LEGAL_ENTITY" for r in people["members"])
         assert all(g["person_ref"] is None for g in people["groups"])
         assert {s["id"] for s in profile["sections"]}.isdisjoint(services.PERSON_SECTIONS)
@@ -227,16 +246,23 @@ class TestAgainstImportedData:
         from sqlalchemy import text
 
         from atlas.core.db import engine
-        code = re.compile(r"(LV)?([0-2][0-9]|3[01])(0[1-9]|1[0-2])[0-9]{2}-?[0-9]{5}|(LV)?32[0-9]{4}-?[0-9]{5}")
+
+        code = re.compile(
+            r"(LV)?([0-2][0-9]|3[01])(0[1-9]|1[0-2])[0-9]{2}-?[0-9]{5}|(LV)?32[0-9]{4}-?[0-9]{5}"
+        )
 
         def personal_code_shaped(value):
             return bool(code.fullmatch(str(value or "")))
 
         with engine().connect() as conn:
-            companies = conn.execute(
-                text("""SELECT DISTINCT company_number FROM source_records WHERE table_name='eis_contracts'
+            companies = (
+                conn.execute(
+                    text("""SELECT DISTINCT company_number FROM source_records WHERE table_name='eis_contracts'
                     AND data->>'Uzvaretaja_registracijas_numurs' ~ '^(LV)?[0-3][0-9]{5}-?[0-9]{5}$' LIMIT 5""")
-            ).scalars().all()
+                )
+                .scalars()
+                .all()
+            )
         for publication in ("local", "company-only"):
             if publication == "company-only":
                 company_only(monkeypatch)
@@ -247,4 +273,7 @@ class TestAgainstImportedData:
                     row for row in rows if isinstance(row, dict)
                     and any(personal_code_shaped(value) for key, value in row.items() if key.endswith("_numurs"))
                 ]  # fmt: skip
-                assert not any(personal_code_shaped(n) for n in re.findall(r'"([^"]{11,13})"', json.dumps(profile)))
+                assert not any(
+                    personal_code_shaped(n)
+                    for n in re.findall(r'"([^"]{11,13})"', json.dumps(profile))
+                )

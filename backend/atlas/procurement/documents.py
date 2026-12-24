@@ -193,7 +193,11 @@ def _folded_source_field(key, alias="r"):
     )
 
 
-_TEXT_KEYS = ("Iepirkuma_nosaukums", "Iepirkuma_dalas_nosaukums", "Iepirkuma_identifikacijas_numurs")
+_TEXT_KEYS = (
+    "Iepirkuma_nosaukums",
+    "Iepirkuma_dalas_nosaukums",
+    "Iepirkuma_identifikacijas_numurs",
+)
 
 
 def _search_text(alias="r"):
@@ -250,7 +254,10 @@ _SEARCH = (
     "("
     + "\n    OR ".join(
         [
-            *(f"{alias}.search_name LIKE :pattern ESCAPE '\\'" for alias in ("c", "buyer", "supplier")),
+            *(
+                f"{alias}.search_name LIKE :pattern ESCAPE '\\'"
+                for alias in ("c", "buyer", "supplier")
+            ),
             *(
                 f"{_folded_source_field(key)} LIKE :pattern ESCAPE '\\'"
                 for key in (
@@ -302,7 +309,11 @@ def _search(q, company, role, limit, offset):
         raise ValueError("Unknown procurement role")
     limit = max(1, min(int(limit), MAX_LIMIT))
     offset = max(0, min(int(offset), MAX_OFFSET))
-    conditions = ["r.table_name = 'eis_contracts'", "c.registration_number ~ '^[0-9]{11}$'", ASSOCIATION]
+    conditions = [
+        "r.table_name = 'eis_contracts'",
+        "c.registration_number ~ '^[0-9]{11}$'",
+        ASSOCIATION,
+    ]
     params = {"limit": limit, "offset": offset}
     if company:
         conditions.append("r.company_number = :company")
@@ -311,7 +322,9 @@ def _search(q, company, role, limit, offset):
         conditions.append("r.data->>'role' = :role")
         params["role"] = ROLES[role]
     if q:
-        conditions.append("(r.company_number, r.source_id) IN (SELECT company_number, source_id FROM candidates)")
+        conditions.append(
+            "(r.company_number, r.source_id) IN (SELECT company_number, source_id FROM candidates)"
+        )
         conditions.append(_SEARCH)
         params.update(pattern=contains_pattern(q), exact=q)
     where = " WHERE " + " AND ".join(f"({condition})" for condition in conditions)
@@ -337,7 +350,9 @@ def _search(q, company, role, limit, offset):
             ORDER BY page.publication_key DESC NULLS LAST, page.source_id DESC, page.company_number
         """
         rows = conn.execute(text(query), params).mappings().all()
-        observed_at = conn.execute(text("SELECT observed_at FROM snapshots WHERE id=1")).scalar_one_or_none()
+        observed_at = conn.execute(
+            text("SELECT observed_at FROM snapshots WHERE id=1")
+        ).scalar_one_or_none()
         total = rows[0]["total"]
         items = [present(row) for row in rows if row["source_id"] is not None]
     return {

@@ -37,7 +37,9 @@ from .building_identity import building_key, normalise
 
 router = APIRouter()
 TARIFF_PAGE = "https://www.sprk.gov.lv/lv/tarifi-9"
-TARIFF_DATA = "https://infogram.com/siltumenergijas-apgades-pakalpojumu-tarifu-karte-1hxr4zloongo6yo"
+TARIFF_DATA = (
+    "https://infogram.com/siltumenergijas-apgades-pakalpojumu-tarifu-karte-1hxr4zloongo6yo"
+)
 RS_PAGE = "https://www.rs.lv/saturs/daudzdzivoklu-maju-ipasnieku-paradi"
 RU_PAGE = "https://www.rigasudens.lv/lv/maksajumu-paradi-daudzdzivoklu-majas"
 # Building debts are shown only for these providers. Rīgas ūdens is paused: its list vanished with the
@@ -74,11 +76,13 @@ _HTTP = build_opener(_SameHostRedirect())
 
 def _fetch(url):
     host = urlsplit(url).hostname
-    if urlsplit(url).scheme != "https" or host not in {"infogram.com", "www.rs.lv", "www.rigasudens.lv"}:
+    if urlsplit(url).scheme != "https" or host not in {
+        "infogram.com",
+        "www.rs.lv",
+        "www.rigasudens.lv",
+    }:
         raise ValueError("Unexpected source URL")
-    req = Request(
-        url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/pdf"}
-    )
+    req = Request(url, headers={"User-Agent": USER_AGENT, "Accept": "text/html,application/pdf"})
     # A single bounded retry handles transient timeouts/5xx. Access denials and
     # other 4xx are never worked around or retried; redirects are followed only
     # within the same allowlisted https host (see _SameHostRedirect).
@@ -124,7 +128,11 @@ def _read_snapshot(key):
         value = envelope["data"]
         source = value["source"]
         expected_url = {"tariffs": TARIFF_PAGE, "rs": RS_PAGE, "ru": RU_PAGE}[key]
-        if envelope.get("version") != 1 or source.get("url") != expected_url or _snapshot_age(value) is None:
+        if (
+            envelope.get("version") != 1
+            or source.get("url") != expected_url
+            or _snapshot_age(value) is None
+        ):
             return None
         if key == "tariffs":
             if not isinstance(value.get("records"), list) or not 0 < len(value["records"]) <= 2000:
@@ -141,7 +149,8 @@ def _write_snapshot(key, value):
     # Atomic replacement avoids partial JSON during a concurrent app restart.
     try:
         write_atomic(
-            _CACHE_DIR / f"{key}.json", json.dumps({"version": 1, "data": value}, ensure_ascii=False)
+            _CACHE_DIR / f"{key}.json",
+            json.dumps({"version": 1, "data": value}, ensure_ascii=False),
         )
     except OSError as exc:
         _LOG.warning("Could not persist verified utility snapshot %s: %s", key, exc)
@@ -186,7 +195,11 @@ def _cell(row, index):
 
 
 def _safe_link(value):
-    if isinstance(value, str) and urlsplit(value).scheme in {"https", "http"} and len(value) <= 1000:
+    if (
+        isinstance(value, str)
+        and urlsplit(value).scheme in {"https", "http"}
+        and len(value) <= 1000
+    ):
         return value
     return None
 
@@ -317,7 +330,9 @@ def _pdf_links(html, page, provider):
         if provider == "ru" and not any(word in normalise(label) for word in ("parād", "vienošan")):
             continue
         if url not in [item[0] for item in links]:
-            links.append((url, "repayment-agreement" if "vienošan" in normalise(label) else "reported-debt"))
+            links.append(
+                (url, "repayment-agreement" if "vienošan" in normalise(label) else "reported-debt")
+            )
     if not links:
         raise ValueError("No current debt publication linked")
     return links[:3]
@@ -381,7 +396,9 @@ def _debt_record(parsed, source_url, provider, kind, as_of):
         "asOf": as_of.isoformat(),
         "address": parsed.address,
         "sourceUrl": source_url,
-        "scope": "building-repayment-balance" if kind == "repayment-agreement" else "building-total",
+        "scope": "building-repayment-balance"
+        if kind == "repayment-agreement"
+        else "building-total",
     }
     if kind == "repayment-agreement":
         record["repaymentDelayed"] = parsed.delayed
@@ -392,7 +409,9 @@ def parse_debts(text, source_url, provider, kind="reported-debt"):
     as_of = report_date(text)
     records = {}
     for line in text.splitlines():
-        parsed = _debt_record(read_debt_line(line, provider, kind), source_url, provider, kind, as_of)
+        parsed = _debt_record(
+            read_debt_line(line, provider, kind), source_url, provider, kind, as_of
+        )
         if parsed is None:
             continue
         key, record = parsed
@@ -447,7 +466,10 @@ def utilities_for_address(address):
             result = future.result(timeout=28)
         except Exception as exc:  # noqa: BLE001 - a failed refresh keeps the last good data
             _LOG.warning(
-                "Utility context source %s could not complete (%s): %s", name, type(exc).__name__, exc
+                "Utility context source %s could not complete (%s): %s",
+                name,
+                type(exc).__name__,
+                exc,
             )
             sources.append({"name": _PROVIDERS[name], "status": "unavailable"})
             continue
@@ -476,7 +498,9 @@ def utilities_for_address(address):
 def utility_context(address: str = Query(min_length=3, max_length=500)):
     data = utilities_for_address(address)
     complete = all(source["status"] == "available" for source in data["sources"])
-    return JSONResponse(data, headers={"Cache-Control": "public, max-age=300" if complete else "no-store"})
+    return JSONResponse(
+        data, headers={"Cache-Control": "public, max-age=300" if complete else "no-store"}
+    )
 
 
 @router.get("/api/v1/map/utilities/tariffs")
@@ -485,7 +509,9 @@ def tariff_points(bbox: str | None = Query(default=None, max_length=150)):
     try:
         data = _tariffs()
     except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
-        raise HTTPException(503, "SPRK tarifi pašlaik nav pieejami.", headers=_UNAVAILABLE) from None
+        raise HTTPException(
+            503, "SPRK tarifi pašlaik nav pieejami.", headers=_UNAVAILABLE
+        ) from None
     features = []
     for row in data["records"]:
         geometry = row["geometry"]
@@ -521,7 +547,8 @@ def _tariff_cache(data):
 
 @router.get("/api/v1/map/utilities/tariff-areas")
 def tariff_areas(
-    bbox: str | None = Query(default=None, max_length=150), zoom: float = Query(default=7, ge=0, le=24)
+    bbox: str | None = Query(default=None, max_length=150),
+    zoom: float = Query(default=7, ge=0, le=24),
 ):
     bounds = parse_bbox(bbox) if bbox else None
     try:

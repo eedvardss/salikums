@@ -42,34 +42,78 @@ from ..tiles import WORLD as HALF
 from .rural_layers import NATIVE_ZOOM, RURAL
 from .rural_layers import STYLES as RURAL_STYLES
 
-router = APIRouter(prefix='/api/v1/map/context', tags=['map'])
-GATEWAY_URL = 'https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/'
+router = APIRouter(prefix="/api/v1/map/context", tags=["map"])
+GATEWAY_URL = "https://geo-dpps.viss.gov.lv/api/DPPSPackage/client/"
 LAYERS = {
-    'floodSea': ('3._cikla_L_556_karVbb/cc6f2ed3-dbfb-42d0-98e1-4d9f10f57fea', '1', 'EPSG:3857'),
-    'floodSpring': ('3._cikla_L_557_7iFPTq/b7ad025f-833a-4b4f-a845-d5cec9d24092', '1', 'EPSG:3857'),
-    'floodIce': ('3._cikla_L_558_jIS73E/3322e012-8cb3-4a4c-8acf-a467e25a17b3', '1', 'EPSG:3857'),
-    'noiseRiga': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '9', 'EPSG:3857'),
-    'noiseRigaNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '8', 'EPSG:3857'),
-    'noiseRail': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '0', 'EPSG:3857'),
-    'noiseAirport': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '1', 'EPSG:3857'),
-    'noiseRigaRoad': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '3', 'EPSG:3857'),
-    'noiseRigaRoadNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '2', 'EPSG:3857'),
-    'noiseRigaRail': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '5', 'EPSG:3857'),
-    'noiseRigaRailNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '4', 'EPSG:3857'),
-    'noiseRigaAirport': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '1', 'EPSG:3857'),
-    'noiseRigaAirportNight': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '0', 'EPSG:3857'),
-    'noiseRigaIndustry': ('Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf', '7', 'EPSG:3857'),
-    'noiseRigaIndustryNight': (
-        'Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf',
-        '6',
-        'EPSG:3857',
+    "floodSea": ("3._cikla_L_556_karVbb/cc6f2ed3-dbfb-42d0-98e1-4d9f10f57fea", "1", "EPSG:3857"),
+    "floodSpring": ("3._cikla_L_557_7iFPTq/b7ad025f-833a-4b4f-a845-d5cec9d24092", "1", "EPSG:3857"),
+    "floodIce": ("3._cikla_L_558_jIS73E/3322e012-8cb3-4a4c-8acf-a467e25a17b3", "1", "EPSG:3857"),
+    "noiseRiga": ("Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf", "9", "EPSG:3857"),
+    "noiseRigaNight": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "8",
+        "EPSG:3857",
     ),
-    'noiseRailNight': ('Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d', '1', 'EPSG:3857'),
-    'noiseAirportNight': ('Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec', '0', 'EPSG:3857'),
-    'forestStands': (
-        'Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f',
-        'vmd_lc_values',
-        'EPSG:900913',
+    "noiseRail": ("Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d", "0", "EPSG:3857"),
+    "noiseAirport": (
+        "Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec",
+        "1",
+        "EPSG:3857",
+    ),
+    "noiseRigaRoad": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "3",
+        "EPSG:3857",
+    ),
+    "noiseRigaRoadNight": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "2",
+        "EPSG:3857",
+    ),
+    "noiseRigaRail": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "5",
+        "EPSG:3857",
+    ),
+    "noiseRigaRailNight": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "4",
+        "EPSG:3857",
+    ),
+    "noiseRigaAirport": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "1",
+        "EPSG:3857",
+    ),
+    "noiseRigaAirportNight": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "0",
+        "EPSG:3857",
+    ),
+    "noiseRigaIndustry": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "7",
+        "EPSG:3857",
+    ),
+    "noiseRigaIndustryNight": (
+        "Strategisk_543_0dUmNK/9a89d052-659f-48a8-b951-e09056379daf",
+        "6",
+        "EPSG:3857",
+    ),
+    "noiseRailNight": (
+        "Strategisk_542_w8ag6R/15236df6-03a0-44b0-b5f7-6b54a8a8ce4d",
+        "1",
+        "EPSG:3857",
+    ),
+    "noiseAirportNight": (
+        "Strategisk_541_gEG8zU/c4a0baca-5980-44bc-8f33-2e01d89616ec",
+        "0",
+        "EPSG:3857",
+    ),
+    "forestStands": (
+        "Meza_zemes_105_vP2w4G/763acc6e-ed49-4b4b-afb5-c3d1d02a513f",
+        "vmd_lc_values",
+        "EPSG:900913",
     ),
 }
 # Country atlases are prepared (and checked) for these only; rural layers start at
@@ -80,48 +124,53 @@ LAYERS.update(RURAL)
 # GetCapabilities, checked 2026-10-02. These are advertised model extents, not
 # inferred risk boundaries or guessed polygons from transparent imagery.
 COVERAGE = {
-    'noiseRiga': (23.901978, 56.849429, 24.384704, 57.095034),
-    'noiseRigaNight': (23.901906, 56.849422, 24.384946, 57.095648),
-    'noiseAirport': (23.893290, 56.823732, 24.047757, 57.033351),
-    'noiseRail': (24.018644, 56.803331, 24.640481, 56.962299),
-    'noiseRigaRoad': (23.902227, 56.849951, 24.384716, 57.095008),
-    'noiseRigaRoadNight': (23.90202, 56.849453, 24.384747, 57.095021),
-    'noiseRigaRail': (23.932615, 56.849422, 24.384406, 57.091112),
-    'noiseRigaRailNight': (23.932578, 56.8494, 24.384456, 57.091131),
-    'noiseRigaAirport': (23.934819, 56.929452, 24.034685, 57.048622),
-    'noiseRigaAirportNight': (23.927837, 56.928048, 24.040758, 57.054042),
-    'noiseRigaIndustry': (23.939746, 56.868273, 24.304918, 57.070527),
-    'noiseRigaIndustryNight': (23.930328, 56.867434, 24.306195, 57.076365),
-    'noiseRailNight': (24.024721, 56.810855, 24.636873, 56.958864),
-    'noiseAirportNight': (23.869447, 56.809232, 24.064098, 57.05745),
+    "noiseRiga": (23.901978, 56.849429, 24.384704, 57.095034),
+    "noiseRigaNight": (23.901906, 56.849422, 24.384946, 57.095648),
+    "noiseAirport": (23.893290, 56.823732, 24.047757, 57.033351),
+    "noiseRail": (24.018644, 56.803331, 24.640481, 56.962299),
+    "noiseRigaRoad": (23.902227, 56.849951, 24.384716, 57.095008),
+    "noiseRigaRoadNight": (23.90202, 56.849453, 24.384747, 57.095021),
+    "noiseRigaRail": (23.932615, 56.849422, 24.384406, 57.091112),
+    "noiseRigaRailNight": (23.932578, 56.8494, 24.384456, 57.091131),
+    "noiseRigaAirport": (23.934819, 56.929452, 24.034685, 57.048622),
+    "noiseRigaAirportNight": (23.927837, 56.928048, 24.040758, 57.054042),
+    "noiseRigaIndustry": (23.939746, 56.868273, 24.304918, 57.070527),
+    "noiseRigaIndustryNight": (23.930328, 56.867434, 24.306195, 57.076365),
+    "noiseRailNight": (24.024721, 56.810855, 24.636873, 56.958864),
+    "noiseAirportNight": (23.869447, 56.809232, 24.064098, 57.05745),
 }
-ROOT = RUNTIME / 'map-context-v1'
+ROOT = RUNTIME / "map-context-v1"
 # Stored tiles are keyed by what the provider is asked to draw: endpoint, layer, CRS,
 # SLD style and native zoom. Editing a definition therefore never serves old images.
 DEFINITIONS = {
     kind: hashlib.sha256(
-        json.dumps([GATEWAY_URL, *LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]).encode()
+        json.dumps(
+            [GATEWAY_URL, *LAYERS[kind], RURAL_STYLES.get(kind), NATIVE_ZOOM.get(kind)]
+        ).encode()
     ).hexdigest()[:12]
     for kind in LAYERS
 }
-TTL = env_number('ATLAS_MAP_CONTEXT_REFRESH_DAYS', 30) * 86400
+TTL = env_number("ATLAS_MAP_CONTEXT_REFRESH_DAYS", 30) * 86400
 MAX_BYTES = 2 * 1024 * 1024
 MAX_MEMORY = 96 * 1024 * 1024
-MAX_DISK = int(env_number('ATLAS_MAP_CONTEXT_CACHE_GB', 32) * GIB)
-MAX_FILES = int(env_number('ATLAS_MAP_CONTEXT_CACHE_FILES', 4_000_000))
+MAX_DISK = int(env_number("ATLAS_MAP_CONTEXT_CACHE_GB", 32) * GIB)
+MAX_FILES = int(env_number("ATLAS_MAP_CONTEXT_CACHE_FILES", 4_000_000))
 _CACHE = ByteLRU(1024, MAX_MEMORY, size=lambda item: len(item[0]))
 _LOCK = threading.Lock()
 _FLIGHTS = {}
 _RETRY = {}
-_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix='context-map')
+_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="context-map")
 _SLOTS = threading.BoundedSemaphore(256)
 # Preserve the prepared national views ahead of incidental close-ups.
 _BUDGET = DiskBudget(
-    lambda: ROOT, '*/*/*/*.png', lambda: (MAX_DISK, MAX_FILES), keep=lambda path: int(path.parts[-3]) <= 8
+    lambda: ROOT,
+    "*/*/*/*.png",
+    lambda: (MAX_DISK, MAX_FILES),
+    keep=lambda path: int(path.parts[-3]) <= 8,
 )
 
 
-_HTTP = no_redirect_opener('Unexpected provider redirect')
+_HTTP = no_redirect_opener("Unexpected provider redirect")
 _EMPTY = blank_png()
 
 
@@ -143,7 +192,8 @@ def _in_coverage(kind, bounds):
     west, south, east, north = bounds
     minx, maxx = (lng * HALF / 180 for lng in (extent[0], extent[2]))
     miny, maxy = (
-        math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137 for lat in (extent[1], extent[3])
+        math.log(math.tan(math.pi / 4 + math.radians(lat) / 2)) * 6378137
+        for lat in (extent[1], extent[3])
     )
     return not (east < minx or west > maxx or north < miny or south > maxy)
 
@@ -151,29 +201,29 @@ def _in_coverage(kind, bounds):
 def _url(kind, bounds, width=256, height=256):
     endpoint, layer, crs = LAYERS[kind]
     params = {
-        'SERVICE': 'WMS',
-        'VERSION': '1.1.1',
-        'REQUEST': 'GetMap',
-        'LAYERS': layer,
-        'STYLES': '',
-        'FORMAT': 'image/png',
-        'TRANSPARENT': 'true',
-        'SRS': crs,
-        'WIDTH': width,
-        'HEIGHT': height,
-        'BBOX': ','.join(map(str, bounds)),
+        "SERVICE": "WMS",
+        "VERSION": "1.1.1",
+        "REQUEST": "GetMap",
+        "LAYERS": layer,
+        "STYLES": "",
+        "FORMAT": "image/png",
+        "TRANSPARENT": "true",
+        "SRS": crs,
+        "WIDTH": width,
+        "HEIGHT": height,
+        "BBOX": ",".join(map(str, bounds)),
     }
     if kind in RURAL_STYLES:
-        params['SLD_BODY'] = RURAL_STYLES[kind]
-    return GATEWAY_URL + endpoint + '?' + urlencode(params)
+        params["SLD_BODY"] = RURAL_STYLES[kind]
+    return GATEWAY_URL + endpoint + "?" + urlencode(params)
 
 
 def _validate_png(data, size=(256, 256)):
     if len(data) > (MAX_BYTES if size == (256, 256) else 16 * MAX_BYTES):
-        raise ValueError('Provider image exceeds budget')
+        raise ValueError("Provider image exceeds budget")
     with Image.open(BytesIO(data)) as image:
-        if image.format != 'PNG' or image.size != size:
-            raise ValueError('Invalid provider image')
+        if image.format != "PNG" or image.size != size:
+            raise ValueError("Invalid provider image")
         image.verify()
     return data
 
@@ -181,7 +231,7 @@ def _validate_png(data, size=(256, 256)):
 def _download(kind, bounds, width, height, timeout, budget):
     request = Request(
         _url(kind, bounds, width, height),
-        headers={'User-Agent': USER_AGENT, 'Accept': 'image/png'},
+        headers={"User-Agent": USER_AGENT, "Accept": "image/png"},
     )
     with _HTTP.open(request, timeout=timeout) as response:
         return response.read(budget + 1)
@@ -196,7 +246,7 @@ def _fetch_metatile(kind, bounds):
     # resolution. This is not a stretched parent/overview tile.
     data = _download(kind, bounds, 512, 512, 15, MAX_BYTES * 4)
     if len(data) > MAX_BYTES * 4:
-        raise ValueError('Provider metatile exceeds budget')
+        raise ValueError("Provider metatile exceeds budget")
     return _validate_png(data, (512, 512))
 
 
@@ -209,19 +259,24 @@ def _fetch_overview(kind, z, bounds):
     factor = 2 ** (NATIVE_ZOOM[kind] - z)
     size = 512 * factor
     if size > OVERVIEW_MAX_PIXELS:
-        raise ValueError('Overview outside the prepared zoom range')
+        raise ValueError("Overview outside the prepared zoom range")
     data = _download(kind, bounds, size, size, 45, MAX_BYTES * 32)
     if len(data) > MAX_BYTES * 32:
-        raise ValueError('Provider overview exceeds budget')
+        raise ValueError("Provider overview exceeds budget")
     with Image.open(BytesIO(data)) as image:
-        if image.format != 'PNG' or image.size != (size, size):
-            raise ValueError('Invalid provider image')
+        if image.format != "PNG" or image.size != (size, size):
+            raise ValueError("Invalid provider image")
         # Premultiplied resampling avoids dark fringes around transparent edges.
-        small = image.convert('RGBA').convert('RGBa').resize((512, 512), Image.Resampling.BOX).convert('RGBA')
+        small = (
+            image.convert("RGBA")
+            .convert("RGBa")
+            .resize((512, 512), Image.Resampling.BOX)
+            .convert("RGBA")
+        )
     gain = min(3.0, 1 + 0.5 * (factor - 1))
-    small.putalpha(small.getchannel('A').point(lambda a: min(255, round(a * gain))))
+    small.putalpha(small.getchannel("A").point(lambda a: min(255, round(a * gain))))
     output = BytesIO()
-    small.save(output, 'PNG', optimize=True)
+    small.save(output, "PNG", optimize=True)
     return _validate_png(output.getvalue(), (512, 512))
 
 
@@ -247,7 +302,7 @@ def _load_metatile(key):
                 child = (kind, z, x + dx, y + dy)
                 cropped = image.crop((dx * 256, dy * 256, (dx + 1) * 256, (dy + 1) * 256))
                 output = BytesIO()
-                cropped.save(output, 'PNG')
+                cropped.save(output, "PNG")
                 results[child] = (_validate_png(output.getvalue()), fetched)
     # Decode/crop validation must complete before replacing any cached child.
     for child, value in results.items():
@@ -257,12 +312,12 @@ def _load_metatile(key):
 
 
 def layer_dir(kind):
-    return ROOT / f'{kind}-{DEFINITIONS[kind]}'
+    return ROOT / f"{kind}-{DEFINITIONS[kind]}"
 
 
 def tile_path(key):
     kind, z, x, y = key
-    return layer_dir(kind) / str(z) / str(x) / f'{y}.png'
+    return layer_dir(kind) / str(z) / str(x) / f"{y}.png"
 
 
 def _remember(key, data, fetched):
@@ -317,7 +372,7 @@ def _schedule(key):
 
 def _request_tile(kind, z, x, y):
     if kind not in LAYERS:
-        raise HTTPException(404, 'Nezināms kartes slānis.')
+        raise HTTPException(404, "Nezināms kartes slānis.")
     bounds = tile_bounds(z, x, y)
     if not _in_coverage(kind, bounds):
         return (_EMPTY, time.time()), None, (kind, z, x, y)
@@ -338,7 +393,7 @@ def _request_tile(kind, z, x, y):
         return cached, None, key
     future = _schedule(key)
     if future is None:
-        raise HTTPException(503, 'Kartes datu avots šobrīd ir aizņemts.')
+        raise HTTPException(503, "Kartes datu avots šobrīd ir aizņemts.")
     return None, future, key
 
 
@@ -350,10 +405,10 @@ def tile(kind, z, x, y):
     try:
         return future.result(timeout=120)[key]
     except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
-        raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
+        raise HTTPException(502, "Kartes slāni pašlaik neizdevās ielādēt.") from None
 
 
-@router.get('/{kind}/{z}/{x}/{y}.png')
+@router.get("/{kind}/{z}/{x}/{y}.png")
 async def get_tile(kind: str, z: int, x: int, y: int):
     cached, future, key = _request_tile(kind, z, x, y)
     if cached is None:
@@ -366,16 +421,16 @@ async def get_tile(kind: str, z: int, x: int, y: int):
             result = await asyncio.wait_for(asyncio.shield(pending), timeout=120)
             cached = result[key]
         except Exception:  # noqa: BLE001 - any upstream failure becomes an error response
-            raise HTTPException(502, 'Kartes slāni pašlaik neizdevās ielādēt.') from None
+            raise HTTPException(502, "Kartes slāni pašlaik neizdevās ielādēt.") from None
     data, fetched = cached
     headers = {
-        'Cache-Control': 'public, max-age=86400, stale-while-revalidate=604800',
-        'X-Source-Fetched-At': str(int(fetched)),
-        'Age': str(int(max(0, time.time() - fetched))),
+        "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+        "X-Source-Fetched-At": str(int(fetched)),
+        "Age": str(int(max(0, time.time() - fetched))),
     }
     if time.time() - fetched > TTL:
-        headers['Warning'] = '110 - "Response is stale"'
-    return Response(data, media_type='image/png', headers=headers)
+        headers["Warning"] = '110 - "Response is stale"'
+    return Response(data, media_type="image/png", headers=headers)
 
 
 def national_tiles(minzoom=4, maxzoom=8):
@@ -384,9 +439,11 @@ def national_tiles(minzoom=4, maxzoom=8):
 
 def _atlas_request(kind, bounds, width, height):
     if kind not in LAYERS or not 1 <= width <= 4096 or not 1 <= height <= 4096:
-        raise ValueError('Invalid overview atlas')
+        raise ValueError("Invalid overview atlas")
     # This runs only in the preparation command, never on a user tile request.
-    return _validate_png(_download(kind, bounds, width, height, 120, 16 * MAX_BYTES), (width, height))
+    return _validate_png(
+        _download(kind, bounds, width, height, 120, 16 * MAX_BYTES), (width, height)
+    )
 
 
 def prepare_atlas(kind, z, attempts=3):
@@ -395,7 +452,7 @@ def prepare_atlas(kind, z, attempts=3):
     north_y, south_y = min(k[3] for k in keys), max(k[3] for k in keys)
     # The forest gateway times out large national requests at z8. Split on
     # native tile boundaries; never lower resolution or interpolate pixels.
-    block = 4 if kind == 'forestStands' else 16
+    block = 4 if kind == "forestStands" else 16
     painted = requests = 0
     for block_y in range(north_y, south_y + 1, block):
         for block_x in range(west_x, east_x + 1, block):
@@ -420,67 +477,73 @@ def prepare_atlas(kind, z, attempts=3):
                         left, top = (x - block_x) * 256, (y - block_y) * 256
                         image = atlas.crop((left, top, left + 256, top + 256))
                         output = BytesIO()
-                        image.save(output, 'PNG')
+                        image.save(output, "PNG")
                         tile_data = output.getvalue()
                         _validate_png(tile_data)
                         _save(key, tile_data, fetched)
-                        painted += sum(image.convert('RGBA').getchannel('A').histogram()[1:])
+                        painted += sum(image.convert("RGBA").getchannel("A").histogram()[1:])
     return {
-        'kind': kind,
-        'zoom': z,
-        'tiles': len(keys),
-        'paintedPixels': painted,
-        'size': [(east_x - west_x + 1) * 256, (south_y - north_y + 1) * 256],
-        'requests': requests,
+        "kind": kind,
+        "zoom": z,
+        "tiles": len(keys),
+        "paintedPixels": painted,
+        "size": [(east_x - west_x + 1) * 256, (south_y - north_y + 1) * 256],
+        "requests": requests,
     }
 
 
 def readiness(kinds=None, maxzoom=8):
     """No network: verify that every country tile is present and decodable."""
-    report = {'complete': True, 'freshComplete': True, 'missing': 0, 'tiles': 0, 'coverage': {}}
+    report = {"complete": True, "freshComplete": True, "missing": 0, "tiles": 0, "coverage": {}}
     for kind in kinds or sorted(NATIONAL_LAYERS):
         for z, x, y in national_tiles(maxzoom=maxzoom):
-            bucket = report['coverage'].setdefault(
-                f'{kind}:z{z}', {'tiles': 0, 'missing': 0, 'stale': 0, 'paintedPixels': 0}
+            bucket = report["coverage"].setdefault(
+                f"{kind}:z{z}", {"tiles": 0, "missing": 0, "stale": 0, "paintedPixels": 0}
             )
-            bucket['tiles'] += 1
-            report['tiles'] += 1
+            bucket["tiles"] += 1
+            report["tiles"] += 1
             if not _in_latvia(tile_bounds(z, x, y)):
                 continue
             try:
                 path = tile_path((kind, z, x, y))
                 stat = path.stat()
                 if stat.st_size > MAX_BYTES:
-                    raise ValueError('Invalid tile size')
+                    raise ValueError("Invalid tile size")
                 data = _validate_png(path.read_bytes())
                 if time.time() - stat.st_mtime > TTL:
-                    bucket['stale'] += 1
-                    report['freshComplete'] = False
+                    bucket["stale"] += 1
+                    report["freshComplete"] = False
                 with Image.open(BytesIO(data)) as image:
-                    bucket['paintedPixels'] += sum(image.convert('RGBA').getchannel('A').histogram()[1:])
+                    bucket["paintedPixels"] += sum(
+                        image.convert("RGBA").getchannel("A").histogram()[1:]
+                    )
             except (OSError, ValueError):
-                bucket['missing'] += 1
-                report['missing'] += 1
-                report['complete'] = report['freshComplete'] = False
+                bucket["missing"] += 1
+                report["missing"] += 1
+                report["complete"] = report["freshComplete"] = False
     return report
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     import argparse
     import json
 
     parser = argparse.ArgumentParser(
-        description='Prepare native-resolution official country atlases, split losslessly into tiles.'
+        description="Prepare native-resolution official country atlases, split losslessly into tiles."
     )
-    parser.add_argument('--maxzoom', type=int, default=8, choices=range(4, 10))
-    parser.add_argument('--minzoom', type=int, default=4, choices=range(4, 10))
-    parser.add_argument('--kinds', nargs='+', choices=sorted(LAYERS), default=sorted(NATIONAL_LAYERS))
+    parser.add_argument("--maxzoom", type=int, default=8, choices=range(4, 10))
+    parser.add_argument("--minzoom", type=int, default=4, choices=range(4, 10))
     parser.add_argument(
-        '--status', action='store_true', help='Verify country readiness without making network requests.'
+        "--kinds", nargs="+", choices=sorted(LAYERS), default=sorted(NATIONAL_LAYERS)
+    )
+    parser.add_argument(
+        "--status",
+        action="store_true",
+        help="Verify country readiness without making network requests.",
     )
     args = parser.parse_args()
     if args.minzoom > args.maxzoom:
-        parser.error('minzoom must not exceed maxzoom')
+        parser.error("minzoom must not exceed maxzoom")
     failures = []
     if not args.status:
         work = [(kind, z) for z in range(args.minzoom, args.maxzoom + 1) for kind in args.kinds]
@@ -491,13 +554,13 @@ if __name__ == '__main__':
                 print(json.dumps(result), flush=True)
                 return None
             except Exception as exc:  # noqa: BLE001 - one failing item must not stop the run
-                failure = {'kind': key[0], 'zoom': key[1], 'error': str(exc)}
+                failure = {"kind": key[0], "zoom": key[1], "error": str(exc)}
                 print(json.dumps(failure), flush=True)
                 return failure
 
         with ThreadPoolExecutor(max_workers=8) as pool:
             failures = [failure for failure in pool.map(prepare, work) if failure]
     report = readiness(args.kinds, args.maxzoom)
-    report['failedRequests'] = failures
+    report["failedRequests"] = failures
     print(json.dumps(report, sort_keys=True), flush=True)
-    raise SystemExit(0 if report['complete'] and not failures else 1)
+    raise SystemExit(0 if report["complete"] and not failures else 1)

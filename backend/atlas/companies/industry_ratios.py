@@ -36,7 +36,7 @@ MIN_DISTRIBUTION = 4
 # The largest NACE division holds about 10 000 filing companies a year; a
 # larger cohort means the classification is unusable for positioning.
 MAX_COHORT = 30000
-STATEMENT_TIMEOUT = '12s'
+STATEMENT_TIMEOUT = "12s"
 # A growth rate needs a base clearly above the source rounding unit (as in "Svarīgākais").
 GROWTH_BASE_UNITS = 10
 
@@ -50,79 +50,79 @@ class Metric:
 
 
 METRICS = (
-    Metric('turnover', 'size', 'EUR'),
-    Metric('profit_after_tax', 'size', 'EUR'),
-    Metric('employees', 'size', 'persons'),
-    Metric('margin', 'profitability', 'percent'),
-    Metric('return_on_assets', 'profitability', 'percent'),
-    Metric('current_ratio', 'liquidity', 'times'),
-    Metric('cash_ratio', 'liquidity', 'times'),
-    Metric('equity_ratio', 'capital', 'percent'),
-    Metric('receivables_vs_turnover_growth', 'earnings_quality', 'pp'),
-    Metric('gross_margin_change', 'earnings_quality', 'pp'),
-    Metric('cash_conversion', 'earnings_quality', 'times'),
+    Metric("turnover", "size", "EUR"),
+    Metric("profit_after_tax", "size", "EUR"),
+    Metric("employees", "size", "persons"),
+    Metric("margin", "profitability", "percent"),
+    Metric("return_on_assets", "profitability", "percent"),
+    Metric("current_ratio", "liquidity", "times"),
+    Metric("cash_ratio", "liquidity", "times"),
+    Metric("equity_ratio", "capital", "percent"),
+    Metric("receivables_vs_turnover_growth", "earnings_quality", "pp"),
+    Metric("gross_margin_change", "earnings_quality", "pp"),
+    Metric("cash_conversion", "earnings_quality", "times"),
 )
 KEYS = tuple(metric.key for metric in METRICS)
 
 # Normalized EUR amounts (unknown rounding scale stays NULL), one per input.
 INPUTS = {
-    'profit_after_tax': ('r', 'income', 'income_after_income_taxes'),
-    'assets': ('r', 'balance', 'total_assets'),
-    'equity': ('r', 'balance', 'equity'),
-    'current_assets': ('r', 'balance', 'total_current_assets'),
-    'current_liabilities': ('r', 'balance', 'current_liabilities'),
-    'cash': ('r', 'balance', 'cash'),
-    'receivables': ('r', 'balance', 'accounts_receivable'),
+    "profit_after_tax": ("r", "income", "income_after_income_taxes"),
+    "assets": ("r", "balance", "total_assets"),
+    "equity": ("r", "balance", "equity"),
+    "current_assets": ("r", "balance", "total_current_assets"),
+    "current_liabilities": ("r", "balance", "current_liabilities"),
+    "cash": ("r", "balance", "cash"),
+    "receivables": ("r", "balance", "accounts_receivable"),
     # Present only in the income statement by function (cost of sales format).
-    'gross_profit': ('r', 'income', 'by_function_gross_profit'),
-    'cost_of_sales': ('r', 'income', 'by_function_cost_of_goods_sold'),
-    'previous_receivables': ('pr', 'balance', 'accounts_receivable'),
-    'previous_gross_profit': ('pr', 'income', 'by_function_gross_profit'),
-    'previous_cost_of_sales': ('pr', 'income', 'by_function_cost_of_goods_sold'),
+    "gross_profit": ("r", "income", "by_function_gross_profit"),
+    "cost_of_sales": ("r", "income", "by_function_cost_of_goods_sold"),
+    "previous_receivables": ("pr", "balance", "accounts_receivable"),
+    "previous_gross_profit": ("pr", "income", "by_function_gross_profit"),
+    "previous_cost_of_sales": ("pr", "income", "by_function_cost_of_goods_sold"),
 }
 UNIT = "CASE {0}.metadata->>'rounded_to_nearest' WHEN 'ONES' THEN 1 WHEN 'THOUSANDS' THEN 1000 END"
 
 
 def _amount(alias, document, field):
-    return sql_amount(f"{alias}.{document}->>'{field}'", f'{alias}.metadata')
+    return sql_amount(f"{alias}.{document}->>'{field}'", f"{alias}.metadata")
 
 
 def _columns():
-    amounts = ',\n        '.join(f'{_amount(*source)} AS {name}' for name, source in INPUTS.items())
+    amounts = ",\n        ".join(f"{_amount(*source)} AS {name}" for name, source in INPUTS.items())
     # Direct-method operating cash flow first, then indirect (as financial_view).
     cfo = (
         f"coalesce({_amount('r', 'cash_flow', 'cfo_dm_net_operating_cash_flow')},"
         f"{_amount('r', 'cash_flow', 'cfo_im_net_operating_cash_flow')})"
     )
-    return f'''c.registration_number, c.status,
-        r.metadata->>'id' AS report_id, f.turnover, f.employees, {UNIT.format('r')} AS unit,
+    return f"""c.registration_number, c.status,
+        r.metadata->>'id' AS report_id, f.turnover, f.employees, {UNIT.format("r")} AS unit,
         {amounts},
         {cfo} AS operating_cash_flow,
         pr.metadata->>'id' AS previous_report_id, pf.turnover AS previous_turnover,
-        {UNIT.format('pr')} AS previous_unit'''
+        {UNIT.format("pr")} AS previous_unit"""
 
 
 def _joins(required):
-    kind = 'JOIN' if required else 'LEFT JOIN'
-    return f'''FROM discovery_companies c
+    kind = "JOIN" if required else "LEFT JOIN"
+    return f"""FROM discovery_companies c
       {kind} discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
       {kind} financial_reports r
         ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id
       LEFT JOIN discovery_financials pf ON pf.company_number=c.registration_number AND pf.year=:previous_year
       LEFT JOIN financial_reports pr
-        ON pr.company_number=pf.company_number AND pr.year=pf.year AND pr.source_id=pf.source_id'''
+        ON pr.company_number=pf.company_number AND pr.year=pf.year AND pr.source_id=pf.source_id"""
 
 
-OWN_SQL = f'SELECT {_columns()}, c.industry {_joins(False)} WHERE c.registration_number=:reg'
+OWN_SQL = f"SELECT {_columns()}, c.industry {_joins(False)} WHERE c.registration_number=:reg"
 
 
 def cohort_sql(scope, similar):
-    operator = 'LIKE' if scope == 'division' else '='
-    size = ' AND f.turnover BETWEEN :size_min AND :size_max' if similar else ''
-    return f'''SELECT {_columns()} {_joins(True)}
+    operator = "LIKE" if scope == "division" else "="
+    size = " AND f.turnover BETWEEN :size_min AND :size_max" if similar else ""
+    return f"""SELECT {_columns()} {_joins(True)}
       WHERE c.registration_number<>:reg AND c.status='active'
         AND {INDUSTRY_CODE_SQL} {operator} :industry{size}
-      LIMIT :cap'''
+      LIMIT :cap"""
 
 
 def _plain(value):
@@ -139,29 +139,29 @@ def _known(get, *names):
 
 
 def _direct(get, name):
-    return (get[name], None) if _known(get, name) else (None, 'missing_input')
+    return (get[name], None) if _known(get, name) else (None, "missing_input")
 
 
 def _ratio(get, numerator, denominator, factor=1.0, nonnegative_numerator=False):
     if not _known(get, numerator, denominator):
-        return None, 'missing_input'
+        return None, "missing_input"
     if get[denominator] <= 0:
-        return None, 'invalid_denominator'
+        return None, "invalid_denominator"
     if nonnegative_numerator and get[numerator] < 0:
-        return None, 'invalid_input'
+        return None, "invalid_input"
     return get[numerator] / get[denominator] * factor, None
 
 
 def _receivables_vs_turnover_growth(get, has_previous, unit):
     """Receivables growth minus turnover growth, both against the previous calendar year."""
     if not has_previous:
-        return None, 'missing_previous'
-    if not _known(get, 'receivables', 'previous_receivables', 'turnover', 'previous_turnover'):
-        return None, 'missing_input'
-    if min(get['previous_receivables'], get['previous_turnover']) < unit * GROWTH_BASE_UNITS:
-        return None, 'base_too_small'
-    receivables = get['receivables'] / get['previous_receivables'] - 1
-    turnover = get['turnover'] / get['previous_turnover'] - 1
+        return None, "missing_previous"
+    if not _known(get, "receivables", "previous_receivables", "turnover", "previous_turnover"):
+        return None, "missing_input"
+    if min(get["previous_receivables"], get["previous_turnover"]) < unit * GROWTH_BASE_UNITS:
+        return None, "base_too_small"
+    receivables = get["receivables"] / get["previous_receivables"] - 1
+    turnover = get["turnover"] / get["previous_turnover"] - 1
     return (receivables - turnover) * 100, None
 
 
@@ -170,51 +170,55 @@ def _gross_margin_change(get, has_previous):
     only when a cost of sales is reported: a zero cost of sales makes gross
     profit equal turnover (a 100% margin that reflects the filing layout)."""
     if not has_previous:
-        return None, 'missing_previous'
-    if not _known(get, 'gross_profit', 'previous_gross_profit'):
-        return None, 'no_gross_profit'
-    if not _known(get, 'turnover', 'previous_turnover', 'cost_of_sales', 'previous_cost_of_sales'):
-        return None, 'missing_input'
-    if get['turnover'] <= 0 or get['previous_turnover'] <= 0:
-        return None, 'invalid_denominator'
-    if get['cost_of_sales'] <= 0 or get['previous_cost_of_sales'] <= 0:
-        return None, 'no_cost_of_sales'
-    current = get['gross_profit'] / get['turnover']
-    previous = get['previous_gross_profit'] / get['previous_turnover']
+        return None, "missing_previous"
+    if not _known(get, "gross_profit", "previous_gross_profit"):
+        return None, "no_gross_profit"
+    if not _known(get, "turnover", "previous_turnover", "cost_of_sales", "previous_cost_of_sales"):
+        return None, "missing_input"
+    if get["turnover"] <= 0 or get["previous_turnover"] <= 0:
+        return None, "invalid_denominator"
+    if get["cost_of_sales"] <= 0 or get["previous_cost_of_sales"] <= 0:
+        return None, "no_cost_of_sales"
+    current = get["gross_profit"] / get["turnover"]
+    previous = get["previous_gross_profit"] / get["previous_turnover"]
     return (current - previous) * 100, None
 
 
 def _cash_conversion(get):
     """Operating cash flow per euro of positive profit after tax."""
-    if not _known(get, 'operating_cash_flow'):
-        return None, 'no_cash_flow'
-    if not _known(get, 'profit_after_tax'):
-        return None, 'missing_input'
-    if get['profit_after_tax'] <= 0:
-        return None, 'non_positive_profit'
-    return get['operating_cash_flow'] / get['profit_after_tax'], None
+    if not _known(get, "operating_cash_flow"):
+        return None, "no_cash_flow"
+    if not _known(get, "profit_after_tax"):
+        return None, "missing_input"
+    if get["profit_after_tax"] <= 0:
+        return None, "non_positive_profit"
+    return get["operating_cash_flow"] / get["profit_after_tax"], None
 
 
 def metric_values(row):
     """{metric: (value, reason)}: value None exactly when reason explains why."""
-    get = {key: _plain(value) for key, value in row.items() if key not in ('registration_number', 'status')}
-    if not row.get('report_id'):
-        return dict.fromkeys(KEYS, (None, 'missing_report'))
-    has_previous = bool(row.get('previous_report_id'))
-    unit = max(get.get('unit') or 1, get.get('previous_unit') or 1)
+    get = {
+        key: _plain(value)
+        for key, value in row.items()
+        if key not in ("registration_number", "status")
+    }
+    if not row.get("report_id"):
+        return dict.fromkeys(KEYS, (None, "missing_report"))
+    has_previous = bool(row.get("previous_report_id"))
+    unit = max(get.get("unit") or 1, get.get("previous_unit") or 1)
     return {
-        'turnover': _direct(get, 'turnover'),
-        'profit_after_tax': _direct(get, 'profit_after_tax'),
-        'employees': _direct(get, 'employees'),
-        'margin': _ratio(get, 'profit_after_tax', 'turnover', 100),
-        'return_on_assets': _ratio(get, 'profit_after_tax', 'assets', 100),
-        'current_ratio': _ratio(get, 'current_assets', 'current_liabilities'),
+        "turnover": _direct(get, "turnover"),
+        "profit_after_tax": _direct(get, "profit_after_tax"),
+        "employees": _direct(get, "employees"),
+        "margin": _ratio(get, "profit_after_tax", "turnover", 100),
+        "return_on_assets": _ratio(get, "profit_after_tax", "assets", 100),
+        "current_ratio": _ratio(get, "current_assets", "current_liabilities"),
         # A negative cash balance is not a cash holding.
-        'cash_ratio': _ratio(get, 'cash', 'current_liabilities', nonnegative_numerator=True),
-        'equity_ratio': _ratio(get, 'equity', 'assets', 100),
-        'receivables_vs_turnover_growth': _receivables_vs_turnover_growth(get, has_previous, unit),
-        'gross_margin_change': _gross_margin_change(get, has_previous),
-        'cash_conversion': _cash_conversion(get),
+        "cash_ratio": _ratio(get, "cash", "current_liabilities", nonnegative_numerator=True),
+        "equity_ratio": _ratio(get, "equity", "assets", 100),
+        "receivables_vs_turnover_growth": _receivables_vs_turnover_growth(get, has_previous, unit),
+        "gross_margin_change": _gross_margin_change(get, has_previous),
+        "cash_conversion": _cash_conversion(get),
     }
 
 
@@ -227,14 +231,16 @@ def distribution(values, own, population):
         return quantile(ordered, fraction) if enough else None
 
     return {
-        'count': len(ordered),
-        'missing_count': population - len(ordered),
-        'p10': q(0.1),
-        'q1': q(0.25),
-        'median': quantile(ordered, 0.5),
-        'q3': q(0.75),
-        'p90': q(0.9),
-        'selected_percentile': midrank_percentile(ordered, own) if enough and own is not None else None,
+        "count": len(ordered),
+        "missing_count": population - len(ordered),
+        "p10": q(0.1),
+        "q1": q(0.25),
+        "median": quantile(ordered, 0.5),
+        "q3": q(0.75),
+        "p90": q(0.9),
+        "selected_percentile": midrank_percentile(ordered, own)
+        if enough and own is not None
+        else None,
     }
 
 
@@ -253,87 +259,91 @@ def summarize(own_row, peer_rows):
         value, reason = own[metric.key]
         metrics.append(
             {
-                'key': metric.key,
-                'group': metric.group,
-                'unit': metric.unit,
+                "key": metric.key,
+                "group": metric.group,
+                "unit": metric.unit,
                 **distribution(values, value, len(peers)),
-                'missing_reasons': dict(sorted(reasons.items())),
-                'selected_value': value,
-                'selected_reason': reason,
+                "missing_reasons": dict(sorted(reasons.items())),
+                "selected_value": value,
+                "selected_reason": reason,
             }
         )
     return metrics
 
 
 def company_inputs(row):
-    names = ('turnover', 'employees', *INPUTS, 'operating_cash_flow', 'previous_turnover')
+    names = ("turnover", "employees", *INPUTS, "operating_cash_flow", "previous_turnover")
     return {name: _plain(row.get(name)) for name in names}
 
 
-def load(reg, year, scope='class', similar=False):
+def load(reg, year, scope="class", similar=False):
     if (
-        not re.fullmatch(r'\d{11}', reg)
+        not re.fullmatch(r"\d{11}", reg)
         or not isinstance(year, int)
         or not 1900 <= year <= 2200
-        or scope not in ('division', 'class')
+        or scope not in ("division", "class")
         or not isinstance(similar, bool)
     ):
-        raise ValueError('Invalid industry ratio query')
-    params = {'reg': reg, 'year': year, 'previous_year': year - 1}
+        raise ValueError("Invalid industry ratio query")
+    params = {"reg": reg, "year": year, "previous_year": year - 1}
     with engine().connect() as conn:
-        conn.execute(text('SET TRANSACTION READ ONLY'))
+        conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text(f"SET LOCAL statement_timeout = '{STATEMENT_TIMEOUT}'"))
         snapshot = ready(conn)
         own = conn.execute(text(OWN_SQL), params).mappings().first()
         if own is None:
             return None
         own = dict(own)
-        industry = (own.pop('industry') or '').replace('.', '')
-        prefix = industry[:2] if scope == 'division' else industry
-        turnover = _plain(own.get('turnover')) if own.get('report_id') else None
+        industry = (own.pop("industry") or "").replace(".", "")
+        prefix = industry[:2] if scope == "division" else industry
+        turnover = _plain(own.get("turnover")) if own.get("report_id") else None
         size = (
-            {'min': turnover / 2, 'max': turnover * 2}
+            {"min": turnover / 2, "max": turnover * 2}
             if similar and turnover is not None and turnover > 0
             else None
         )
         response = {
-            'registration_number': reg,
-            'year': year,
-            'previous_year': year - 1,
-            'scope': scope,
-            'industry': prefix,
-            'similar': similar,
-            'size_range': size,
-            'snapshot_at': snapshot.isoformat(),
-            'basis': 'individual_calendar_year_EUR',
-            'status': 'active',
-            'selected_excluded': True,
-            'quantile_method': 'linear_n_minus_1',
-            'percentile_method': 'midrank',
-            'min_distribution_count': MIN_DISTRIBUTION,
-            'population_count': 0,
-            'company': {
-                'status': own['status'],
-                'report_id': own.get('report_id'),
-                'previous_report_id': own.get('previous_report_id'),
-                'inputs': company_inputs(own),
+            "registration_number": reg,
+            "year": year,
+            "previous_year": year - 1,
+            "scope": scope,
+            "industry": prefix,
+            "similar": similar,
+            "size_range": size,
+            "snapshot_at": snapshot.isoformat(),
+            "basis": "individual_calendar_year_EUR",
+            "status": "active",
+            "selected_excluded": True,
+            "quantile_method": "linear_n_minus_1",
+            "percentile_method": "midrank",
+            "min_distribution_count": MIN_DISTRIBUTION,
+            "population_count": 0,
+            "company": {
+                "status": own["status"],
+                "report_id": own.get("report_id"),
+                "previous_report_id": own.get("previous_report_id"),
+                "inputs": company_inputs(own),
             },
         }
         reason = None
         rows = []
-        if not re.fullmatch(r'\d{2,4}', industry):
-            reason = 'missing_industry'
+        if not re.fullmatch(r"\d{2,4}", industry):
+            reason = "missing_industry"
         elif similar and size is None:
-            reason = 'missing_size_reference'
+            reason = "missing_size_reference"
         else:
-            query = dict(params, industry=prefix + '%' if scope == 'division' else prefix, cap=MAX_COHORT + 1)
+            query = dict(
+                params, industry=prefix + "%" if scope == "division" else prefix, cap=MAX_COHORT + 1
+            )
             if size:
-                query.update(size_min=Decimal(str(turnover)) / 2, size_max=Decimal(str(turnover)) * 2)
+                query.update(
+                    size_min=Decimal(str(turnover)) / 2, size_max=Decimal(str(turnover)) * 2
+                )
             rows = conn.execute(text(cohort_sql(scope, similar)), query).mappings().all()
             if len(rows) > MAX_COHORT:
-                reason, rows = 'cohort_too_large', []
-        response['population_count'] = len(rows)
-        response['metrics'] = summarize(own, rows)
+                reason, rows = "cohort_too_large", []
+        response["population_count"] = len(rows)
+        response["metrics"] = summarize(own, rows)
         if reason:
-            response['reason'] = reason
+            response["reason"] = reason
         return response

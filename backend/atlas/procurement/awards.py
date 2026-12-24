@@ -41,11 +41,7 @@ AWARD_FIELDS = {
 
 def award_projection(notice):
     """The allowlisted part of a result notice, or None for any other form."""
-    return (
-        notices.pick_fields(notice, AWARD_FIELDS)
-        if notice.get("formType") == "result"
-        else None
-    )
+    return notices.pick_fields(notice, AWARD_FIELDS) if notice.get("formType") == "result" else None
 
 
 def _winner_number(party):
@@ -68,16 +64,13 @@ def _another_contract(row, reference, concluded, value):
     """
     pairs = ((row["concluded_on"], concluded), (row["amount"], value))
     old_ref, new_ref = (
-        re.sub(r"[\W_]+", "", (r or "").casefold())
-        for r in (row["contract_reference"], reference)
+        re.sub(r"[\W_]+", "", (r or "").casefold()) for r in (row["contract_reference"], reference)
     )
     return (
         bool(old_ref and new_ref)
         and not old_ref.endswith(new_ref)
         and not new_ref.endswith(old_ref)
-        and all(
-            old is not None and new is not None and old != new for old, new in pairs
-        )
+        and all(old is not None and new is not None and old != new for old, new in pairs)
     )
 
 
@@ -105,7 +98,9 @@ def _live_in_order(versions):
     """Notices not superseded by a clone, oldest published first."""
     superseded = {(n.get("clonedFrom") or {}).get("identifier") for _, n in versions}
     live = [(p, n) for p, n in versions if n["identifier"] not in superseded]
-    return [n for _, n in sorted(live, key=lambda v: (v[1].get("_day") or datetime.min.date(), v[0]))]
+    return [
+        n for _, n in sorted(live, key=lambda v: (v[1].get("_day") or datetime.min.date(), v[0]))
+    ]
 
 
 def _notice_buyer(notice):
@@ -139,7 +134,11 @@ def _notice_fields(procedure, ids, notice, buyer):
 
 def _lot_decided(lot):
     result = lot.get("result")
-    return notices.day((result or {}).get("decisionDate"), "%d/%m/%Y") if isinstance(result, dict) else None
+    return (
+        notices.day((result or {}).get("decisionDate"), "%d/%m/%Y")
+        if isinstance(result, dict)
+        else None
+    )
 
 
 def _winner_numbers(winner):
@@ -161,7 +160,9 @@ def _free_key(rows, taken, ordinal, prefix, notice_id, contract):
     while key in taken or (
         key in rows
         and rows[key]["notice_id"] != notice_id
-        and _another_contract(rows[key], contract["reference"], contract["concluded"], contract["value"])
+        and _another_contract(
+            rows[key], contract["reference"], contract["concluded"], contract["value"]
+        )
     ):
         ordinal[number] += 1
         key = (*prefix, str(ordinal[number]))
@@ -188,7 +189,9 @@ def _award_row(key, notice, shared, contract, number, lot_no, decided):
         "lot": lot_no,
         "contract_reference": contract["reference"],
         "amount": value if value is not None else maximum,
-        "amount_kind": "tender" if value is not None else ("framework_maximum" if maximum is not None else None),
+        "amount_kind": "tender"
+        if value is not None
+        else ("framework_maximum" if maximum is not None else None),
         "currency": "EUR",
         "framework": (raw.get("frameworkAgreement") or "none") != "none",
         "decided_on": decided,
@@ -224,7 +227,14 @@ def _add_lot(rows, discarded, notice, shared, lot):
             contract["value"] = _money(winner.get("tenderValue"))
             # A joint tender lists several parties: each is shown with the whole value.
             for number in sorted(numbers):
-                key = _free_key(rows, taken, ordinal, (shared["procedure"], lot_no, number), notice["identifier"], contract)
+                key = _free_key(
+                    rows,
+                    taken,
+                    ordinal,
+                    (shared["procedure"], lot_no, number),
+                    notice["identifier"],
+                    contract,
+                )
                 taken.add(key)
                 rows[key] = _award_row(key, notice, shared, contract, number, lot_no, decided)
 

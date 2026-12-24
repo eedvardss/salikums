@@ -33,9 +33,9 @@ def fetch(url):
     except URLError as error:
         # System TLS can handle missing Python issuers or a stalled handshake.
         # Curl still verifies the certificate; never bypass TLS verification.
-        if not isinstance(error.reason, (ssl.SSLCertVerificationError, TimeoutError)) or not shutil.which(
-            "curl"
-        ):
+        if not isinstance(
+            error.reason, (ssl.SSLCertVerificationError, TimeoutError)
+        ) or not shutil.which("curl"):
             raise
         return subprocess.run(
             [
@@ -69,7 +69,7 @@ def catalogue_cards(content):
 
 def load_catalogue():
     first = fetch(CATALOGUE + "/emblem?orderBy=nameasc&listtype=grid").decode()
-    pages = [int(number) for number in re.findall(r'[?&](?:amp;)?page=(\d+)', first)]
+    pages = [int(number) for number in re.findall(r"[?&](?:amp;)?page=(\d+)", first)]
     if not pages or not catalogue_cards(first):
         raise ValueError("Catalogue markup changed; inspect the official source")
     last = max(pages)
@@ -78,7 +78,9 @@ def load_catalogue():
     with ThreadPoolExecutor(max_workers=4) as pool:
         contents = list(
             pool.map(
-                lambda page: fetch(f"{CATALOGUE}/emblem?page={page}&orderBy=nameasc&listtype=grid").decode(),
+                lambda page: fetch(
+                    f"{CATALOGUE}/emblem?page={page}&orderBy=nameasc&listtype=grid"
+                ).decode(),
                 range(2, last + 1),
             )
         )
@@ -155,7 +157,9 @@ def extract_pdf_artwork(payload, selection):
     try:
         from pypdf import PdfReader
     except ImportError as error:
-        raise RuntimeError("PDF artwork extraction requires pypdf in this Python environment") from error
+        raise RuntimeError(
+            "PDF artwork extraction requires pypdf in this Python environment"
+        ) from error
     page_number = selection["page"]
     reader = PdfReader(BytesIO(payload))
     if type(page_number) is not int or not 1 <= page_number <= len(reader.pages):
@@ -168,7 +172,10 @@ def extract_pdf_artwork(payload, selection):
     if artwork.get("/Subtype") != "/Image" or artwork.get("/Filter") != "/DCTDecode":
         raise ValueError("Expected a standalone embedded JPEG original")
     original = artwork.get_data()
-    if image_extension(original) != "jpg" or hashlib.sha256(original).hexdigest() != selection["sha256"]:
+    if (
+        image_extension(original) != "jpg"
+        or hashlib.sha256(original).hexdigest() != selection["sha256"]
+    ):
         raise ValueError("Embedded artwork failed integrity check")
     return original
 
@@ -186,7 +193,7 @@ def download_artwork(source, cached_sources, assets, cached_at):
         payload = (assets / filename).read_bytes()
         digest = hashlib.sha256(payload).hexdigest()
         if digest != cached["sha256"] or filename != digest[:16] + "." + image_extension(payload):
-            raise ValueError(f'Cached artwork failed integrity check: {source["name"]}')
+            raise ValueError(f"Cached artwork failed integrity check: {source['name']}")
         if source.get("pdf_image") and digest != source["pdf_image"]["sha256"]:
             raise ValueError("Cached image differs from reviewed PDF artwork")
         return payload, cached.get("artwork_retrieved_at", cached_at)
@@ -198,12 +205,14 @@ def download_artwork(source, cached_sources, assets, cached_at):
         return payload, datetime.now(UTC).isoformat()
     except Exception as error:
         raise RuntimeError(
-            f'Artwork download failed for {source["name"]} ({source["image_url"]}): {error}'
+            f"Artwork download failed for {source['name']} ({source['image_url']}): {error}"
         ) from error
 
 
 def cached_districts(source, cached, names, symbol):
-    previous = next((item for item in cached.get("sources", []) if item["name"] == source["name"]), {})
+    previous = next(
+        (item for item in cached.get("sources", []) if item["name"] == source["name"]), {}
+    )
     if (
         previous.get("districts_source") != source["districts_source"]
         or previous.get("image_url") != source["image_url"]
@@ -213,16 +222,22 @@ def cached_districts(source, cached, names, symbol):
     districts = [
         (name, place["label"])
         for name, place in cached.get("places", {}).items()
-        if name != source["name"] and place["symbol"] == symbol and place["label"].startswith(prefix)
+        if name != source["name"]
+        and place["symbol"] == symbol
+        and place["label"].startswith(prefix)
     ]
-    if len(districts) != 6 or any(name not in names or label != prefix + name for name, label in districts):
+    if len(districts) != 6 or any(
+        name not in names or label != prefix + name for name, label in districts
+    ):
         return None
     return districts
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--catalogue-cache", type=Path, help="Previously retrieved official catalogue JSON")
+    parser.add_argument(
+        "--catalogue-cache", type=Path, help="Previously retrieved official catalogue JSON"
+    )
     parser.add_argument(
         "--reuse-existing-assets",
         action="store_true",
@@ -250,10 +265,17 @@ def option_names(api):
 
 def select_sources(supplements, names, records, ambiguous):
     """Enabled supplements, then exact catalogue matches for the remaining names."""
-    selected = {source["name"]: source for source in supplements if source.get("import_enabled", True)}
+    selected = {
+        source["name"]: source for source in supplements if source.get("import_enabled", True)
+    }
     for name in names:
         if name not in selected and (record := match_record(name, records, ambiguous)):
-            selected[name] = {**record, "name": name, "public_use": False, "usage_status": "unreviewed"}
+            selected[name] = {
+                **record,
+                "name": name,
+                "public_use": False,
+                "usage_status": "unreviewed",
+            }
     # Ambiguous source geography always wins over presentation metadata.
     return {name: source for name, source in selected.items() if name not in ambiguous}
 
@@ -269,7 +291,9 @@ def cached_artwork_sources(cached, artwork_cache):
         additional = json.loads(artwork_cache.read_text())
         for source in additional["sources"]:
             if not source.get("artwork_retrieved_at"):
-                raise ValueError("Additional artwork cache requires its original retrieval timestamp")
+                raise ValueError(
+                    "Additional artwork cache requires its original retrieval timestamp"
+                )
             cached_sources[source["name"]] = source
     return cached_sources
 
@@ -288,13 +312,15 @@ def download_all(selected, cached_sources, cached_at):
 def fetch_districts(source):
     """The six administrative districts the official city page lists, as (name, label)."""
     content = html.unescape(re.sub(r"<[^>]+>", " ", fetch(source["districts_source"]).decode()))
-    match = re.search(r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.DOTALL)
+    match = re.search(
+        r"sadalīta sešos administratīvos rajonos\s*[–—-]\s*(.*?)\.", content, re.DOTALL
+    )
     if not match:
         raise ValueError("District list changed; inspect the official source")
     labels = [name.strip() for name in match[1].split(",")]
     if len(labels) != 6:
         raise ValueError("Unexpected district count")
-    return [(district, f'{source["name"]} · {district}') for district in labels]
+    return [(district, f"{source['name']} · {district}") for district in labels]
 
 
 def source_districts(source, cached, names, symbol, reuse_existing_assets):
@@ -316,11 +342,18 @@ def import_sources(selected, payloads, cached, names, reuse_existing_assets):
         }
         places[source["name"]] = entry
         if source.get("districts_source"):
-            for district, label in source_districts(source, cached, names, entry["symbol"], reuse_existing_assets):
+            for district, label in source_districts(
+                source, cached, names, entry["symbol"], reuse_existing_assets
+            ):
                 places[district] = {**entry, "label": label}
         files[filename] = payload
         sources.append(
-            {**source, "file": filename, "sha256": digest, "artwork_retrieved_at": artwork_retrieved_at}
+            {
+                **source,
+                "file": filename,
+                "sha256": digest,
+                "artwork_retrieved_at": artwork_retrieved_at,
+            }
         )
     return places, sources, files
 
@@ -330,7 +363,9 @@ def coverage(names, places, ambiguous):
         "options": len(names),
         "matched": sum(name in places for name in names),
         "public_use_matched": sum(name in places and places[name]["public_use"] for name in names),
-        "preview_only_matched": sum(name in places and not places[name]["public_use"] for name in names),
+        "preview_only_matched": sum(
+            name in places and not places[name]["public_use"] for name in names
+        ),
         "unmatched": [name for name in names if name not in places],
         "ambiguous": {name: codes for name, codes in ambiguous.items() if name in names},
     }
@@ -348,10 +383,10 @@ def write_outputs(files, result):
 
 def print_summary(result, names):
     print(
-        f'Imported {len(result["sources"])} symbols; {result["coverage"]["matched"]}/{len(names)} current options covered'
+        f"Imported {len(result['sources'])} symbols; {result['coverage']['matched']}/{len(names)} current options covered"
     )
     print(
-        f'Production cleared: {result["coverage"]["public_use_matched"]}; preview only: {result["coverage"]["preview_only_matched"]}'
+        f"Production cleared: {result['coverage']['public_use_matched']}; preview only: {result['coverage']['preview_only_matched']}"
     )
     print("Unmatched: " + ", ".join(result["coverage"]["unmatched"]))
 
@@ -367,7 +402,9 @@ def main():
     cached = load_cached_manifest(args.reuse_existing_assets)
     cached_sources = cached_artwork_sources(cached, args.artwork_cache)
     payloads = download_all(selected, cached_sources, cached.get("retrieved_at"))
-    places, sources, files = import_sources(selected, payloads, cached, names, args.reuse_existing_assets)
+    places, sources, files = import_sources(
+        selected, payloads, cached, names, args.reuse_existing_assets
+    )
     result = {
         "generated_at": datetime.now(UTC).isoformat(),
         "catalogue_input": "cached_snapshot" if args.catalogue_cache else "remote",

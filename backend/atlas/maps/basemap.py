@@ -51,7 +51,10 @@ _LOCK = threading.Lock()
 _MEMORY = ByteLRU(max_bytes=192 * 1024**2)
 _META: dict[str, tuple[float, object]] = {}
 _FRESH = 3600
-IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable", "X-Content-Type-Options": "nosniff"}
+IMMUTABLE = {
+    "Cache-Control": "public, max-age=31536000, immutable",
+    "X-Content-Type-Options": "nosniff",
+}
 DAY = {
     "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
     "X-Content-Type-Options": "nosniff",
@@ -195,7 +198,9 @@ def tile(version: str, z: int, x: int, y: int):
         raise HTTPException(404)
     try:
         body = cached_file(
-            f"tiles/{version}/{z}/{x}/{y}.pbf", f"{PLANET_PATH}/{version}/{z}/{x}/{y}.pbf", compress=True
+            f"tiles/{version}/{z}/{x}/{y}.pbf",
+            f"{PLANET_PATH}/{version}/{z}/{x}/{y}.pbf",
+            compress=True,
         )
     except Exception as exc:
         raise HTTPException(502, "Kartes fragments pagaidām nav pieejams") from exc
@@ -232,7 +237,9 @@ def sprite(name: str, file: str):
     if body is None:
         raise HTTPException(404)
     return Response(
-        body, media_type="application/json" if match.group(2) == "json" else "image/png", headers=DAY
+        body,
+        media_type="application/json" if match.group(2) == "json" else "image/png",
+        headers=DAY,
     )
 
 

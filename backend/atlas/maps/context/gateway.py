@@ -33,7 +33,9 @@ MAX_BYTES = 2 * 1024 * 1024
 WORLD = 20037508.342789244
 LATVIA = (20.9, 55.6, 28.3, 58.15)
 _HTTP = no_redirect_opener("Unexpected gateway redirect")
-_INFO = FlightCache(512, 16 * 1024 * 1024, threading.BoundedSemaphore(8), "Kartes avots ir aizņemts", 15)
+_INFO = FlightCache(
+    512, 16 * 1024 * 1024, threading.BoundedSemaphore(8), "Kartes avots ir aizņemts", 15
+)
 _LEGEND_LOCK = threading.Lock()
 
 
@@ -107,7 +109,9 @@ def feature_info(
         try:
             body, _ = _get(url, "application/json")
             if kind in XML_INFO:
-                body = json.dumps({"type": "FeatureCollection", "features": esri_features(body)}).encode()
+                body = json.dumps(
+                    {"type": "FeatureCollection", "features": esri_features(body)}
+                ).encode()
             else:
                 json.loads(body)
         except (OSError, ValueError) as exc:
@@ -115,13 +119,21 @@ def feature_info(
         return body
 
     body = _INFO.get((kind, lng, lat), INFO_TTL, load)
-    return Response(body, media_type="application/json", headers={"Cache-Control": "public, max-age=600"})
+    return Response(
+        body, media_type="application/json", headers={"Cache-Control": "public, max-age=600"}
+    )
 
 
 def legend_url(kind):
     endpoint, layer, *_ = source(kind)
     query = urlencode(
-        {"SERVICE": "WMS", "VERSION": "1.3.0", "REQUEST": "GetLegendGraphic", "LAYER": layer, "FORMAT": "image/png"}
+        {
+            "SERVICE": "WMS",
+            "VERSION": "1.3.0",
+            "REQUEST": "GetLegendGraphic",
+            "LAYER": layer,
+            "FORMAT": "image/png",
+        }
     )
     return f"{endpoint}?{query}"
 
@@ -147,4 +159,6 @@ def legend(kind: str):
                 # A stored legend outlives a provider outage.
                 if stored is None:
                     raise HTTPException(502, "Apzīmējumi pašlaik nav pieejami") from None
-    return Response(stored, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"})
+    return Response(
+        stored, media_type="image/png", headers={"Cache-Control": "public, max-age=86400"}
+    )

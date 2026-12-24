@@ -2,7 +2,7 @@
 
 import math
 
-METRICS = ('turnover', 'profit_after_tax', 'margin', 'employees')
+METRICS = ("turnover", "profit_after_tax", "margin", "employees")
 
 
 def finite(value):
@@ -34,7 +34,7 @@ def peer_benchmarks(peers, company):
     Percentiles describe value position, not quality: 100 * (below + half of
     ties) / known peers. They are independent of table sorting and direction.
     """
-    others = [row for row in peers if row['registration_number'] != company['registration_number']]
+    others = [row for row in peers if row["registration_number"] != company["registration_number"]]
     metrics = {}
     for metric in METRICS:
         values = sorted(row[metric] for row in others if finite(row.get(metric)))
@@ -43,20 +43,20 @@ def peer_benchmarks(peers, company):
         percentile = midrank_percentile(values, own)
         q1, q3 = quantile(values, 0.25), quantile(values, 0.75)
         metrics[metric] = {
-            'count': len(values),
-            'missing_count': len(others) - len(values),
-            'q1': q1,
-            'median': quantile(values, 0.5),
-            'q3': q3,
-            'iqr': q3 - q1 if q1 is not None else None,
-            'selected_value': own,
-            'selected_percentile': percentile,
+            "count": len(values),
+            "missing_count": len(others) - len(values),
+            "q1": q1,
+            "median": quantile(values, 0.5),
+            "q3": q3,
+            "iqr": q3 - q1 if q1 is not None else None,
+            "selected_value": own,
+            "selected_percentile": percentile,
         }
     return {
-        'population_count': len(others),
-        'selected_excluded': True,
-        'quantile_method': 'linear_n_minus_1',
-        'percentile_method': 'midrank',
-        'report_basis': 'individual_calendar_year_EUR',
-        'metrics': metrics,
+        "population_count": len(others),
+        "selected_excluded": True,
+        "quantile_method": "linear_n_minus_1",
+        "percentile_method": "midrank",
+        "report_basis": "individual_calendar_year_EUR",
+        "metrics": metrics,
     }

@@ -22,7 +22,7 @@ def valid_tile(z, x, y, minzoom, maxzoom):
     return minzoom <= z <= maxzoom and 0 <= x < 2**z and 0 <= y < 2**z
 
 
-def checked_tile_bounds(z, x, y, minzoom, maxzoom, message='Nederīga kartes koordināta.'):
+def checked_tile_bounds(z, x, y, minzoom, maxzoom, message="Nederīga kartes koordināta."):
     if not valid_tile(z, x, y, minzoom, maxzoom):
         raise HTTPException(400, message)
     return tile_bounds(z, x, y)
@@ -38,7 +38,10 @@ def block_bounds(z, x0, y0, x1, y1):
 def tile_index(lng, lat, z):
     """Unclamped XYZ tile column/row containing a WGS84 coordinate."""
     n = 2**z
-    return (int((lng + 180) / 360 * n), int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n))
+    return (
+        int((lng + 180) / 360 * n),
+        int((1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * n),
+    )
 
 
 def tile_range(west, south, east, north, z, clamp=False):
@@ -67,7 +70,7 @@ def intersects(a, b):
 def parse_bbox(value):
     """A finite, ordered WGS84 ``west,south,east,north`` query value."""
     try:
-        coords = tuple(float(part) for part in value.split(','))
+        coords = tuple(float(part) for part in value.split(","))
         if len(coords) != 4 or not all(math.isfinite(v) for v in coords):
             raise ValueError
         west, south, east, north = coords
@@ -75,12 +78,12 @@ def parse_bbox(value):
             raise ValueError
         return coords
     except (ValueError, TypeError):
-        raise HTTPException(400, 'Nederīgs kartes apgabals.') from None
+        raise HTTPException(400, "Nederīgs kartes apgabals.") from None
 
 
 @cache
 def blank_png(size=256):
     """A fully transparent RGBA PNG, encoded once per process."""
     out = BytesIO()
-    Image.new('RGBA', (size, size)).save(out, 'PNG')
+    Image.new("RGBA", (size, size)).save(out, "PNG")
     return out.getvalue()

@@ -240,9 +240,9 @@ def _nationality_evidence(subject, entry):
 def _identical_with_form(name, matched):
     """The same name including a written legal form (e.g. both '... GROUP LIMITED')."""
     tokens = fold_tokens(name)
-    return any(t in LEGAL_FORM_WORDS for t in tokens) and sorted(
-        map(canonical, tokens)
-    ) == sorted(map(canonical, fold_tokens(matched)))
+    return any(t in LEGAL_FORM_WORDS for t in tokens) and sorted(map(canonical, tokens)) == sorted(
+        map(canonical, fold_tokens(matched))
+    )
 
 
 def assess(match, subject):
@@ -276,10 +276,7 @@ def _assess_person(match):
     strength, proof = match["strength"], match["evidence"]
     if proof == "birth_date_matches":
         return True, "strong" if strength == "full_name" else "medium"
-    if (
-        proof in ("birth_month_matches", "birth_year_matches")
-        and strength == "full_name"
-    ):
+    if proof in ("birth_month_matches", "birth_year_matches") and strength == "full_name":
         return True, "medium" if proof == "birth_month_matches" else "weak"
     return False, None
 
@@ -312,10 +309,7 @@ def _best_matches(rows, wanted, subjects):
         strength = KIND_STRENGTH.get(row["kind"], "full_name")
         for index in wanted[row["key"]]:
             current = best.get((index, row["id"]))
-            if (
-                current
-                and STRENGTH_ORDER[current[1]["strength"]] <= STRENGTH_ORDER[strength]
-            ):
+            if current and STRENGTH_ORDER[current[1]["strength"]] <= STRENGTH_ORDER[strength]:
                 continue
             subject = subjects[index]
             best[(index, row["id"])] = (subject, _match(subject, row, strength))
@@ -345,16 +339,10 @@ def _visible(best):
     """(shown matches with their level, count of hidden candidates)."""
     shown, hidden = [], 0
     # An entry already matched by an identifier or UR link is not repeated as a name match.
-    confirmed = {
-        m["entry"]["id"] for _, m in best.values() if STRENGTH_ORDER[m["strength"]] < 2
-    }
+    confirmed = {m["entry"]["id"] for _, m in best.values() if STRENGTH_ORDER[m["strength"]] < 2}
     for subject, match in best.values():
         visible, level = assess(match, subject)
-        if (
-            visible
-            and STRENGTH_ORDER[match["strength"]] >= 2
-            and match["entry"]["id"] in confirmed
-        ):
+        if visible and STRENGTH_ORDER[match["strength"]] >= 2 and match["entry"]["id"] in confirmed:
             continue
         if visible:
             shown.append({**match, "level": level})
@@ -378,9 +366,7 @@ def summary(matches, hidden=0, withheld=0):
     return {
         "identifier": sum(1 for m in matches if m["strength"] == "identifier"),
         "register_link": sum(1 for m in matches if m["strength"] == "register_link"),
-        "name": sum(
-            1 for m in matches if m["strength"] in ("full_name", "partial_name")
-        ),
+        "name": sum(1 for m in matches if m["strength"] in ("full_name", "partial_name")),
         "hidden": hidden,
         # Company-only mode: list entries about natural persons, counted but not published.
         "withheld": withheld,

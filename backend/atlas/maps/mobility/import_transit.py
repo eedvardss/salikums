@@ -66,7 +66,9 @@ def main():
         raise ValueError("A reused GTFS archive requires its matching catalog metadata")
     gtfs_raw = args.gtfs_zip.read_bytes() if args.gtfs_zip else fetch(latest["url"])
     osm_raw = (
-        args.osm_json.read_bytes() if args.osm_json else fetch(OVERPASS, urlencode({"data": QUERY}).encode())
+        args.osm_json.read_bytes()
+        if args.osm_json
+        else fetch(OVERPASS, urlencode({"data": QUERY}).encode())
     )
     snapshots = {"publicTransport": gtfs_collection(gtfs_raw, latest), **osm_collections(osm_raw)}
     publish(snapshots)
