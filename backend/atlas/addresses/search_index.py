@@ -54,7 +54,7 @@ def words(value):
 
 
 def parts(label):
-    """'Krišjāņa Valdemāra iela 5A, Rīga, LV-1010' -> ('Krišjāņa Valdemāra iela', '5A', ['Rīga'])."""
+    """'Kārļa Valdemāriņa iela 5A, Rīga, LV-1010' -> ('Kārļa Valdemāriņa iela', '5A', ['Rīga'])."""
     components = [part.strip() for part in label.split(",") if part.strip()]
     if components and re.fullmatch(r"LV-\d{4}", components[-1]):
         components.pop()

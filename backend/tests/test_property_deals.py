@@ -26,7 +26,7 @@ def flat(deal, day, amount, number, **extra):
     return {
         "DeaId": str(deal),
         "ObjType": "Dz",
-        "Std": f"Āraišu iela 24 - {number}, Rīga, LV-1006",
+        "Std": f"Ārpasaku iela 24 - {number}, Rīga, LV-1006",
         "DeaDate": day,
         "DeaAmount": str(amount),
         "ParCadNrList": "01000890267",
@@ -76,7 +76,7 @@ APARTMENTS = [
             300000,
             n,
             FlatCount="3",
-            Std="Āraišu iela 24 - 6, Rīga, LV-1006",
+            Std="Ārpasaku iela 24 - 6, Rīga, LV-1006",
             PrevPersType="Juridiskā(s) persona(s)",
             PrevPersKind="sabiedriska organizācija, biedrība, nodibinājums",
         )
@@ -99,7 +99,7 @@ HOUSES = [
     {
         "DeaId": "1048997",
         "ObjType": "ZE",
-        "Std": "Brīvības iela 40, Rēzekne, LV-4601",
+        "Std": "Piemēru iela 40, Rēzekne, LV-4601",
         "DeaDate": "2021-09-30",
         "DeaAmount": "80000",
         "ParCadNrList": "21000110101",

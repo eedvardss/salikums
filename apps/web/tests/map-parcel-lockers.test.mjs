@@ -17,7 +17,7 @@ test("popup uses Latvian labels and omits unknown facts", () => {
     carrier: "venipak",
     title: "Ādažu TC Testcentrs Testkosmētika Venipak Pickup punkts",
     locationType: "pickupPoint",
-    address: "Gaujas iela 13",
+    address: "Upesparauga iela 13",
     postalCode: "LV-2164",
     city: "Ādaži",
     hours: "P–S 9:00–21:00 · Sv 10:00–19:00",
@@ -25,7 +25,7 @@ test("popup uses Latvian labels and omits unknown facts", () => {
   assert.deepEqual(item.facts, [
     { label: "Pārvadātājs", value: "Venipak" },
     { label: "Veids", value: "Saņemšanas punkts (ar personālu)" },
-    { label: "Adrese", value: "Gaujas iela 13, LV-2164 Ādaži" },
+    { label: "Adrese", value: "Upesparauga iela 13, LV-2164 Ādaži" },
     { label: "Darba laiks", value: "P–S 9:00–21:00 · Sv 10:00–19:00" },
     { label: "Avots", value: "Venipak publiskā atrašanās vietu plūsma" },
   ]);

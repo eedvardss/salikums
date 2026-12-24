@@ -112,7 +112,7 @@ export default function PlaceAnalysisPanel({
 }: {
   point: PlacePoint;
   title?: string;
-  /** Text the company search understands, e.g. "Rīga, Dzirnavu iela 105". */
+  /** Text the company search understands, e.g. "Rīga, Dzirnparauga iela 105". */
   companyQuery?: string;
   /** The parent already names the place, so skip the heading. */
   compact?: boolean;

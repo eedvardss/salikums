@@ -20,7 +20,7 @@ function body(overrides = {}) {
         id: "1305900",
         date: "2026-06-17",
         amount: 86000,
-        address: "Āraišu iela 24 - 1, Rīga, LV-1006",
+        address: "Ārpasaku iela 24 - 1, Rīga, LV-1006",
         kind: "apartment",
         propertyType: "Dzīvoklis",
         objectCount: 1,

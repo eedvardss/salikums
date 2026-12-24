@@ -54,10 +54,10 @@ def test_directory_and_unrelated_site_not_owner():
 
 def test_phone_extraction_rejects_ids_named_departments_foreign_country():
     p = page(
-        "<p>Reģ. Nr. 40000000001</p><p>Tālrunis: +371 67 123 456</p>"
-        "<p>Preses tālrunis: +371 29 987 654</p><p>Telephone: +370 61234567</p>"
+        "<p>Reģ. Nr. 40000000001</p><p>Tālrunis: +371 60 000 012</p>"
+        "<p>Preses tālrunis: +371 20 000 098</p><p>Telephone: +370 60000012</p>"
     )
-    assert [x["number"] for x in business_phones(p)] == ["+37167123456"]
+    assert [x["number"] for x in business_phones(p)] == ["+37160000012"]
 
 
 def test_candidate_input_is_data_and_filters_directories():
@@ -128,12 +128,12 @@ def test_html_whitespace_does_not_hide_legal_name():
 
 
 def test_phone_abbreviation():
-    assert business_phones(page("<p>Tālr.: +371 67123456</p>"))[0]["number"] == "+37167123456"
+    assert business_phones(page("<p>Tālr.: +371 60000012</p>"))[0]["number"] == "+37160000012"
 
 
 def test_fax_is_not_a_phone():
-    p = page("<p>Tālr.: +371 67409300 fakss: +371 67409301</p>")
-    assert [x["number"] for x in business_phones(p)] == ["+37167409300"]
+    p = page("<p>Tālr.: +371 60000034 fakss: +371 60000035</p>")
+    assert [x["number"] for x in business_phones(p)] == ["+37160000034"]
 
 
 def test_robots_redirect_loop_is_bounded(monkeypatch):
@@ -174,7 +174,7 @@ def test_robots_redirect_loop_is_bounded(monkeypatch):
 
 
 def test_named_employee_business_mobile_is_not_general_contact():
-    p = page("<p>Tirdzniecības pārstāvis Jānis Piemērs Mob. tālr.: +371 29123456</p>")
+    p = page("<p>Tirdzniecības pārstāvis Jānis Piemērs Mob. tālr.: +371 20000012</p>")
     assert business_phones(p) == []
 
 
@@ -236,10 +236,10 @@ def test_separate_contact_page_requires_verified_site_address_and_single_phone()
     from atlas.webpresence.page_evidence import verified_contact_phones
 
     c = {**C, "address": "Rīga, Testa iela 4 - 2"}
-    html = '<p>SIA Example Latvia Rīga Testa iela 4-2 Zvaniet <a href="tel:+37167123456">+371 67123456</a></p>'
+    html = '<p>SIA Example Latvia Rīga Testa iela 4-2 Zvaniet <a href="tel:+37160000012">+371 60000012</a></p>'
     contact = Page(html, "https://example.lv/contacts")
     assert (
-        verified_contact_phones(c, [contact], "https://example.lv")[0]["number"] == "+37167123456"
+        verified_contact_phones(c, [contact], "https://example.lv")[0]["number"] == "+37160000012"
     )
     assert not verified_contact_phones(c, [contact], "https://different.lv")
     assert not verified_contact_phones(
@@ -248,7 +248,7 @@ def test_separate_contact_page_requires_verified_site_address_and_single_phone()
     for extra in [
         "<p>Vadītājs Jānis</p>",
         "<p>Reģ. Nr. 40000000002</p>",
-        '<a href="tel:+37167123457">+37167123457</a>',
+        '<a href="tel:+37160000013">+37160000013</a>',
     ]:
         assert not verified_contact_phones(
             c, [Page(html + extra, contact.url)], "https://example.lv"

@@ -70,8 +70,8 @@ def test_tariffs_require_source_date():
 
 def test_exact_riga_building_identity_preserves_corpus_and_rejects_city_collision():
     assert (
-        building_identity.building_key("Brīvības iela 48 - 21, Rīga, LV-1011", True)
-        == "brīvības iela 48"
+        building_identity.building_key("Piemēru iela 48 - 21, Rīga, LV-1011", True)
+        == "piemēru iela 48"
     )
     assert building_identity.building_key("Rīga, Testa iela 8 k-1", True) == "testa iela 8 k-1"
     assert building_identity.building_key("Testa iela 8, Rīgas nov.", True) is None
@@ -133,7 +133,7 @@ def test_context_uses_exact_locality_and_does_not_request_debts_outside_riga(mon
 
     monkeypatch.setattr(utilities, "_debts", debt)
     result = utilities.utilities_for_address(
-        "Kameņu iela 9, Katlakalns, Ķekavas pag., Ķekavas nov."
+        "Koraļļparauga iela 9, Katlakalns, Ķekavas pag., Ķekavas nov."
     )
     assert [t["territory"] for t in result["tariffs"]] == ["Katlakalns"]
     assert result["debts"] == []
@@ -187,7 +187,7 @@ def test_similar_building_numbers_never_inherit_each_others_debts(monkeypatch):
     monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
     d = date.today().replace(day=1).strftime("%d.%m.%Y")
     snapshot = utilities.parse_debts(
-        f"Parādi uz {d}\nBrīvības iela 48     123.45\nBrīvības iela 48A     987.65\nBrīvības iela 49     -50.00\nBrīvības iela 50     0.00",
+        f"Parādi uz {d}\nPiemēru iela 48     123.45\nPiemēru iela 48A     987.65\nPiemēru iela 49     -50.00\nPiemēru iela 50     0.00",
         "https://www.rs.lv/example.pdf",
         "rs",
     )
@@ -200,19 +200,19 @@ def test_similar_building_numbers_never_inherit_each_others_debts(monkeypatch):
         },
     )
     for address, expected in [
-        ("Brīvības iela 48, Rīga", 123.45),
-        ("Brīvības iela 48A, Rīga", 987.65),
-        ("Brīvības iela 48 - 2, Rīga", 123.45),
+        ("Piemēru iela 48, Rīga", 123.45),
+        ("Piemēru iela 48A, Rīga", 987.65),
+        ("Piemēru iela 48 - 2, Rīga", 123.45),
     ]:
         result = utilities.utilities_for_address(address)
         assert [d["amount"] for d in result["debts"]] == [expected]
         assert result["debts"][0]["scope"] == "building-total"
     for address in [
-        "Brīvības iela 48-2, Rīga",
-        "Brīvības iela 48, Rīgas nov.",
-        "Brīvības iela 48, Jelgava",
-        "Brīvības iela 49, Rīga",
-        "Brīvības iela 50, Rīga",
+        "Piemēru iela 48-2, Rīga",
+        "Piemēru iela 48, Rīgas nov.",
+        "Piemēru iela 48, Jelgava",
+        "Piemēru iela 49, Rīga",
+        "Piemēru iela 50, Rīga",
     ]:
         assert utilities.utilities_for_address(address)["debts"] == []
 

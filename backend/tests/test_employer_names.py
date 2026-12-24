@@ -168,7 +168,7 @@ def test_legal_form_of_a_string_is_read_only_for_companies():
 
 def test_registration_numbers_are_read_from_text_once_each():
     text = (
-        'SIA "X" (reģ. Nr. 40003900011), partneris LV40003900040 un 40003900011; tālrunis 26773833'
+        'SIA "X" (reģ. Nr. 40003900011), partneris LV40003900040 un 40003900011; tālrunis 20000033'
     )
     assert [n.number for n in names.registration_numbers(text)] == [
         "40003900011",

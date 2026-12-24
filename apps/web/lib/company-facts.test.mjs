@@ -6,7 +6,7 @@ const company = {
   registration_number: "40003000000",
   name: "SIA Piemērs",
   status: "active",
-  address: "Rīga, Brīvības iela 1",
+  address: "Rīga, Piemēru iela 1",
   registered_on: "2001-02-03",
   legal_form: "SIA",
   register: "Komercreģistrs",
@@ -19,7 +19,7 @@ test("register details keep their order, dates in Latvian form", () => {
     ["Reģistrācijas numurs", "40003000000"],
     ["Juridiskā forma", "SIA"],
     ["Reģistrēts", "03.02.2001."],
-    ["Juridiskā adrese", "Rīga, Brīvības iela 1"],
+    ["Juridiskā adrese", "Rīga, Piemēru iela 1"],
     ["Reģistrs", "Komercreģistrs"],
     ["SEPA identifikators", "LV00ZZZ40003000000"],
   ]);

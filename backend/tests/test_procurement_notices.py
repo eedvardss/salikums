@@ -296,7 +296,7 @@ def test_cached_sources_keep_no_contact_persons(tmp_path):
         UUID(8), UUID(300),
         contactPoint={"name": "Jānis Kontakts", "telephone": "+37120000000", "electronicMail": "j@example.lv"},
         organizationData={"identifier": "90000012345", "name": "Novada pašvaldība", "electronicMail": "x@example.lv",
-                          "defaultContactPoint": {"name": "Anna", "telephone": "+37129999999"}},
+                          "defaultContactPoint": {"name": "Anna", "telephone": "+37120000001"}},
     )  # fmt: skip
     projected = notices.iub_projection(notice)
     for private in ("Jānis Kontakts", "+3712", "@example.lv", "Anna"):

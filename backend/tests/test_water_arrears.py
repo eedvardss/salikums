@@ -21,19 +21,19 @@ from atlas.maps.context import water_arrears_report as report
 URL = "https://www.rigasudens.lv/sites/default/files/02.12.2026.pdf"
 HEADING = "Parādi (pēc stāvokļa 01.12.2026)"
 REGISTER = [
-    ("1", "Abavas iela 14, Rīga, LV-1004"),
-    ("2", "Aglonas iela 10 k-1, Rīga, LV-1057"),
-    ("3", "Kurzemes prospekts 10, Rīga, LV-1067"),
-    ("4", "Krišjāņa Valdemāra iela 77, Rīga, LV-1013"),
-    ("5", "Zvīņu iela 3, Rīga, LV-1016"),
+    ("1", "Testupes iela 14, Rīga, LV-1004"),
+    ("2", "Maketa iela 10 k-1, Rīga, LV-1057"),
+    ("3", "Paraugzemes prospekts 10, Rīga, LV-1067"),
+    ("4", "Kārļa Valdemāriņa iela 77, Rīga, LV-1013"),
+    ("5", "Izdomu iela 3, Rīga, LV-1016"),
     ("6", "Testa iela 5, Rīga, LV-1001"),
     ("7", "Testa iela 5, Rīga, LV-1002"),  # two register addresses share one building key
-    ("8", "Abavas iela 3, Rīga, LV-1004"),
-    ("9", "Abavas iela 14, Kandava, Tukuma nov., LV-3120"),
+    ("8", "Testupes iela 3, Rīga, LV-1004"),
+    ("9", "Testupes iela 14, Kandava, Tukuma nov., LV-3120"),
 ]
 
 
-def _register(path, rows=REGISTER, retired=("Abavas iela 30, Rīga, LV-1004",)):
+def _register(path, rows=REGISTER, retired=("Testupes iela 30, Rīga, LV-1004",)):
     db = sqlite3.connect(path)
     db.execute(
         "CREATE TABLE addresses(resource TEXT, code TEXT, data TEXT, PRIMARY KEY(resource, code))"
@@ -154,12 +154,12 @@ def test_every_data_looking_line_is_parsed_or_accounted_for():
     lines = (
         HEADING,
         "Objekta nosaukums          Parāds (EUR)",
-        "Abavas iela 14, Rīga, LV-1004        1 234.56",
-        "Zvīņu iela 3, Rīga, LV-1016          12.00",
-        "Zvīņu iela 3, Rīga, LV-1016          14.00",
-        "Abavas iela 20, Rīga, LV-1004        0.00",
-        "Abavas iela 22, Rīga, LV-1004        -50.00",
-        "Mazā Robežu iela 2, Ulbroka, Stopiņu pag., Ropažu nov., LV-2130     5.00",
+        "Testupes iela 14, Rīga, LV-1004        1 234.56",
+        "Izdomu iela 3, Rīga, LV-1016          12.00",
+        "Izdomu iela 3, Rīga, LV-1016          14.00",
+        "Testupes iela 20, Rīga, LV-1004        0.00",
+        "Testupes iela 22, Rīga, LV-1004        -50.00",
+        "Mazā Testrobežu iela 2, Ulbroka, Stopiņu pag., Ropažu nov., LV-2130     5.00",
     )
     text = "\n".join(lines)
     rows = report.account(text, "reported-debt")
@@ -171,7 +171,7 @@ def test_every_data_looking_line_is_parsed_or_accounted_for():
         "non_positive",
         "outside_riga",
     ]
-    assert report.buildings(rows)["abavas iela 14"].amount == Decimal("1234.56")
+    assert report.buildings(rows)["testupes iela 14"].amount == Decimal("1234.56")
     assert report.unparsed_problems(rows) == []
     # The import's accounting and the publication parser agree on every building.
     assert report.parser_disagreement(rows, utilities.parse_debts(text, URL, "ru")) is None
@@ -180,16 +180,16 @@ def test_every_data_looking_line_is_parsed_or_accounted_for():
 @pytest.mark.parametrize(
     "line",
     [
-        "Abavas iela 14, Rīga, LV-1004 123.45",  # one space only
-        "Abavas iela 14, Rīga, LV-1004        1.234,56",  # dot thousands separator
+        "Testupes iela 14, Rīga, LV-1004 123.45",  # one space only
+        "Testupes iela 14, Rīga, LV-1004        1.234,56",  # dot thousands separator
         "Kopā        2 000.00",  # a total line is not a building
-        "Abavas iela 14, Rīga, LV-1004        12.00   Kavē",  # flag on a debt report
-        "Brīvības gatve 1 - Rīga        12.00",
+        "Testupes iela 14, Rīga, LV-1004        12.00   Kavē",  # flag on a debt report
+        "Piemēru gatve 1 - Rīga        12.00",
     ],
 )
 def test_an_unparsed_data_looking_line_fails_the_import(line):
     rows = report.account(
-        f"{HEADING}\nAbavas iela 3, Rīga, LV-1004        10.00\n{line}", "reported-debt"
+        f"{HEADING}\nTestupes iela 3, Rīga, LV-1004        10.00\n{line}", "reported-debt"
     )
     assert [row.category for row in rows] == ["parsed", "unparsed"]
     assert report.unparsed_problems(rows) == [
@@ -223,17 +223,17 @@ def test_non_pdf_and_unofficial_sources_are_refused(env, capsys):
 
 def test_new_rīga_street_types_have_building_keys():
     key = building_identity.building_key
-    assert key("Kurzemes prospekts 10, Rīga, LV-1067", True) == "kurzemes prospekts 10"
-    assert key("Daugavgrīvas šoseja 1B, Rīga", True) == "daugavgrīvas šoseja 1b"
-    assert key("11. novembra krastmala 35, Rīga", True) == "11. novembra krastmala 35"
-    assert key("Jāņa sēta 5, Rīga", True) == "jāņa sēta 5"
-    assert key("Kurzemes prospekts 10, Jelgava", True) is None
+    assert key("Paraugzemes prospekts 10, Rīga, LV-1067", True) == "paraugzemes prospekts 10"
+    assert key("Paraugrīvas šoseja 1B, Rīga", True) == "paraugrīvas šoseja 1b"
+    assert key("11. parauga krastmala 35, Rīga", True) == "11. parauga krastmala 35"
+    assert key("Jāņparauga sēta 5, Rīga", True) == "jāņparauga sēta 5"
+    assert key("Paraugzemes prospekts 10, Jelgava", True) is None
 
 
 def test_repayment_flag_is_read_in_either_case():
     for flag in ("kavē", "Kavē"):
         reading = utilities.read_debt_line(
-            f"Abavas iela 14, Rīga, LV-1004    40.50   {flag}", "ru", "repayment-agreement"
+            f"Testupes iela 14, Rīga, LV-1004    40.50   {flag}", "ru", "repayment-agreement"
         )
         assert reading.delayed is True and reading.amount == Decimal("40.50")
 
@@ -248,8 +248,8 @@ def test_dry_run_counts_exact_key_ambiguous_unmatched_and_excluded_rows(env, cap
     assert stats == {
         "total_rows": 10,
         "parsed_buildings": 6,
-        "matched_exact": 3,  # Abavas 14, Aglonas 10 k-1, Kurzemes prospekts 10
-        "matched_key": 1,  # Krišjāņa Valdemāra 77 without postcode
+        "matched_exact": 3,  # Testupes 14, Maketa 10 k-1, Paraugzemes prospekts 10
+        "matched_key": 1,  # Kārļa Valdemāriņa 77 without postcode
         "ambiguous": 1,  # Testa iela 5: two register addresses share the key
         "unmatched": 1,  # Testa iela 999
         "excluded_duplicate_rows": 2,
@@ -265,8 +265,8 @@ def test_dry_run_counts_exact_key_ambiguous_unmatched_and_excluded_rows(env, cap
 
 def test_matching_never_guesses():
     index = importer.RigaIndex(
-        {"abavas iela 14, rīga, lv-1004": [{"code": "1"}]},
-        {"abavas iela 14": [{"code": "1"}], "testa iela 5": [{"code": "6"}, {"code": "7"}]},
+        {"testupes iela 14, rīga, lv-1004": [{"code": "1"}]},
+        {"testupes iela 14": [{"code": "1"}], "testa iela 5": [{"code": "6"}, {"code": "7"}]},
     )
 
     def row(address):
@@ -280,17 +280,20 @@ def test_matching_never_guesses():
             False,
         )
 
-    assert importer.match(row("ABAVAS  iela 14, Rīga, LV-1004"), index) == ("exact", {"code": "1"})
-    assert importer.match(row("Abavas iela 14, Rīga, LV-1099"), index) == ("key", {"code": "1"})
+    assert importer.match(row("TESTUPES  iela 14, Rīga, LV-1004"), index) == (
+        "exact",
+        {"code": "1"},
+    )
+    assert importer.match(row("Testupes iela 14, Rīga, LV-1099"), index) == ("key", {"code": "1"})
     assert importer.match(row("Testa iela 5, Rīga"), index) == ("ambiguous", None)
-    assert importer.match(row("Abavas iela 15, Rīga, LV-1004"), index) == ("unmatched", None)
+    assert importer.match(row("Testupes iela 15, Rīga, LV-1004"), index) == ("unmatched", None)
 
 
 def test_register_index_uses_only_active_rīga_building_addresses(env):
     with importer.open_snapshot() as (db, _):
         index = importer.load_riga_buildings(db)
-    assert "abavas iela 30" not in index.by_key  # retired
-    assert [place["code"] for place in index.by_key["abavas iela 14"]] == [
+    assert "testupes iela 30" not in index.by_key  # retired
+    assert [place["code"] for place in index.by_key["testupes iela 14"]] == [
         "1"
     ]  # Kandava is not Rīga
     assert len(index.by_key["testa iela 5"]) == 2
@@ -327,21 +330,21 @@ def test_snapshot_records_provenance_features_and_unresolved_addresses(env):
         section["as_of"] == "2026-12-01" and section["pages"] == 1 and len(section["sha256"]) == 64
     )
     feature = next(f for f in section["features"] if f["code"] == "1")
-    assert feature["std"] == "Abavas iela 14, Rīga, LV-1004" and feature["match"] == "exact"
+    assert feature["std"] == "Testupes iela 14, Rīga, LV-1004" and feature["match"] == "exact"
     assert (
         feature["amount"] == 111.11
         and feature["currency"] == "EUR"
         and feature["scope"] == "building-total"
     )
     assert section["unmatched"] == ["Testa iela 999, Rīga, LV-1001"]
-    assert section["excluded_duplicates"] == ["Zvīņu iela 3, Rīga, LV-1016"] * 2
+    assert section["excluded_duplicates"] == ["Izdomu iela 3, Rīga, LV-1016"] * 2
 
 
 def test_remove_unpublishes(env):
     assert _import(env) == 0
     assert importer.main(["--remove"]) == 0
     assert not (env / "real" / "active.json").exists()
-    assert water_arrears.lookup("Abavas iela 14, Rīga, LV-1004") is None
+    assert water_arrears.lookup("Testupes iela 14, Rīga, LV-1004") is None
 
 
 # API
@@ -448,18 +451,23 @@ def test_public_deployment_needs_the_recorded_permission(env, monkeypatch):
 @pytest.mark.parametrize(
     ("address", "status", "reason", "amount"),
     [
-        ("Abavas iela 14, Rīga, LV-1004", "listed", None, 111.11),
+        ("Testupes iela 14, Rīga, LV-1004", "listed", None, 111.11),
         (
-            "Abavas iela 14 - 3, Rīga, LV-1004",
+            "Testupes iela 14 - 3, Rīga, LV-1004",
             "listed",
             None,
             111.11,
         ),  # an apartment resolves to its building
-        ("Rīga, Krišjāņa Valdemāra iela 77", "listed", None, 444.44),
-        ("Abavas iela 3, Rīga, LV-1004", "not-listed", None, None),
-        ("Zvīņu iela 3, Rīga, LV-1016", "not-attributable", "ambiguous", None),
+        ("Rīga, Kārļa Valdemāriņa iela 77", "listed", None, 444.44),
+        ("Testupes iela 3, Rīga, LV-1004", "not-listed", None, None),
+        ("Izdomu iela 3, Rīga, LV-1016", "not-attributable", "ambiguous", None),
         ("Testa iela 999, Rīga, LV-1001", "not-attributable", "unmatched", None),
-        ("Abavas iela 14, Kandava, Tukuma nov., LV-3120", "not-attributable", "outside-riga", None),
+        (
+            "Testupes iela 14, Kandava, Tukuma nov., LV-3120",
+            "not-attributable",
+            "outside-riga",
+            None,
+        ),
         ("Rīga, Testa iela 3, 3A", "not-attributable", "unrecognised-address", None),
     ],
 )
@@ -479,7 +487,7 @@ def test_place_lookup_marks_vzd_key_ambiguity(env):
             env,
             rows=(
                 ("Testa iela 5, Rīga, LV-1001", "10.00"),
-                ("Abavas iela 14, Rīga, LV-1004", "1.00"),
+                ("Testupes iela 14, Rīga, LV-1004", "1.00"),
             ),
         )
         == 0
@@ -498,7 +506,7 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
     )
     body = (
         _client()
-        .get("/api/v1/map/utilities", params={"address": "Abavas iela 14, Rīga, LV-1004"})
+        .get("/api/v1/map/utilities", params={"address": "Testupes iela 14, Rīga, LV-1004"})
         .json()
     )
     assert body["debts"] == []  # live debts are untouched
@@ -518,7 +526,7 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
     )
     assert (
         _client()
-        .get("/api/v1/map/utilities", params={"address": "Abavas iela 3, Rīga, LV-1004"})
+        .get("/api/v1/map/utilities", params={"address": "Testupes iela 3, Rīga, LV-1004"})
         .json()["historicalWaterArrears"]["status"]
         == "not-listed"
     )
@@ -530,6 +538,6 @@ def test_no_loaded_report_leaves_the_place_panel_field_empty(env, monkeypatch):
         utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}}
     )
     assert (
-        utilities.utilities_for_address("Abavas iela 14, Rīga, LV-1004")["historicalWaterArrears"]
+        utilities.utilities_for_address("Testupes iela 14, Rīga, LV-1004")["historicalWaterArrears"]
         is None
     )

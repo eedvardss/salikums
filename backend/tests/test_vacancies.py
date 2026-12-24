@@ -36,7 +36,7 @@ def row(number="261003-2", company="40003900011", **values):
         'Vakances_Nr': number, 'Aktualizacijas_datums': '2026-10-06', 'Iestades_registracijas_numurs': company,
         'Vakances_nosaukums': 'PASTNIEKS', 'Vakances_kategorija': 'Transports / Loģistika', 'Alga_no': '820.000',
         'Alga_lidz': '990.000', 'Slodzes_tips': 'Viena vesela slodze', 'Darba_laika_veids': 'Summētais darba laiks',
-        'Darba_stundas_nedela': '', 'Pieteiksanas_termins': '2026-10-16', 'Vieta': 'Slokas iela 146, Rīga',
+        'Darba_stundas_nedela': '', 'Pieteiksanas_termins': '2026-10-16', 'Vieta': 'Slokparauga iela 146, Rīga',
         'Vakances_paplasinats_apraksts': 'https://cvvp.nva.gov.lv/#/pub/vakances/465194311', **values,
     }  # fmt: skip
 

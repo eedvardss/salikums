@@ -52,7 +52,7 @@ def delivery(amount="50", *, supplier=SUPPLIER, day="14.01.2026"):
         "Kataloga_nos": "Medicīnas preces",
         "Kval_apstipr_dat": day,
         "Summa_bez_PVN": amount,
-        "Piegades_adrese": "Rīga, Brīvības iela 1",
+        "Piegades_adrese": "Rīga, Piemēru iela 1",
     }
 
 
@@ -95,7 +95,7 @@ def test_cancelled_orders_natural_persons_foreign_suppliers_and_bad_rows_are_dro
 def test_cache_holds_only_totals_no_items_manufacturers_or_addresses():
     groups, parties, labels, _ = co.aggregate([order(), order(number="Z")], "orders")
     delivered, *_ = co.aggregate([delivery()], "deliveries")
-    for forbidden in ("Katetrs", "Testražotājs", "Brīvības"):
+    for forbidden in ("Katetrs", "Testražotājs", "Piemēru"):
         assert forbidden not in repr((groups, parties, labels, delivered))
     assert set(groups[0]) == {
         "year",

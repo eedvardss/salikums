@@ -48,15 +48,15 @@ def test_phone_must_be_inside_accepted_legal_details():
         "websites": [
             {
                 "evidence": {
-                    "excerpt": "SIA Example Reģ. Nr. 40000000001 Tālr.: +371 67123456",
+                    "excerpt": "SIA Example Reģ. Nr. 40000000001 Tālr.: +371 60000012",
                     "source_url": "https://example.lv",
                 }
             }
         ],
-        "phones": [{"number": "+37129123456"}],
+        "phones": [{"number": "+37120000012"}],
     }
     actual = p.automatic_fields(result)
-    assert [r["number"] for r in actual["phones"]] == ["+37167123456"]
+    assert [r["number"] for r in actual["phones"]] == ["+37160000012"]
     assert actual["decision"] == "accepted"
 
 
@@ -90,7 +90,7 @@ def test_other_company_phone_in_same_excerpt_is_excluded():
         "websites": [
             {
                 "evidence": {
-                    "excerpt": "SIA Example Reģ. Nr. 40000000001 SIA Other Tālrunis: +371 67123456",
+                    "excerpt": "SIA Example Reģ. Nr. 40000000001 SIA Other Tālrunis: +371 60000012",
                     "source_url": "https://example.lv",
                 }
             }

@@ -103,16 +103,16 @@ def test_site_distance_is_ground_metres_with_fixed_signal_threshold(tmp_path, mo
         kinds = ("pollutionHistorical", "degradedBuildings")
         return make_store(tmp_path / str(offset_ground_m), "environment", kinds, features)
 
-    names = {"S1": {"title": "DUS Brīvības iela", "facts": [["Adrese", "Brīvības iela 31"]]}}
+    names = {"S1": {"title": "DUS Piemēru iela", "facts": [["Adrese", "Piemēru iela 31"]]}}
     monkeypatch.setattr(risk_checks, "_environment_names", lambda kind: (names, 0))
     monkeypatch.setattr(risk_checks, "ENVIRONMENT_STORE", environment(80))
     near = risk_checks.check_contamination(ctx())
     assert near["state"] == "signal"
-    assert near["parts"][0]["value"] == "DUS Brīvības iela · 80 m"
+    assert near["parts"][0]["value"] == "DUS Piemēru iela · 80 m"
     monkeypatch.setattr(risk_checks, "ENVIRONMENT_STORE", environment(400))
     mid = risk_checks.check_contamination(ctx())
     assert mid["state"] == "clear"
-    assert "tuvākā: DUS Brīvības iela, 400 m" in mid["parts"][0]["value"]
+    assert "tuvākā: DUS Piemēru iela, 400 m" in mid["parts"][0]["value"]
     monkeypatch.setattr(risk_checks, "ENVIRONMENT_STORE", environment(5000))
     far = risk_checks.check_contamination(ctx())
     assert far["state"] == "clear" and far["parts"][0]["value"] == "nav konstatēts līdz 2 km"
@@ -127,11 +127,11 @@ def test_degraded_buildings_outside_riga_are_not_covered(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(risk_checks, "ENVIRONMENT_STORE", store)
     monkeypatch.setattr(
-        risk_checks, "_environment_names", lambda kind: ({"B": {"title": "Dzirnavu 58"}}, 0)
+        risk_checks, "_environment_names", lambda kind: ({"B": {"title": "Dzirnparauga 58"}}, 0)
     )
     assert risk_checks.check_degraded(ctx(in_riga=False))["state"] == "nodata"
     row = risk_checks.check_degraded(ctx(in_riga=True))
-    assert row["state"] == "signal" and row["parts"][0]["value"] == "Dzirnavu 58 · 0 m"
+    assert row["state"] == "signal" and row["parts"][0]["value"] == "Dzirnparauga 58 · 0 m"
 
 
 ENCUMBRANCES = [

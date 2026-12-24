@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from atlas.maps.mobility import import_parcel_lockers as importer
 from atlas.maps.mobility import parcel_lockers as lockers
 
-# Trimmed copies of real rows (9 October 2026), one shape per carrier feed.
+# Rows shaped like each carrier feed (9 October 2026), with invented streets.
 OMNIVA = [
     {
         "ZIP": "9595",
@@ -17,7 +17,7 @@ OMNIVA = [
         "A1_NAME": "Preiļu novads",
         "A2_NAME": "Aglonas pagasts",
         "A3_NAME": "Aglona",
-        "A5_NAME": "Somersētas iela",
+        "A5_NAME": "Somerparauga iela",
         "A6_NAME": "",
         "A7_NAME": "33",
         "X_COORDINATE": "27.007230",
@@ -34,7 +34,7 @@ OMNIVA = [
         "A1_NAME": "Rīga",
         "A2_NAME": "",
         "A3_NAME": "",
-        "A5_NAME": "Latgales iela",
+        "A5_NAME": "Latparauga iela",
         "A7_NAME": "257",
         "X_COORDINATE": "24.17",
         "Y_COORDINATE": "56.92",
@@ -59,11 +59,11 @@ VENIPAK = [
         "id": 3041,
         "name": "Venipak locker, Testmarkets Venipak pakomāts",
         "code": "40103900018",
-        "address": "Rīgas gatve 51",
+        "address": "Rīgparauga gatve 51",
         "city": "Ādaži",
         "zip": "2164",
         "country": "LV",
-        "display_name": "Ādažu Rīgas gatves Testmarkets Venipak pakomāts",
+        "display_name": "Ādažu Rīgparauga gatves Testmarkets Venipak pakomāts",
         "description": "Pakomāts atrodas labajā pusē pie ieejas veikalā; 24/7",
         "lat": "57.0798560",
         "lng": "24.3174738",
@@ -76,7 +76,7 @@ VENIPAK = [
         "id": 1067,
         "name": "Venipak Pickup, TC Testcentrs Testkosmētika",
         "code": "40103900018",
-        "address": "Gaujas iela 13",
+        "address": "Upesparauga iela 13",
         "city": "Ādaži",
         "zip": "2164",
         "country": "LV",
@@ -99,9 +99,9 @@ def smartposti_row(ident=3696022, availability="OPEN", **changes):
         "pupCode": "010013202",
         "postalCode": "1001",
         "address": {
-            "en": {"address": "Matīsa iela 23", "municipality": "RĪGA", "postalCode": "1001"}
+            "en": {"address": "Matparauga iela 23", "municipality": "RĪGA", "postalCode": "1001"}
         },
-        "publicName": {"en": "SmartPosti pakomāts Testveikals Matīsa"},
+        "publicName": {"en": "SmartPosti pakomāts Testveikals Matparauga"},
         "additionalInfo": None,
         "openingTimes": [
             {"weekday": d, "timeFrom": "08:00", "timeTo": "22:00"} for d in range(1, 8)
@@ -125,15 +125,15 @@ def lp_row(code="LV6850", owner="LP", **changes):
     row = {
         "id": "1",
         "code": code,
-        "name": "Rīga Biķernieku iela Paraugveikals",
+        "name": "Rīga Biķerparauga iela Paraugveikals",
         "owner": owner,
         "location": "T/C telpās",
         "additional_information": "Veikala ieeja pa kreisi",
         "city": "Rīga",
-        "street": "Biķernieku iela",
+        "street": "Biķerparauga iela",
         "house": "160",
         "zipcode": "2130",
-        "address": "Biķernieku iela 160, Rīga, LV-2130",
+        "address": "Biķerparauga iela 160, Rīga, LV-2130",
         "lat": "56.9569545479",
         "long": "24.2539054442",
         **{
@@ -164,7 +164,7 @@ def test_omniva_keeps_latvia_and_does_not_invent_postal_codes():
         "carrier": "omniva",
         "id": "9595",
         "kind": "locker",
-        "address": "Somersētas iela 33",
+        "address": "Somerparauga iela 33",
         "city": "Aglona",
         "postalCode": None,
         "lng": 27.00723,
@@ -181,7 +181,7 @@ def test_venipak_distinguishes_lockers_from_staffed_pickup_points():
     assert rejected == 0
     locker, pickup = records
     assert (locker["kind"], locker["id"], locker["postalCode"]) == ("locker", "3041", "LV-2164")
-    assert locker["name"] == "Ādažu Rīgas gatves Testmarkets Venipak pakomāts"
+    assert locker["name"] == "Ādažu Rīgparauga gatves Testmarkets Venipak pakomāts"
     assert locker["hours"] == "P–Sv visu diennakti"
     assert pickup["kind"] == "pickupPoint"
     assert pickup["hours"] == "P–S 9:00–21:00 · Sv 10:00–19:00"

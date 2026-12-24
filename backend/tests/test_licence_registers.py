@@ -41,9 +41,9 @@ def zva_row(**values):
         object_id='353432', object_initial_id='324', object_name='SIA “Paraugfirma” aptieka 1', object_type='5',
         object_type_txt='Vispārēja tipa aptieka', pharm_owner_name='SIA “Paraugfirma”', reg_num='40003900016',
         lic_type_txt='a', lic_code='A00003', lic_status='4', issued='2026-06-27', valid_from='2026-07-07',
-        suspended='0', owner_addr_nice='Valdemāra iela 70, Rīga, LV-1013',
-        object_addr_nice='Čaka iela 58, Rīga, LV-1011', pharm_cond='Psihotropo zāļu izplatīšana',
-        pharm_manager='Anna Vadītāja', object_phone='20377470', object_email='x@example.lv',
+        suspended='0', owner_addr_nice='Valdemāriņa iela 70, Rīga, LV-1013',
+        object_addr_nice='Čiekurparauga iela 58, Rīga, LV-1011', pharm_cond='Psihotropo zāļu izplatīšana',
+        pharm_manager='Anna Vadītāja', object_phone='20000077', object_email='x@example.lv',
         human_medicines='0', vet_medicines='0', produce_operations='0', import_operations='0',
         produce_medicines='0', import_medicines='0',
     )  # fmt: skip
@@ -64,13 +64,13 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
     contract = zva_row(
         object_id='306516', object_initial_id='40360', object_type='1', lic_type_txt='lt', lic_code='L00020',
         pharm_owner_name='SIA “Paraugfarma”', reg_num='40103900005', owner_addr_nice='Parauga iela 15, Rīga',
-        object_addr_nice='Ziemeļu iela 4, lidosta “Rīga”', fil_owner_id='308623', fil_legal_person='SIA “Testloģistika”',
+        object_addr_nice='Ziemeļparauga iela 4, lidosta “Rīga”', fil_owner_id='308623', fil_legal_person='SIA “Testloģistika”',
         fil_legal_pers_reg_nr='40003900041', fil_object_relation='Kom., kurš veic zāļu izp.pam. uz līgumu',
         pharm_cond='2.1. iegāde;2.2. glabāšana;3.3.1. no cilvēka asinīm iegūtās zāles;2.1. iegāde',
     )  # fmt: skip
     own = zva_row(
         object_id='295566', object_initial_id='40360', object_type='1', lic_type_txt='lt', lic_code='L00051',
-        pharm_owner_name='SIA “Testloģistika”', reg_num='40003900041', object_addr_nice='Ziemeļu iela 4, lidosta “Rīga”',
+        pharm_owner_name='SIA “Testloģistika”', reg_num='40003900041', object_addr_nice='Ziemeļparauga iela 4, lidosta “Rīga”',
         responsible_person='Iveta Atbildīgā',
     )  # fmt: skip
     records, diagnostics = zva_licences.parse_register(zva_csv([zva_row(), contract, own]))
@@ -78,8 +78,8 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
     assert pharmacy["id"] == "zva:pharmacy:A00003/324" and pharmacy["source_row"] == 2
     assert pharmacy["family"] == "pharmacy" and pharmacy["kind"] == "licence"
     assert pharmacy["holder_identifier"] == "40003900016" and pharmacy["holder_country"] == "LV"
-    assert pharmacy["holder_address"] == "Valdemāra iela 70, Rīga, LV-1013"
-    assert pharmacy["premises_address"] == "Čaka iela 58, Rīga, LV-1011"
+    assert pharmacy["holder_address"] == "Valdemāriņa iela 70, Rīga, LV-1013"
+    assert pharmacy["premises_address"] == "Čiekurparauga iela 58, Rīga, LV-1011"
     assert pharmacy["status"] == "active" and pharmacy["status_label"] == "Spēkā"
     assert str(pharmacy["granted_on"]) == "2026-07-07" and pharmacy["valid_until"] is None
     assert {"label": "Darbības vietas ID", "value": "324", "type": "key"} in pharmacy["details"]
@@ -102,7 +102,7 @@ def test_zva_records_key_premises_and_separate_holder_from_premises():
     assert not any(d["label"] == "Darbības vietu apsaimnieko" for d in warehouse["details"])
     # Natural persons and contact details are never stored.
     blob = json.dumps(records, default=str, ensure_ascii=False)
-    for private in ("Anna Vadītāja", "Iveta Atbildīgā", "20377470", "x@example.lv"):
+    for private in ("Anna Vadītāja", "Iveta Atbildīgā", "20000077", "x@example.lv"):
         assert private not in blob
     assert "pharm_manager" in diagnostics["columns_not_imported"]
     assert diagnostics["premises"] == 2

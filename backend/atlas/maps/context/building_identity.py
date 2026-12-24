@@ -36,7 +36,7 @@ def _riga_street_part(parts):
 
 
 def building_key(value, require_riga=False):
-    """'Brīvības iela 48 - 21, Rīga, LV-1011' -> 'brīvības iela 48'; None when not one building."""
+    """'Piemēru iela 48 - 21, Rīga, LV-1011' -> 'piemēru iela 48'; None when not one building."""
     parts = [part.strip() for part in value.split(",") if part.strip()]
     if require_riga:
         if not is_riga(value):

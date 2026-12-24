@@ -22,8 +22,8 @@ function licence(overrides = {}) {
     holder_name: 'SIA "Paraugfirma"',
     holder_identifier: "40000000001",
     holder_country: "LV",
-    holder_address: "Brīvības iela 1, Rīga, LV-1010",
-    premises_address: "Skolas iela 2, Cēsis, LV-4101",
+    holder_address: "Piemēru iela 1, Rīga, LV-1010",
+    premises_address: "Skolparauga iela 2, Cēsis, LV-4101",
     status: "inactive",
     status_label: "Neaktīva",
     granted_on: "2016-07-20",
@@ -67,12 +67,12 @@ const source = {
 
 test("dates and attributes use the source's own column names", () => {
   assert.deepEqual(licenceFacts(licence(), source), [
-    ["Pakalpojumu sniegšanas adrese", "Skolas iela 2, Cēsis, LV-4101"],
+    ["Pakalpojumu sniegšanas adrese", "Skolparauga iela 2, Cēsis, LV-4101"],
     ["Licence spēkā no", "20.07.2016."],
     ["Licences beigu datums", "19.07.2019."],
     ["Pārlicencēšanas reģistrācijas numurs", "PA-2022-7"],
     ["Pārlicencēšanas beigu datums", "20.07.2025."],
-    ["Komersanta juridiskā adrese", "Brīvības iela 1, Rīga, LV-1010"],
+    ["Komersanta juridiskā adrese", "Piemēru iela 1, Rīga, LV-1010"],
   ]);
 });
 

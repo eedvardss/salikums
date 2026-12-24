@@ -277,11 +277,11 @@ def test_photo_missing_tile_is_remembered_on_disk(monkeypatch, tmp_path):
 
 def test_city_extents_use_the_city_component_only():
     rows = [
-        ("Brīvības iela 1, Rīga, LV-1010", 24.1, 56.95),
-        ("Rīgas iela 2, Cēsis, Cēsu nov., LV-4101", 25.27, 57.31),
-        ('"Rīga", Ogresgala pag., Ogres nov., LV-5041', 24.8, 56.8),  # A house name, not the city.
-        ("Skolas iela 1, Ogre, Ogres nov., LV-5001", 24.6, 56.81),
-        ("Lāčplēša iela 3, Rīga, LV-1011", 24.15, 56.96),
+        ("Piemēru iela 1, Rīga, LV-1010", 24.1, 56.95),
+        ("Rīgparauga iela 2, Cēsis, Cēsu nov., LV-4101", 25.27, 57.31),
+        ('"Rīga", Paraugu pag., Ogres nov., LV-5041', 24.8, 56.8),  # A house name, not the city.
+        ("Skolparauga iela 1, Ogre, Ogres nov., LV-5001", 24.6, 56.81),
+        ("Lāčparauga iela 3, Rīga, LV-1011", 24.15, 56.96),
         (None, 24.0, 57.0),
     ]
     boxes = layers.city_extents(rows, ("Rīga", "Cēsis", "Ogre"), pad=0)

@@ -43,7 +43,7 @@ def nva(**values):
     ad = {
         'nva_id': '464932308', 'nva_nr': '260928-1', 'nva_title': 'APRŪPĒTĀJS', 'nva_salary': '784-808',
         'nva_pay_kind': 'Laika darba alga', 'nva_load': 'Viena vesela slodze', 'nva_schedule': 'Summētais darba laiks',
-        'nva_address': 'LATVIJA, Juglaskrasti, Ropaži, Ropažu pag., Ropažu nov.', 'nva_posted': '2026-09-28',
+        'nva_address': 'LATVIJA, Paraugkrasti, Ropaži, Ropažu pag., Ropažu nov.', 'nva_posted': '2026-09-28',
         'nva_until': '2026-10-11',
     }  # fmt: skip
     return row(values.pop("src", 1), **{**ad, **values})
@@ -69,7 +69,7 @@ def test_nva_ad_keeps_pay_kind_dates_link_and_a_capitalised_title():
         808,
         "month",
     )
-    assert record["location"] == "Juglaskrasti, Ropaži, Ropažu pag., Ropažu nov."
+    assert record["location"] == "Paraugkrasti, Ropaži, Ropažu pag., Ropažu nov."
     assert record["url"] == "https://cvvp.nva.gov.lv/#/pub/vakances/464932308"
     assert (record["posted_on"], record["valid_until"]) == (date(2026, 9, 28), date(2026, 10, 11))
     assert (record['first_seen_on'], record['last_seen_on'], record['in_latest']) == (

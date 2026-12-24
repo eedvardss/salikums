@@ -133,7 +133,7 @@ def main_phone(pages):
 def address_pattern(address):
     """Street and house number of a UR address as a regex over normalized page text.
 
-    "Rīga, Brīvības iela 40 - 27" matches "Brīvības ielā 40" or "brivibas 40"; the flat
+    "Rīga, Piemēru iela 40 - 27" matches "Piemēru ielā 40" or "piemeru 40"; the flat
     number is ignored. Addresses without a house number (farmsteads) give no pattern."""
     for part in reversed([p.strip() for p in (address or "").split(",")]):
         m = re.match(r"^\s*([^\d]*?)\s*(\d+)([a-z])?\b", normalized(part))

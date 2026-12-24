@@ -165,7 +165,7 @@ _CITY_ADDRESSES = """
 def city_extents(rows, names=CITIES, pad=0.005):
     """WGS84 (west, south, east, north) around each city's existing building addresses.
 
-    A city address names the city as a component of its own ("Brīvības iela 1,
+    A city address names the city as a component of its own ("Piemēru iela 1,
     Rīga, LV-1010"); municipality and parish components ("Ogres nov.") never equal it.
     """
     wanted = set(names)

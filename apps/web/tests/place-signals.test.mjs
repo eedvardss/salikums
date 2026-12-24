@@ -115,8 +115,8 @@ test("transactions ignore clusters, dedupe and sort newest first", () => {
 
 test("company location query puts the city first and drops the postcode", () => {
   assert.equal(
-    companyLocationQuery("Dzirnavu iela 105B, Rīga, LV-1011"),
-    "Rīga, Dzirnavu iela 105B",
+    companyLocationQuery("Dzirnparauga iela 105B, Rīga, LV-1011"),
+    "Rīga, Dzirnparauga iela 105B",
   );
   assert.equal(companyLocationQuery("Rīga"), "Rīga");
 });

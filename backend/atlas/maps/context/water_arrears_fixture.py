@@ -3,8 +3,8 @@
     python -m atlas.maps.context.water_arrears_fixture --out ../.runtime/water-arrears-fixture-pdfs
 
 writes ``02.12.2026.pdf`` (reported debts) and ``02.12.2026_MP.pdf`` (repayment
-balances). The addresses are real Rīga buildings so they can be clicked on the
-map; every amount is an obviously fake repeated digit, the heading says TESTA
+balances). The addresses are invented, so none of them matches the real address
+register; every amount is an obviously fake repeated digit, the heading says TESTA
 DATI, and the import must use a ``.invalid`` source URL and ``--fixture``.
 None of this is Rīgas ūdens data.
 """
@@ -19,17 +19,17 @@ HEADING = "TESTA DATI - sintētisks pārskats, nav Rīgas ūdens dati (pēc stā
 # address, amount: exact match, korpuss, prospekts, key match (no postcode), a duplicate pair,
 # an unmatched street, another place and a zero row.
 DEBT_ROWS = (
-    ("Abavas iela 14, Rīga, LV-1004", "111.11"),
-    ("Aglonas iela 10 k-1, Rīga, LV-1057", "222.22"),
-    ("Kurzemes prospekts 10, Rīga, LV-1067", "3 333.33"),
-    ("Krišjāņa Valdemāra iela 77, Rīga", "444,44"),
-    ("Zvīņu iela 3, Rīga, LV-1016", "555.55"),
-    ("Zvīņu iela 3, Rīga, LV-1016", "666.66"),
+    ("Testupes iela 14, Rīga, LV-1004", "111.11"),
+    ("Maketa iela 10 k-1, Rīga, LV-1057", "222.22"),
+    ("Paraugzemes prospekts 10, Rīga, LV-1067", "3 333.33"),
+    ("Kārļa Valdemāriņa iela 77, Rīga", "444,44"),
+    ("Izdomu iela 3, Rīga, LV-1016", "555.55"),
+    ("Izdomu iela 3, Rīga, LV-1016", "666.66"),
     ("Testa iela 999, Rīga, LV-1001", "777.77"),
-    ("Mazā Robežu iela 2, Ulbroka, Stopiņu pag., Ropažu nov., LV-2130", "888.88"),
-    ("Abavas iela 20, Rīga, LV-1004", "0.00"),
+    ("Mazā Testrobežu iela 2, Ulbroka, Stopiņu pag., Ropažu nov., LV-2130", "888.88"),
+    ("Testupes iela 20, Rīga, LV-1004", "0.00"),
 )
-REPAYMENT_ROWS = (("Abavas iela 14, Rīga, LV-1004", "99.99", "Kavē"),)
+REPAYMENT_ROWS = (("Testupes iela 14, Rīga, LV-1004", "99.99", "Kavē"),)
 
 # Core-font glyph names for Latvian letters, mapped onto codes 128+ by a /Differences encoding.
 _GLYPHS = {

@@ -144,10 +144,10 @@ def excise_row(
 
 def test_excise_permits_group_sites_and_withhold_personal_codes():
     body = csv_bytes(EXCISE_HEADER, [
-        excise_row('TM 00000001596', '40003900012', 'Brīvības iela 1, Rīga'),
-        excise_row('TM 00000001596', '40003900012', 'Skolas iela 2, Cēsis'),
-        excise_row('AM 00000000001', '41502900001', 'Brīvības iela 16, Līvāni', status='Anulēta'),
-        excise_row('MT 00000000002', '01017012345', 'Mājas iela 1'),
+        excise_row('TM 00000001596', '40003900012', 'Piemēru iela 1, Rīga'),
+        excise_row('TM 00000001596', '40003900012', 'Skolparauga iela 2, Cēsis'),
+        excise_row('AM 00000000001', '41502900001', 'Piemēru iela 16, Līvāni', status='Anulēta'),
+        excise_row('MT 00000000002', '01017012345', 'Mājparauga iela 1'),
     ])  # fmt: skip
     records, diagnostics = vid_registers.parse_excise(io.StringIO(body.decode("utf-8-sig")))
     chain, single = records
@@ -159,10 +159,10 @@ def test_excise_permits_group_sites_and_withhold_personal_codes():
     )
     assert chain["granted_on"] == date(2004, 6, 18) and chain["status"] == "active"
     assert (
-        single["premises_address"] == "Brīvības iela 16, Līvāni" and single["status"] == "cancelled"
+        single["premises_address"] == "Piemēru iela 16, Līvāni" and single["status"] == "cancelled"
     )
     assert diagnostics["personal_identifier_withheld"] == 1
-    assert "Mājas iela" not in json.dumps(records, default=str)
+    assert "Mājparauga iela" not in json.dumps(records, default=str)
     from atlas.registers.licences import validate_snapshot as validate_licences
 
     source = {"source_key": "vid:excise", "register": "vid", "row_count": 2}
@@ -172,8 +172,8 @@ def test_excise_permits_group_sites_and_withhold_personal_codes():
 def test_excise_permits_of_six_prefixed_companies_are_kept():
     # SIA "TESTTRANSPORTS" (62402900001, a 6-prefixed number) holds two valid VID permits.
     body = csv_bytes(EXCISE_HEADER, [
-        excise_row('MT 00000000405', '62402900001', 'Raiņa iela 2A, Kārsava'),
-        excise_row('TM 00000000567', '62402900001', 'Raiņa iela 2A, Kārsava'),
+        excise_row('MT 00000000405', '62402900001', 'Raiparauga iela 2A, Kārsava'),
+        excise_row('TM 00000000567', '62402900001', 'Raiparauga iela 2A, Kārsava'),
     ])  # fmt: skip
     records, diagnostics = vid_registers.parse_excise(io.StringIO(body.decode("utf-8-sig")))
     assert [(r["record_number"], r["holder_identifier"]) for r in records] == [

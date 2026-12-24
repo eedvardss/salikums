@@ -25,7 +25,7 @@ def record(reg="40000000001"):
         ],
         "phones": [
             {
-                "number": "+37167123456",
+                "number": "+37160000012",
                 "source_url": "https://example.lv/contact",
                 "evidence": "private raw excerpt",
             }
@@ -46,7 +46,7 @@ def test_snapshot_only_publishes_whitelisted_accepted_fields(tmp_path):
     data = json.loads((out / "companies.json").read_text())
     assert set(data) == {"40000000001"}
     assert data["40000000001"]["phones"] == [
-        {"number": "+37167123456", "source_url": "https://example.lv/contact"}
+        {"number": "+37160000012", "source_url": "https://example.lv/contact"}
     ]
     assert "address" not in data["40000000001"] and "evidence" not in str(data)
 
@@ -125,7 +125,7 @@ def test_name_domain_with_address_publishes_but_never_replaces_a_registration_nu
     weak["checked_at"] = "2026-10-12T10:00:00Z"
     weak["websites"][0]["url"] = "https://examplelatvia.lv"
     weak["websites"][0]["evidence"].update(
-        rule="name_domain_with_address", excerpt="Example, Brīvības iela 1"
+        rule="name_domain_with_address", excerpt="Example, Piemēru iela 1"
     )
     p.save_json(tmp_path / "weak/companies/a.json", weak)
     assert p.publish([tmp_path / "weak"], tmp_path / "only")["companies"] == 1

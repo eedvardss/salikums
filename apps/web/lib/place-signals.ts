@@ -164,7 +164,7 @@ export function coverage(checks: Check[]) {
   };
 }
 
-/** "Dzirnavu iela 105B, Rīga, LV-1011" -> "Rīga, Dzirnavu iela 105B", the form the company search matches. */
+/** "Dzirnparauga iela 105B, Rīga, LV-1011" -> "Rīga, Dzirnparauga iela 105B", the form the company search matches. */
 export function companyLocationQuery(label: string): string {
   const parts = label
     .split(",")

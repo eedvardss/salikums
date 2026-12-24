@@ -163,7 +163,7 @@ def trees(tmp_path):
                 {
                     "suga": "Ozols parastais",
                     "koka_nr": "2249",
-                    "adrese": "Ščecinas iela 6",
+                    "adrese": "Ščeparauga iela 6",
                     "kateg": 3,
                     "inform_zim": 1,
                 },

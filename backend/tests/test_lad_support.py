@@ -216,7 +216,7 @@ def company(
     number,
     name,
     type_="SIA",
-    address="Dobeles nov., Dobele, Skolas iela 1",
+    address="Dobeles nov., Dobele, Skolparauga iela 1",
     status="active",
     **extra,
 ):
@@ -231,15 +231,15 @@ REGISTER = [
         'Sabiedrība ar ierobežotu atbildību "Zaļā druva"',
         type_text="Sabiedrība ar ierobežotu atbildību",
     ),
-    company("40000000002", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Dārza iela 2"),
-    company("40000000003", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Mežu iela 3"),
+    company("40000000002", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Dārzparauga iela 2"),
+    company("40000000003", 'SIA "Dubultais"', address="Tukuma nov., Tukums, Mežparauga iela 3"),
     company(
         "40000000004",
         'SIA "Vecais"',
-        address="Tukuma nov., Tukums, Dārza iela 2",
+        address="Tukuma nov., Tukums, Dārzparauga iela 2",
         status="inactive",
     ),
-    company("40000000005", 'SIA "Vecais"', address="Tukuma nov., Tukums, Dārza iela 9"),
+    company("40000000005", 'SIA "Vecais"', address="Tukuma nov., Tukums, Dārzparauga iela 9"),
     company(
         "40000000006",
         'Zemnieku saimniecība "IEVAS"',

@@ -81,8 +81,8 @@ def test_search_uses_exact_official_fields_and_public_coordinates():
 
 def test_normalization_prefix_search_and_numeric_boundaries():
     assert maps._tokens("  TESTA RĪGA  ") == maps._tokens("testa ri\u0304ga") == ("testa", "riga")
-    assert maps._matches("Dzirnavu iela 105B, Rīga, LV-1011", ("dzir", "105", "riga"))
-    assert not maps._matches("Dzirnavu iela 100, Rīga, LV-1050", ("dzir", "105", "riga"))
+    assert maps._matches("Dzirnparauga iela 105B, Rīga, LV-1011", ("dzir", "105", "riga"))
+    assert not maps._matches("Dzirnparauga iela 100, Rīga, LV-1050", ("dzir", "105", "riga"))
     read, _ = source_reader([{**BUILDING, "STD": "Testa iela 100, Rīga, LV-1050"}])
     result = maps.search_addresses("Testa105 Riga", read_json=read)
     assert result["items"] == []

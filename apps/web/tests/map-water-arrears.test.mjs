@@ -107,8 +107,8 @@ test("a clicked building shows address, amount, date, source and the caveat", ()
   const item = waterArrearsInspection({
     id: "water-arrears-reported-debt-1",
     reportKind: "reported-debt",
-    address: "Abavas iela 14, Rīga, LV-1004",
-    reportAddress: "Abavas iela 14, Rīga, LV-1004",
+    address: "Testupes iela 14, Rīga, LV-1004",
+    reportAddress: "Testupes iela 14, Rīga, LV-1004",
     amount: 12345.5,
     asOf: "2026-05-05",
     sourceUrl: real.sourceUrl,
@@ -131,8 +131,8 @@ test("test data and differing report addresses are spelled out in the popup", ()
   const item = waterArrearsInspection({
     id: "x",
     reportKind: "repayment-agreement",
-    address: "Krišjāņa Valdemāra iela 77, Rīga, LV-1013",
-    reportAddress: "Krišjāņa Valdemāra iela 77, Rīga",
+    address: "Kārļa Valdemāriņa iela 77, Rīga, LV-1013",
+    reportAddress: "Kārļa Valdemāriņa iela 77, Rīga",
     amount: 99.99,
     asOf: "2026-12-01",
     sourceUrl: "https://fixture.invalid/testa-dati/02.12.2026_MP.pdf",
@@ -160,8 +160,8 @@ const record = {
   amount: 111.11,
   asOf: "2026-05-05",
   sourceUrl: real.sourceUrl,
-  address: "Abavas iela 14, Rīga, LV-1004",
-  reportAddress: "Abavas iela 14, Rīga, LV-1004",
+  address: "Testupes iela 14, Rīga, LV-1004",
+  reportAddress: "Testupes iela 14, Rīga, LV-1004",
 };
 
 test("place panel: listed, not listed, not attributable and no report", () => {

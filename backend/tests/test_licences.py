@@ -43,7 +43,7 @@ def row(feed, **values):
     base = {
         "Komersanta nosaukums": 'SIA "Paraugfirma"',
         "Komersanta reģistrācijas numurs": "40000000001",
-        "Komersanta juridiskā adrese": "Brīvības iela 1, Rīga, LV-1010",
+        "Komersanta juridiskā adrese": "Piemēru iela 1, Rīga, LV-1010",
         "Komersanta e-pasts": "info@example.lv",
         "Komersanta tālrunis": "20000000",
         config["record_number"]: "NK-2020-1",
@@ -51,7 +51,7 @@ def row(feed, **values):
         config["dates"]["granted_on"]: "2020-01-02",
     }
     if config["premises_address"]:
-        base[config["premises_address"]] = "Skolas iela 2, Cēsis, LV-4101"
+        base[config["premises_address"]] = "Skolparauga iela 2, Cēsis, LV-4101"
     base.update(values)
     return base
 
@@ -71,8 +71,8 @@ def test_records_keep_source_ids_labels_dates_and_holder_versus_premises():
     assert first["status"] == "cancelled" and first["status_label"] == "Anulēta"
     assert str(first["valid_until"]) == "2021-01-22" and str(first["cancelled_on"]) == "2025-03-12"
     assert first["suspended_on"] is None and first["kind"] == "licence"
-    assert first["holder_address"] == "Brīvības iela 1, Rīga, LV-1010"
-    assert first["premises_address"] == "Skolas iela 2, Cēsis, LV-4101"
+    assert first["holder_address"] == "Piemēru iela 1, Rīga, LV-1010"
+    assert first["premises_address"] == "Skolparauga iela 2, Cēsis, LV-4101"
     assert first["holder_country"] == "LV" and first["holder_identifier"] == "40000000001"
     assert first["details"] == [
         {"label": "Pārlicencēšanas reģistrācijas numurs", "value": "PA-2024-1", "type": "text"},

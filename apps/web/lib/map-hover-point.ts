@@ -34,7 +34,7 @@ export function onHoverPoint(listener: (point: HoverPoint) => void) {
   return () => window.removeEventListener(EVENT, handle);
 }
 
-/** "Koraļļu iela 9, Katlakalns, Ķekavas pag., Ķekavas nov., LV-2111" → "Koraļļu iela 9, Katlakalns". */
+/** "Koraļļparauga iela 9, Katlakalns, Ķekavas pag., Ķekavas nov., LV-2111" → "Koraļļparauga iela 9, Katlakalns". */
 export function shortAddress(address: string) {
   const parts = address
     .split(", ")
