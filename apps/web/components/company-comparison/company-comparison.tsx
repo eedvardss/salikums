@@ -1,16 +1,11 @@
 "use client";
-import { useState, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowLeftRight, LoaderCircle } from "lucide-react";
 import type { Profile } from "@shared/lib/types";
-import { comparisonKinds, comparisonUrl } from "@shared/lib/comparison";
-import {
-  CompanyFacts,
-  ComparisonSources,
-} from "./company-comparison/company-facts";
-import { CompanySlot } from "./company-comparison/company-slot";
-import { FinancialComparison } from "./company-comparison/financial-comparison";
+import { useCompanyPair } from "@shared/components/company-comparison/use-company-pair";
+import { CompanyFacts, ComparisonSources } from "./company-facts";
+import { CompanySlot } from "./company-slot";
+import { FinancialComparison } from "./financial-comparison";
 
 /** "Salīdzinājums": two companies side by side, each chosen in its own slot. */
 export default function CompanyComparison({
@@ -22,20 +17,8 @@ export default function CompanyComparison({
   right: Profile | null;
   errors: [string, string];
 }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
-  const { kinds, preferred } = comparisonKinds(
-    left?.financials || [],
-    right?.financials || [],
-  );
-  const [selectedKind, setKind] = useState(preferred);
-  const kind = kinds.includes(selectedKind) ? selectedKind : preferred;
-  const leftId = left?.company.registration_number;
-  const rightId = right?.company.registration_number;
-  const compare = (nextLeft?: string, nextRight?: string) =>
-    startTransition(() =>
-      router.push(comparisonUrl(nextLeft, nextRight), { scroll: false }),
-    );
+  const { leftId, rightId, compare, pending, kinds, kind, chooseKind } =
+    useCompanyPair(left, right);
   return (
     <main id="main" className="profile compare-page">
       <nav className="profile-breadcrumb" aria-label="Atpakaļ">
@@ -95,7 +78,7 @@ export default function CompanyComparison({
               right={right}
               kind={kind}
               kinds={kinds}
-              onKindChange={setKind}
+              onKindChange={chooseKind}
             />
           ) : (
             <p className="empty-inline">

@@ -1,31 +1,20 @@
 import type { Financial } from "@shared/lib/types";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import { isLoss, measureAmount, measureLabels } from "@shared/lib/company-pair";
 import { date, number, reportLabel } from "@shared/lib/format";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
-import { measures, type MeasureKey } from "./measures";
+import { measures } from "./measures";
 import PairTable, { type PairRow } from "./pair-table";
 
 type Reports = [Financial | undefined, Financial | undefined];
 
-const amount = (report: Financial | undefined, key: MeasureKey) => {
-  const value = report?.[key];
-  return typeof value === "number" ? value : null;
-};
-
-const isProfit = (key: MeasureKey) =>
-  key === "profit" || key === "profit_after_tax";
-
-function measureRow(
-  { key, label }: (typeof measures)[number],
-  reports: Reports,
-): PairRow {
-  const amounts = reports.map((report) => amount(report, key));
+function measureRow(key: ComparisonMetric, reports: Reports): PairRow {
+  const amounts = reports.map((report) => measureAmount(report, key));
   return {
-    label,
+    label: measureLabels[key],
     values: amounts.map((value) => number(value)) as PairRow["values"],
-    negative: amounts.map(
-      (value) => isProfit(key) && (value ?? 0) < 0,
-    ) as PairRow["negative"],
+    negative: amounts.map((value) => isLoss(key, value)) as PairRow["negative"],
   };
 }
 
@@ -36,7 +25,7 @@ export function FinancialTable({
   kind,
   year,
   currency,
-  measureKey,
+  metric,
 }: {
   names: [string, string];
   /** The companies' reports, in the same order; undefined where there is none. */
@@ -44,7 +33,7 @@ export function FinancialTable({
   kind: string;
   year: number | undefined;
   currency: string;
-  measureKey: MeasureKey;
+  metric: ComparisonMetric;
 }) {
   const period: PairRow = {
     label: "Pārskata periods",
@@ -55,7 +44,7 @@ export function FinancialTable({
     ) as PairRow["values"],
   };
   const missing = reports.some((report) =>
-    measures.some(({ key }) => amount(report, key) === null),
+    measures.some((key) => measureAmount(report, key) === null),
   );
   return (
     <section>
@@ -69,9 +58,9 @@ export function FinancialTable({
         caption={`${reportLabel(kind)} pārskati, ${year}. gads`}
         names={names}
         rows={[
-          ...measures.map((measure) => ({
-            ...measureRow(measure, reports),
-            current: measure.key === measureKey,
+          ...measures.map((key) => ({
+            ...measureRow(key, reports),
+            current: key === metric,
           })),
           period,
         ]}

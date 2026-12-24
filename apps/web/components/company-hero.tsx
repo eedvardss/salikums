@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ChevronDown, MapPin } from "lucide-react";
 import type { Profile } from "@shared/lib/types";
+import { industryNote, vatStatus } from "@shared/lib/company-facts";
 import { statusLabel } from "@shared/lib/format";
 import { splitCompanyTitle } from "@shared/lib/company-title";
 import { onPlainClick } from "@shared/lib/plain-click";
@@ -94,7 +95,7 @@ export default function CompanyHero({
   onTopic,
   print,
   industryCompare,
-  links,
+  fundingLink,
 }: {
   data: Profile;
   name: string;
@@ -102,7 +103,8 @@ export default function CompanyHero({
   onTopic: (key: string, reveal?: boolean) => void;
   print: ReactNode;
   industryCompare: boolean;
-  links: string[][];
+  /** Offers the public money tab. */
+  fundingLink: boolean;
 }) {
   const { company, vat } = data;
   const id = company.registration_number;
@@ -128,26 +130,12 @@ export default function CompanyHero({
           >
             {statusLabel(company.status)}
           </span>
-          {vat && (
-            <span>
-              {vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra"}
-            </span>
-          )}
+          {vat && <span>{vatStatus(vat)}</span>}
           <span className={styles.id}>
             {id}
             <CopyButton value={id} label="Kopēt reģistrācijas numuru" compact />
           </span>
-          {industry && (
-            <span
-              title={
-                company.industry_classification
-                  ? `Nosaukums no CSP ${company.industry_classification} vārdnīcas; VID kodam redakciju nenorāda`
-                  : undefined
-              }
-            >
-              {industry}
-            </span>
-          )}
+          {industry && <span title={industryNote(company)}>{industry}</span>}
         </p>
         <div className={styles.reach}>
           {company.address && (
@@ -164,19 +152,17 @@ export default function CompanyHero({
             className={styles.contents}
           />
         </div>
-        {links.length > 0 && (
+        {fundingLink && (
           <nav className={styles.links} aria-label="Izpētīt uzņēmumu">
-            {links.map(([key, label]) => (
-              <a
-                key={key}
-                href={`?section=${key}#details`}
-                onClick={(event) =>
-                  onPlainClick(event, () => onTopic(key, true))
-                }
-              >
-                {label} <ArrowDown size={13} aria-hidden="true" />
-              </a>
-            ))}
+            <a
+              href="?section=funding#details"
+              onClick={(event) =>
+                onPlainClick(event, () => onTopic("funding", true))
+              }
+            >
+              Sekot publiskajai naudai{" "}
+              <ArrowDown size={13} aria-hidden="true" />
+            </a>
           </nav>
         )}
       </div>

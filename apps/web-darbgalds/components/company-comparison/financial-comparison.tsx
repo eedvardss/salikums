@@ -1,27 +1,18 @@
-import type { Financial, Profile } from "@shared/lib/types";
-import { reportLabel } from "@shared/lib/format";
+import type { Profile } from "@shared/lib/types";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import { pairNotice } from "@shared/lib/company-pair";
 import { companyInsightName } from "@shared/lib/financial-insights";
-import Select from "@shared/components/select";
+import {
+  CurrencySelect,
+  KindSelect,
+  YearSelect,
+} from "@shared/components/company-comparison/report-selects";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
 import { ComparisonChart } from "./comparison-chart";
 import { Conclusion } from "./conclusion";
 import { FinancialTable } from "./financial-table";
-import type { MeasureKey } from "./measures";
 import { useComparableReports } from "@shared/components/company-comparison/use-comparable-reports";
-
-const insightSubject = (profile: Profile, report?: Financial) => ({
-  name: companyInsightName(profile.company),
-  registrationNumber: profile.company.registration_number,
-  reports: profile.financials,
-  report,
-});
-
-const samePeriod = (a: Financial, b: Financial) =>
-  a.period_start &&
-  a.period_end &&
-  a.period_start === b.period_start &&
-  a.period_end === b.period_end;
 
 /** Two companies' finances: the measure over the years, one year's figures and what follows from them. */
 export function FinancialComparison({
@@ -30,7 +21,7 @@ export function FinancialComparison({
   kind,
   kinds,
   onKindChange,
-  measureKey,
+  metric,
 }: {
   left: Profile;
   right: Profile;
@@ -38,7 +29,7 @@ export function FinancialComparison({
   kind: string;
   kinds: string[];
   onKindChange: (kind: string) => void;
-  measureKey: MeasureKey;
+  metric: ComparisonMetric;
 }) {
   const selection = useComparableReports(
     left.financials,
@@ -46,6 +37,7 @@ export function FinancialComparison({
     kind,
   );
   const { currency, year, leftReport, rightReport } = selection;
+  const notice = pairNotice(leftReport, rightReport, currency);
   const names: [string, string] = [
     companyInsightName(left.company),
     companyInsightName(right.company),
@@ -53,28 +45,16 @@ export function FinancialComparison({
   return (
     <>
       <PaneHeader title={names.join(" un ")}>
-        <ReportFilters
-          selection={selection}
-          kind={kind}
-          kinds={kinds}
-          onKindChange={onKindChange}
-        />
+        <KindSelect kind={kind} kinds={kinds} onChange={onKindChange} />
+        <CurrencySelect selection={selection} />
+        <YearSelect selection={selection} />
       </PaneHeader>
-      {!(leftReport && rightReport) ? (
-        <PaneNote>
-          Izvēlētajā periodā nav abu uzņēmumu pārskatu {currency} valūtā.
-        </PaneNote>
-      ) : (
-        !samePeriod(leftReport, rightReport) && (
-          <PaneNote>
-            Pārskatu periodi atšķiras vai nav norādīti; kopējs secinājums nav
-            pieejams.
-          </PaneNote>
-        )
-      )}
+      {notice && <PaneNote>{notice}</PaneNote>}
       <Conclusion
-        left={insightSubject(left, leftReport)}
-        right={insightSubject(right, rightReport)}
+        left={left}
+        right={right}
+        leftReport={leftReport}
+        rightReport={rightReport}
       />
       <ComparisonChart
         left={left}
@@ -83,7 +63,7 @@ export function FinancialComparison({
         kind={kind}
         currency={currency}
         selectedYear={year}
-        measureKey={measureKey}
+        metric={metric}
       />
       <FinancialTable
         names={names}
@@ -91,50 +71,8 @@ export function FinancialComparison({
         kind={kind}
         year={year}
         currency={currency}
-        measureKey={measureKey}
+        metric={metric}
       />
-    </>
-  );
-}
-
-function ReportFilters({
-  selection,
-  kind,
-  kinds,
-  onKindChange,
-}: {
-  selection: ReturnType<typeof useComparableReports>;
-  kind: string;
-  kinds: string[];
-  onKindChange: (kind: string) => void;
-}) {
-  const { years, year, currencies, currency } = selection;
-  return (
-    <>
-      {kinds.length > 1 && (
-        <Select
-          label="Pārskata veids"
-          value={kind}
-          options={kinds.map((k) => ({ value: k, label: reportLabel(k) }))}
-          onValueChange={onKindChange}
-        />
-      )}
-      {currencies.length > 1 && (
-        <Select
-          label="Salīdzinājuma valūta"
-          value={currency}
-          options={currencies.map((c) => ({ value: c, label: c }))}
-          onValueChange={selection.chooseCurrency}
-        />
-      )}
-      {years.length > 0 && (
-        <Select
-          label="Salīdzinājuma gads"
-          value={String(year)}
-          options={years.map((y) => ({ value: String(y), label: String(y) }))}
-          onValueChange={(y) => selection.chooseYear(Number(y))}
-        />
-      )}
     </>
   );
 }

@@ -1,38 +1,18 @@
 "use client";
-import { useState } from "react";
 import type { Profile } from "@shared/lib/types";
 import { date, money, number } from "@shared/lib/format";
-import { quarterlyTaxes } from "@shared/lib/supplemental";
+import { taxColumns, withheldNote, type TaxRow } from "@shared/lib/taxes";
 import {
   AboutData,
   Empty,
   Stats,
   TabTitle,
 } from "@shared/components/company-tab-ui";
-import ScrollResults from "./scroll-results";
-import Switch from "./switch";
+import ScrollResults from "@shared/components/scroll-results";
+import { useCompanyTaxes } from "@shared/components/use-company-taxes";
 import { useShownRows } from "@shared/components/use-shown-rows";
+import Switch from "./switch";
 import table from "./workbench/table.module.css";
-
-type Section = Profile["sections"][number];
-type Period = "annual" | "quarterly";
-
-type TaxRow = {
-  period: string;
-  total_paid: number | null;
-  personal_income_tax: number | null;
-  social_insurance: number | null;
-  vat_paid: number | null;
-  vat_refunded: number | null;
-  employees: number | null;
-  pay_taxes_withheld?: boolean;
-};
-
-const withheldNote =
-  "IIN un VSAOI nav rādīti, ja vidējais darbinieku skaits ir mazāks par algas aplēses minimumu vai nav zināms: tie atklātu atsevišķu cilvēku algu.";
-
-const incomeTax = "Iedzīvotāju ienākuma nodoklis";
-const social = "Valsts sociālās apdrošināšanas obligātās iemaksas";
 
 /** Taxes paid by year or quarter, and VID's rating of the taxpayer. */
 export default function CompanyTaxes({
@@ -42,36 +22,21 @@ export default function CompanyTaxes({
 }: {
   taxes: Profile["taxes"];
   rating: Profile["rating"];
-  quarterly?: Section;
+  quarterly?: Profile["sections"][number];
 }) {
-  const [period, setPeriod] = useState<Period>(
-    taxes.length ? "annual" : "quarterly",
-  );
-  const quarters: TaxRow[] = quarterlyTaxes(quarterly?.rows || []);
-  const annual: TaxRow[] = [...taxes]
-    .sort((a, b) => b.year - a.year)
-    .map((row) => ({
-      ...row,
-      period: String(row.year),
-      vat_paid: null,
-      vat_refunded: null,
-    }));
-  const rows = period === "annual" ? annual : quarters;
+  const { period, choosePeriod, periods, periodLabel, rows, columns } =
+    useCompanyTaxes(taxes, quarterly);
   return (
     <section aria-labelledby="taxes-title">
       <TabTitle
         id="taxes-title"
         actions={
-          annual.length > 0 &&
-          quarters.length > 0 && (
+          periods.length > 0 && (
             <Switch
               label="Nodokļu periods"
               value={period}
-              onChange={setPeriod}
-              options={[
-                { value: "annual", label: "Pa gadiem" },
-                { value: "quarterly", label: "Pa ceturkšņiem" },
-              ]}
+              onChange={choosePeriod}
+              options={periods}
             />
           )
         }
@@ -98,7 +63,12 @@ export default function CompanyTaxes({
         ]}
       />
       {rows.length ? (
-        <TaxTable key={period} rows={rows} annual={period === "annual"} />
+        <TaxTable
+          key={period}
+          rows={rows}
+          columns={columns}
+          periodLabel={periodLabel}
+        />
       ) : (
         <Empty>Nodokļu maksājumu dati nav pieejami.</Empty>
       )}
@@ -116,11 +86,16 @@ export default function CompanyTaxes({
   );
 }
 
-function TaxTable({ rows, annual }: { rows: TaxRow[]; annual: boolean }) {
+function TaxTable({
+  rows,
+  columns,
+  periodLabel,
+}: {
+  rows: TaxRow[];
+  columns: ReturnType<typeof taxColumns>;
+  periodLabel: string;
+}) {
   const { shown, hasMore, loadMore } = useShownRows(rows, [rows.length]);
-  const hasVat = rows.some(
-    (row) => row.vat_paid !== null || row.vat_refunded !== null,
-  );
   return (
     <ScrollResults
       flow
@@ -131,26 +106,12 @@ function TaxTable({ rows, annual }: { rows: TaxRow[]; annual: boolean }) {
       <table className={`${table.table} ${table.stacked} ${table.largeSums}`}>
         <thead>
           <tr>
-            <th scope="col">{annual ? "Gads" : "Ceturksnis"}</th>
-            <th scope="col" className={table.number}>
-              Nodokļi kopā
-            </th>
-            <th scope="col" className={table.number}>
-              <abbr title={incomeTax}>IIN</abbr>
-            </th>
-            <th scope="col" className={table.number}>
-              <abbr title={social}>VSAOI</abbr>
-            </th>
-            {hasVat && (
-              <>
-                <th scope="col" className={table.number}>
-                  PVN iemaksa
-                </th>
-                <th scope="col" className={table.number}>
-                  PVN atmaksa
-                </th>
-              </>
-            )}
+            <th scope="col">{periodLabel}</th>
+            {columns.map(({ label, title }) => (
+              <th scope="col" key={label} className={table.number}>
+                {title ? <abbr title={title}>{label}</abbr> : label}
+              </th>
+            ))}
             <th scope="col" className={table.number}>
               Vid. darbinieki
             </th>
@@ -160,23 +121,14 @@ function TaxTable({ rows, annual }: { rows: TaxRow[]; annual: boolean }) {
           {shown.map((row) => (
             <tr key={row.period}>
               <th scope="row">{row.period}</th>
-              <Amount label="Kopā" value={row.total_paid} />
-              <Amount
-                label="IIN"
-                value={row.personal_income_tax}
-                withheld={row.pay_taxes_withheld}
-              />
-              <Amount
-                label="VSAOI"
-                value={row.social_insurance}
-                withheld={row.pay_taxes_withheld}
-              />
-              {hasVat && (
-                <>
-                  <Amount label="PVN iemaksa" value={row.vat_paid} />
-                  <Amount label="PVN atmaksa" value={row.vat_refunded} />
-                </>
-              )}
+              {columns.map(({ short, value, withheld }) => (
+                <Amount
+                  key={short}
+                  label={short}
+                  value={value(row)}
+                  withheld={withheld?.(row)}
+                />
+              ))}
               <td className={table.number} data-label="Darbinieki">
                 {number(row.employees, 2)}
               </td>
@@ -195,7 +147,6 @@ function Amount({
 }: {
   label: string;
   value: number | null;
-  /** Left out by us: it would give away single people's pay. */
   withheld?: boolean;
 }) {
   if (withheld)

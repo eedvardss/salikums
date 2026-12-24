@@ -39,6 +39,16 @@ export function companyFacts(
   ];
 }
 
+/** Whether the company pays VAT, as the register states it. */
+export const vatStatus = (vat: NonNullable<Profile["vat"]>) =>
+  vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra";
+
+/** Where the industry's name comes from; undefined when the source is not known. */
+export const industryNote = (company: Company) =>
+  company.industry_classification
+    ? `Nosaukums no CSP ${company.industry_classification} vārdnīcas; VID kodam redakciju nenorāda`
+    : undefined;
+
 /** The details as plain text lines for the clipboard. */
 export const factsText = (facts: CompanyFact[]) =>
   facts.map(([k, v]) => `${k}: ${v || "—"}`).join("\n");

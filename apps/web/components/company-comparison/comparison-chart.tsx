@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import {
   ResponsiveContainer,
   LineChart,
@@ -11,12 +11,13 @@ import {
   ReferenceLine,
 } from "recharts";
 import type { Profile } from "@shared/lib/types";
+import type { ComparisonMetric } from "@shared/lib/comparison";
+import { measureLabels, measureText } from "@shared/lib/company-pair";
 import {
-  comparisonTimeline,
-  comparisonChartValue,
-  type ComparisonMetric,
-} from "@shared/lib/comparison";
-import { compactNumber, date, money, number } from "@shared/lib/format";
+  useComparisonPoints,
+  type ComparisonPoint,
+} from "@shared/components/company-comparison/use-comparison-points";
+import { compactNumber, date, number } from "@shared/lib/format";
 import Select from "@shared/components/select";
 import { companyInsightName } from "@shared/lib/financial-insights";
 import { coversCalendarYear } from "@shared/lib/financial";
@@ -25,18 +26,13 @@ const series = [
   { key: "left", color: "#1d6653" },
   { key: "right", color: "#477db8" },
 ] as const;
-const metrics: { key: ComparisonMetric; title: string }[] = [
-  { key: "turnover", title: "Apgrozījums" },
-  { key: "profit_after_tax", title: "Peļņa pēc nodokļiem" },
-  { key: "assets", title: "Aktīvi" },
-  { key: "employees", title: "Darbinieki" },
+const metrics: ComparisonMetric[] = [
+  "turnover",
+  "profit_after_tax",
+  "assets",
+  "employees",
 ];
 const compact = (n: number) => compactNumber(n, [1, 1, 0]);
-
-type ChartPoint = ReturnType<typeof comparisonTimeline>[number] & {
-  leftValue: number | null;
-  rightValue: number | null;
-};
 
 /** Both companies' figures for the year under the pointer. */
 function ComparisonTooltip({
@@ -45,7 +41,7 @@ function ComparisonTooltip({
   currency,
   names,
 }: {
-  point: ChartPoint;
+  point: ComparisonPoint;
   metric: ComparisonMetric;
   currency: string;
   names: { left: string; right: string };
@@ -64,9 +60,7 @@ function ComparisonTooltip({
             {names[s.key]}
           </span>
           <strong>
-            {metric === "employees"
-              ? number(point[`${s.key}Value`])
-              : money(point[`${s.key}Value`], currency)}
+            {measureText(metric, point[`${s.key}Value`], currency)}
           </strong>
           {showPeriods && point[s.key] && (
             <small>
@@ -80,7 +74,8 @@ function ComparisonTooltip({
   );
 }
 
-export default function ComparisonCharts({
+/** One figure of both companies over the years. */
+export default function ComparisonChart({
   left,
   right,
   kind,
@@ -93,24 +88,8 @@ export default function ComparisonCharts({
   currency: string;
   selectedYear?: number;
 }) {
-  const [metricKey, setMetric] = useState<ComparisonMetric>("turnover");
-  const metric = metrics.find((m) => m.key === metricKey)!;
-  const points = useMemo(
-    () =>
-      comparisonTimeline(
-        left.financials.filter((r) => r.currency === currency),
-        right.financials.filter((r) => r.currency === currency),
-        kind,
-      ).map((p) => ({
-        ...p,
-        leftValue: comparisonChartValue(p.left, metricKey, currency),
-        rightValue: comparisonChartValue(p.right, metricKey, currency),
-      })),
-    [left.financials, right.financials, kind, currency, metricKey],
-  );
-  const hasData = points.some(
-    (p) => p.leftValue !== null || p.rightValue !== null,
-  );
+  const [metric, setMetric] = useState<ComparisonMetric>("turnover");
+  const points = useComparisonPoints({ left, right, kind, currency, metric });
   const names = {
     left: companyInsightName(left.company),
     right: companyInsightName(right.company),
@@ -133,19 +112,22 @@ export default function ComparisonCharts({
         </div>
         <Select
           label="Grafika rādītājs"
-          value={metricKey}
-          options={metrics.map((m) => ({ value: m.key, label: m.title }))}
+          value={metric}
+          options={metrics.map((key) => ({
+            value: key,
+            label: measureLabels[key],
+          }))}
           onValueChange={(value) => setMetric(value as ComparisonMetric)}
         />
       </div>
       <div className="charts-grid">
         <section
           className="chart-block"
-          key={metric.key}
-          aria-label={`${metric.title} pa gadiem`}
+          key={metric}
+          aria-label={`${measureLabels[metric]} pa gadiem`}
         >
-          <h3 className="sr-only">{metric.title}</h3>
-          {hasData ? (
+          <h3 className="sr-only">{measureLabels[metric]}</h3>
+          {points.length ? (
             <div className="chart">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart
@@ -163,7 +145,7 @@ export default function ComparisonCharts({
                   />
                   <YAxis
                     tickFormatter={
-                      metric.key === "employees"
+                      metric === "employees"
                         ? (value: number) => number(value)
                         : compact
                     }
@@ -171,9 +153,9 @@ export default function ComparisonCharts({
                     tickLine={false}
                     tick={{ fontSize: 11, fill: "#798078" }}
                     width={65}
-                    allowDecimals={metric.key !== "employees"}
+                    allowDecimals={metric !== "employees"}
                   />
-                  {metric.key === "profit_after_tax" && (
+                  {metric === "profit_after_tax" && (
                     <ReferenceLine y={0} stroke="#bfcac3" />
                   )}
                   {selectedYear !== undefined && (
@@ -194,7 +176,7 @@ export default function ComparisonCharts({
                       return active && point ? (
                         <ComparisonTooltip
                           point={point}
-                          metric={metricKey}
+                          metric={metric}
                           currency={currency}
                           names={names}
                         />
@@ -221,7 +203,7 @@ export default function ComparisonCharts({
           ) : (
             <p className="empty-inline">
               Šim rādītājam nav datu
-              {metric.key !== "employees" && currency !== "UNKNOWN"
+              {metric !== "employees" && currency !== "UNKNOWN"
                 ? ` ${currency}`
                 : ""}
               .

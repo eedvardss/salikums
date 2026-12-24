@@ -9,11 +9,11 @@ import {
   unlinkedParticipants,
   type FundingDetail,
 } from "@shared/lib/funding";
-import { companiesWithRoles, type MoneyTrail } from "@shared/lib/public-money";
-import ScrollResults from "./scroll-results";
+import type { MoneyTrail } from "@shared/lib/public-money";
+import ScrollResults from "@shared/components/scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import styles from "./public-money.module.css";
-import { useGrowingList } from "@shared/components/use-growing-list";
+import { useMoneyTrail } from "@shared/components/projects/use-money-trail";
 
 /** Who takes part in a project and which money is published about it. */
 export default function PublicMoneyTrail({
@@ -25,26 +25,13 @@ export default function PublicMoneyTrail({
 }) {
   const {
     data: trail,
+    companies,
     loading,
     error,
     loadMore,
     hasMore,
     capped,
-  } = useGrowingList({
-    url: `/api/v1/funding/${project.id}/trail`,
-    listOf: (trail: MoneyTrail) => trail.participants,
-    withList: (trail, participants) => ({ ...trail, participants }),
-    itemKey: "registration_number",
-    messages: {
-      load: "Projekta saistību ierakstus neizdevās ielādēt.",
-      loadEmpty: "Projekta saistību ieraksti nav pieejami.",
-      loadMore: "Nākamos saistību ierakstus neizdevās ielādēt.",
-      loadMoreEmpty: "Nākamie saistību ieraksti nav pieejami.",
-    },
-  });
-  // The project page already names its participants while the trail loads.
-  const participants =
-    trail?.participants.items || companiesWithRoles(project.participants);
+  } = useMoneyTrail(project);
   const unlinked = unlinkedParticipants(project);
   return (
     <section className={styles.trail} aria-labelledby="money-trail-title">
@@ -75,7 +62,7 @@ export default function PublicMoneyTrail({
             className={styles.participantScroll}
           >
             <ul>
-              {participants.map((item) => (
+              {companies.map((item) => (
                 <li key={item.registration_number}>
                   <Link href={`/company/${item.registration_number}`}>
                     {item.name} <ArrowUpRight size={12} />

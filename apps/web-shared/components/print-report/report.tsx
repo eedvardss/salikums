@@ -1,6 +1,7 @@
 import type { Financial, Profile } from "../../lib/types";
 import { date, statusLabel } from "../../lib/format";
 import { companyInsightName } from "../../lib/financial-insights";
+import { vatStatus } from "../../lib/company-facts";
 import { registerHighlights } from "../../lib/register-facts";
 import { FinanceSection } from "./finance-section";
 import { KeyFactsSection } from "./key-facts-section";
@@ -76,9 +77,7 @@ function ReportHeader({ data }: { data: Profile }) {
       <p className="pr-lead">
         {statusLabel(company.status)} · {company.registration_number}
         {company.legal_form ? ` · ${company.legal_form}` : ""}
-        {vat
-          ? ` · ${vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra"}`
-          : ""}
+        {vat ? ` · ${vatStatus(vat)}` : ""}
       </p>
       {company.address && <p className="pr-lead">{company.address}</p>}
       {company.industry && (

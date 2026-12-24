@@ -1,4 +1,5 @@
 import type { Profile } from "@shared/lib/types";
+import { industryNote, vatStatus } from "@shared/lib/company-facts";
 import { statusLabel } from "@shared/lib/format";
 import contact from "../company-web.module.css";
 import { CompanyLogo } from "@shared/components/company-web";
@@ -12,13 +13,7 @@ import type { Overview } from "./use-overview";
 function Industry({ company }: { company: Profile["company"] }) {
   if (!company.industry) return null;
   return (
-    <span
-      title={
-        company.industry_classification
-          ? `Nosaukums no CSP ${company.industry_classification} vārdnīcas; VID kodam redakciju nenorāda`
-          : undefined
-      }
-    >
+    <span title={industryNote(company)}>
       {company.industry_label && `${company.industry_label} · `}NACE{" "}
       {company.industry}
     </span>
@@ -50,11 +45,7 @@ export default function CompanyHeading({ overview }: { overview: Overview }) {
         {id}
         <CopyButton value={id} label="Kopēt reģistrācijas numuru" compact />
       </span>
-      {data.vat && (
-        <span>
-          {data.vat.active ? "PVN maksātājs" : "Izslēgts no PVN reģistra"}
-        </span>
-      )}
+      {data.vat && <span>{vatStatus(data.vat)}</span>}
       <Industry company={company} />
     </RecordHeader>
   );

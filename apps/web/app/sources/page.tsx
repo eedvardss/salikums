@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DataSources } from "@/components/supplemental-sections";
+import DataSources from "@/components/data-sources";
 import type { Profile } from "@shared/lib/types";
 import { fetchApi } from "@shared/lib/api";
 export const dynamic = "force-dynamic";

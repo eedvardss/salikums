@@ -1,3 +1,5 @@
+import { date, money, number } from "./format.ts";
+
 /** Presentation adapters for published register fields. Unknown/internal fields stay out of the UI. */
 export type Row = Record<string, unknown>;
 export const quarterSection = "pdb_samaksato_nodoklu_kopsummas_cet";
@@ -360,3 +362,25 @@ export function recentRecords(rows: Row[]) {
       .find(Boolean) || "";
   return [...rows].sort((a, b) => key(b).localeCompare(key(a)));
 }
+
+export type RecordField = ReturnType<typeof visibleFields>[number];
+
+/** A record's field as people read it: a date, an amount, a number or its text. */
+export function fieldText(field: RecordField, row: Row) {
+  switch (field.format) {
+    case "date":
+      return date(field.value);
+    case "eur":
+      return money(numeric(field.value));
+    case "money":
+      return money(numeric(field.value), textValue(row.currency) || "");
+    case "number":
+      return number(numeric(field.value), 2);
+    default:
+      return field.value;
+  }
+}
+
+/** What the figures of EU projects are not. */
+export const projectAmountsNote =
+  "Finansējuma un līgumu summas nav faktiskie maksājumi.";

@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import dynamic from "next/dynamic";
-import { Taxes } from "@/components/supplemental-sections";
+import Taxes from "@/components/company-taxes";
 
 /** The topics this site lays out in its own way. */
 export { ReportTable } from "@/components/company-profile/report-table";

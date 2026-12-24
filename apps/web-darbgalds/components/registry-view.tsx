@@ -1,36 +1,21 @@
 "use client";
-import { useState } from "react";
-import type { Profile } from "@shared/lib/types";
-import { safeUrl, sourceLabels, visibleFields } from "@shared/lib/supplemental";
+import { projectAmountsNote, safeUrl } from "@shared/lib/supplemental";
+import {
+  sectionLabel,
+  useRegistrySections,
+  type RegistrySection,
+} from "@shared/components/registry/use-registry-sections";
 import Select from "@shared/components/select";
 import { AboutData, Block, TabTitle } from "@shared/components/company-tab-ui";
 import RegistryRecords from "./registry-records";
 
-type Section = Profile["sections"][number];
-const label = (s: Section) => sourceLabels[s.id] || s.title;
-function isCompact(section: Section) {
-  if (["deminimis", "eu_projects"].includes(section.id)) return false;
-  const fields = section.rows.flatMap((row) => visibleFields(section.id, row));
-  return (
-    section.rows.length <= 10 &&
-    fields.length <= 40 &&
-    fields.reduce((n, f) => n + f.value.length, 0) <= 4000
-  );
-}
-export default function RegistryView({ sections }: { sections: Section[] }) {
-  const compact = sections.filter(isCompact);
-  const separate = sections.filter((s) => !compact.includes(s));
-  const options = [
-    ...(compact.length
-      ? [{ value: "overview", label: "Pamatinformācija" }]
-      : []),
-    ...separate.map((s) => ({ value: s.id, label: label(s) })),
-  ];
-  const [chosen, setChosen] = useState(options[0]?.value || "");
-  const active = options.some((o) => o.value === chosen)
-    ? chosen
-    : options[0]?.value;
-  const selected = separate.find((s) => s.id === active);
+export default function RegistryView({
+  sections,
+}: {
+  sections: RegistrySection[];
+}) {
+  const { compact, options, active, choose, selected } =
+    useRegistrySections(sections);
   return (
     <>
       <TabTitle
@@ -39,7 +24,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
             <Select
               label="Reģistra skats"
               value={active}
-              onValueChange={setChosen}
+              onValueChange={choose}
               options={options}
             />
           )
@@ -50,7 +35,7 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
       {active === "overview" ? (
         <>
           {compact.map((section) => (
-            <Block key={section.id} title={label(section)}>
+            <Block key={section.id} title={sectionLabel(section)}>
               <RegistryRecords section={section} />
             </Block>
           ))}
@@ -69,19 +54,19 @@ export default function RegistryView({ sections }: { sections: Section[] }) {
 }
 
 /** Links to the registers the shown records come from. */
-function RegistrySources({ sections }: { sections: Section[] }) {
+function RegistrySources({ sections }: { sections: RegistrySection[] }) {
   const linked = sections.filter((section) => safeUrl(section.source));
   if (!linked.length) return null;
   return (
     <AboutData>
       {sections.some(({ id }) => id === "eu_projects") && (
-        <p>Finansējuma un līgumu summas nav faktiskie maksājumi.</p>
+        <p>{projectAmountsNote}</p>
       )}
       <ul>
         {linked.map((section) => (
           <li key={section.id}>
             <a href={safeUrl(section.source)!} target="_blank" rel="noreferrer">
-              {label(section)}
+              {sectionLabel(section)}
             </a>
           </li>
         ))}
