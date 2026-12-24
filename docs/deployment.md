@@ -17,11 +17,17 @@ rest for the map photo cache and backups).
    ```
 
    It prints the website login once. Store it in a password manager.
-3. On the Mac, with the local database running, copy the data (tens of gigabytes, can be rerun):
+3. On the Mac, with the local database running and no refresh in progress, copy the data (about 45 GB
+   the first time; a rerun sends only the changes and a new database dump):
 
    ```bash
    deploy/copy-data.sh root@<server address>
    ```
+
+Until the data has arrived, the site opens but the API answers 503.
+
+`install.sh` can be run again, for example to change the domain. It restarts PostgreSQL, so not while a
+backup, refresh or restore is running. After a reboot everything starts by itself.
 
 ## Afterwards
 
