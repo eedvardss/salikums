@@ -17,23 +17,20 @@ import {
   Zap,
   type LucideIcon,
 } from "lucide-react";
-import { MapInfoItem } from "./map-info";
-import { formatDate } from "@/lib/map-format";
 import {
   areaText,
-  lowerFirst,
   quietLine,
   type Finding,
-  type FindingSource,
   type Findings,
   type QuietEntry,
 } from "@/lib/map-property-findings";
 import type { PropertyRisks } from "@/lib/map-property-risks";
 import type { Check } from "@/lib/place-signals";
+import FindingsSources, {
+  dateText,
+  SourceText,
+} from "./map-property-findings-sources";
 import { Detail, Disclosure, PropertySection, ui } from "./map-property-ui";
-
-const when = (value?: string | null) =>
-  value ? (/^\d{4}-\d{2}-\d{2}/.test(value) ? formatDate(value) : value) : "";
 
 /** "5 atzīmes": …1 (not 11) takes the singular, …0 and 11–19 the genitive plural. */
 function marks(count: number) {
@@ -44,21 +41,6 @@ function marks(count: number) {
         ? "atzīmju"
         : "atzīmes";
   return `${count} ${word}`;
-}
-
-function SourceText({ source }: { source: FindingSource }) {
-  return (
-    <>
-      {source.url ? (
-        <a href={source.url} target="_blank" rel="noreferrer">
-          {source.name}
-        </a>
-      ) : (
-        source.name
-      )}
-      {source.date && <> · dati {when(source.date)}</>}
-    </>
-  );
 }
 
 function FindingDetail({ finding }: { finding: Finding }) {
@@ -197,7 +179,7 @@ function QuietDetails({ findings }: { findings: Findings }) {
                   <Detail
                     rows={entry.detail.map((line) => ({
                       label: line.label,
-                      value: [line.value, when(line.date)]
+                      value: [line.value, dateText(line.date)]
                         .filter(Boolean)
                         .join(" · "),
                     }))}
@@ -219,10 +201,6 @@ function QuietDetails({ findings }: { findings: Findings }) {
       )}
     </>
   );
-}
-
-function officialList(items: Finding[]): Finding[] {
-  return items.flatMap((item) => (item.parts.length ? item.parts : [item]));
 }
 
 /**
@@ -263,37 +241,6 @@ export default function MapPropertyFindings({
       findings.unavailable.length +
       findings.technical.length >
     0;
-  const official = officialList([...items, ...findings.technical]);
-  // One line per publisher and date; the planning layers of one publisher share a line.
-  const planningLayers = new Map<
-    string,
-    { source: FindingSource; labels: string[] }
-  >();
-  for (const check of checks.filter((c) => c.status !== "unavailable")) {
-    const entry = planningLayers.get(check.source.name) ?? {
-      source: {
-        name: check.source.name,
-        url: check.source.url ?? null,
-        licence: "CC0",
-      },
-      labels: [],
-    };
-    entry.labels.push(lowerFirst(check.label));
-    planningLayers.set(check.source.name, entry);
-  }
-  const sources: FindingSource[] = [
-    ...findings.sources,
-    ...(risks?.rows ?? []).flatMap((row) => row.sources),
-    ...[...planningLayers.values()].map(({ source, labels }) => ({
-      ...source,
-      name: `${source.name} · ${labels.join(", ")}`,
-    })),
-  ].filter(
-    (source, index, all) =>
-      all.findIndex(
-        (other) => other.name === source.name && other.date === source.date,
-      ) === index,
-  );
   return (
     <PropertySection
       icon={ListChecks}
@@ -349,70 +296,13 @@ export default function MapPropertyFindings({
           <QuietDetails findings={findings} />
         </Disclosure>
       )}
-      <MapInfoItem
-        title="Svarīgākais · oficiālie nosaukumi un avoti"
-        order={10}
-        anchor="findings"
-      >
-        <p>
-          Atzīmes apvieno kadastrā reģistrētos apgrūtinājumus, plānošanas
-          dokumentu ierobežojumus, teritorijas ar īpašiem noteikumiem un riska
-          pārbaudes. Īsie teikumi ir platformas skaidrojums; juridiski saistošs
-          ir tikai oficiālais nosaukums un dokuments. Ieraksta neesamība nav
-          apliecinājums, ka ierobežojuma nav; pārbaudi oficiālajā avotā.
-        </p>
-        <p>
-          Signāls ir datu atzīme pēc noteiktiem sliekšņiem, nevis īpašuma
-          vērtības vērtējums.
-        </p>
-        {official.length > 0 && (
-          <ul className={ui.sources}>
-            {official.map((item) => (
-              <li key={item.id}>
-                {item.codes[0] && <code>{item.codes[0]}</code>}
-                {item.codes[0] && " · "}
-                {item.official.join("; ")}
-                {item.basis && <> — {item.basis}</>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {encumbranceTotal > encumbranceShown && (
-          <p>
-            Kadastra apgrūtinājumu sarakstā parādīti {encumbranceShown} no{" "}
-            {encumbranceTotal} ierakstiem.
-          </p>
-        )}
-        {(risks?.rows ?? [])
-          .filter((row) => row.note)
-          .map((row) => (
-            <p key={row.id}>
-              <b>{row.label}.</b> {row.note}
-            </p>
-          ))}
-        {checks
-          .filter((check) => check.caveat && check.status !== "outside")
-          .map((check) => (
-            <p key={check.id}>
-              <b>{check.label}.</b> {check.caveat}
-            </p>
-          ))}
-        {checks
-          .filter((check) => check.status === "unavailable")
-          .map((check) => (
-            <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
-          ))}
-        {sources.length > 0 && (
-          <ul className={ui.sources}>
-            {sources.map((source, index) => (
-              <li key={index}>
-                <SourceText source={source} />
-                {source.licence && <> · {source.licence}</>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </MapInfoItem>
+      <FindingsSources
+        findings={findings}
+        risks={risks}
+        checks={checks}
+        encumbranceShown={encumbranceShown}
+        encumbranceTotal={encumbranceTotal}
+      />
     </PropertySection>
   );
 }

@@ -19,8 +19,7 @@ export type SearchItem = {
 const MIN_QUERY = 3;
 const DEBOUNCE_MS = 350;
 
-export const isSearchQuery = (query: string) =>
-  query.trim().length >= MIN_QUERY;
+const isSearchQuery = (query: string) => query.trim().length >= MIN_QUERY;
 
 /** The selection a search result points to, if it can be shown on the map. */
 export function searchSelection(
@@ -34,7 +33,7 @@ export function searchSelection(
   return id ? { kind, id } : null;
 }
 
-export function useMapSearch(query: string, kind: SearchKind) {
+function useSearchResults(query: string, kind: SearchKind) {
   const [items, setItems] = useState<SearchItem[]>([]);
   // The query a search last finished for. Until it matches the typed query the
   // box shows "Meklē…" instead of flashing "Nekas nav atrasts." for one render.
@@ -73,6 +72,24 @@ export function useMapSearch(query: string, kind: SearchKind) {
     };
   }, [query, kind]);
   return { items, searching: isSearchQuery(query) && settled !== key, error };
+}
+
+/** The search box's text and kind, its results, and whether they cover the sidebar. */
+export function useMapSearch(initialKind: SearchKind) {
+  const [kind, setKind] = useState<SearchKind>(initialKind);
+  const [query, setQuery] = useState("");
+  const [active, setActive] = useState(false);
+  const results = useSearchResults(query, kind);
+  return {
+    kind,
+    setKind,
+    query,
+    setQuery,
+    open: active && isSearchQuery(query),
+    close: () => setActive(false),
+    setActive,
+    results,
+  };
 }
 
 export function MapSearchBox({

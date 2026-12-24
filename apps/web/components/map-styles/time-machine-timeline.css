@@ -1,0 +1,121 @@
+/* Compact chronological strip: years sit on a shared rail, without cards. */
+.tm-timeline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+  height: 64px;
+  padding: 0 10px;
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  z-index: 3;
+}
+.tm-timeline-track {
+  display: flex;
+  position: relative;
+  align-items: stretch;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.tm-timeline-track::-webkit-scrollbar {
+  display: none;
+}
+.tm-timeline .tm-timeline-year {
+  position: relative;
+  flex: 0 0 auto;
+  min-width: 66px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 16px 8px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--warm-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tm-timeline-year::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  height: 1px;
+  background: #d9dcd7;
+}
+.tm-timeline-year i {
+  display: block;
+  position: relative;
+  z-index: 1;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #949b91;
+  transition:
+    transform 180ms ease-out,
+    background 180ms ease-out;
+}
+.tm-timeline .tm-timeline-year[aria-pressed="true"] {
+  color: var(--ap-blue-text);
+  font-weight: 650;
+}
+.tm-timeline-year[aria-pressed="true"] i {
+  background: var(--ap-blue-text);
+  transform: scale(1.6);
+}
+.tm-timeline-year:hover {
+  color: var(--ink);
+}
+.tm-timeline .tm-timeline-arrow {
+  display: grid;
+  place-items: center;
+  flex: 0 0 32px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--warm-secondary);
+  cursor: pointer;
+}
+.tm-timeline-arrow:hover:not(:disabled) {
+  background: var(--soft);
+}
+.tm-timeline-arrow:disabled {
+  opacity: 0.24;
+  cursor: default;
+}
+.tm-timeline button:focus-visible {
+  outline: 2px solid var(--ap-blue-text);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+@media (max-width: 800px) {
+  .tm-timeline {
+    height: 58px;
+    padding: 0 4px;
+    gap: 0;
+  }
+  .tm-timeline .tm-timeline-year {
+    padding-inline: 12px;
+    font-size: 12px;
+    min-width: 58px;
+  }
+  .tm-timeline .tm-timeline-arrow {
+    flex-basis: 28px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-timeline-year i {
+    transition: none;
+  }
+}

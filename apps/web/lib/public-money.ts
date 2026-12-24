@@ -1,3 +1,5 @@
+import type { FundingDetail } from "./funding.ts";
+
 export type MoneyParticipant = {
   registration_number: string;
   name: string;
@@ -61,3 +63,19 @@ export type IndicatorPage = {
   limit: number;
   offset: number;
 };
+
+/** One entry per company with all its roles, from one row per company and role. */
+export function companiesWithRoles(rows: FundingDetail["participants"]) {
+  const companies = new Map<string, MoneyParticipant>();
+  for (const { registration_number, name, role } of rows) {
+    const company = companies.get(registration_number);
+    if (!company)
+      companies.set(registration_number, {
+        registration_number,
+        name,
+        roles: [role],
+      });
+    else if (!company.roles.includes(role)) company.roles.push(role);
+  }
+  return [...companies.values()];
+}

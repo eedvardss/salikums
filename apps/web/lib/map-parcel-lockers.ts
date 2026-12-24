@@ -43,7 +43,7 @@ export const PARCEL_CARRIERS = {
 export type ParcelCarrier = keyof typeof PARCEL_CARRIERS;
 const CARRIER_KEYS = Object.keys(PARCEL_CARRIERS) as ParcelCarrier[];
 
-export const PARCEL_KINDS = {
+const PARCEL_KINDS = {
   locker: "Pakomāts",
   pickupPoint: "Saņemšanas punkts (ar personālu)",
   postOffice: "Pasta nodaļa",

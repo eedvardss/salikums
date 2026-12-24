@@ -1,0 +1,288 @@
+.tm-integrated {
+  z-index: 100;
+}
+.map-command-panel .map-tools.map-tools--history {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr 1.45fr;
+  gap: 2px;
+}
+.map-command-panel .map-tools.map-tools--history > button {
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 2px;
+  font-size: 11px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.map-history-shortcut {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin: 10px 0;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ap-blue-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+}
+
+.map-page .map-command-panel .map-tools.map-tools--history {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr 1fr 1.5fr !important;
+  gap: 3px !important;
+}
+.map-page .map-command-panel .map-tools.map-tools--history > button {
+  flex-direction: column;
+  padding: 7px 1px !important;
+  font-size: 11px !important;
+}
+@media (max-width: 700px) {
+  .map-page .map-command-panel .map-tools.map-tools--history {
+    grid-template-columns: 1fr 1fr 1fr 1.55fr 0.6fr !important;
+  }
+  .map-tools--history .map-mobile-sources span {
+    display: none;
+  }
+}
+
+/* History is a map mode: the site header and the shared search rail stay in place. */
+.map-page .tm-integrated {
+  position: absolute;
+  inset: var(--map-inset) var(--map-inset) var(--map-inset) var(--map-rail);
+  z-index: 2;
+  border-radius: 28px;
+  overflow: hidden;
+  font-family: inherit;
+  color: var(--ink, #202924);
+}
+.map-page--history > .map-canvas {
+  visibility: hidden;
+}
+.map-page--history > :is(.map-loading, .map-notice) {
+  display: none;
+}
+.map-page .map-sidebar-content[hidden],
+.map-history-sidebar[hidden] {
+  display: none !important;
+}
+.map-history-sidebar {
+  grid-area: 1 / 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px;
+  scrollbar-width: thin;
+  color: var(--ink, #202924);
+}
+.map-history-sidebar button,
+.map-history-sidebar select,
+.map-history-sidebar input {
+  font: inherit;
+}
+.tm-sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.tm-sidebar-heading h2 {
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  margin: 0;
+}
+.tm-sidebar-heading button {
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+.tm-view-modes {
+  display: flex;
+  padding: 3px;
+  background: var(--warm-wash);
+  border-radius: 12px;
+  gap: 3px;
+  margin-bottom: 18px;
+}
+.tm-view-modes button {
+  flex: 1;
+  border: 0;
+  background: transparent;
+  padding: 9px 6px;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.tm-view-modes button[aria-pressed="true"] {
+  background: var(--paper);
+  color: var(--ap-blue-text);
+}
+.tm-map-choices {
+  display: grid;
+  gap: 14px;
+}
+.tm-map-choices label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.tm-map-choices label > span {
+  font-size: 12px;
+  color: var(--warm-secondary);
+}
+.tm-map-choices select {
+  width: 100%;
+  min-width: 0;
+  padding: 11px 8px;
+  background: var(--soft);
+  border: 1px solid var(--warm-line);
+  border-radius: 10px;
+  color: inherit;
+  font-size: 14px;
+}
+.tm-sidebar-actions {
+  display: flex;
+  gap: 16px;
+  margin-top: 18px;
+}
+.tm-sidebar-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  padding: 8px 0;
+  color: var(--ap-blue-text);
+  background: transparent;
+  font-size: 12px;
+}
+.map-history-sidebar :is(.tm-catalog, .tm-sources) {
+  position: static;
+  width: 100%;
+  max-height: none;
+  padding: 18px 0 0;
+  margin-top: 8px;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.map-history-sidebar .tm-catalog-list {
+  max-height: none;
+  overflow: visible;
+}
+.map-history-sidebar .tm-catalog-heading h2 {
+  font-size: 15px;
+}
+.map-history-sidebar .tm-sources {
+  font-size: 12px;
+  line-height: 1.6;
+}
+.map-history-sidebar .tm-sources h2 {
+  font-size: 15px;
+  margin: 0 0 14px;
+}
+.map-history-sidebar .tm-sources a {
+  color: var(--ap-blue-text);
+}
+.tm-map-label {
+  position: absolute;
+  top: 14px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  z-index: 3;
+  pointer-events: none;
+}
+.tm-map-label-left {
+  left: 14px;
+}
+.tm-map-label-right {
+  right: 14px;
+}
+.tm-integrated .tm-divider[hidden] {
+  display: none;
+}
+.tm-integrated .tm-bottom {
+  font-size: 10px;
+  padding: 7px 10px;
+}
+.tm-integrated .tm-zoom {
+  bottom: 64px;
+}
+.tm-integrated .tm-status,
+.tm-integrated .tm-error {
+  max-width: calc(100% - 85px);
+  bottom: 60px;
+}
+@media (max-width: 800px) {
+  :root[data-theme="balts"] .map-page.map-page--history .map-command-panel {
+    max-height: min(342px, 48dvh);
+  }
+  .map-page .tm-integrated {
+    inset: var(--history-panel-bottom, 366px) 8px 8px;
+    border-radius: 16px;
+  }
+  .map-history-sidebar {
+    padding: 8px 10px;
+  }
+  .tm-sidebar-heading {
+    margin-bottom: 8px;
+  }
+  .tm-sidebar-heading h2 {
+    font-size: 17px;
+  }
+  .tm-view-modes {
+    margin-bottom: 10px;
+  }
+  .tm-map-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .tm-map-choices select {
+    padding: 8px 4px;
+    font-size: 12px;
+  }
+  .tm-sidebar-actions {
+    margin-top: 6px;
+  }
+  .tm-map-label {
+    top: 8px;
+    font-size: 11px;
+    padding: 6px 8px;
+  }
+  .tm-map-label-left {
+    left: 8px;
+  }
+  .tm-map-label-right {
+    right: 8px;
+  }
+  .tm-integrated .tm-bottom > span {
+    display: none;
+  }
+  .tm-integrated .tm-bottom {
+    flex-wrap: wrap;
+  }
+}
+
+.map-command-panel[data-searching] .map-history-sidebar {
+  visibility: hidden;
+  pointer-events: none;
+}
+@media (max-width: 800px) {
+  .map-page .map-command-panel .map-tools.map-tools--history {
+    grid-template-columns: 1fr 1fr 1fr 1.55fr 0.6fr !important;
+  }
+  .map-tools--history .map-mobile-sources span {
+    display: none;
+  }
+  .tm-map-choices label:only-child {
+    grid-column: 1 / -1;
+  }
+}

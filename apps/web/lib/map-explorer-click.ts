@@ -5,10 +5,10 @@ import {
   inspectableLayers,
 } from "./map-click";
 import { clusterZoomTarget } from "./map-cluster-zoom";
+import { PRICE_LAYER } from "./map-prices";
 
 /** From this zoom a click on the map opens the place analysis. */
 const PLACE_ZOOM = 13;
-const PRICE_LAYER = "sale-price-cells";
 
 export type ExplorerClickState = {
   walkOpen: boolean;

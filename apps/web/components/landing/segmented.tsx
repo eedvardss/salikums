@@ -12,28 +12,6 @@ import { searchKinds } from "../use-universal-search";
 import type { LandingSearch } from "./use-landing-search";
 
 /**
- * Keeps a panel mounted long enough to animate out, and flips `shown` one beat
- * after mounting so the open transition actually runs.
- */
-const revealCloseMs = 480;
-export function useReveal(open: boolean) {
-  const [mounted, setMounted] = useState(false);
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    if (open) {
-      setMounted(true);
-      timer = setTimeout(() => setShown(true), 24);
-    } else {
-      setShown(false);
-      timer = setTimeout(() => setMounted(false), revealCloseMs);
-    }
-    return () => clearTimeout(timer);
-  }, [open]);
-  return { mounted, shown };
-}
-
-/**
  * iOS-style segmented control: one sliding thumb behind equal-weight labels.
  * The thumb is measured, so labels can be any width and the row can scroll.
  */

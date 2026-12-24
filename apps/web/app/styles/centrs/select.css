@@ -1,0 +1,17 @@
+/* Keep the production dropdown's full-row, sliding hover highlight. */
+.atlas-select-highlight {
+  transition:
+    transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 160ms;
+}
+.atlas-select-menu {
+  font-family: var(--ap-font, Arial, sans-serif);
+  border-radius: 8px;
+}
+.atlas-select-option {
+  min-height: 36px;
+  padding: 8px 12px;
+  gap: 7px;
+  font-size: var(--centrs-select-font-size);
+  line-height: 18px;
+}

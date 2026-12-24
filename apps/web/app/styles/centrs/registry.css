@@ -1,0 +1,231 @@
+/* Registry facts: compact records, one boundary between records, no field rules. */
+.centrs #panel-registry > .section-title {
+  margin-bottom: 20px;
+}
+.registry-records {
+  font-size: 13px;
+  line-height: 1.55;
+}
+.registry-entry {
+  padding: 0 0 10px;
+}
+.registry-entry + .registry-entry {
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.registry-entry header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 7px;
+}
+.registry-entry header :is(h3, h4) {
+  margin: 0;
+  max-width: 72ch;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.registry-entry header > strong {
+  white-space: nowrap;
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.registry-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 24px;
+  margin: 0;
+}
+.registry-facts > div {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+}
+.registry-facts dt {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.registry-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.registry-facts-short {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 760px;
+}
+.registry-prose {
+  max-width: 88ch;
+}
+.registry-prose p {
+  margin: 0 0 12px;
+}
+.registry-history {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: auto;
+  max-width: 940px;
+}
+.registry-history th {
+  padding: 0 20px 8px 0;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--secondary);
+  text-align: left;
+}
+.registry-history td {
+  padding: 5px 16px 5px 0;
+  border: 0;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.registry-history tbody tr + tr {
+  border-top: 1px solid var(--line);
+}
+.registry-history td[data-format="date"],
+.registry-history td[data-format="money"],
+.registry-history td[data-format="eur"],
+.registry-history td[data-format="number"] {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.registry-history th:last-child,
+.registry-history td:last-child {
+  padding-right: 0;
+}
+.registry-source {
+  margin-top: 12px;
+  font-size: 11px;
+  color: var(--secondary);
+}
+.registry-source summary {
+  width: fit-content;
+  list-style: none;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--warm-line-strong);
+}
+.registry-source summary::-webkit-details-marker {
+  display: none;
+}
+.registry-source a {
+  display: inline-block;
+  margin-top: 8px;
+}
+.registry-source p {
+  margin: 8px 0 0;
+}
+/* Apply the same density to the remaining supplemental facts, including contracts. */
+.centrs-sources {
+  margin-top: 16px;
+}
+@media (max-width: 700px) {
+  .registry-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .registry-entry header {
+    flex-wrap: wrap;
+    gap: 6px 16px;
+  }
+  .registry-entry {
+    padding-bottom: 14px;
+  }
+  .registry-entry + .registry-entry {
+    padding-top: 14px;
+  }
+  .registry-history thead {
+    display: none;
+  }
+  .registry-history,
+  .registry-history tbody,
+  .registry-history tr,
+  .registry-history td {
+    display: block;
+  }
+  .registry-history tr {
+    padding: 10px 0;
+  }
+  .registry-history td {
+    padding: 2px 0;
+  }
+  .registry-history td:not(:first-child) {
+    display: flex;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .registry-history td:not(:first-child)::before {
+    content: attr(data-label);
+    color: var(--secondary);
+    flex: none;
+  }
+}
+
+.registry-overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 28px;
+  align-items: start;
+}
+.registry-overview-section {
+  min-width: 0;
+}
+.registry-overview-section > h3 {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  margin: 0 0 9px;
+}
+.registry-overview-wide {
+  grid-column: 1 / -1;
+}
+.registry-overview .registry-entry {
+  padding-bottom: 0;
+}
+.registry-overview .registry-entry + .registry-entry {
+  padding-top: 10px;
+  margin-top: 10px;
+}
+.registry-overview .registry-facts {
+  grid-template-columns: minmax(0, 1fr);
+}
+.registry-overview .registry-prose {
+  max-width: 110ch;
+}
+.registry-overview .registry-prose p:last-child {
+  margin-bottom: 0;
+}
+.registry-overview .registry-history td {
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.registry-overview-sources {
+  margin-top: 18px;
+}
+.registry-overview-sources > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+}
+@media (max-width: 700px) {
+  .registry-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .registry-overview .registry-history td {
+    padding: 2px 0;
+  }
+}
+.registry-overview .registry-facts > div {
+  grid-template-columns: 140px minmax(0, 1fr);
+}
+@media (max-width: 700px) {
+  .registry-overview .registry-facts > div {
+    grid-template-columns: 115px minmax(0, 1fr);
+  }
+}

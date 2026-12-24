@@ -1,0 +1,42 @@
+/* Tokens, focus rings and text actions used on every page. */
+:root {
+  --ink: #202623;
+  --secondary: #6f7872;
+  --line: #e1e6e2;
+  --paper: #fff;
+  --centrs-select-font-size: 12px;
+}
+@media (pointer: fine) {
+  html {
+    /* Suppress desktop edge bounce; keep touch-first browser gestures native. */
+    overscroll-behavior: none;
+  }
+}
+body {
+  font-family: var(--ap-font, Arial, sans-serif);
+  background: var(--paper);
+}
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+summary:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid #7b8c82;
+  outline-offset: 3px;
+}
+button,
+a {
+  touch-action: manipulation;
+}
+.text-action {
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: none;
+  padding: 8px 0;
+  color: var(--green);
+  font-size: 13px;
+  min-height: 36px;
+}

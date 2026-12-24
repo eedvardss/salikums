@@ -1,0 +1,234 @@
+.tm-preview {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--soft);
+  color: #24352d;
+  z-index: 20;
+  font-family: var(--ap-font, Arial, sans-serif);
+}
+.tm-preview button,
+.tm-preview select {
+  font: inherit;
+  color: inherit;
+}
+.tm-map {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.tm-canvas,
+.tm-old-clip {
+  position: absolute;
+  inset: 0;
+}
+.tm-old-clip {
+  z-index: 1;
+}
+.tm-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: white;
+  z-index: 2;
+  box-shadow: 0 0 7px #0004;
+  pointer-events: none;
+  transform: translateX(-1px);
+}
+.tm-divider button {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 48px;
+  height: 48px;
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 14px #0003;
+  cursor: ew-resize;
+  pointer-events: auto;
+  touch-action: none;
+}
+.tm-divider button:focus-visible {
+  outline: 3px solid #40996b;
+  outline-offset: 4px;
+}
+.tm-zoom {
+  position: absolute;
+  right: 24px;
+  bottom: 80px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  border-radius: 7px;
+  box-shadow: 0 2px 12px #0002;
+  overflow: hidden;
+}
+.tm-zoom button {
+  border: 0;
+  background: white;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.tm-zoom button:hover {
+  background: var(--warm-wash);
+}
+.tm-zoom button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.tm-zoom button + button {
+  border-top: 1px solid var(--warm-line);
+}
+.tm-bottom {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 24px;
+  background: #ffffffed;
+  font-size: 10px;
+  color: var(--warm-secondary);
+}
+.tm-bottom > span {
+  margin-right: auto;
+  font-size: 11px;
+}
+.tm-bottom a {
+  color: inherit;
+}
+.tm-status {
+  position: absolute;
+  bottom: 50px;
+  left: 24px;
+  background: #ffffffed;
+  z-index: 3;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 12px;
+  pointer-events: none;
+}
+.tm-error {
+  position: absolute;
+  bottom: 50px;
+  left: 24px;
+  max-width: min(450px, calc(100% - 90px));
+  background: #fff7ed;
+  color: #743e1f;
+  z-index: 4;
+  border-radius: 6px;
+  padding: 12px;
+  font-size: 12px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.tm-error button {
+  background: white;
+  border: 1px solid #d5c4b7;
+  border-radius: 4px;
+  padding: 6px;
+  cursor: pointer;
+}
+.tm-sources {
+  position: absolute;
+  right: 24px;
+  top: 110px;
+  z-index: 5;
+  background: white;
+  padding: 20px 22px;
+  border-radius: 8px;
+  box-shadow: 0 4px 24px #0002;
+  width: 330px;
+  max-height: calc(100% - 165px);
+  overflow: auto;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.tm-sources h2 {
+  font-size: 15px;
+  line-height: 1.3;
+  margin: 0 0 14px;
+  letter-spacing: -0.3px;
+}
+.tm-sources p {
+  margin: 12px 0;
+  color: var(--warm-secondary);
+}
+.tm-sources p:last-child {
+  margin-bottom: 0;
+}
+.tm-sources a {
+  color: var(--accent-green);
+  text-underline-offset: 3px;
+}
+.tm-map .maplibregl-ctrl-bottom-right {
+  bottom: 38px;
+  right: 15px;
+  z-index: 2;
+}
+.tm-map .maplibregl-canvas:focus {
+  outline: none;
+}
+@media (max-width: 600px) {
+  .tm-bottom {
+    padding: 7px 12px;
+    gap: 8px;
+    font-size: 9px;
+    flex-wrap: wrap;
+  }
+  .tm-bottom > span {
+    width: 100%;
+    font-size: 10px;
+  }
+  .tm-zoom {
+    right: 12px;
+  }
+  .tm-sources {
+    right: 12px;
+    width: min(330px, calc(100% - 24px));
+    top: 98px;
+  }
+  .tm-status,
+  .tm-error {
+    left: 12px;
+    bottom: 64px;
+  }
+  .tm-map .maplibregl-ctrl-bottom-right {
+    bottom: 54px;
+  }
+}
+.tm-sources {
+  width: 370px;
+  max-height: calc(100% - 145px);
+}
+.tm-sources section {
+  border-bottom: 1px solid var(--warm-line);
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+}
+.tm-sources b {
+  font-size: 12px;
+}
+.tm-sources details {
+  border-top: 1px solid var(--warm-line);
+  padding-top: 12px;
+}
+.tm-sources summary {
+  cursor: pointer;
+  color: var(--accent-green);
+}

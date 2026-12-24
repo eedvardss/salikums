@@ -23,6 +23,7 @@ import {
   type RegisterHighlight,
 } from "@/lib/register-facts";
 import { date, reportLabel } from "@/lib/format";
+import { onPlainClick } from "@/lib/plain-click";
 import styles from "./financial-highlights.module.css";
 import {
   CalcFoot,
@@ -57,7 +58,8 @@ function Icon({ highlight }: { highlight: Highlight }) {
   }
 }
 
-const filed = (r: Financial) => {
+/** The date the report was submitted, when the source has one. */
+const submittedOn = (r: Financial) => {
   const value = String(r.raw?.metadata?.created_at || "");
   return /^\d{4}-\d{2}-\d{2}/.test(value) ? date(value.slice(0, 10)) : null;
 };
@@ -103,17 +105,7 @@ function RegisterItem({
               numura ·{" "}
               <a
                 href="?section=records#details"
-                onClick={(event) => {
-                  if (
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  onOpenRecords();
-                }}
+                onClick={(event) => onPlainClick(event, onOpenRecords)}
               >
                 Visi ieraksti
               </a>
@@ -121,6 +113,87 @@ function RegisterItem({
           )}
         </div>
       </details>
+    </li>
+  );
+}
+
+/** One highlight, opening to its formula, inputs and source reports. */
+function HighlightItem({
+  highlight: h,
+  onOpenReport,
+}: {
+  highlight: Highlight;
+  onOpenReport: (id: string) => void;
+}) {
+  return (
+    <li data-tone={h.tone}>
+      <details className={styles.item}>
+        <summary>
+          <Icon highlight={h} />
+          <span className={styles.text}>{h.text}</span>
+          <span className={styles.period}>{h.period}</span>
+          <span className={styles.how}>
+            Kā aprēķināts
+            <ChevronDown size={13} aria-hidden="true" />
+          </span>
+        </summary>
+        <CalcPanel>
+          <CalcResult formula={h.formula} result={h.result} />
+          <CalcInputs
+            caption="Aprēķina dati"
+            inputs={h.inputs.map((input) => ({
+              key: `${input.field}-${input.reportId}`,
+              label: input.label,
+              origin: statementName(input.field),
+              period: input.period,
+              value: `${signedNumber(
+                input.value,
+                Number.isInteger(input.value) ? 0 : 2,
+              )} ${input.currency}`,
+            }))}
+          />
+          <CalcFoot>
+            {h.notes.map((note) => (
+              <p key={note}>{note}</p>
+            ))}
+            <ul className={calc.sources} aria-label="Avota pārskati">
+              {h.reports.map((r) => (
+                <SourceReport
+                  key={r.id}
+                  report={r}
+                  onOpen={() => onOpenReport(r.id)}
+                />
+              ))}
+            </ul>
+          </CalcFoot>
+        </CalcPanel>
+      </details>
+    </li>
+  );
+}
+
+function SourceReport({
+  report,
+  onOpen,
+}: {
+  report: Financial;
+  onOpen: () => void;
+}) {
+  return (
+    <li>
+      {date(report.period_start)}–{date(report.period_end)} ·{" "}
+      {reportLabel(report.type)} · {report.currency}
+      {submittedOn(report) && <> · iesniegts {submittedOn(report)}</>} ·{" "}
+      <a href={sourceUrl} target="_blank" rel="noreferrer">
+        {report.source}
+      </a>
+      , pārskats {report.id} ·{" "}
+      <a
+        href="?section=reports#details"
+        onClick={(event) => onPlainClick(event, onOpen)}
+      >
+        Atvērt pārskatu
+      </a>
     </li>
   );
 }
@@ -169,73 +242,11 @@ export default function FinancialHighlights({
           ))}
           {selected &&
             highlights.map((h) => (
-              <li key={`${h.kind}-${selected.id}`} data-tone={h.tone}>
-                <details className={styles.item}>
-                  <summary>
-                    <Icon highlight={h} />
-                    <span className={styles.text}>{h.text}</span>
-                    <span className={styles.period}>{h.period}</span>
-                    <span className={styles.how}>
-                      Kā aprēķināts
-                      <ChevronDown size={13} aria-hidden="true" />
-                    </span>
-                  </summary>
-                  <CalcPanel>
-                    <CalcResult formula={h.formula} result={h.result} />
-                    <CalcInputs
-                      caption="Aprēķina dati"
-                      inputs={h.inputs.map((input) => ({
-                        key: `${input.field}-${input.reportId}`,
-                        label: input.label,
-                        origin: statementName(input.field),
-                        period: input.period,
-                        value: `${signedNumber(
-                          input.value,
-                          Number.isInteger(input.value) ? 0 : 2,
-                        )} ${input.currency}`,
-                      }))}
-                    />
-                    <CalcFoot>
-                      {h.notes.map((note) => (
-                        <p key={note}>{note}</p>
-                      ))}
-                      <ul className={calc.sources} aria-label="Avota pārskati">
-                        {h.reports.map((r) => (
-                          <li key={r.id}>
-                            {date(r.period_start)}–{date(r.period_end)} ·{" "}
-                            {reportLabel(r.type)} · {r.currency}
-                            {filed(r) && <> · iesniegts {filed(r)}</>} ·{" "}
-                            <a
-                              href={sourceUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {r.source}
-                            </a>
-                            , pārskats {r.id} ·{" "}
-                            <a
-                              href="?section=reports#details"
-                              onClick={(event) => {
-                                if (
-                                  event.metaKey ||
-                                  event.ctrlKey ||
-                                  event.shiftKey ||
-                                  event.altKey
-                                )
-                                  return;
-                                event.preventDefault();
-                                onOpenReport(r.id);
-                              }}
-                            >
-                              Atvērt pārskatu
-                            </a>
-                          </li>
-                        ))}
-                      </ul>
-                    </CalcFoot>
-                  </CalcPanel>
-                </details>
-              </li>
+              <HighlightItem
+                key={`${h.kind}-${selected.id}`}
+                highlight={h}
+                onOpenReport={onOpenReport}
+              />
             ))}
         </ul>
       ) : (

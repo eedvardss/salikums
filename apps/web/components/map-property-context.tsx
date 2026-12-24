@@ -1,17 +1,16 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import { House, LandPlot } from "lucide-react";
-import {
-  fetchPropertyContext,
-  fetchPropertyFacts,
-  type PropertyContext,
-  type PropertyFeature,
+import type {
+  PropertyContext,
+  PropertyFeature,
 } from "@/lib/map-property-context";
-import { buildingFacts } from "@/lib/map-property";
-import { useCadastralProfile } from "@/lib/map-cadastral-profile";
-import { useCadastralDetails } from "@/lib/map-cadastral-details";
-import { buildFindings, CADASTRE_SOURCE } from "@/lib/map-property-findings";
-import { usePlaceChecks, usePropertyRisks } from "@/lib/use-property-checks";
+import {
+  buildingSummary,
+  marketKind,
+  singlePurposeCode,
+} from "@/lib/map-property-summary";
+import type { CadastralProfile } from "@/lib/map-cadastral-profile";
 import { formatDate } from "@/lib/map-format";
 import { showHoverShape } from "@/lib/map-hover-point";
 import MapHoverSurface from "./map-hover-surface";
@@ -29,7 +28,120 @@ import MapPropertyCompanies from "./map-property-companies";
 import PlaceAnalysisPanel from "./place-analysis";
 import MapForestStands from "./map-forest-stands";
 import { Disclosure, Rows, SourceLine, ui } from "./map-property-ui";
+import {
+  usePropertyAtPoint,
+  usePropertyMapFacts,
+  usePropertyRegisters,
+} from "./use-map-property";
 
+function buildingsLabel({ buildings, limited }: PropertyContext) {
+  return buildings.length === 1
+    ? "Ēka"
+    : `Ēkas · ${buildings.length}${limited ? "+" : ""}`;
+}
+
+/** Switches between the land, its buildings and, with several, a single building. */
+function PropertySwitch({
+  context,
+  reference,
+  isBuilding,
+  onSelect,
+}: {
+  context: PropertyContext;
+  reference: string;
+  isBuilding: boolean;
+  onSelect: (reference: string) => void;
+}) {
+  const { parcel, buildings } = context;
+  // Outline the building under the pointer in the menu, unless it is the selected one.
+  const outlineBuilding = (highlighted: string | null) =>
+    showHoverShape(
+      (highlighted &&
+        highlighted !== reference &&
+        buildings.find((item) => item.properties.reference === highlighted)) ||
+        null,
+    );
+  return (
+    <>
+      {parcel && buildings.length > 0 && (
+        <MapHoverSurface
+          className="map-property-switch"
+          selectionKey={isBuilding ? "building" : "parcel"}
+          aria-label="Izvēlēties zemes vai ēkas datus"
+        >
+          <button
+            aria-pressed={!isBuilding}
+            onClick={() => onSelect(parcel.properties.reference)}
+          >
+            <LandPlot size={17} />
+            <span>Zeme</span>
+          </button>
+          <button
+            aria-pressed={isBuilding}
+            onClick={() => onSelect(buildings[0].properties.reference)}
+          >
+            <House size={17} />
+            <span>{buildingsLabel(context)}</span>
+          </button>
+        </MapHoverSurface>
+      )}
+      {isBuilding && buildings.length > 1 && (
+        <Select
+          label="Izvēlēties ēku"
+          value={reference}
+          options={buildings.map((item, index) => ({
+            value: item.properties.reference,
+            label: `Ēka ${index + 1} · ${item.properties.reference}`,
+          }))}
+          onValueChange={onSelect}
+          onHighlight={outlineBuilding}
+        />
+      )}
+    </>
+  );
+}
+
+function CadastreMapSource({
+  context,
+  feature,
+  profile,
+}: {
+  context: PropertyContext;
+  feature: PropertyFeature;
+  profile: CadastralProfile | undefined;
+}) {
+  const { geometryDate, sourceModified } = feature.properties;
+  const preparedDates = new Set(
+    profile?.sources.map((source) => source.preparedAt).filter(Boolean),
+  );
+  return (
+    <MapInfoItem title="Zeme un ēkas · kadastra karte" order={30}>
+      <p>
+        Ēku saraksts rāda kadastra kartes objektus pie šīs zemes vienības. Tas
+        neapliecina kopīgu īpašnieku vai viena īpašuma sastāvu.
+      </p>
+      {geometryDate && (
+        <p>Ģeometrijas aktualizācija: {geometryDate.slice(0, 10)}.</p>
+      )}
+      {context.limited && (
+        <p>Parādīta daļa ēku. Pilnu sastāvu pārbaudi avotā.</p>
+      )}
+      <SourceLine
+        name={`${context.source.name} · kadastra karte`}
+        url={context.source.url}
+        licence="CC BY 4.0"
+        dataDate={
+          sourceModified ? formatDate(sourceModified.slice(0, 10)) : undefined
+        }
+      />
+      {[...preparedDates].map((date) => (
+        <p key={date}>Kadastra teksta dati sagatavoti: {formatDate(date)}.</p>
+      ))}
+    </MapInfoItem>
+  );
+}
+
+/** Everything about the parcel or building at a point, section by section. */
 export default function MapPropertyContext({
   point,
   preferParcel = false,
@@ -39,233 +151,57 @@ export default function MapPropertyContext({
   preferParcel?: boolean;
   onSelectionChange: (feature: PropertyFeature | null) => void;
 }) {
-  const key = `${point.lng.toFixed(7)},${point.lat.toFixed(7)}`;
-  const [state, setState] = useState<{
-    key: string;
-    data?: PropertyContext;
-    error?: string;
-  }>({ key });
-  const [reference, setReference] = useState("");
-  const [enrichment, setEnrichment] = useState<{
-    reference: string;
-    facts: Record<string, unknown> | null;
-  } | null>(null);
-  useEffect(() => {
-    const abort = new AbortController();
-    setState({ key });
-    setReference("");
-    onSelectionChange(null);
-    fetchPropertyContext(
-      point,
-      AbortSignal.any([abort.signal, AbortSignal.timeout(10_000)]),
-    )
-      .then((data) => {
-        if (!abort.signal.aborted) {
-          setState({ key, data });
-          setReference(
-            (preferParcel
-              ? data.parcel?.properties.reference
-              : data.hit?.reference) ??
-              data.parcel?.properties.reference ??
-              data.buildings[0]?.properties.reference ??
-              "",
-          );
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted)
-          setState({
-            key,
-            error: "Kadastra objektus pašlaik neizdevās ielādēt.",
-          });
-      });
-    return () => {
-      abort.abort();
-      onSelectionChange(null);
-    };
-    // Only coordinates, not the parent-created object, identify this request.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, preferParcel, onSelectionChange]);
-  const data = state.key === key ? state.data : undefined;
-  const feature =
-    data?.parcel?.properties.reference === reference
-      ? data.parcel
-      : (data?.buildings.find(
-          (item) => item.properties.reference === reference,
-        ) ?? null);
-  const isBuilding = feature?.properties.kind === "buildings";
-  const kind = isBuilding ? "building" : "parcel";
-  const profile = useCadastralProfile(
+  const {
+    data: context,
+    error,
+    reference,
+    setReference,
+    feature,
+  } = usePropertyAtPoint(point, preferParcel, onSelectionChange);
+  const {
     kind,
-    feature?.properties.reference ?? "",
-  );
-  const details = useCadastralDetails(
-    kind,
-    feature?.properties.reference ?? "",
-  );
-  const validReference = (isBuilding ? /^\d{14}$/ : /^\d{11}$/).test(
-    feature?.properties.reference ?? "",
-  );
-  const checkPoint = feature?.properties.point ?? point;
-  const risks = usePropertyRisks(
-    checkPoint,
-    kind,
-    feature?.properties.reference ?? "",
+    isBuilding,
     validReference,
-  );
-  const place = usePlaceChecks(checkPoint);
+    findings,
+    profile,
+    details,
+    risks,
+    place,
+  } = usePropertyRegisters(feature, point);
   useEffect(() => {
     onSelectionChange(feature);
   }, [feature, onSelectionChange]);
-  useEffect(() => {
-    setEnrichment(null);
-    if (!feature) return;
-    const abort = new AbortController();
-    fetchPropertyFacts(
-      feature,
-      AbortSignal.any([abort.signal, AbortSignal.timeout(12_000)]),
-    )
-      .then((facts) => {
-        if (!abort.signal.aborted)
-          setEnrichment({ reference: feature.properties.reference, facts });
-      })
-      .catch(() => {});
-    return () => abort.abort();
-  }, [feature]);
-  const preparedAt = profile.data?.sources.find(
-    (s) => s.preparedAt,
-  )?.preparedAt;
-  const encumbranceSource = useMemo(
-    () => ({ ...CADASTRE_SOURCE, date: preparedAt ?? null }),
-    [preparedAt],
-  );
-  const findings = useMemo(
-    () =>
-      buildFindings({
-        encumbrances: profile.data?.encumbrances ?? null,
-        encumbranceSource,
-        risks: risks.data ?? null,
-        checks: place.checks,
-        marks: details.data?.marks,
-        flags: {
-          unauthorised: details.data?.building?.unauthorised,
-          notForLandBook: details.data?.building?.notForLandBook,
-        },
-      }),
-    [
-      profile.data?.encumbrances,
-      encumbranceSource,
-      risks.data,
-      place.checks,
-      details.data?.marks,
-      details.data?.building?.unauthorised,
-      details.data?.building?.notForLandBook,
-    ],
-  );
-  if (!data)
+  const mapFacts = usePropertyMapFacts(feature);
+
+  if (!context)
     return (
       <>
         <p className="map-caption" role="status">
-          {state.key === key && state.error
-            ? state.error
-            : "Ielādē zemes un ēku datus…"}
+          {error ?? "Ielādē zemes un ēku datus…"}
         </p>
-        {state.key === key && state.error && (
-          <PlaceAnalysisPanel point={point} compact />
-        )}
+        {error && <PlaceAnalysisPanel point={point} compact />}
       </>
     );
   if (!feature) return <PlaceAnalysisPanel point={point} compact />;
+
   const p = feature.properties;
   const official = profile.data?.facts;
-  const facts = enrichment?.reference === p.reference ? enrichment.facts : null;
-  const factRows =
-    isBuilding && facts
-      ? buildingFacts(facts).filter(
-          (fact) =>
-            !(official?.floors != null && fact.label === "Virszemes stāvi") &&
-            !(official?.use && fact.label === "Lietojums") &&
-            !(official?.useStartYear && fact.label === "Būvniecības gads"),
-        )
-      : [];
-  const floors =
-    official?.floors ??
-    factRows.find((fact) => fact.label === "Virszemes stāvi")?.value;
-  const year =
-    official?.useStartYear ??
-    factRows.find((fact) => fact.label === "Būvniecības gads")?.value;
-  const use =
-    official?.use ?? factRows.find((fact) => fact.label === "Lietojums")?.value;
-  const moreFacts = factRows.filter(
-    (fact) =>
-      !["Virszemes stāvi", "Būvniecības gads", "Lietojums"].includes(
-        fact.label,
-      ),
+  const { floors, year, use, otherFacts } = buildingSummary(
+    official,
+    isBuilding ? mapFacts : null,
   );
-  const purposes = official?.purposes ?? [];
-  const landUseCode =
-    new Set(purposes.map((item) => item.code)).size === 1
-      ? purposes[0].code
-      : "";
-  const marketKind = !isBuilding
-    ? "land"
-    : official?.useCode === "1110"
-      ? "house"
-      : official?.useCode === "1122"
-        ? "apartment"
-        : null;
+  const comparableSales = marketKind(isBuilding, official);
   return (
     <section
       className={`map-property-context${isBuilding ? " map-property-building" : ""}`}
       aria-label="Zeme un ēkas"
     >
-      {data.parcel && data.buildings.length > 0 && (
-        <MapHoverSurface
-          className="map-property-switch"
-          selectionKey={isBuilding ? "building" : "parcel"}
-          aria-label="Izvēlēties zemes vai ēkas datus"
-        >
-          <button
-            aria-pressed={!isBuilding}
-            onClick={() => setReference(data.parcel!.properties.reference)}
-          >
-            <LandPlot size={17} />
-            <span>Zeme</span>
-          </button>
-          <button
-            aria-pressed={isBuilding}
-            onClick={() => setReference(data.buildings[0].properties.reference)}
-          >
-            <House size={17} />
-            <span>
-              {data.buildings.length === 1
-                ? "Ēka"
-                : `Ēkas · ${data.buildings.length}${data.limited ? "+" : ""}`}
-            </span>
-          </button>
-        </MapHoverSurface>
-      )}
-      {isBuilding && data.buildings.length > 1 && (
-        <Select
-          label="Izvēlēties ēku"
-          value={reference}
-          options={data.buildings.map((item, index) => ({
-            value: item.properties.reference,
-            label: `Ēka ${index + 1} · ${item.properties.reference}`,
-          }))}
-          onValueChange={setReference}
-          onHighlight={(value) =>
-            showHoverShape(
-              (value &&
-                value !== reference &&
-                data.buildings.find(
-                  (item) => item.properties.reference === value,
-                )) ||
-                null,
-            )
-          }
-        />
-      )}
+      <PropertySwitch
+        context={context}
+        reference={reference}
+        isBuilding={isBuilding}
+        onSelect={setReference}
+      />
       <MapPropertyHeader
         reference={p.reference}
         isBuilding={isBuilding}
@@ -313,12 +249,14 @@ export default function MapPropertyContext({
           kind={kind}
           reference={p.reference}
           market={
-            marketKind && !profile.loading && !official?.notExisting
+            comparableSales && !profile.loading && !official?.notExisting
               ? {
                   lng: p.point.lng,
                   lat: p.point.lat,
-                  kind: marketKind,
-                  useCode: isBuilding ? official?.useCode : landUseCode,
+                  kind: comparableSales,
+                  useCode: isBuilding
+                    ? official?.useCode
+                    : singlePurposeCode(official),
                 }
               : null
           }
@@ -328,12 +266,12 @@ export default function MapPropertyContext({
         state={details}
         isBuilding={isBuilding}
         facts={official}
-        hasExtra={moreFacts.length > 0}
+        hasExtra={otherFacts.length > 0}
         extra={
-          moreFacts.length > 0 ? (
+          otherFacts.length > 0 ? (
             <Disclosure lead={false} quiet title="Citi ēkas raksturlielumi">
               <Rows
-                rows={moreFacts.map((fact) => ({
+                rows={otherFacts.map((fact) => ({
                   label: fact.label,
                   value: fact.value,
                 }))}
@@ -361,37 +299,11 @@ export default function MapPropertyContext({
         key={`${p.kind}/${p.reference}`}
         feature={feature}
       />
-      <MapInfoItem title="Zeme un ēkas · kadastra karte" order={30}>
-        <p>
-          Ēku saraksts rāda kadastra kartes objektus pie šīs zemes vienības. Tas
-          neapliecina kopīgu īpašnieku vai viena īpašuma sastāvu.
-        </p>
-        {p.geometryDate && (
-          <p>Ģeometrijas aktualizācija: {p.geometryDate.slice(0, 10)}.</p>
-        )}
-        {data.limited && (
-          <p>Parādīta daļa ēku. Pilnu sastāvu pārbaudi avotā.</p>
-        )}
-        <SourceLine
-          name={`${data.source.name} · kadastra karte`}
-          url={data.source.url}
-          licence="CC BY 4.0"
-          dataDate={
-            p.sourceModified
-              ? formatDate(p.sourceModified.slice(0, 10))
-              : undefined
-          }
-        />
-        {[
-          ...new Set(
-            profile.data?.sources
-              .map((source) => source.preparedAt)
-              .filter(Boolean),
-          ),
-        ].map((date) => (
-          <p key={date}>Kadastra teksta dati sagatavoti: {formatDate(date)}.</p>
-        ))}
-      </MapInfoItem>
+      <CadastreMapSource
+        context={context}
+        feature={feature}
+        profile={profile.data}
+      />
     </section>
   );
 }

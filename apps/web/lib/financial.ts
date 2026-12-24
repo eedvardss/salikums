@@ -1,6 +1,6 @@
 import type { Financial } from "./types";
 import { date } from "./format.ts";
-export function fullYear(report: Financial) {
+function fullYear(report: Financial) {
   if (!report.period_start || !report.period_end) return false;
   const days =
     (Date.parse(report.period_end) - Date.parse(report.period_start)) /

@@ -33,6 +33,53 @@ const metrics: { key: ComparisonMetric; title: string }[] = [
 ];
 const compact = (n: number) => compactNumber(n, [1, 1, 0]);
 
+type ChartPoint = ReturnType<typeof comparisonTimeline>[number] & {
+  leftValue: number | null;
+  rightValue: number | null;
+};
+
+/** Both companies' figures for the year under the pointer. */
+function ComparisonTooltip({
+  point,
+  metric,
+  currency,
+  names,
+}: {
+  point: ChartPoint;
+  metric: ComparisonMetric;
+  currency: string;
+  names: { left: string; right: string };
+}) {
+  // Dates matter only when a report does not cover its calendar year.
+  const showPeriods = [point.left, point.right].some(
+    (r) => r && !coversCalendarYear(r),
+  );
+  return (
+    <div className="financial-tooltip comparison-tooltip">
+      <span className="financial-tooltip-year">{point.year}</span>
+      {series.map((s) => (
+        <div className="comparison-tooltip-row" key={s.key}>
+          <span>
+            <i style={{ backgroundColor: s.color }} />
+            {names[s.key]}
+          </span>
+          <strong>
+            {metric === "employees"
+              ? number(point[`${s.key}Value`])
+              : money(point[`${s.key}Value`], currency)}
+          </strong>
+          {showPeriods && point[s.key] && (
+            <small>
+              {date(point[s.key]?.period_start)}–
+              {date(point[s.key]?.period_end)}
+            </small>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function ComparisonCharts({
   left,
   right,
@@ -144,36 +191,14 @@ export default function ComparisonCharts({
                       const point = points.find(
                         (p) => p.year === Number(label),
                       );
-                      if (!active || !point) return null;
-                      const showPeriods = [point.left, point.right].some(
-                        (r) => r && !coversCalendarYear(r),
-                      );
-                      return (
-                        <div className="financial-tooltip comparison-tooltip">
-                          <span className="financial-tooltip-year">
-                            {point.year}
-                          </span>
-                          {series.map((s) => (
-                            <div className="comparison-tooltip-row" key={s.key}>
-                              <span>
-                                <i style={{ backgroundColor: s.color }} />
-                                {names[s.key]}
-                              </span>
-                              <strong>
-                                {metric.key === "employees"
-                                  ? number(point[`${s.key}Value`])
-                                  : money(point[`${s.key}Value`], currency)}
-                              </strong>
-                              {showPeriods && point[s.key] && (
-                                <small>
-                                  {date(point[s.key]?.period_start)}–
-                                  {date(point[s.key]?.period_end)}
-                                </small>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      );
+                      return active && point ? (
+                        <ComparisonTooltip
+                          point={point}
+                          metric={metricKey}
+                          currency={currency}
+                          names={names}
+                        />
+                      ) : null;
                     }}
                   />
                   {series.map((s) => (

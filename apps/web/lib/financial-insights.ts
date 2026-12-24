@@ -299,7 +299,152 @@ export type ComparisonConclusion = {
   }[];
   evidence: Insight;
 };
-// These are display/materiality tolerances, not statistical significance tests.
+type NumberPair = [number | null, number | null];
+/** Both companies' reports for the period, with the measures the verdict rests on. */
+type ComparedMeasures = {
+  subjects: [InsightSubject, InsightSubject];
+  reports: [Financial, Financial];
+  /** The reports of the year before, where comparable. */
+  priors: (Financial | undefined)[];
+  margins: NumberPair;
+  growthRates: NumberPair;
+};
+
+const profitMargin = (r: Financial) =>
+  finite(r.profit_after_tax) &&
+  finite(r.turnover) &&
+  r.turnover > scale(r)! * 10
+    ? (r.profit_after_tax / r.turnover) * 100
+    : null;
+const turnoverGrowth = (r: Financial, prior?: Financial) =>
+  prior
+    ? growth(r.turnover, prior.turnover, Math.max(scale(r)!, scale(prior)!))
+    : null;
+const finiteOrNull = (v: number | null) => (finite(v) ? v : null);
+
+/** Bounds a ratio's error using half a source rounding unit on both inputs. */
+function ratioError(
+  numerator: number | null,
+  denominator: number | null,
+  numeratorScale: number,
+  denominatorScale: number,
+) {
+  if (
+    !finite(numerator) ||
+    !finite(denominator) ||
+    denominator <= denominatorScale / 2
+  )
+    return 0;
+  const central = (numerator / denominator) * 100;
+  return Math.max(
+    ...[-1, 1].flatMap((n) =>
+      [-1, 1].map((d) =>
+        Math.abs(
+          ((numerator + (n * numeratorScale) / 2) /
+            (denominator + (d * denominatorScale) / 2)) *
+            100 -
+            central,
+        ),
+      ),
+    ),
+  );
+}
+
+/** Smallest differences that count as a lead: rounding noise, or a display minimum.
+ * These are display/materiality tolerances, not statistical significance tests. */
+function leadTolerances({ reports, priors }: ComparedMeasures) {
+  const marginError = reports.reduce(
+    (sum, r) =>
+      sum + ratioError(r.profit_after_tax, r.turnover, scale(r)!, scale(r)!),
+    0,
+  );
+  const growthError = reports.reduce((sum, r, i) => {
+    const p = priors[i];
+    return (
+      sum + (p ? ratioError(r.turnover, p.turnover, scale(r)!, scale(p)!) : 0)
+    );
+  }, 0);
+  return {
+    margin: Math.max(0.1, marginError),
+    growth: Math.max(1, growthError),
+  };
+}
+
+/** Which side is ahead: 0 left, 1 right, "tie" within tolerance, null when unknown. */
+function leader([left, right]: NumberPair, tolerance: number) {
+  if (left === null || right === null) return null;
+  if (Math.abs(left - right) < tolerance) return "tie";
+  return left > right ? 0 : 1;
+}
+
+type Verdict = Pick<ComparisonConclusion, "title" | "explanation" | "winner">;
+
+/** The conclusion in words, from who leads in margin and who in growth. */
+function verdict(
+  { subjects, margins, growthRates }: ComparedMeasures,
+  marginLeader: ReturnType<typeof leader>,
+  growthLeader: ReturnType<typeof leader>,
+): Verdict {
+  const leads = (side: ReturnType<typeof leader>): side is 0 | 1 =>
+    side === 0 || side === 1;
+  if (leads(marginLeader) && marginLeader === growthLeader) {
+    const { name, registrationNumber: winner } = subjects[marginLeader];
+    const margin = margins[marginLeader]!;
+    if (margin > 0 && growthRates[marginLeader]! >= 0)
+      return {
+        winner,
+        title: `Kopumā ${quote(name)} ir priekšā rentabilitātē un izaugsmē.`,
+        explanation:
+          "Augstāka peļņas marža un straujāks apgrozījuma pieaugums salīdzinājumā ar otru uzņēmumu.",
+      };
+    return {
+      winner,
+      title: `${quote(name)} salīdzinātie rādītāji ir labāki, taču ${margin <= 0 ? "uzņēmums nestrādā ar peļņu" : "apgrozījums sarūk"}.`,
+      explanation:
+        "Secinājums balstīts uz peļņas maržu un apgrozījuma gada izmaiņu; augstāka vērtība nenozīmē pozitīvu rezultātu.",
+    };
+  }
+  if (leads(marginLeader) && leads(growthLeader))
+    return {
+      winner: null,
+      title: `Rentabilitātē priekšā ${quote(subjects[marginLeader].name)}, izaugsmē — ${quote(subjects[growthLeader].name)}.`,
+      explanation:
+        "Vienota līdera nav: augstāka peļņas marža un labāka apgrozījuma gada izmaiņa ir dažādiem uzņēmumiem.",
+    };
+  if (leads(marginLeader))
+    return {
+      winner: null,
+      title: `${quote(subjects[marginLeader].name)} ir augstāka peļņas marža.`,
+      explanation:
+        growthLeader === null
+          ? "Izaugsmes salīdzinājumam trūkst atbilstošu iepriekšējā gada datu."
+          : "Apgrozījuma gada izmaiņa ir līdzīga; pārsvars ir rentabilitātē.",
+    };
+  if (leads(growthLeader))
+    return {
+      winner: null,
+      title: `${quote(subjects[growthLeader].name)} ir labāka apgrozījuma gada izmaiņa.`,
+      explanation:
+        marginLeader === null
+          ? "Peļņas maržas salīdzinājumam trūkst datu."
+          : "Peļņas marža ir līdzīga; pārsvars ir apgrozījuma izmaiņā.",
+    };
+  if (marginLeader === null || growthLeader === null)
+    return {
+      winner: null,
+      title: "Kopējam secinājumam nepietiek salīdzināmu datu.",
+      explanation:
+        "Pieejamās vērtības var apskatīt tabulā; trūkstošie dati netiek aizstāti ar nulli.",
+    };
+  return {
+    winner: null,
+    title: "Rādītāji nesniedz viennozīmīgu pārsvaru.",
+    explanation: "Peļņas marža un apgrozījuma izaugsme ir līdzīga.",
+  };
+}
+
+/** Who is ahead in profit margin and turnover growth, with the figures behind it.
+ * Null unless both companies have a report for the same period and currency. */
 export function comparisonConclusion(
   left: InsightSubject,
   right: InsightSubject,
@@ -313,136 +458,39 @@ export function comparisonConclusion(
     !comparable(a, b)
   )
     return null;
-  const subjects = [left, right],
-    reports = [a, b],
-    priors = subjects.map((s) => previous(s.report!, s.reports));
-  const margins = reports
-    .map((r) =>
-      finite(r.profit_after_tax) &&
-      finite(r.turnover) &&
-      r.turnover > scale(r)! * 10
-        ? (r.profit_after_tax / r.turnover) * 100
-        : null,
-    )
-    .map((v) => (finite(v) ? v : null)) as [number | null, number | null];
-  const rates = reports
-    .map((r, i) =>
-      priors[i]
-        ? growth(
-            r.turnover,
-            priors[i]!.turnover,
-            Math.max(scale(r)!, scale(priors[i]!)!),
-          )
-        : null,
-    )
-    .map((v) => (finite(v) ? v : null)) as [number | null, number | null];
-  // Bound each ratio using half a source rounding unit on both inputs.
-  const ratioError = (
-    numerator: number | null,
-    denominator: number | null,
-    numeratorScale: number,
-    denominatorScale: number,
-  ) => {
-    if (
-      !finite(numerator) ||
-      !finite(denominator) ||
-      denominator <= denominatorScale / 2
-    )
-      return 0;
-    const central = (numerator / denominator) * 100;
-    return Math.max(
-      ...[-1, 1].flatMap((n) =>
-        [-1, 1].map((d) =>
-          Math.abs(
-            ((numerator + (n * numeratorScale) / 2) /
-              (denominator + (d * denominatorScale) / 2)) *
-              100 -
-              central,
-          ),
-        ),
-      ),
-    );
+  const priors = [previous(a, left.reports), previous(b, right.reports)];
+  const compared: ComparedMeasures = {
+    subjects: [left, right],
+    reports: [a, b],
+    priors,
+    margins: [finiteOrNull(profitMargin(a)), finiteOrNull(profitMargin(b))],
+    growthRates: [
+      finiteOrNull(turnoverGrowth(a, priors[0])),
+      finiteOrNull(turnoverGrowth(b, priors[1])),
+    ],
   };
-  const marginTolerance = Math.max(
-    0.1,
-    reports.reduce(
-      (sum, r) =>
-        sum + ratioError(r.profit_after_tax, r.turnover, scale(r)!, scale(r)!),
-      0,
-    ),
+  const { subjects, reports, margins, growthRates } = compared;
+  const tolerances = leadTolerances(compared);
+  const conclusion = verdict(
+    compared,
+    leader(margins, tolerances.margin),
+    leader(growthRates, tolerances.growth),
   );
-  const growthTolerance = Math.max(
-    1,
-    reports.reduce((sum, r, i) => {
-      const p = priors[i];
-      return (
-        sum + (p ? ratioError(r.turnover, p.turnover, scale(r)!, scale(p)!) : 0)
-      );
-    }, 0),
-  );
-  const leader = (values: [number | null, number | null], tolerance: number) =>
-    values.every(finite)
-      ? Math.abs(values[0]! - values[1]!) < tolerance
-        ? -1
-        : values[0]! > values[1]!
-          ? 0
-          : 1
-      : null;
-  const m = leader(margins, marginTolerance),
-    g = leader(rates, growthTolerance);
-  let winner: string | null = null,
-    title = "Rādītāji nesniedz viennozīmīgu pārsvaru.";
-  let explanation = "Peļņas marža un apgrozījuma izaugsme ir līdzīga.";
-  if (m !== null && g !== null && m >= 0 && m === g) {
-    const winnerIndex = m === 0 ? 0 : 1;
-    const s = subjects[winnerIndex];
-    winner = s.registrationNumber;
-    if (margins[winnerIndex]! > 0 && rates[winnerIndex]! >= 0) {
-      title = `Kopumā ${quote(s.name)} ir priekšā rentabilitātē un izaugsmē.`;
-      explanation =
-        "Augstāka peļņas marža un straujāks apgrozījuma pieaugums salīdzinājumā ar otru uzņēmumu.";
-    } else {
-      title = `${quote(s.name)} salīdzinātie rādītāji ir labāki, taču ${margins[winnerIndex]! <= 0 ? "uzņēmums nestrādā ar peļņu" : "apgrozījums sarūk"}.`;
-      explanation =
-        "Secinājums balstīts uz peļņas maržu un apgrozījuma gada izmaiņu; augstāka vērtība nenozīmē pozitīvu rezultātu.";
-    }
-  } else if (m !== null && g !== null && m >= 0 && g >= 0) {
-    title = `Rentabilitātē priekšā ${quote(subjects[m].name)}, izaugsmē — ${quote(subjects[g].name)}.`;
-    explanation =
-      "Vienota līdera nav: augstāka peļņas marža un labāka apgrozījuma gada izmaiņa ir dažādiem uzņēmumiem.";
-  } else if (m !== null && m >= 0) {
-    title = `${quote(subjects[m].name)} ir augstāka peļņas marža.`;
-    explanation =
-      g === null
-        ? "Izaugsmes salīdzinājumam trūkst atbilstošu iepriekšējā gada datu."
-        : "Apgrozījuma gada izmaiņa ir līdzīga; pārsvars ir rentabilitātē.";
-  } else if (g !== null && g >= 0) {
-    title = `${quote(subjects[g].name)} ir labāka apgrozījuma gada izmaiņa.`;
-    explanation =
-      m === null
-        ? "Peļņas maržas salīdzinājumam trūkst datu."
-        : "Peļņas marža ir līdzīga; pārsvars ir apgrozījuma izmaiņā.";
-  } else if (m === null || g === null) {
-    title = "Kopējam secinājumam nepietiek salīdzināmu datu.";
-    explanation =
-      "Pieejamās vērtības var apskatīt tabulā; trūkstošie dati netiek aizstāti ar nulli.";
-  }
   const calculations = [
     `Vērtēti divi rādītāji: peļņa pēc nodokļiem / apgrozījums × 100 un (apgrozījums / iepriekšējā gada apgrozījums − 1) × 100.`,
-    `Pārsvars tiek norādīts no ${n(marginTolerance, 2)} procentpunktu starpības maržā un ${n(growthTolerance, 2)} procentpunktu starpības izaugsmē. Tie ir attēlošanas sliekšņi, ņemot vērā avota noapaļojumu, nevis statistiskās nozīmības testi.`,
+    `Pārsvars tiek norādīts no ${n(tolerances.margin, 2)} procentpunktu starpības maržā un ${n(tolerances.growth, 2)} procentpunktu starpības izaugsmē. Tie ir attēlošanas sliekšņi, ņemot vērā avota noapaļojumu, nevis statistiskās nozīmības testi.`,
     "Kopējais secinājums attiecas tikai uz šiem diviem rādītājiem. Uzņēmuma lielums netiek uzskatīts par priekšrocību; maksātspēja, riski un nākotnes rezultāti nav vērtēti.",
     ...subjects.flatMap((s, i) => [
       `${s.name}: peļņas marža ${margins[i] === null ? "nav aprēķināma" : `${n(reports[i].profit_after_tax!, 2)} / ${n(reports[i].turnover!, 2)} × 100 = ${n(margins[i]!)}%`}.`,
-      `${s.name}: apgrozījuma izmaiņa ${rates[i] === null ? "nav aprēķināma" : `(${n(reports[i].turnover!, 2)} / ${n(priors[i]!.turnover!, 2)} − 1) × 100 = ${n(rates[i]!)}%`}.`,
+      `${s.name}: apgrozījuma izmaiņa ${growthRates[i] === null ? "nav aprēķināma" : `(${n(reports[i].turnover!, 2)} / ${n(priors[i]!.turnover!, 2)} − 1) × 100 = ${n(growthRates[i]!)}%`}.`,
     ]),
   ];
+
   return {
-    title,
-    explanation,
-    winner,
+    ...conclusion,
     measures: [
       { label: "Peļņas marža", values: margins, unit: "percent" },
-      { label: "Apgrozījuma izmaiņa", values: rates, unit: "percent" },
+      { label: "Apgrozījuma izmaiņa", values: growthRates, unit: "percent" },
       {
         label: "Peļņa pēc nodokļiem",
         values: [
@@ -454,7 +502,7 @@ export function comparisonConclusion(
     ],
     evidence: {
       id: "conclusion",
-      text: title,
+      text: conclusion.title,
       calculations,
       sources: subjects.flatMap((s, i) => [
         source(s, reports[i]),

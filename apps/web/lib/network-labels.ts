@@ -13,7 +13,7 @@ type Edge = Network["edges"][number];
  * backend/atlas/companies/relationship_network.py); its response does not carry them. */
 export const NETWORK_LIMITS = { nodes: 120, edges: 400 };
 
-export const counted = (value: number, one: string, other: string) =>
+const counted = (value: number, one: string, other: string) =>
   `${value} ${plural(value, one, other)}`;
 
 export const personCount = (count: number) =>

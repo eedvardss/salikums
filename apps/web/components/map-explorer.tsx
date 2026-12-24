@@ -5,39 +5,29 @@ import type { MapMouseEvent } from "maplibre-gl";
 import MapFocusPanel from "./map-focus-panel";
 import MapHoverSurface from "./map-hover-surface";
 import { MapInfoProvider } from "./map-info";
-import MapLayerPanel, { type LayerData } from "./map-layer-panel";
+import MapLayerPanel from "./map-layer-panel";
 import {
-  isSearchQuery,
   MapSearchBox,
   MapSearchResults,
   searchSelection,
   useMapSearch,
   type SearchItem,
-  type SearchKind,
 } from "./map-search";
 import MapSelectionContext from "./map-selection-context";
 import MapSourcesPanel from "./map-sources-panel";
 import MapTools from "./map-tools";
 import { useMapBaseLayers } from "./use-map-base-layers";
-import { useMapGeorigaBuildings } from "./use-map-georiga-buildings";
 import { useMapHeaderOffset } from "./use-map-header-offset";
 import { useMapHighlights } from "./use-map-highlights";
 import { useMapInspection } from "./use-map-inspection";
 import { useMapInstance, useMapInstanceMount } from "./use-map-instance";
 import { useMapLayerSettings } from "./use-map-layer-settings";
+import { layerDataOf, useMapLayerSources } from "./use-map-layer-sources";
 import { useMapMeasure } from "./use-map-measure";
-import { useMapPreload } from "./use-map-preload";
 import { useMapPrices } from "./use-map-prices";
-import { useMapReality } from "./use-map-reality";
 import { useMapSelection } from "./use-map-selection";
 import { useMapSidebarPanels } from "./use-map-sidebar-panels";
 import { useMapSidebarScroll } from "./use-map-sidebar-scroll";
-import {
-  useInternetSpeedFocus,
-  usePointLayers,
-  useVectorCadastre,
-  useVectorOverlays,
-} from "./use-map-sources";
 import { useMapTimeMachine } from "./use-map-time-machine";
 import { useMapUrlSync } from "./use-map-url-sync";
 import { useMapWalk } from "./use-map-walk";
@@ -54,6 +44,32 @@ const MapTimeMachine = dynamic(() => import("./map-time-machine"), {
 
 type Place = { lng: number; lat: number };
 
+function MapNotices({
+  ready,
+  mapError,
+  layerError,
+}: {
+  ready: boolean;
+  mapError: string;
+  layerError: string;
+}) {
+  return (
+    <>
+      {!ready && !mapError && (
+        <div className="map-loading" role="status">
+          Ielādē karti…
+        </div>
+      )}
+      {(mapError || layerError) && (
+        <div className="map-notice" role="alert">
+          {mapError || layerError}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The map page: canvas, search and tool sidebar, and the panels they open. */
 export default function MapExplorer() {
   const canvas = useRef<HTMLDivElement>(null);
   const root = useRef<HTMLElement>(null);
@@ -65,14 +81,7 @@ export default function MapExplorer() {
   const [zoom, setZoom] = useState(restored.camera.zoom);
   const [viewRevision, setViewRevision] = useState(0);
 
-  const [kind, setKind] = useState<SearchKind>(
-    restored.selection?.kind ?? "address",
-  );
-  const [query, setQuery] = useState("");
-  const [searchActive, setSearchActive] = useState(false);
-  const searchOpen = searchActive && isSearchQuery(query);
-  const search = useMapSearch(query, kind);
-
+  const search = useMapSearch(restored.selection?.kind ?? "address");
   const layers = useMapLayerSettings(restored);
   const { photo, parcels, buildings, buildings3d, buildingModel, overlays } =
     layers;
@@ -95,43 +104,19 @@ export default function MapExplorer() {
   const walk = useMapWalk(map);
   const measure = useMapMeasure(map);
   const prices = useMapPrices(map);
-  const reality = useMapReality(
-    map,
-    photo && buildings3d && buildingModel === "auto",
-  );
-  const georiga = useMapGeorigaBuildings(
-    map,
-    buildings3d ? buildingModel : "auto",
-  );
-  const cadastre = useVectorCadastre(
-    map,
-    { parcels, buildings },
-    !measure.mode,
-  );
-  const vector = useVectorOverlays(map, overlays);
-  useInternetSpeedFocus(map, !!overlays.internetSlowOnly);
-  const points = usePointLayers(
-    map,
-    overlays,
-    vector.installed,
+  const sources = useMapLayerSources(map, layers, {
+    cadastreHover: !measure.mode,
     viewRevision,
-    instance.readiness,
-  );
-  useMapPreload(map, {
-    overlays,
-    vectorOverlays: vector.installed,
-    parcels,
-    buildings,
-    photo,
-    viewRevision,
+    readiness: instance.readiness,
   });
+  const { cadastre, vector } = sources;
   const history = useMapTimeMachine(map, root);
   const panels = useMapSidebarPanels({
     walk,
     measure,
     history,
-    searchOpen,
-    closeSearch: () => setSearchActive(false),
+    searchOpen: search.open,
+    closeSearch: search.close,
   });
   const { layersOpen, sourcesOpen, setLayersOpen, setSourcesOpen } = panels;
 
@@ -154,13 +139,13 @@ export default function MapExplorer() {
   );
 
   function choose(item: SearchItem) {
-    const next = searchSelection(kind, item);
+    const next = searchSelection(search.kind, item);
     if (!next) return;
     inspection.clear();
     setPropertyFeature(null);
     selection.select(next);
-    setQuery("");
-    setSearchActive(false);
+    search.setQuery("");
+    search.close();
     measure.stop();
   }
 
@@ -183,7 +168,7 @@ export default function MapExplorer() {
         reset: () => {
           inspection.clear();
           setPropertyFeature(null);
-          setSearchActive(false);
+          search.close();
         },
         closePlace: () => setPlace(null),
         openPlace: (next) => {
@@ -237,8 +222,8 @@ export default function MapExplorer() {
     buildings3d,
     buildingModel,
     relief: !!overlays[RELIEF_KIND],
-    georigaCoverage: georiga.coverage,
-    realityCoverage: reality.covered,
+    georigaCoverage: sources.georiga.coverage,
+    realityCoverage: sources.reality.covered,
   });
   const sidebar = useMapSidebarScroll(
     sidebarView(
@@ -251,30 +236,15 @@ export default function MapExplorer() {
       chosen,
       place,
     ),
-    searchOpen,
+    search.open,
   );
 
-  const layerData: LayerData = {
-    status: reliefMissing
-      ? {
-          ...points.status,
-          [RELIEF_KIND]: "Reljefa modelis šajā serverī vēl nav sagatavots.",
-        }
-      : points.status,
-    communityMetadata: points.communityMetadata,
-    mobilityMetadata: points.mobilityMetadata,
-    parcelMetadata: points.parcelMetadata,
-    vectorOverlays: vector.installed,
-    vectorMetadata: vector.metadata,
-    vectorChecked: vector.checked,
-  };
+  const layerData = layerDataOf(sources, reliefMissing);
   const walkOrigin: [number, number] | undefined = place
     ? [place.lng, place.lat]
     : detail?.map_point
       ? [detail.map_point.longitude, detail.map_point.latitude]
       : undefined;
-  const mapError = instance.error;
-  const layerError = layers.error;
 
   return (
     <MapInfoProvider>
@@ -298,38 +268,34 @@ export default function MapExplorer() {
             onClose={history.close}
           />
         )}
-        {!ready && !mapError && (
-          <div className="map-loading" role="status">
-            Ielādē karti…
-          </div>
-        )}
-        {(mapError || (layerError && !layersOpen)) && (
-          <div className="map-notice" role="alert">
-            {mapError || layerError}
-          </div>
-        )}
-        {searchOpen && (
+        <MapNotices
+          ready={ready}
+          mapError={instance.error}
+          layerError={layersOpen ? "" : layers.error}
+        />
+        {search.open && (
           <button
             className="map-search-backdrop"
             aria-label="Aizvērt meklēšanas rezultātus"
-            onClick={() => setSearchActive(false)}
+            onClick={search.close}
           />
         )}
         <MapHoverSurface
           className="map-command-panel"
-          data-searching={searchOpen || undefined}
+          data-searching={search.open || undefined}
           itemSelector=".map-search-types > button, .map-tools > button:not(:disabled)"
           hideOffItems
         >
           <MapSearchBox
-            kind={kind}
-            query={query}
-            onKindChange={setKind}
-            onQueryChange={setQuery}
-            onActiveChange={setSearchActive}
+            kind={search.kind}
+            query={search.query}
+            onKindChange={search.setKind}
+            onQueryChange={search.setQuery}
+            onActiveChange={search.setActive}
             onSubmit={() => {
-              if (searchOpen && search.items[0]) choose(search.items[0]);
-              else setSearchActive(true);
+              const [bestMatch] = search.results.items;
+              if (search.open && bestMatch) choose(bestMatch);
+              else search.setActive(true);
             }}
           />
           <MapTools
@@ -345,7 +311,7 @@ export default function MapExplorer() {
             onHistory={panels.toggleHistory}
             onSources={panels.toggleSources}
           />
-          {!history.camera && chosen && panels.anyOpen && !searchOpen && (
+          {!history.camera && chosen && panels.anyOpen && !search.open && (
             <MapSelectionContext
               selection={chosen}
               detail={detail}
@@ -353,11 +319,11 @@ export default function MapExplorer() {
             />
           )}
           <div className="map-sidebar-body">
-            {searchOpen && (
+            {search.open && (
               <MapSearchResults
-                items={search.items}
-                searching={search.searching}
-                error={search.error}
+                items={search.results.items}
+                searching={search.results.searching}
+                error={search.results.error}
                 onChoose={choose}
               />
             )}
@@ -365,39 +331,25 @@ export default function MapExplorer() {
               className="map-history-sidebar"
               ref={setHistorySidebar}
               hidden={!history.camera}
-              inert={searchOpen}
+              inert={search.open}
             />
             <div
               className="map-sidebar-content"
               hidden={!!history.camera}
               ref={sidebar.ref}
-              inert={searchOpen}
+              inert={search.open}
               onScroll={sidebar.onScroll}
             >
               {layersOpen && (
                 <MapLayerPanel
                   map={map}
                   zoom={zoom}
-                  photo={photo}
-                  buildings3d={buildings3d}
-                  parcels={parcels}
-                  buildings={buildings}
-                  overlays={overlays}
-                  query={layers.query}
-                  error={layerError}
-                  realityStatus={reality.status}
-                  buildingModel={buildingModel}
-                  buildingsStatus={georiga.status}
-                  onBuildingModelChange={layers.setBuildingModel}
-                  priceControl={prices.control}
                   data={layerData}
+                  settings={layers}
+                  realityStatus={sources.reality.status}
+                  buildingsStatus={sources.georiga.status}
+                  priceControl={prices.control}
                   canClear={layers.anyOn || prices.enabled}
-                  onPhotoChange={layers.changePhoto}
-                  onBuildings3dChange={layers.setBuildings3d}
-                  onParcelsChange={layers.changeParcels}
-                  onBuildingsChange={layers.changeBuildings}
-                  onOverlaysChange={layers.changeOverlays}
-                  onQueryChange={layers.setQuery}
                   onClear={() => {
                     layers.clear();
                     inspection.clearDetails();

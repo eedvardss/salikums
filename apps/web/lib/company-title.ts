@@ -37,6 +37,10 @@ export function splitCompanyTitle(title: string): {
   return name ? { name, form } : { name: title.trim(), form: null };
 }
 
+/** The quoted part of a registered title, or the whole title without one. */
+export const companyShortName = (title: string) =>
+  title.match(/[“"]([^”"]+)[”"]/)?.[1] || title;
+
 /**
  * Legal forms whose holder is a natural person (Komerclikums: an individual
  * merchant is a natural person). Their profiles are person-like pages, so they

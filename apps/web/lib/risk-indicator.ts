@@ -99,84 +99,105 @@ function paidUpCapital(rows: readonly CapitalRow[] | undefined) {
     : null;
 }
 
-const income = (r: Financial, key: string) => {
+/** A statement figure in whole units; null when it or the source's scale is missing. */
+const statementValue = (
+  r: Financial,
+  statement: "income" | "balance",
+  key: string,
+) => {
   const factor = scale(r);
-  const value = r.raw?.income?.[key];
-  return factor && typeof value === "number" && Number.isFinite(value)
-    ? value * factor
-    : null;
-};
-const totalEquities = (r: Financial) => {
-  const factor = scale(r);
-  const value = r.raw?.balance?.total_equities;
-  return factor && typeof value === "number" && Number.isFinite(value)
-    ? value * factor
-    : null;
+  const value = r.raw?.[statement]?.[key];
+  return factor && finite(value) ? value * factor : null;
 };
 
-/**
- * Z″ for `selected`, or null when it must not be shown. `reports` are all of
- * the company's reports, used only to count the years of individual reports.
- */
-export function altmanZ(
-  selected: Financial | undefined,
+/** Every figure the formula needs. */
+type AltmanFigures = {
+  currentAssets: number;
+  currentLiabilities: number;
+  assets: number;
+  equity: number;
+  /** Total equity and liabilities, the balance-sheet total. */
+  totalEquities: number;
+  liabilities: number;
+  profitBeforeTax: number;
+  interest: number;
+  capital: { amount: number; from: string };
+};
+
+/** Whether the model may be applied to the company's report at all. */
+function isApplicable(
+  r: Financial,
   reports: readonly Financial[],
   industry: string | null | undefined,
-  capitalRows: readonly CapitalRow[] | undefined,
-): Altman | null {
-  const r = selected;
-  if (!RETAINED_EARNINGS_PROXY || !r || reportKind(r.type) !== "individual")
-    return null;
+) {
+  if (!RETAINED_EARNINGS_PROXY || reportKind(r.type) !== "individual")
+    return false;
   // Unknown industry cannot rule out a bank or insurer.
-  if (!industry || isFinancialIndustry(industry)) return null;
-  const years = new Set(
+  if (!industry || isFinancialIndustry(industry)) return false;
+  const individualYears = new Set(
     reports
       .filter((x) => reportKind(x.type) === "individual")
       .map((x) => x.year),
   );
-  if (years.size < 2) return null;
-  if (r.currency !== "EUR" || !annual(r)) return null;
+  return individualYears.size >= 2 && r.currency === "EUR" && annual(r);
+}
+
+/** The report's figures, or null when any is missing or makes a ratio meaningless. */
+function altmanFigures(
+  r: Financial,
+  capitalRows: readonly CapitalRow[] | undefined,
+): AltmanFigures | null {
   const capital = paidUpCapital(capitalRows);
   if (!capital || capital.from > r.period_end!) return null;
-  const ebt = income(r, "income_before_income_taxes"),
-    interest = income(r, "interest_expenses"),
-    equities = totalEquities(r);
-  const { assets, equity } = r;
+  const profitBeforeTax = statementValue(
+    r,
+    "income",
+    "income_before_income_taxes",
+  );
+  const interest = statementValue(r, "income", "interest_expenses");
+  const totalEquities = statementValue(r, "balance", "total_equities");
+  const {
+    assets,
+    equity,
+    current_assets: currentAssets,
+    current_liabilities: currentLiabilities,
+  } = r;
   if (
     !finite(assets) ||
     assets <= 0 ||
     !finite(equity) ||
-    !finite(r.current_assets) ||
-    !finite(r.current_liabilities) ||
-    !finite(ebt) ||
+    !finite(currentAssets) ||
+    !finite(currentLiabilities) ||
+    !finite(profitBeforeTax) ||
     !finite(interest) ||
-    !finite(equities)
+    !finite(totalEquities)
   )
     return null;
-  const liabilities = equities - equity;
+  const liabilities = totalEquities - equity;
   if (liabilities <= 0) return null;
-
-  const balanceDate = date(r.period_end);
-  const year = String(r.year);
-  const balance = (
-    label: string,
-    field: string,
-    value: number,
-  ): AltmanInput => ({
-    label,
-    field,
-    value,
-    period: balanceDate,
-  });
-  const totalAssets = balance("Aktīvi kopā", "balance.total_assets", assets);
-  const ownEquity = balance("Pašu kapitāls", "balance.equity", equity);
-  const x = {
-    x1: (r.current_assets - r.current_liabilities) / assets,
-    x2: (equity - capital.amount) / assets,
-    x3: (ebt + interest) / assets,
-    x4: equity / liabilities,
+  return {
+    currentAssets,
+    currentLiabilities,
+    assets,
+    equity,
+    totalEquities,
+    liabilities,
+    profitBeforeTax,
+    interest,
+    capital,
   };
-  const make = (
+}
+
+/** X1–X4, each with its ratio, weight and the figures it was computed from. */
+function altmanTerms(r: Financial, figures: AltmanFigures): AltmanTerm[] {
+  const { assets, equity, capital } = figures;
+  const ratios = {
+    x1: (figures.currentAssets - figures.currentLiabilities) / assets,
+    x2: (equity - capital.amount) / assets,
+    x3: (figures.profitBeforeTax + figures.interest) / assets,
+    x4: equity / figures.liabilities,
+  };
+  const term = (
     key: keyof typeof WEIGHTS,
     name: string,
     expression: string,
@@ -185,13 +206,25 @@ export function altmanZ(
     key,
     name,
     expression,
-    ratio: x[key],
+    ratio: ratios[key],
     weight: WEIGHTS[key],
-    contribution: WEIGHTS[key] * x[key],
+    contribution: WEIGHTS[key] * ratios[key],
     inputs,
   });
-  const terms = [
-    make(
+  const balance = (
+    label: string,
+    field: string,
+    value: number,
+  ): AltmanInput => ({ label, field, value, period: date(r.period_end) });
+  const income = (
+    label: string,
+    field: string,
+    value: number,
+  ): AltmanInput => ({ label, field, value, period: String(r.year) });
+  const totalAssets = balance("Aktīvi kopā", "balance.total_assets", assets);
+  const ownEquity = balance("Pašu kapitāls", "balance.equity", equity);
+  return [
+    term(
       "x1",
       "Apgrozāmo līdzekļu pārpalikums pret aktīviem",
       "(Apgrozāmie līdzekļi kopā − Īstermiņa kreditori) / Aktīvi kopā",
@@ -199,17 +232,17 @@ export function altmanZ(
         balance(
           "Apgrozāmie līdzekļi kopā",
           "balance.total_current_assets",
-          r.current_assets,
+          figures.currentAssets,
         ),
         balance(
           "Īstermiņa kreditori",
           "balance.current_liabilities",
-          r.current_liabilities,
+          figures.currentLiabilities,
         ),
         totalAssets,
       ],
     ),
-    make(
+    term(
       "x2",
       "Uzkrātais kapitāls pret aktīviem",
       "(Pašu kapitāls − Apmaksātais pamatkapitāls) / Aktīvi kopā",
@@ -225,38 +258,55 @@ export function altmanZ(
         totalAssets,
       ],
     ),
-    make(
+    term(
       "x3",
       "Peļņa pirms procentiem un nodokļiem pret aktīviem",
       "(Peļņa pirms nodokļiem + Procentu izmaksas) / Aktīvi kopā",
       [
-        {
-          label: "Peļņa vai zaudējumi pirms nodokļiem",
-          field: "income.income_before_income_taxes",
-          value: ebt,
-          period: year,
-        },
-        {
-          label: "Procentu maksājumi un tamlīdzīgas izmaksas",
-          field: "income.interest_expenses",
-          value: interest,
-          period: year,
-        },
+        income(
+          "Peļņa vai zaudējumi pirms nodokļiem",
+          "income.income_before_income_taxes",
+          figures.profitBeforeTax,
+        ),
+        income(
+          "Procentu maksājumi un tamlīdzīgas izmaksas",
+          "income.interest_expenses",
+          figures.interest,
+        ),
         totalAssets,
       ],
     ),
-    make(
+    term(
       "x4",
       "Pašu kapitāls pret saistībām",
       "Pašu kapitāls / (Pasīvi kopā − Pašu kapitāls)",
-      [ownEquity, balance("Pasīvi kopā", "balance.total_equities", equities)],
+      [
+        ownEquity,
+        balance("Pasīvi kopā", "balance.total_equities", figures.totalEquities),
+      ],
     ),
   ];
+}
+
+/**
+ * Z″ for `selected`, or null when it must not be shown. `reports` are all of
+ * the company's reports, used only to count the years of individual reports.
+ */
+export function altmanZ(
+  selected: Financial | undefined,
+  reports: readonly Financial[],
+  industry: string | null | undefined,
+  capitalRows: readonly CapitalRow[] | undefined,
+): Altman | null {
+  if (!selected || !isApplicable(selected, reports, industry)) return null;
+  const figures = altmanFigures(selected, capitalRows);
+  if (!figures) return null;
+  const terms = altmanTerms(selected, figures);
   const score = terms.reduce((sum, t) => sum + t.contribution, 0);
   return {
     score,
     zone: zoneOf(score),
-    report: r,
+    report: selected,
     terms,
     notes: [
       "UR atvērtajos datos nav nesadalītās peļņas posteņa. Tā vietā izmantots pašu kapitāls bez apmaksātā pamatkapitāla; tas ietver arī rezerves un citus pašu kapitāla elementus.",

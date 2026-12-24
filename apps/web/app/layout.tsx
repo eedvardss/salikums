@@ -16,7 +16,18 @@ import "./styles/company-sections.css";
 import "./styles/relationships.css";
 import "./styles/compare.css";
 import "./styles/discovery-funding.css";
-import "./centrs.css";
+// The Centrs design, split by area; the order is the cascade order.
+import "./styles/centrs/foundation.css";
+import "./styles/centrs/company-page.css";
+import "./styles/centrs/dialogs.css";
+import "./styles/centrs/select.css";
+import "./styles/centrs/company-page-responsive.css";
+import "./styles/centrs/reduced-motion.css";
+import "./styles/centrs/company-figures.css";
+import "./styles/centrs/income-chart.css";
+import "./styles/centrs/registry.css";
+import "./styles/centrs/competitors.css";
+import "./styles/centrs/company-chart-column.css";
 import "./atlas.css";
 // The Balts theme, split by area; the order is the cascade order.
 import "./styles/balts/base.css";

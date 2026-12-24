@@ -1,17 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
-import { ArrowRight, ArrowUpRight } from "lucide-react";
-import { date, money, number, plural } from "@/lib/format";
+import { useCallback } from "react";
+import { ArrowRight } from "lucide-react";
+import { date, number, plural } from "@/lib/format";
 import { dayHeading, groupByDay } from "@/lib/days";
 import {
-  contractParties,
   mergeDocumentRows,
-  type ProcurementCompany,
-  type ProcurementOccurrence as Occurrence,
+  type ProcurementOccurrence,
 } from "@/lib/procurement";
-import ledger from "./ledger.module.css";
+import ContractRow from "./contract-row";
 import ProcurementHeader from "./procurement-header";
 import ScrollResults from "./scroll-results";
 import {
@@ -26,34 +24,45 @@ import {
 import { queryOffset, usePagedResults } from "./use-paged-results";
 import { useUrlFilters } from "./use-url-filters";
 
-type Results = {
-  items: Occurrence[];
+type ContractResults = {
+  items: ProcurementOccurrence[];
   total: number;
   limit: number;
   offset: number;
-  snapshot_at: string;
+  /** Null when the text was too short to search. */
+  snapshot_at: string | null;
   source_url: string;
   coverage_note: string;
 };
 const roles = [
-  { value: "all", label: "Visas lomas" },
+  { value: "all", label: "Abas puses" },
   { value: "buyer", label: "Pasūtītājs" },
   { value: "supplier", label: "Piegādātājs" },
 ];
 const MAX_OFFSET = 100000;
 
-function parse(query: string) {
+type ContractFilters = ReturnType<typeof parseFilters>;
+
+/** The API answers shorter text with an empty page: it would match almost every contract. */
+const MIN_QUERY_LENGTH = 3;
+
+function isTooShort(q: string) {
+  const length = q.trim().length;
+  return length > 0 && length < MIN_QUERY_LENGTH;
+}
+
+function parseFilters(query: string) {
   const params = new URLSearchParams(query);
   const role = params.get("role") || "all";
   const company = params.get("company") || "";
   return {
     q: (params.get("q") || "").slice(0, 200),
-    role: roles.some((r) => r.value === role) ? role : "all",
+    role: roles.some((option) => option.value === role) ? role : "all",
     company: /^[0-9]{11}$/.test(company) ? company : "",
     offset: queryOffset(query, MAX_OFFSET),
   };
 }
-function serialize(values: ReturnType<typeof parse>) {
+function serializeFilters(values: ContractFilters) {
   const params = new URLSearchParams();
   if (values.q.trim()) params.set("q", values.q.trim());
   if (values.company) params.set("company", values.company);
@@ -62,141 +71,17 @@ function serialize(values: ReturnType<typeof parse>) {
   return params.toString();
 }
 
-function Party({ company }: { company: ProcurementCompany | null }) {
-  return company ? (
-    <Link href={`/company/${company.registration_number}`}>{company.name}</Link>
-  ) : (
-    <span className={ledger.quiet}>nav UR kopijā</span>
-  );
-}
-
-function ContractRow({ item }: { item: Occurrence }) {
-  const [expanded, setExpanded] = useState(false);
-  const { buyer, supplier } = contractParties(item);
-  const facts = [
-    ["Dokuments", item.document_kind],
-    ["Dokumenta ID", item.document_id],
-    ["Saistītais dokuments", item.related_document_id],
-    ["Iepirkuma ID", item.procurement_id],
-    ["Daļa", [item.lot_number, item.lot_title].filter(Boolean).join(" · ")],
-    ["Parakstīts", item.signed_on ? date(item.signed_on) : null],
-    [
-      "Izpildes periods",
-      [item.starts_on, item.ends_on]
-        .filter(Boolean)
-        .map((d) => date(d))
-        .join(" – "),
-    ],
-    [
-      "Sākotnējā summa",
-      item.initial_amount != null && item.initial_currency
-        ? money(item.initial_amount, item.initial_currency)
-        : null,
-    ],
-    ["Avota fails", item.source_file],
-    ["Avota ieraksts", item.source_id],
-  ].filter(([, value]) => value);
-  return (
-    <li className={`${ledger.row} ${ledger.noWhen}`}>
-      <div className={ledger.what}>
-        <a
-          href={item.source_url}
-          target="_blank"
-          rel="noreferrer"
-          className={ledger.title}
-        >
-          {item.title || "Iepirkuma dokuments"}
-          <ArrowUpRight size={13} aria-label="(atveras EIS)" />
-        </a>
-        <div className={ledger.meta}>
-          <span>
-            <span className={ledger.quiet}>Pasūtītājs </span>
-            <Party company={buyer} />
-          </span>
-          <span>
-            <span className={ledger.quiet}>Piegādātājs </span>
-            <Party company={supplier} />
-          </span>
-        </div>
-        <div className={ledger.meta}>
-          {item.document_kind && (
-            <span className={ledger.quiet}>{item.document_kind}</span>
-          )}
-          {item.procurement_identifier && (
-            <span className={ledger.quiet}>{item.procurement_identifier}</span>
-          )}
-          {item.lot_number && (
-            <span className={ledger.quiet}>{item.lot_number}. daļa</span>
-          )}
-          <span className={ledger.actions}>
-            <Link
-              href={`/procurement/contracts/${encodeURIComponent(item.history_reference || item.id)}`}
-            >
-              Dokumentu vēsture
-            </Link>
-            <button
-              type="button"
-              aria-expanded={expanded}
-              aria-controls={`record-${item.id}`}
-              onClick={() => setExpanded((value) => !value)}
-            >
-              {expanded ? "Aizvērt detaļas" : "Detaļas"}
-            </button>
-          </span>
-        </div>
-        {expanded && (
-          <div id={`record-${item.id}`} className={ledger.details}>
-            <dl>
-              {facts.map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
-            </dl>
-            <div className={ledger.actions}>
-              <a href={item.source_url} target="_blank" rel="noreferrer">
-                EIS avots <ArrowUpRight size={12} aria-hidden="true" />
-              </a>
-              {item.iub_url && (
-                <a href={item.iub_url} target="_blank" rel="noreferrer">
-                  IUB publikācija <ArrowUpRight size={12} aria-hidden="true" />
-                </a>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
-      <div
-        className={`${ledger.value} ${item.amount == null ? ledger.none : ""}`}
-      >
-        {item.amount == null ? (
-          "Summa nav norādīta"
-        ) : (
-          <>
-            {item.currency
-              ? money(item.amount, item.currency)
-              : number(item.amount)}
-            <small>
-              {item.currency ? "aktuālā summa" : "valūta nav norādīta"}
-            </small>
-          </>
-        )}
-      </div>
-    </li>
-  );
-}
-
+/** /procurement: published contract documents, latest first. */
 export default function ProcurementSearch() {
   const { selection, q, pending, edit, apply, reset } = useUrlFilters({
     path: "/procurement",
-    parse,
+    parse: parseFilters,
     // Changing any filter starts the results from the first record again.
-    serialize: (values) => serialize({ ...values, offset: 0 }),
+    serialize: (values) => serializeFilters({ ...values, offset: 0 }),
   });
   const { role, company } = selection;
-  const selectionQuery = serialize(selection);
-  const paged = usePagedResults<Results>({
+  const selectionQuery = serializeFilters(selection);
+  const paged = usePagedResults<ContractResults>({
     endpoint: "/api/v1/procurement",
     query: selectionQuery,
     startOffset: selection.offset,
@@ -213,50 +98,21 @@ export default function ProcurementSearch() {
   )?.company;
   const filtered = !!q || !!company || role !== "all";
   const rows = data ? mergeDocumentRows(data.items) : [];
-  const rail = (
-    <>
-      <RailSearch
-        label="Meklēt iepirkumu vai uzņēmumu"
-        placeholder="Iepirkums, uzņēmums, numurs"
-        value={q}
-        onChange={edit}
-      />
-      {company && (
-        <RailContext
-          title="Uzņēmums"
-          clearLabel="Visi uzņēmumi"
-          onClear={() => apply({ company: "" })}
-        >
-          <Link href={`/company/${company}`}>
-            {selectedCompany?.name || company}
-          </Link>
-        </RailContext>
-      )}
-      <Facet
-        title={company ? "Uzņēmuma loma" : "Atrasts kā"}
-        value={role}
-        onChange={(value) => apply({ role: value })}
-        options={roles.map((r) => ({
-          value: r.value,
-          label: r.value === "all" ? "Abas puses" : r.label,
-        }))}
-      />
-      <RailLinks>
-        <Link href="/procurement/tenders">
-          Atvērtie konkursi <ArrowRight size={13} aria-hidden="true" />
-        </Link>
-        <Link
-          href={`/projects/opportunities${company ? `?company=${company}` : ""}`}
-        >
-          Plānotie iepirkumi (CFLA) <ArrowRight size={13} aria-hidden="true" />
-        </Link>
-      </RailLinks>
-    </>
-  );
   return (
     <main id="main" className={`browse-page ${s.shell}`}>
       <ProcurementHeader view="contracts" />
-      <SectionLayout rail={rail}>
+      <SectionLayout
+        rail={
+          <ContractsRail
+            q={q}
+            company={company}
+            companyName={selectedCompany?.name}
+            role={role}
+            onSearch={edit}
+            onApply={apply}
+          />
+        }
+      >
         <p className={s.summary} aria-live="polite">
           {data && !stale ? (
             <>
@@ -309,7 +165,9 @@ export default function ProcurementSearch() {
             {data &&
               (!rows.length ? (
                 <p className={s.empty}>
-                  Ieraksti nav atrasti. Mēģini citu nosaukumu vai uzņēmuma lomu.
+                  {isTooShort(selection.q)
+                    ? `Ievadi vismaz ${MIN_QUERY_LENGTH} rakstzīmes.`
+                    : "Ieraksti nav atrasti. Mēģini citu nosaukumu vai uzņēmuma lomu."}
                 </p>
               ) : (
                 <>
@@ -346,26 +204,87 @@ export default function ProcurementSearch() {
             )}
           </div>
         </ScrollResults>
-        <details className={s.sources}>
-          <summary>Par datiem un avotiem</summary>
-          <p>
-            {data?.coverage_note ||
-              "Šis katalogs rāda importētos līgumu dokumentus, nevis atvērtus iepirkuma konkursus."}{" "}
-            EIS publicē ierakstu katrai darījuma pusei; ja abas puses ir UR
-            kopijā, blakus esošie ieraksti par vienu dokumentu parādīti vienā
-            rindā.
-          </p>
-          {data && (
-            <p>
-              Vietējās kopijas datums: {date(data.snapshot_at)}.{" "}
-              <a href={data.source_url} target="_blank" rel="noreferrer">
-                IUB / EIS atvērtie dati
-              </a>{" "}
-              · <Link href="/sources">Visi datu avoti</Link>
-            </p>
-          )}
-        </details>
+        <ContractsDataNote data={data} />
       </SectionLayout>
     </main>
+  );
+}
+
+function ContractsRail({
+  q,
+  company,
+  companyName,
+  role,
+  onSearch,
+  onApply,
+}: {
+  /** The search text being typed. */
+  q: string;
+  /** Registration number the documents are narrowed to. */
+  company: string;
+  companyName?: string;
+  role: string;
+  onSearch: (text: string) => void;
+  onApply: (changes: Partial<ContractFilters>) => void;
+}) {
+  return (
+    <>
+      <RailSearch
+        label="Meklēt iepirkumu vai uzņēmumu"
+        placeholder="Iepirkums, uzņēmums, numurs"
+        value={q}
+        onChange={onSearch}
+      />
+      {company && (
+        <RailContext
+          title="Uzņēmums"
+          clearLabel="Visi uzņēmumi"
+          onClear={() => onApply({ company: "" })}
+        >
+          <Link href={`/company/${company}`}>{companyName || company}</Link>
+        </RailContext>
+      )}
+      <Facet
+        title={company ? "Uzņēmuma loma" : "Atrasts kā"}
+        value={role}
+        onChange={(value) => onApply({ role: value })}
+        options={roles}
+      />
+      <RailLinks>
+        <Link href="/procurement/tenders">
+          Atvērtie konkursi <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+        <Link
+          href={`/projects/opportunities${company ? `?company=${company}` : ""}`}
+        >
+          Plānotie iepirkumi (CFLA) <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      </RailLinks>
+    </>
+  );
+}
+
+function ContractsDataNote({ data }: { data: ContractResults | null }) {
+  return (
+    <details className={s.sources}>
+      <summary>Par datiem un avotiem</summary>
+      <p>
+        {data?.coverage_note ||
+          "Šis katalogs rāda importētos līgumu dokumentus, nevis atvērtus iepirkuma konkursus."}{" "}
+        EIS publicē ierakstu katrai darījuma pusei; ja abas puses ir UR kopijā,
+        blakus esošie ieraksti par vienu dokumentu parādīti vienā rindā.
+      </p>
+      {data && (
+        <p>
+          {data.snapshot_at && (
+            <>Vietējās kopijas datums: {date(data.snapshot_at)}. </>
+          )}
+          <a href={data.source_url} target="_blank" rel="noreferrer">
+            IUB / EIS atvērtie dati
+          </a>{" "}
+          · <Link href="/sources">Visi datu avoti</Link>
+        </p>
+      )}
+    </details>
   );
 }

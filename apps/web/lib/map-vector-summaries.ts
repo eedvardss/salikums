@@ -1,9 +1,6 @@
 import type { Map as MapLibreMap, VectorTileSource } from "maplibre-gl";
-import {
-  VECTOR_COLORS,
-  vectorLayers,
-  type VectorLayer,
-} from "./map-vector-overlays.ts";
+import { vectorLayers, type VectorLayer } from "./map-vector-overlays.ts";
+import { VECTOR_COLORS } from "./map-vector-styles.ts";
 
 export const SUMMARY_KINDS = [
   "notableTrees",

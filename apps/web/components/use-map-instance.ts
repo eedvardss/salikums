@@ -9,13 +9,10 @@ import {
 import type * as maplibregl from "maplibre-gl";
 import type { MapMouseEvent } from "maplibre-gl";
 import { MAP_LAYERS } from "@/lib/map-catalog";
+import { installMapControls } from "@/lib/map-controls";
 import { measureMapReadiness } from "@/lib/map-performance";
 import { createTileRetry, recreateSource } from "@/lib/map-retry";
-import {
-  createExplorerMap,
-  installBaseLayers,
-  installMapControls,
-} from "@/lib/map-setup";
+import { createExplorerMap, installBaseLayers } from "@/lib/map-setup";
 import { sourceErrorNotice } from "@/lib/map-source-errors";
 import type { MapUrlState } from "@/lib/map-url-state";
 

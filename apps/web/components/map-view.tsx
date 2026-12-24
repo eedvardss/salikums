@@ -21,7 +21,11 @@ import "./map-info.module.css";
 import "./map-walk.module.css";
 import "./map-travel-controls.module.css";
 import "./map-internet-control.module.css";
-import "./map-time-machine.css";
+import "./map-styles/time-machine-viewer.css";
+import "./map-styles/time-machine-catalog.css";
+import "./map-styles/time-machine-map-mode.css";
+import "./map-styles/time-machine-comparison.css";
+import "./map-styles/time-machine-timeline.css";
 const loading = (
   <main id="main" className="map-page">
     <div className="map-loading" role="status">

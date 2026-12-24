@@ -1,16 +1,6 @@
-import type {
-  ExpressionSpecification,
-  LayerSpecification,
-  Map as MapLibreMap,
-  VectorTileSource,
-} from "maplibre-gl";
-import {
-  GEORIGA_KINDS,
-  GEORIGA_MANIFEST,
-  georigaStyle,
-  isGeorigaLayer,
-} from "./map-georiga.ts";
-import { PLANNING_PALETTES } from "./map-planning-colors.ts";
+import type { Map as MapLibreMap, VectorTileSource } from "maplibre-gl";
+import { GEORIGA_KINDS, GEORIGA_MANIFEST } from "./map-georiga.ts";
+import { vectorLayerStyles } from "./map-vector-styles.ts";
 
 export const VECTOR_MANIFESTS = [
   {
@@ -193,30 +183,123 @@ function provenance(layer: Record<string, unknown>): Partial<VectorLayer> {
 export const vectorLayerIds = (kind: string) =>
   ["fill", "line", "point"].map((part) => `${kind}-vector-${part}`);
 
-export const VECTOR_COLORS: Record<string, string> = {
-  newBuildings: "#426d78",
-  reconstruction: "#547b71",
-  demolition: "#94655f",
-  apartmentTransactions: "#6e657e",
-  landTransactions: "#216958",
-  houseTransactions: "#61766b",
-  zoning: "#ad8145",
-  restrictions: "#a86236",
-  specialConditions: "#6e61a3",
-  riskZones: "#b33f61",
-  localPlans: "#6d5793",
-  detailedPlans: "#176f83",
-  protectedAreas: "#398160",
-  natureMonuments: "#3e7d51",
-  notableTrees: "#2a734f",
-  floodSea: "#237fb3",
-  floodSpring: "#2475ab",
-  floodIce: "#556fa9",
-  forestStands: "#528058",
-  pollutionHistorical: "#b42318",
-  degradedBuildings: "#ac2323",
-};
+/** Layers cut from the same tiles share one source. */
+const sourceKey = (layer: VectorLayer) =>
+  JSON.stringify([layer.tiles, layer.minzoom, layer.maxzoom, layer.bounds]);
 
+function vectorSource(sharing: VectorLayer[]) {
+  const { tiles, minzoom, maxzoom, bounds } = sharing[0];
+  const attributions = new Set(
+    sharing.map((layer) => layer.attribution).filter(Boolean),
+  );
+  return {
+    type: "vector" as const,
+    tiles,
+    minzoom,
+    maxzoom,
+    bounds,
+    attribution: [...attributions].toSorted().join(" | "),
+  };
+}
+type VectorSource = ReturnType<typeof vectorSource>;
+
+function removeLayersOf(map: MapLibreMap, source: string) {
+  for (const style of map.getStyle().layers ?? [])
+    if ("source" in style && style.source === source) map.removeLayer(style.id);
+}
+
+/** Add the source, or bring an installed one up to date with its manifest. */
+function installSource(
+  map: MapLibreMap,
+  id: string,
+  config: VectorSource,
+  retry: boolean,
+) {
+  let existing = map.getSource(id) as VectorTileSource | undefined;
+  const stored = existing?.serialize();
+  if (
+    stored &&
+    (stored.minzoom !== config.minzoom ||
+      stored.maxzoom !== config.maxzoom ||
+      JSON.stringify(stored.bounds) !== JSON.stringify(config.bounds) ||
+      stored.attribution !== config.attribution)
+  ) {
+    // Coverage and attribution can change between official snapshots too.
+    // setTiles alone would silently retain an older source's bounds.
+    removeLayersOf(map, id);
+    map.removeSource(id);
+    existing = undefined;
+  }
+  if (!existing) {
+    map.addSource(id, config);
+    if (!map.getSource(id))
+      throw new Error(`Map source ${id} was not installed`);
+  } else if (
+    retry ||
+    JSON.stringify(existing.serialize().tiles) !== JSON.stringify(config.tiles)
+  )
+    existing.setTiles(config.tiles);
+}
+
+function installOverlayLayers(
+  map: MapLibreMap,
+  layer: VectorLayer,
+  source: string,
+  visible: boolean,
+) {
+  for (const style of vectorLayerStyles(layer, source, visible)) {
+    const existing = map.getLayer(style.id);
+    if (
+      existing &&
+      "source" in existing &&
+      (existing.source !== source || existing.sourceLayer !== layer.sourceLayer)
+    )
+      map.removeLayer(style.id);
+    if (!map.getLayer(style.id))
+      map.addLayer(
+        style,
+        map.getLayer("building-3d") ? "building-3d" : "parcels",
+      );
+    if (!map.getLayer(style.id))
+      throw new Error(`Map layer ${style.id} was not installed`);
+    map.setLayoutProperty(style.id, "visibility", visible ? "visible" : "none");
+  }
+  // Source and display layers exist before hiding their raster equivalents.
+  if (map.getLayer(layer.id))
+    map.setLayoutProperty(layer.id, "visibility", "none");
+}
+
+/**
+ * Repeated bundled↔partitioned manifests must not retain unused source caches.
+ * Only touch this manifest's namespace; other overlays and base maps are peers.
+ */
+function removeStaleSources(
+  map: MapLibreMap,
+  sourcePrefix: string,
+  installed: string[],
+) {
+  // Test doubles may leave the style out.
+  if (!map.getStyle) return;
+  const owned = (source: unknown) =>
+    typeof source === "string" && source.startsWith(`${sourcePrefix}-`);
+  const wanted = new Set(installed.flatMap(vectorLayerIds));
+  for (const layer of map.getStyle().layers ?? [])
+    if ("source" in layer && owned(layer.source) && !wanted.has(layer.id))
+      map.removeLayer(layer.id);
+  const style = map.getStyle();
+  const used = new Set(
+    (style.layers ?? []).flatMap((layer) =>
+      "source" in layer ? [layer.source] : [],
+    ),
+  );
+  for (const id of Object.keys(style.sources ?? {}))
+    if (owned(id) && !used.has(id)) map.removeSource(id);
+}
+
+/**
+ * Install one manifest's overlays, below the buildings and above the base map.
+ * Returns the kinds that installed; the others keep their raster fallback.
+ */
 export function installVectorLayers(
   map: MapLibreMap,
   layers: VectorLayer[],
@@ -225,216 +308,26 @@ export function installVectorLayers(
   retry = false,
   onFailure?: (kind: string, error: unknown) => void,
 ): string[] {
-  const sources = new Map<string, string>();
-  const groups = new Map<string, string[]>();
-  const sourceKey = (layer: VectorLayer) =>
-    JSON.stringify([layer.tiles, layer.minzoom, layer.maxzoom, layer.bounds]);
+  const layersByKey = new Map<string, VectorLayer[]>();
   for (const layer of layers) {
     const key = sourceKey(layer);
-    groups.set(key, [...(groups.get(key) ?? []), layer.id]);
+    layersByKey.set(key, [...(layersByKey.get(key) ?? []), layer]);
   }
+  const sourceIds = new Map<string, string>();
   const installed: string[] = [];
   for (const layer of layers) {
     try {
       const key = sourceKey(layer);
-      let source = sources.get(key);
+      let source = sourceIds.get(key);
       if (!source) {
-        source = `${sourcePrefix}-${groups.get(key)!.toSorted().join("-")}`;
-        const config = {
-          type: "vector" as const,
-          tiles: layer.tiles,
-          minzoom: layer.minzoom,
-          maxzoom: layer.maxzoom,
-          bounds: layer.bounds,
-          attribution: [
-            ...new Set(
-              layers
-                .filter((item) => sourceKey(item) === key)
-                .map((item) => item.attribution)
-                .filter(Boolean),
-            ),
-          ]
-            .toSorted()
-            .join(" | "),
-        };
-        let existing = map.getSource(source) as VectorTileSource | undefined;
-        const stored = existing?.serialize();
-        if (
-          stored &&
-          (stored.minzoom !== config.minzoom ||
-            stored.maxzoom !== config.maxzoom ||
-            JSON.stringify(stored.bounds) !== JSON.stringify(config.bounds) ||
-            stored.attribution !== config.attribution)
-        ) {
-          // Coverage and attribution can change between official snapshots too.
-          // setTiles alone would silently retain an older source's bounds.
-          for (const style of map.getStyle().layers ?? [])
-            if ("source" in style && style.source === source)
-              map.removeLayer(style.id);
-          map.removeSource(source);
-          existing = undefined;
-        }
-        if (!existing) {
-          map.addSource(source, config);
-          if (!map.getSource(source))
-            throw new Error(`Map source ${source} was not installed`);
-        } else if (
-          retry ||
-          JSON.stringify(existing.serialize().tiles) !==
-            JSON.stringify(layer.tiles)
-        )
-          existing.setTiles(layer.tiles);
-        sources.set(key, source);
+        const sharing = layersByKey.get(key)!;
+        const kinds = sharing.map((item) => item.id).toSorted();
+        source = `${sourcePrefix}-${kinds.join("-")}`;
+        installSource(map, source, vectorSource(sharing), retry);
+        sourceIds.set(key, source);
       }
-      const kind = layer.id;
-      const color: ExpressionSpecification = PLANNING_PALETTES[kind]
-        ?.expression ?? [
-        "coalesce",
-        ["get", "color"],
-        VECTOR_COLORS[kind] ?? "#88664c",
-      ];
-      const common = {
-        source,
-        "source-layer": layer.sourceLayer,
-        minzoom: layer.minzoom,
-        layout: {
-          visibility: active[kind] ? ("visible" as const) : ("none" as const),
-        },
-      };
-      const riga = isGeorigaLayer(kind) ? georigaStyle(kind) : null;
-      const styles: LayerSpecification[] = [
-        {
-          ...common,
-          id: `${kind}-vector-fill`,
-          type: "fill",
-          filter: ["==", ["geometry-type"], "Polygon"],
-          paint: {
-            "fill-color": color,
-            "fill-opacity": riga
-              ? riga.fillOpacity
-              : kind === "zoning"
-                ? 0.66
-                : kind.startsWith("noise")
-                  ? 0.5
-                  : kind === "forestStands"
-                    ? 0.27
-                    : 0.22,
-          },
-        },
-        {
-          ...common,
-          id: `${kind}-vector-line`,
-          type: "line",
-          // At country scale these boundaries occupy less than a pixel. Keep
-          // area coverage visible without building a second bucket of every edge.
-          minzoom: Math.max(
-            layer.minzoom,
-            kind === "forestStands" ? 12 : kind === "zoning" ? 11 : 4,
-          ),
-          filter: [
-            "all",
-            ["!=", ["geometry-type"], "Point"],
-            ["!=", ["get", "subdivided"], true],
-          ],
-          paint: {
-            "line-color": color,
-            "line-width": riga
-              ? [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  10,
-                  [
-                    "case",
-                    ["==", ["geometry-type"], "Polygon"],
-                    riga.lineWidth[0][1],
-                    riga.lineWidth[0][0],
-                  ],
-                  16,
-                  [
-                    "case",
-                    ["==", ["geometry-type"], "Polygon"],
-                    riga.lineWidth[1][1],
-                    riga.lineWidth[1][0],
-                  ],
-                ]
-              : [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  4,
-                  0.25,
-                  10,
-                  0.65,
-                  16,
-                  kind === "degradedBuildings" ? 1.6 : 1.1,
-                ],
-            "line-opacity": riga
-              ? riga.lineOpacity
-              : kind === "zoning" || kind.startsWith("noise")
-                ? 0.45
-                : 0.85,
-          },
-        },
-        {
-          ...common,
-          id: `${kind}-vector-point`,
-          type: "circle",
-          filter: ["==", ["geometry-type"], "Point"],
-          paint: {
-            "circle-color": color,
-            "circle-radius": riga
-              ? [
-                  "interpolate",
-                  ["linear"],
-                  ["zoom"],
-                  10,
-                  riga.radius[0],
-                  16,
-                  riga.radius[1],
-                ]
-              : ["interpolate", ["linear"], ["zoom"], 4, 0.9, 9, 1.6, 15, 3.4],
-            "circle-opacity": 0.85,
-            "circle-stroke-color": "#ffffff",
-            "circle-stroke-width": [
-              "interpolate",
-              ["linear"],
-              ["zoom"],
-              4,
-              0,
-              10,
-              0.3,
-              15,
-              0.7,
-            ],
-          },
-        },
-      ];
-      for (const style of styles) {
-        const existing = map.getLayer(style.id);
-        if (
-          existing &&
-          "source" in existing &&
-          (existing.source !== source ||
-            existing.sourceLayer !== layer.sourceLayer)
-        )
-          map.removeLayer(style.id);
-        if (!map.getLayer(style.id))
-          map.addLayer(
-            style,
-            map.getLayer("building-3d") ? "building-3d" : "parcels",
-          );
-        if (!map.getLayer(style.id))
-          throw new Error(`Map layer ${style.id} was not installed`);
-        map.setLayoutProperty(
-          style.id,
-          "visibility",
-          active[kind] ? "visible" : "none",
-        );
-      }
-      // Source and display layers exist before hiding their raster equivalents.
-      if (map.getLayer(kind)) map.setLayoutProperty(kind, "visibility", "none");
-      installed.push(kind);
+      installOverlayLayers(map, layer, source, !!active[layer.id]);
+      installed.push(layer.id);
     } catch (error) {
       // MapLibre can reject one source/style while independent siblings work.
       // Keep that kind's raster fallback and remove only its partial vector set.
@@ -443,27 +336,6 @@ export function installVectorLayers(
       onFailure?.(layer.id, error);
     }
   }
-  // Repeated bundled↔partitioned manifests must not retain unused source caches.
-  // Only touch this manifest's namespace; other overlays and base maps are peers.
-  if (map.getStyle) {
-    const wanted = new Set(installed.flatMap(vectorLayerIds));
-    for (const style of map.getStyle().layers ?? [])
-      if (
-        "source" in style &&
-        typeof style.source === "string" &&
-        style.source.startsWith(`${sourcePrefix}-`) &&
-        !wanted.has(style.id)
-      )
-        map.removeLayer(style.id);
-    const style = map.getStyle();
-    const used = new Set(
-      (style.layers ?? []).flatMap((layer) =>
-        "source" in layer ? [layer.source] : [],
-      ),
-    );
-    for (const id of Object.keys(style.sources ?? {}))
-      if (id.startsWith(`${sourcePrefix}-`) && !used.has(id))
-        map.removeSource(id);
-  }
+  removeStaleSources(map, sourcePrefix, installed);
   return installed;
 }

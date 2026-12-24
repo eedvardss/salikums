@@ -4,7 +4,7 @@
  */
 import { money, number, plural } from "./format.ts";
 
-export const metricKeys = [
+const metricKeys = [
   "turnover",
   "profit_after_tax",
   "employees",

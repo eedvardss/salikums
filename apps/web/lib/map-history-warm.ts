@@ -8,7 +8,7 @@ import {
 } from "./map-history-catalog.ts";
 import { historyTileAt, historyTileSpan, toLks } from "./map-history.ts";
 
-export { archiveMaxZoom, isLocalMap };
+export { archiveMaxZoom };
 
 /** Tile requests the time machine makes, for prefilling the local store. */
 export type WarmTile = { map: string; path: string };

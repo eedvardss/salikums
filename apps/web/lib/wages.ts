@@ -151,6 +151,14 @@ export function wageChangeAmount(point: WagePoint | null | undefined): string {
   return `${rounded > 0 ? "+" : ""}${number(rounded || 0)} €`;
 }
 
+/** The change as amount and percent, "+120 € · +8%"; empty without an estimate. */
+export function wageChangeText(point: WagePoint | null): string {
+  if (!point || point.status !== "estimated") return "";
+  const amount = wageChangeAmount(point);
+  const percent = point.change_percent == null ? "" : wageChange(point);
+  return [amount, percent].filter(Boolean).join(" · ");
+}
+
 /** Smallest headcount for which an estimate is shown; 3 unless the operator raised it. */
 export const minimumEmployees = (point: WagePoint) =>
   point.minimum_employees ?? 3;
@@ -171,6 +179,13 @@ export function wageUnavailable(point: WagePoint | null | undefined): string {
     conflicting_records: "Avotā ir savstarpēji atšķirīgi ieraksti.",
   };
   return reasons[point.status];
+}
+
+/** The short form of `wageUnavailable`, for places with no room for the reason. */
+export function wageUnavailableLabel(point: WagePoint | null): string {
+  if (point?.status === "small_group")
+    return `Mazāk par ${minimumEmployees(point)} darbiniekiem`;
+  return point ? "Aplēse nav pieejama" : "VID dati nav pieejami";
 }
 
 export type WageChartPoint = {

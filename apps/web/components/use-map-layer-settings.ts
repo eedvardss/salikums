@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import type { Overlays } from "./map-layer-panel";
+import type { Overlays } from "@/lib/map-layer-data";
 import type { MapUrlState } from "@/lib/map-url-state";
 
 /**

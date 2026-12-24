@@ -9,6 +9,82 @@ import styles from "./procurement-extras.module.css";
 const failure = "Būvkomersanta datus neizdevās ielādēt.";
 const dash = "—";
 
+function registerFacts(
+  data: Construction,
+  register: NonNullable<Construction["register"]>,
+): [string, string | null][] {
+  return [
+    [
+      "Statuss",
+      register.status +
+        (register.status_since ? ` kopš ${date(register.status_since)}` : ""),
+    ],
+    [
+      "Kvalifikācijas klase",
+      register.class
+        ? register.class +
+          (register.class_since ? ` no ${date(register.class_since)}` : "")
+        : null,
+    ],
+    [
+      "Reģistrēts",
+      register.registered_on ? date(register.registered_on) : null,
+    ],
+    ["Reģistra numurs", register.register_number],
+    ["Darbības sfēras", register.areas ? number(register.areas) : null],
+    [
+      "Sertificēti būvspeciālisti",
+      data.specialists != null ? number(data.specialists) : null,
+    ],
+  ];
+}
+
+/** What the company declares each year; works and subcontracting only when stated. */
+function DeclaredYears({ years }: { years: Construction["years"] }) {
+  const detailed = years.some(
+    (y) => y.works_lv != null || y.works_abroad != null,
+  );
+  return (
+    <div className={open.block}>
+      <h3>Komersanta deklarētie gada rādītāji</h3>
+      <div className={styles.scroll}>
+        <table className={styles.table}>
+          <thead>
+            <tr>
+              <th scope="col">Gads</th>
+              <th scope="col">Ieņēmumi</th>
+              {detailed && (
+                <>
+                  <th scope="col">Būvdarbi Latvijā</th>
+                  <th scope="col">Būvdarbi ārpus Latvijas</th>
+                  <th scope="col">Nodots apakšuzņēmējiem</th>
+                </>
+              )}
+              <th scope="col">Nodarbinātie</th>
+            </tr>
+          </thead>
+          <tbody>
+            {years.map((row) => (
+              <tr key={row.year}>
+                <th scope="row">{row.year}</th>
+                <td>{eur(row.revenue)}</td>
+                {detailed && (
+                  <>
+                    <td>{eur(row.works_lv)}</td>
+                    <td>{eur(row.works_abroad)}</td>
+                    <td>{sharePercent(row.subcontracted_share) ?? dash}</td>
+                  </>
+                )}
+                <td>{row.staff != null ? number(row.staff) : dash}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 /** BIS construction-merchant register status and declared annual activity. */
 export default function CompanyConstruction({ company }: { company: string }) {
   const [data, setData] = useState<Construction | null>(null);
@@ -56,40 +132,13 @@ export default function CompanyConstruction({ company }: { company: string }) {
         Uzņēmums nav atrasts Būvkomersantu reģistrā.
       </p>
     );
-  const facts: [string, string | null][] = [
-    [
-      "Statuss",
-      register.status +
-        (register.status_since ? ` kopš ${date(register.status_since)}` : ""),
-    ],
-    [
-      "Kvalifikācijas klase",
-      register.class
-        ? register.class +
-          (register.class_since ? ` no ${date(register.class_since)}` : "")
-        : null,
-    ],
-    [
-      "Reģistrēts",
-      register.registered_on ? date(register.registered_on) : null,
-    ],
-    ["Reģistra numurs", register.register_number],
-    ["Darbības sfēras", register.areas ? number(register.areas) : null],
-    [
-      "Sertificēti būvspeciālisti",
-      data.specialists != null ? number(data.specialists) : null,
-    ],
-  ];
-  const detailed = data.years.some(
-    (y) => y.works_lv != null || y.works_abroad != null,
-  );
   return (
     <section className={open.activity} aria-label="Būvkomersants">
       <div className="section-title">
         <h3>Būvkomersantu reģistrs</h3>
       </div>
       <dl className={styles.facts}>
-        {facts
+        {registerFacts(data, register)
           .filter(([, value]) => value)
           .map(([label, value]) => (
             <div key={label}>
@@ -98,45 +147,7 @@ export default function CompanyConstruction({ company }: { company: string }) {
             </div>
           ))}
       </dl>
-      {data.years.length > 0 && (
-        <div className={open.block}>
-          <h3>Komersanta deklarētie gada rādītāji</h3>
-          <div className={styles.scroll}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th scope="col">Gads</th>
-                  <th scope="col">Ieņēmumi</th>
-                  {detailed && (
-                    <>
-                      <th scope="col">Būvdarbi Latvijā</th>
-                      <th scope="col">Būvdarbi ārpus Latvijas</th>
-                      <th scope="col">Nodots apakšuzņēmējiem</th>
-                    </>
-                  )}
-                  <th scope="col">Nodarbinātie</th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.years.map((row) => (
-                  <tr key={row.year}>
-                    <th scope="row">{row.year}</th>
-                    <td>{eur(row.revenue)}</td>
-                    {detailed && (
-                      <>
-                        <td>{eur(row.works_lv)}</td>
-                        <td>{eur(row.works_abroad)}</td>
-                        <td>{sharePercent(row.subcontracted_share) ?? dash}</td>
-                      </>
-                    )}
-                    <td>{row.staff != null ? number(row.staff) : dash}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+      {data.years.length > 0 && <DeclaredYears years={data.years} />}
       <p className={open.note}>{data.note}</p>
       <p className={open.note}>
         Avots: BVKB ·{" "}

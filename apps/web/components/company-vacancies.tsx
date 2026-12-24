@@ -39,7 +39,13 @@ import styles from "./company-vacancies.module.css";
 
 const failure = "Vakances neizdevās ielādēt.";
 
-function Row({ item, labelled = true }: { item: Vacancy; labelled?: boolean }) {
+function VacancyRow({
+  item,
+  labelled = true,
+}: {
+  item: Vacancy;
+  labelled?: boolean;
+}) {
   const salary = vacancySalary(item);
   const terms = vacancyTerms(item);
   const title = vacancyTitle(item.title);
@@ -81,7 +87,7 @@ function Row({ item, labelled = true }: { item: Vacancy; labelled?: boolean }) {
   );
 }
 
-function List({
+function VacancyList({
   items,
   labelled,
   first = 6,
@@ -95,11 +101,121 @@ function List({
     <>
       <ul className={tab.list}>
         {items.slice(0, count).map((item) => (
-          <Row key={item.id} item={item} labelled={labelled} />
+          <VacancyRow key={item.id} item={item} labelled={labelled} />
         ))}
       </ul>
       <More left={items.length - count} onClick={more} />
     </>
+  );
+}
+
+/** Open vacancies at each month's last import. */
+function VacancyTrend({ history }: { history: Result["history"] }) {
+  const chart = history.map((point) => ({
+    ...point,
+    label: monthLabel(point.month),
+  }));
+  return (
+    <Block title="Atvērtās vakances pa mēnešiem">
+      <div
+        className={styles.plot}
+        role="img"
+        aria-label={`Atvērto vakanču skaits pa mēnešiem: ${chart
+          .map((point) => `${point.label} ${point.open_vacancies}`)
+          .join(", ")}`}
+      >
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={chart}
+            margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
+          >
+            <CartesianGrid vertical={false} stroke="#ececf0" />
+            <XAxis
+              dataKey="label"
+              tickLine={false}
+              axisLine={false}
+              minTickGap={16}
+              tick={{ fontSize: 12, fill: "#626269" }}
+            />
+            <YAxis
+              width={32}
+              allowDecimals={false}
+              tickLine={false}
+              axisLine={false}
+              tick={{ fontSize: 12, fill: "#626269" }}
+            />
+            <Tooltip
+              isAnimationActive={false}
+              cursor={{ fill: "#f5f5f7" }}
+              formatter={(value) => [value, "Atvērtas vakances"]}
+              labelFormatter={(label) => String(label)}
+            />
+            <Bar
+              dataKey="open_vacancies"
+              fill="#1d6653"
+              maxBarSize={28}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </Block>
+  );
+}
+
+function VacancySources({ data }: { data: Result }) {
+  const brokered = data.intermediated;
+  const csp = data.sources.find((source) => source.key === "csp:vacancies");
+  return (
+    <AboutData>
+      {hasTrend(data.history) && (
+        <p>
+          {csp
+            ? "Sludinājumi, kas bija redzami mēneša pēdējā novērošanas dienā (kopš 2025. gada augusta)."
+            : "Vakanču skaits pēdējā datu kopijā katrā mēnesī."}
+        </p>
+      )}
+      {brokered && brokered.count > 0 && (
+        <p>
+          Starpniecības sludinājumi ir personāla atlases starpnieka sludinājumi,
+          kuros darba devējs nav nosaukts. Tie nav ieskaitīti šī uzņēmuma
+          vakanču skaitā.
+        </p>
+      )}
+      {data.notes.map((note) => (
+        <p key={note}>{note}</p>
+      ))}
+      {csp && (
+        <p>
+          Avots:{" "}
+          <a href={csp.dataset_url} target="_blank" rel="noreferrer">
+            Centrālā statistikas pārvalde
+          </a>
+          ,{" "}
+          <a
+            href={
+              csp.licence_url || "https://creativecommons.org/licenses/by/4.0/"
+            }
+            target="_blank"
+            rel="noreferrer"
+          >
+            CC BY 4.0
+          </a>{" "}
+          · dati uz {date(csp.source_modified_at || csp.acquired_at)}
+        </p>
+      )}
+      {data.sources.map((source) => (
+        <p key={source.key}>
+          <a href={source.dataset_url} target="_blank" rel="noreferrer">
+            {source.title}
+          </a>{" "}
+          · {source.publisher} · {source.licence_id} ·{" "}
+          {source.key === "csp:vacancies"
+            ? `dati uz ${date(source.source_modified_at || source.acquired_at)}`
+            : `kopija iegūta ${date(source.acquired_at)}`}
+        </p>
+      ))}
+    </AboutData>
   );
 }
 
@@ -112,11 +228,6 @@ export default function CompanyVacancies({ company }: { company: string }) {
   const items = data?.items || [];
   const brokered = data?.intermediated;
   const span = salarySpan(items);
-  const csp = data?.sources.find((source) => source.key === "csp:vacancies");
-  const chart = (data?.history || []).map((point) => ({
-    ...point,
-    label: monthLabel(point.month),
-  }));
   return (
     <section
       className={styles.vacancies}
@@ -146,112 +257,18 @@ export default function CompanyVacancies({ company }: { company: string }) {
                   },
                 ]}
               />
-              <List items={items} />
+              <VacancyList items={items} />
             </>
           ) : (
             <Empty>Nav atvērtu vakanču.</Empty>
           )}
           {brokered && brokered.count > 0 && (
             <Block title="Starpniecības sludinājumi">
-              <List items={brokered.items} labelled={false} first={5} />
+              <VacancyList items={brokered.items} labelled={false} first={5} />
             </Block>
           )}
-          {hasTrend(data.history) && (
-            <Block title="Atvērtās vakances pa mēnešiem">
-              <div
-                className={styles.plot}
-                role="img"
-                aria-label={`Atvērto vakanču skaits pa mēnešiem: ${chart
-                  .map((point) => `${point.label} ${point.open_vacancies}`)
-                  .join(", ")}`}
-              >
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={chart}
-                    margin={{ top: 6, right: 8, bottom: 0, left: 0 }}
-                  >
-                    <CartesianGrid vertical={false} stroke="#ececf0" />
-                    <XAxis
-                      dataKey="label"
-                      tickLine={false}
-                      axisLine={false}
-                      minTickGap={16}
-                      tick={{ fontSize: 12, fill: "#626269" }}
-                    />
-                    <YAxis
-                      width={32}
-                      allowDecimals={false}
-                      tickLine={false}
-                      axisLine={false}
-                      tick={{ fontSize: 12, fill: "#626269" }}
-                    />
-                    <Tooltip
-                      isAnimationActive={false}
-                      cursor={{ fill: "#f5f5f7" }}
-                      formatter={(value) => [value, "Atvērtas vakances"]}
-                      labelFormatter={(label) => String(label)}
-                    />
-                    <Bar
-                      dataKey="open_vacancies"
-                      fill="#1d6653"
-                      maxBarSize={28}
-                      isAnimationActive={false}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Block>
-          )}
-          <AboutData>
-            {hasTrend(data.history) && (
-              <p>
-                {csp
-                  ? "Sludinājumi, kas bija redzami mēneša pēdējā novērošanas dienā (kopš 2025. gada augusta)."
-                  : "Vakanču skaits pēdējā datu kopijā katrā mēnesī."}
-              </p>
-            )}
-            {brokered && brokered.count > 0 && (
-              <p>
-                Starpniecības sludinājumi ir personāla atlases starpnieka
-                sludinājumi, kuros darba devējs nav nosaukts. Tie nav ieskaitīti
-                šī uzņēmuma vakanču skaitā.
-              </p>
-            )}
-            {data.notes.map((note) => (
-              <p key={note}>{note}</p>
-            ))}
-            {csp && (
-              <p>
-                Avots:{" "}
-                <a href={csp.dataset_url} target="_blank" rel="noreferrer">
-                  Centrālā statistikas pārvalde
-                </a>
-                ,{" "}
-                <a
-                  href={
-                    csp.licence_url ||
-                    "https://creativecommons.org/licenses/by/4.0/"
-                  }
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  CC BY 4.0
-                </a>{" "}
-                · dati uz {date(csp.source_modified_at || csp.acquired_at)}
-              </p>
-            )}
-            {data.sources.map((source) => (
-              <p key={source.key}>
-                <a href={source.dataset_url} target="_blank" rel="noreferrer">
-                  {source.title}
-                </a>{" "}
-                · {source.publisher} · {source.licence_id} ·{" "}
-                {source.key === "csp:vacancies"
-                  ? `dati uz ${date(source.source_modified_at || source.acquired_at)}`
-                  : `kopija iegūta ${date(source.acquired_at)}`}
-              </p>
-            ))}
-          </AboutData>
+          {hasTrend(data.history) && <VacancyTrend history={data.history} />}
+          <VacancySources data={data} />
         </>
       )}
     </section>

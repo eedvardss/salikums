@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   // (`next start` logs no requests).
   logging: { incomingRequests: { ignore: [/\?/] } },
   agentRules: false,
+  // Load styles in import order (global sheets, then component modules), as development does.
+  // The default reorders them per build, which silently changes widths and colours.
+  experimental: { cssChunking: "strict" },
   turbopack: { root: process.cwd() },
   outputFileTracingRoot: process.cwd(),
   outputFileTracingIncludes: {

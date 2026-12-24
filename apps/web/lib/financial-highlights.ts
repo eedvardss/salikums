@@ -161,13 +161,13 @@ function change(
   kind: "turnover_change" | "profit_change",
   current: Financial,
   previous: Financial,
-): Highlight | null {
+): Highlight | undefined {
   const key = kind === "turnover_change" ? "turnover" : "profit_after_tax";
   const [label, field] =
     kind === "turnover_change" ? LABEL.turnover : LABEL.profit;
   const now = current[key],
     before = previous[key];
-  if (!finite(now) || !finite(before)) return null;
+  if (!finite(now) || !finite(before)) return undefined;
   const c = current.currency,
     delta = now - before;
   // Percentages need a positive base clearly above the source rounding unit.
@@ -211,6 +211,168 @@ function change(
   };
 }
 
+/** What one rule found: a highlight, null when the rule does not apply, or
+ * undefined when its inputs are missing. */
+type RuleOutcome = Highlight | null | undefined;
+
+/** Negative equity: a balance-sheet date fact. */
+function negativeEquity(r: Financial): RuleOutcome {
+  const { currency } = r;
+  if (!finite(r.equity)) return undefined;
+  if (r.equity >= 0) return null;
+  return {
+    kind: "negative_equity",
+    tone: "negative",
+    text: `Pašu kapitāls ir negatīvs: ${amount(r.equity, currency)}.`,
+    period: date(r.period_end),
+    formula: "Pašu kapitāls < 0",
+    result: `${amount(r.equity, currency)} < 0`,
+    inputs: [input(...LABEL.equity, r.equity, r)],
+    notes: [],
+    reports: [r],
+  };
+}
+
+/** Losses after tax, counted back through contiguous comparable years. */
+function losses(r: Financial, series: Financial[]): RuleOutcome {
+  const { currency } = r;
+  if (!finite(r.profit_after_tax)) return undefined;
+  if (r.profit_after_tax >= 0) return null;
+  const chain = [r];
+  let stop = "";
+  for (;;) {
+    const before = previousComparable(chain.at(-1)!, series);
+    if (!before) {
+      stop =
+        "Agrāka salīdzināma (blakus esoša, tāda paša veida un valūtas) pārskata nav.";
+      break;
+    }
+    if (!finite(before.profit_after_tax)) {
+      stop = `${periodLabel(before)}: peļņa pēc nodokļiem nav norādīta.`;
+      break;
+    }
+    if (before.profit_after_tax >= 0) {
+      stop = `${periodLabel(before)}: peļņa pēc nodokļiem ${amount(before.profit_after_tax, currency)}.`;
+      break;
+    }
+    chain.push(before);
+  }
+
+  const n = chain.length;
+  const first = chain.at(-1)!;
+  return {
+    kind: "losses",
+    tone: "negative",
+    text:
+      n === 1
+        ? `Peļņa pēc nodokļiem ir negatīva: ${amount(r.profit_after_tax, currency)}.`
+        : `Peļņa pēc nodokļiem negatīva ${n} ${plural(n, "gadu", "gadus")} pēc kārtas; ${periodLabel(r)}: ${amount(r.profit_after_tax, currency)}.`,
+    period:
+      n === 1 ? periodLabel(r) : `${periodLabel(first)} – ${periodLabel(r)}`,
+    formula:
+      "Peļņa / zaudējumi pēc nodokļa < 0 katrā secīgā salīdzināmā periodā",
+    result: chain
+      .map((x) => `${periodLabel(x)}: ${amount(x.profit_after_tax!, currency)}`)
+      .reverse()
+      .join("; "),
+    inputs: chain.map((x) => input(...LABEL.profit, x.profit_after_tax!, x)),
+    notes: [
+      stop,
+      "Izmantota peļņa pēc nodokļiem, nevis pārskata gada peļņa pēc ārkārtas dividendēm un citiem koriģējumiem.",
+    ],
+    reports: chain,
+  };
+}
+
+/** Working capital: only when both totals are reported. */
+function workingCapitalDeficit(r: Financial): RuleOutcome {
+  const { currency } = r;
+  if (!finite(r.current_assets) || !finite(r.current_liabilities))
+    return undefined;
+  const gap = r.current_assets - r.current_liabilities;
+  if (gap >= 0) return null;
+  return {
+    kind: "working_capital_deficit",
+    tone: "negative",
+    text: `Īstermiņa kreditori pārsniedz apgrozāmos līdzekļus par ${amount(-gap, currency)}.`,
+    period: date(r.period_end),
+    formula: "Apgrozāmie līdzekļi kopā − Īstermiņa kreditori",
+    result: `${amount(r.current_assets, currency)} − ${amount(r.current_liabilities, currency)} = ${amount(gap, currency)}`,
+    inputs: [
+      input(...LABEL.currentAssets, r.current_assets, r),
+      input(...LABEL.currentLiabilities, r.current_liabilities, r),
+    ],
+    notes: [],
+    reports: [r],
+  };
+}
+
+/** Cash relative to short-term liabilities; a ratio, not a threshold. */
+function cashCoverage(r: Financial): RuleOutcome {
+  const { currency } = r;
+  if (
+    !finite(r.cash) ||
+    !finite(r.current_liabilities) ||
+    r.cash < 0 ||
+    r.current_liabilities <= 0
+  )
+    return undefined;
+  const ratio = (r.cash / r.current_liabilities) * 100;
+  // Very large shares read better as a multiple ("35,6 reizes").
+  const multiple = ratio >= 200;
+  return {
+    kind: "cash_to_current_liabilities",
+    tone: "neutral",
+    text: multiple
+      ? `Nauda ir ${number(ratio / 100, 1)} reizes lielāka par īstermiņa kreditoru summu: ${figure(r.cash)} pret ${amount(r.current_liabilities, currency)}.`
+      : `Nauda ir ${percent(ratio)} no īstermiņa kreditoru summas: ${figure(r.cash)} pret ${amount(r.current_liabilities, currency)}.`,
+    period: date(r.period_end),
+    formula: multiple
+      ? "Nauda / Īstermiņa kreditori"
+      : "Nauda / Īstermiņa kreditori × 100",
+    result: multiple
+      ? `${amount(r.cash, currency)} / ${amount(r.current_liabilities, currency)} = ${number(ratio / 100, 1)}`
+      : `${amount(r.cash, currency)} / ${amount(r.current_liabilities, currency)} × 100 = ${percent(ratio)}`,
+    inputs: [
+      input(...LABEL.cash, r.cash, r),
+      input(...LABEL.currentLiabilities, r.current_liabilities, r),
+    ],
+    notes: [],
+    reports: [r],
+  };
+}
+
+/** Keeps the profit-measure qualification that the earlier summary showed. */
+function extraordinaryDividends(r: Financial): Highlight | null {
+  const { currency } = r;
+  if (
+    !finite(r.extraordinary_dividends) ||
+    r.extraordinary_dividends <= 0 ||
+    !finite(r.profit)
+  )
+    return null;
+  return {
+    kind: "extraordinary_dividends",
+    tone: "neutral",
+    text: `Pārskatā norādītas ārkārtas dividendes ${amount(r.extraordinary_dividends, currency)}; pārskata gada ${r.profit < 0 ? "zaudējumi" : "peļņa"} ir ${amount(r.profit, currency)}.`,
+    period: periodLabel(r),
+    formula:
+      "Atsevišķi avota posteņi: ārkārtas dividendes un pārskata gada peļņa / zaudējumi",
+    result: `${amount(r.extraordinary_dividends, currency)}; ${amount(r.profit, currency)}`,
+    inputs: [
+      input(...LABEL.dividends, r.extraordinary_dividends, r),
+      input(...LABEL.netIncome, r.profit, r),
+      ...(finite(r.profit_after_tax)
+        ? [input(...LABEL.profit, r.profit_after_tax, r)]
+        : []),
+    ],
+    notes: [
+      "Peļņa pēc nodokļiem un pārskata gada rezultāts ir atsevišķi avota posteņi. Starp tiem var būt arī citi koriģējumi.",
+    ],
+    reports: [r],
+  };
+}
+
 /**
  * Highlights for `selected`, using only reports of its kind and currency from
  * `reports` for period comparisons. Order is fixed: balance-sheet position,
@@ -220,178 +382,41 @@ export function financialHighlights(
   selected: Financial | undefined,
   reports: Financial[],
 ): HighlightResult {
-  const highlights: Highlight[] = [],
-    unavailable: string[] = [];
-  if (!selected) return { highlights, unavailable };
-  if (!usable(selected) || !scale(selected)) {
+  if (!selected) return { highlights: [], unavailable: [] };
+  if (!usable(selected) || !scale(selected))
     return {
-      highlights,
+      highlights: [],
       unavailable: ["pārskata valūta, periods vai skaitļu mērogs"],
     };
-  }
-  const r = selected,
-    c = r.currency,
-    asOf = date(r.period_end),
-    series = reports.filter(
-      (x) => reportKind(x.type) === reportKind(r.type) && x.currency === c,
+  const highlights: Highlight[] = [];
+  const unavailable: string[] = [];
+  const check = (missing: string, outcome: RuleOutcome) => {
+    if (outcome) highlights.push(outcome);
+    else if (outcome === undefined) unavailable.push(missing);
+  };
+  const series = reports.filter(
+    (r) =>
+      reportKind(r.type) === reportKind(selected.type) &&
+      r.currency === selected.currency,
+  );
+
+  check("pašu kapitāls", negativeEquity(selected));
+  check("peļņa pēc nodokļiem", losses(selected, series));
+  check(
+    "apgrozāmo līdzekļu un īstermiņa kreditoru starpība",
+    workingCapitalDeficit(selected),
+  );
+  check("naudas attiecība pret īstermiņa kreditoriem", cashCoverage(selected));
+  const previous = previousComparable(selected, series);
+  if (previous) {
+    check("apgrozījuma izmaiņa", change("turnover_change", selected, previous));
+    check(
+      "peļņas pēc nodokļiem izmaiņa",
+      change("profit_change", selected, previous),
     );
-
-  // Negative equity: a balance-sheet date fact.
-  if (!finite(r.equity)) unavailable.push("pašu kapitāls");
-  else if (r.equity < 0)
-    highlights.push({
-      kind: "negative_equity",
-      tone: "negative",
-      text: `Pašu kapitāls ir negatīvs: ${amount(r.equity, c)}.`,
-      period: asOf,
-      formula: "Pašu kapitāls < 0",
-      result: `${amount(r.equity, c)} < 0`,
-      inputs: [input(...LABEL.equity, r.equity, r)],
-      notes: [],
-      reports: [r],
-    });
-
-  // Losses after tax, counted back through contiguous comparable years.
-  if (!finite(r.profit_after_tax)) unavailable.push("peļņa pēc nodokļiem");
-  else if (r.profit_after_tax < 0) {
-    const chain = [r];
-    let stop = "";
-    for (;;) {
-      const before = previousComparable(chain.at(-1)!, series);
-      if (!before) {
-        stop =
-          "Agrāka salīdzināma (blakus esoša, tāda paša veida un valūtas) pārskata nav.";
-        break;
-      }
-      if (!finite(before.profit_after_tax)) {
-        stop = `${periodLabel(before)}: peļņa pēc nodokļiem nav norādīta.`;
-        break;
-      }
-      if (before.profit_after_tax >= 0) {
-        stop = `${periodLabel(before)}: peļņa pēc nodokļiem ${amount(before.profit_after_tax, c)}.`;
-        break;
-      }
-      chain.push(before);
-    }
-    const n = chain.length,
-      first = chain.at(-1)!;
-    highlights.push({
-      kind: "losses",
-      tone: "negative",
-      text:
-        n === 1
-          ? `Peļņa pēc nodokļiem ir negatīva: ${amount(r.profit_after_tax, c)}.`
-          : `Peļņa pēc nodokļiem negatīva ${n} ${plural(n, "gadu", "gadus")} pēc kārtas; ${periodLabel(r)}: ${amount(r.profit_after_tax, c)}.`,
-      period:
-        n === 1 ? periodLabel(r) : `${periodLabel(first)} – ${periodLabel(r)}`,
-      formula:
-        "Peļņa / zaudējumi pēc nodokļa < 0 katrā secīgā salīdzināmā periodā",
-      result: chain
-        .map((x) => `${periodLabel(x)}: ${amount(x.profit_after_tax!, c)}`)
-        .reverse()
-        .join("; "),
-      inputs: chain.map((x) => input(...LABEL.profit, x.profit_after_tax!, x)),
-      notes: [
-        stop,
-        "Izmantota peļņa pēc nodokļiem, nevis pārskata gada peļņa pēc ārkārtas dividendēm un citiem koriģējumiem.",
-      ],
-      reports: chain,
-    });
-  }
-
-  // Working capital: only when both totals are reported.
-  if (!finite(r.current_assets) || !finite(r.current_liabilities))
-    unavailable.push("apgrozāmo līdzekļu un īstermiņa kreditoru starpība");
-  else {
-    const gap = r.current_assets - r.current_liabilities;
-    if (gap < 0)
-      highlights.push({
-        kind: "working_capital_deficit",
-        tone: "negative",
-        text: `Īstermiņa kreditori pārsniedz apgrozāmos līdzekļus par ${amount(-gap, c)}.`,
-        period: asOf,
-        formula: "Apgrozāmie līdzekļi kopā − Īstermiņa kreditori",
-        result: `${amount(r.current_assets, c)} − ${amount(r.current_liabilities, c)} = ${amount(gap, c)}`,
-        inputs: [
-          input(...LABEL.currentAssets, r.current_assets, r),
-          input(...LABEL.currentLiabilities, r.current_liabilities, r),
-        ],
-        notes: [],
-        reports: [r],
-      });
-  }
-
-  // Cash relative to short-term liabilities; a ratio, not a threshold.
-  if (
-    !finite(r.cash) ||
-    !finite(r.current_liabilities) ||
-    r.cash < 0 ||
-    r.current_liabilities <= 0
-  )
-    unavailable.push("naudas attiecība pret īstermiņa kreditoriem");
-  else {
-    const ratio = (r.cash / r.current_liabilities) * 100;
-    // Very large shares read better as a multiple ("35,6 reizes").
-    const multiple = ratio >= 200;
-    highlights.push({
-      kind: "cash_to_current_liabilities",
-      tone: "neutral",
-      text: multiple
-        ? `Nauda ir ${number(ratio / 100, 1)} reizes lielāka par īstermiņa kreditoru summu: ${figure(r.cash)} pret ${amount(r.current_liabilities, c)}.`
-        : `Nauda ir ${percent(ratio)} no īstermiņa kreditoru summas: ${figure(r.cash)} pret ${amount(r.current_liabilities, c)}.`,
-      period: asOf,
-      formula: multiple
-        ? "Nauda / Īstermiņa kreditori"
-        : "Nauda / Īstermiņa kreditori × 100",
-      result: multiple
-        ? `${amount(r.cash, c)} / ${amount(r.current_liabilities, c)} = ${number(ratio / 100, 1)}`
-        : `${amount(r.cash, c)} / ${amount(r.current_liabilities, c)} × 100 = ${percent(ratio)}`,
-      inputs: [
-        input(...LABEL.cash, r.cash, r),
-        input(...LABEL.currentLiabilities, r.current_liabilities, r),
-      ],
-      notes: [],
-      reports: [r],
-    });
-  }
-
-  const previous = previousComparable(r, series);
-  if (!previous) unavailable.push("salīdzinājums ar iepriekšējo periodu");
-  else {
-    const turnover = change("turnover_change", r, previous),
-      profit = change("profit_change", r, previous);
-    if (turnover) highlights.push(turnover);
-    else unavailable.push("apgrozījuma izmaiņa");
-    if (profit) highlights.push(profit);
-    else unavailable.push("peļņas pēc nodokļiem izmaiņa");
-  }
-
-  // Keep the profit-measure qualification that the earlier summary showed.
-  if (
-    finite(r.extraordinary_dividends) &&
-    r.extraordinary_dividends > 0 &&
-    finite(r.profit)
-  )
-    highlights.push({
-      kind: "extraordinary_dividends",
-      tone: "neutral",
-      text: `Pārskatā norādītas ārkārtas dividendes ${amount(r.extraordinary_dividends, c)}; pārskata gada ${r.profit < 0 ? "zaudējumi" : "peļņa"} ir ${amount(r.profit, c)}.`,
-      period: periodLabel(r),
-      formula:
-        "Atsevišķi avota posteņi: ārkārtas dividendes un pārskata gada peļņa / zaudējumi",
-      result: `${amount(r.extraordinary_dividends, c)}; ${amount(r.profit, c)}`,
-      inputs: [
-        input(...LABEL.dividends, r.extraordinary_dividends, r),
-        input(...LABEL.netIncome, r.profit, r),
-        ...(finite(r.profit_after_tax)
-          ? [input(...LABEL.profit, r.profit_after_tax, r)]
-          : []),
-      ],
-      notes: [
-        "Peļņa pēc nodokļiem un pārskata gada rezultāts ir atsevišķi avota posteņi. Starp tiem var būt arī citi koriģējumi.",
-      ],
-      reports: [r],
-    });
+  } else unavailable.push("salīdzinājums ar iepriekšējo periodu");
+  const dividends = extraordinaryDividends(selected);
+  if (dividends) highlights.push(dividends);
 
   return { highlights, unavailable };
 }

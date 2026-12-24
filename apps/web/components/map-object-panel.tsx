@@ -9,7 +9,7 @@ import MapItemDetail from "./map-item-detail";
 import { MapRuralSource } from "./map-rural";
 import MapTransitResults from "./map-transit-results";
 import { MapInfoFooter, MapInfoItem } from "./map-info";
-import type { LayerData } from "./map-layer-panel";
+import type { LayerData } from "@/lib/map-layer-data";
 import { MAP_LAYERS, MAP_LAYER_KINDS } from "@/lib/map-catalog";
 import type { LayerInspections } from "@/lib/map-click";
 import { isCommunityLayer } from "@/lib/map-community";

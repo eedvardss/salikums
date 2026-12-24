@@ -280,7 +280,7 @@ export default async function SourcesPage() {
         </p>
         <h2>Iepirkumi</h2>
         <p>
-          VDAA Elektronisko iepirkumu sistēmas atvērtie dati —{" "}
+          IUB Elektronisko iepirkumu sistēmas atvērtie dati —{" "}
           <a href="https://data.gov.lv/dati/dataset/iepirkumu-rezultatu-datu-grupa">
             rezultāti
           </a>
@@ -324,7 +324,7 @@ export default async function SourcesPage() {
           Fiziskas personas un ārvalstu uzvarētāji netiek identificēti.
         </p>
         <p>
-          EIS e-katalogs: VDAA{" "}
+          EIS e-katalogs: IUB{" "}
           <a href="https://data.gov.lv/dati/dataset/pirkuma-pasutijumu-datu-grupa">
             pirkuma pasūtījumi
           </a>{" "}

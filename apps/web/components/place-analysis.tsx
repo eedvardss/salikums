@@ -1,133 +1,100 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import {
-  ArrowUpRight,
-  ChevronRight,
-  CircleAlert,
-  Info,
-  RefreshCw,
-} from "lucide-react";
+import { CircleAlert, Info, RefreshCw } from "lucide-react";
 import {
   analysePlace,
   CHECKS,
   type PlaceAnalysis,
   type PlacePoint,
 } from "@/lib/place-analysis";
+import { summariseCompanies } from "@/lib/place-signals";
 import {
-  GROUP_ORDER,
-  summariseCompanies,
-  type Check,
-} from "@/lib/place-signals";
+  arrangeChecks,
+  companyKeyFacts,
+  propertyKeyFacts,
+  type CompanySummary,
+} from "@/lib/place-summary";
 import MapHoverSurface from "./map-hover-surface";
 import { MapInfoItem } from "./map-info";
+import PlaceCheck from "./place-analysis-check";
 
-const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
-const compactNumber = new Intl.NumberFormat("lv-LV", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
+function useCompaniesAt(companyQuery: string | undefined) {
+  const [companies, setCompanies] = useState<CompanySummary | null>(null);
+  useEffect(() => {
+    setCompanies(null);
+    if (!companyQuery) return;
+    const abort = new AbortController();
+    fetch(
+      `/api/v1/discovery?${new URLSearchParams({ location: companyQuery, status: "all", sort: "turnover", limit: "50" })}`,
+      { signal: abort.signal },
+    )
+      .then((response) => (response.ok ? response.json() : Promise.reject()))
+      .then((body) => {
+        if (abort.signal.aborted || !Array.isArray(body.items)) return;
+        setCompanies(summariseCompanies(Number(body.total) || 0, body.items));
+      })
+      .catch(() => {});
+    return () => abort.abort();
+  }, [companyQuery]);
+  return companies;
+}
 
-function CheckRow({
-  check,
-  signal,
-  icon,
-  heading,
-  sub,
-}: {
-  check: Check;
-  signal?: "attention" | "note";
-  icon?: React.ReactNode;
-  heading?: string;
-  sub?: string;
-}) {
+/** The point's register checks, filling in as answers arrive. */
+function usePlaceAnalysis(point: PlacePoint) {
+  const [analysis, setAnalysis] = useState<PlaceAnalysis | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const key = `${point.lng.toFixed(6)},${point.lat.toFixed(6)}`;
+  useEffect(() => {
+    const abort = new AbortController();
+    setAnalysis(null);
+    void analysePlace(point, abort.signal, setAnalysis).catch(() => {});
+    return () => abort.abort();
+    // The point object is recreated by the parent; its coordinates identify it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, attempt]);
+  return { analysis, retry: () => setAttempt((previous) => previous + 1) };
+}
+
+function CheckProgress({ done }: { done: number }) {
+  const percent = Math.max(4, Math.round((done / CHECKS.length) * 100));
   return (
-    <details
-      className="place-check"
-      data-severity={check.severity}
-      data-signal={signal}
-    >
-      <summary>
-        {icon}
-        <span className="place-check-text">
-          <strong>{heading ?? check.label}</strong>
-          {!signal && <small>{sub ?? check.summary}</small>}
-        </span>
-        <ChevronRight size={16} aria-hidden="true" />
-      </summary>
-      <div className="place-check-body">
-        {check.items.map((item) => (
-          <div key={item.id} className="place-record">
-            <dl className="place-facts">
-              {check.items.length > 1 && (
-                <dt className="place-item">{item.title}</dt>
-              )}
-              {item.facts
-                .filter(
-                  (fact) =>
-                    fact.label !== "Apgrūtinājuma veids" ||
-                    fact.value.toLocaleLowerCase("lv") !==
-                      (check.items.length > 1
-                        ? item.title
-                        : (heading ?? "")
-                      ).toLocaleLowerCase("lv"),
-                )
-                .map((fact) => (
-                  <div
-                    key={fact.label}
-                    className={
-                      fact.value.length > 70 ? "place-fact-wide" : undefined
-                    }
-                  >
-                    <dt>{fact.label}</dt>
-                    <dd>{fact.value}</dd>
-                  </div>
-                ))}
-            </dl>
-            {item.url && (
-              <a
-                className="place-document-link"
-                href={item.url}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Atvērt plānošanas dokumentu{" "}
-                <ArrowUpRight size={13} aria-hidden="true" />
-              </a>
-            )}
-            {item.classificationUrl && (
-              <p className="place-note">
-                Apgrūtinājuma veids:{" "}
-                <a
-                  href={item.classificationUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  VZD klasifikators · CC BY 4.0
-                </a>
-              </p>
-            )}
-          </div>
+    <div className="place-progress" role="status">
+      <i style={{ width: `${percent}%` }} />
+      <span>Pārbauda reģistrus…</span>
+    </div>
+  );
+}
+
+function PlaceSources({
+  analysis,
+  onRetry,
+}: {
+  analysis: PlaceAnalysis;
+  onRetry: () => void;
+}) {
+  const { coverage } = analysis;
+  return (
+    <MapInfoItem title="Vietas analīze · avoti un pārklājums" order={20}>
+      <p>
+        Pārbaudīti {coverage.answered} no {coverage.total} avotiem
+        {coverage.outside ? ` · ${coverage.outside} ārpus tvēruma` : ""}
+        {coverage.unavailable ? ` · ${coverage.unavailable} nav pieejami` : ""}.
+      </p>
+      {analysis.checks
+        .filter((check) => check.status === "unavailable")
+        .map((check) => (
+          <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
         ))}
-        {check.limited && (
-          <p className="place-note">
-            Rādīti pirmie ieraksti; avotā to ir vairāk.
-          </p>
-        )}
-        <MapInfoItem title={`${check.label} · avots un precizitāte`} order={25}>
-          {check.caveat && <p className="place-note">{check.caveat}</p>}
-          <p className="place-note">
-            Avots:{" "}
-            {check.source.url ? (
-              <a href={check.source.url} target="_blank" rel="noreferrer">
-                {check.source.name}
-              </a>
-            ) : (
-              check.source.name
-            )}
-          </p>
-        </MapInfoItem>
-      </div>
-    </details>
+      <p>
+        Informatīvs raksturs. Ieraksta neesamība nav apliecinājums, ka nav riska
+        vai ierobežojuma; pārbaudi oficiālajā avotā.
+      </p>
+      {coverage.unavailable > 0 && (
+        <button type="button" onClick={onRetry}>
+          <RefreshCw size={14} aria-hidden="true" /> Pārbaudīt vēlreiz
+        </button>
+      )}
+    </MapInfoItem>
   );
 }
 
@@ -152,112 +119,17 @@ export default function PlaceAnalysisPanel({
   hidePropertyFacts?: boolean;
   condensed?: boolean;
 }) {
-  const [analysis, setAnalysis] = useState<PlaceAnalysis | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const key = `${point.lng.toFixed(6)},${point.lat.toFixed(6)}`;
-  const [companies, setCompanies] = useState<ReturnType<
-    typeof summariseCompanies
-  > | null>(null);
-
-  useEffect(() => {
-    setCompanies(null);
-    if (!companyQuery) return;
-    const abort = new AbortController();
-    fetch(
-      `/api/v1/discovery?${new URLSearchParams({ location: companyQuery, status: "all", sort: "turnover", limit: "50" })}`,
-      { signal: abort.signal },
-    )
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((body) => {
-        if (abort.signal.aborted || !Array.isArray(body.items)) return;
-        setCompanies(summariseCompanies(Number(body.total) || 0, body.items));
-      })
-      .catch(() => {});
-    return () => abort.abort();
-  }, [companyQuery]);
-
-  useEffect(() => {
-    const abort = new AbortController();
-    setAnalysis(null);
-    void analysePlace(point, abort.signal, setAnalysis).catch(() => {});
-    return () => abort.abort();
-    // The point object is recreated by the parent; its coordinates identify it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, attempt]);
-
-  const signalChecks = useMemo(
-    () =>
-      (analysis?.signals ?? []).flatMap((signal) => {
-        const check = analysis?.checks.find((c) => c.id === signal.checkId);
-        return check ? [{ signal, check }] : [];
-      }),
+  const companies = useCompaniesAt(companyQuery);
+  const { analysis, retry } = usePlaceAnalysis(point);
+  const { signals, groups } = useMemo(
+    () => arrangeChecks(analysis),
     [analysis],
   );
-  const shown = useMemo(
-    () => new Set(signalChecks.map(({ check }) => check.id)),
-    [signalChecks],
-  );
-  const groups = useMemo(
-    () =>
-      GROUP_ORDER.map((group) => {
-        const checks = (analysis?.checks ?? []).filter(
-          (c) => c.group === group,
-        );
-        return {
-          group,
-          found: checks.filter((c) => c.status === "found" && !shown.has(c.id)),
-        };
-      }).filter((g) => g.found.length > 0),
-    [analysis, shown],
-  );
-
-  const busy = !analysis || !analysis.finished;
-  const facts: { label: string; value: string; hint?: string }[] = [];
-  if (!hidePropertyFacts && analysis?.parcel?.area)
-    facts.push({
-      label: "Zemes vienība",
-      value: analysis.parcel.area
-        ? `${number.format(analysis.parcel.area)} m²`
-        : "—",
-      hint: analysis.parcel.reference,
-    });
-  const year = analysis?.building?.facts.find(
-    (f) => f.label === "Būvniecības gads",
-  );
-  const floors = analysis?.building?.facts.find(
-    (f) => f.label === "Virszemes stāvi",
-  );
-  if (!hidePropertyFacts && analysis?.building && (year || floors))
-    facts.push({
-      label: "Ēka",
-      value: [year?.value, floors ? `${floors.value} st.` : ""]
-        .filter(Boolean)
-        .join(" · "),
-      hint: analysis.building.facts.find((f) => f.label === "Lietojums")?.value,
-    });
-  if (!hidePropertyFacts && analysis?.energy)
-    facts.push({
-      label: "Energoklase",
-      value: analysis.energy.class,
-      hint: analysis.energy.valid
-        ? "sertifikāts spēkā"
-        : "sertifikāts nav spēkā",
-    });
-  if (companies && companies.total > 0) {
-    const approx = companies.complete ? "" : "≥ ";
-    if (companies.employees != null)
-      facts.push({
-        label: "Darbinieki adresē",
-        value: `${approx}${number.format(companies.employees)}`,
-        hint: "aktīvie, pēc pārskatiem",
-      });
-    if (companies.turnover != null)
-      facts.push({
-        label: "Apgrozījums adresē",
-        value: `${approx}${compactNumber.format(companies.turnover)} €`,
-        hint: "aktīvie, pēc pārskatiem",
-      });
-  }
+  const busy = !analysis?.finished;
+  const facts = [
+    ...(hidePropertyFacts ? [] : propertyKeyFacts(analysis)),
+    ...companyKeyFacts(companies),
+  ];
 
   return (
     <section className="place" aria-label="Vietas analīze" aria-busy={busy}>
@@ -275,48 +147,39 @@ export default function PlaceAnalysisPanel({
 
       {facts.length > 0 && (
         <dl className="place-keys">
-          {facts.map((f) => (
-            <div key={f.label}>
-              <dt>{f.label}</dt>
-              <dd>{f.value}</dd>
-              {f.hint && <small>{f.hint}</small>}
+          {facts.map((fact) => (
+            <div key={fact.label}>
+              <dt>{fact.label}</dt>
+              <dd>{fact.value}</dd>
+              {fact.hint && <small>{fact.hint}</small>}
             </div>
           ))}
         </dl>
       )}
 
-      {busy && (
-        <div className="place-progress" role="status">
-          <i
-            style={{
-              width: `${Math.max(4, Math.round(((analysis?.checks.length ?? 0) / CHECKS.length) * 100))}%`,
-            }}
-          />
-          <span>Pārbauda reģistrus…</span>
-        </div>
-      )}
+      {busy && <CheckProgress done={analysis?.checks.length ?? 0} />}
 
       <MapHoverSurface
         className="place-findings"
         itemSelector=".place-check > summary"
       >
-        {analysis && signalChecks.length > 0 && (
+        {analysis && signals.length > 0 && (
           <div className="place-signals">
             <h3>Svarīgākais</h3>
-            {signalChecks.map(({ signal, check }) => (
-              <CheckRow
+            {signals.map(({ signal, check }) => (
+              <PlaceCheck
                 key={signal.id}
                 check={check}
-                signal={signal.level}
-                icon={
-                  signal.level === "attention" ? (
-                    <CircleAlert size={18} aria-hidden="true" />
-                  ) : (
-                    <Info size={18} aria-hidden="true" />
-                  )
-                }
-                heading={signal.title}
-                sub={signal.detail}
+                signal={{
+                  level: signal.level,
+                  title: signal.title,
+                  icon:
+                    signal.level === "attention" ? (
+                      <CircleAlert size={18} aria-hidden="true" />
+                    ) : (
+                      <Info size={18} aria-hidden="true" />
+                    ),
+                }}
               />
             ))}
           </div>
@@ -331,7 +194,7 @@ export default function PlaceAnalysisPanel({
               <div className="place-group" key={group}>
                 <h3>{group}</h3>
                 {found.map((check) => (
-                  <CheckRow key={check.id} check={check} />
+                  <PlaceCheck key={check.id} check={check} />
                 ))}
               </div>
             ))}
@@ -339,33 +202,7 @@ export default function PlaceAnalysisPanel({
         )}
       </MapHoverSurface>
       {analysis?.finished && (
-        <MapInfoItem title="Vietas analīze · avoti un pārklājums" order={20}>
-          <p>
-            Pārbaudīti {analysis.coverage.answered} no {analysis.coverage.total}{" "}
-            avotiem
-            {analysis.coverage.outside
-              ? ` · ${analysis.coverage.outside} ārpus tvēruma`
-              : ""}
-            {analysis.coverage.unavailable
-              ? ` · ${analysis.coverage.unavailable} nav pieejami`
-              : ""}
-            .
-          </p>
-          {analysis.checks
-            .filter((check) => check.status === "unavailable")
-            .map((check) => (
-              <p key={check.id}>{check.label}: avots pašlaik nav pieejams.</p>
-            ))}
-          <p>
-            Informatīvs raksturs. Ieraksta neesamība nav apliecinājums, ka nav
-            riska vai ierobežojuma; pārbaudi oficiālajā avotā.
-          </p>
-          {analysis.coverage.unavailable > 0 && (
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-              <RefreshCw size={14} aria-hidden="true" /> Pārbaudīt vēlreiz
-            </button>
-          )}
-        </MapInfoItem>
+        <PlaceSources analysis={analysis} onRetry={retry} />
       )}
     </section>
   );

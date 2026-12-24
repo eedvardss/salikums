@@ -1,60 +1,30 @@
 "use client";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { animateDialogOpen } from "./dialog-motion";
-import { useCompanySuggestions } from "./use-company-suggestions";
+import { statusLabel } from "@/lib/format";
 import { RecentViewTime } from "./recent-companies";
+import { useCompanySuggestions } from "./use-company-suggestions";
 import {
   clearRecentCompanies,
   useRecentCompanies,
 } from "./use-recent-companies";
-import { statusLabel } from "@/lib/format";
+import { useSearchDialog } from "./use-search-dialog";
 
+const optionId = (registrationNumber: string) => `search-${registrationNumber}`;
+
+/** The header's company search, available on every page. */
 export default function SiteSearch() {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
+  const { open, openFrom, close, onClosed, dialog, button, input } =
+    useSearchDialog();
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const dialog = useRef<HTMLDialogElement>(null),
-    button = useRef<HTMLButtonElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        event.key.toLowerCase() === "k" &&
-        !document.querySelector("dialog[open]")
-      ) {
-        event.preventDefault();
-        opener.current = document.activeElement as HTMLElement;
-        setOpen(true);
-      }
-    }
-    document.addEventListener("keydown", shortcut);
-    return () => document.removeEventListener("keydown", shortcut);
-  }, []);
-  useLayoutEffect(() => {
-    const popup = dialog.current;
-    if (!popup) return;
-    if (!open) {
-      popup.close();
-      return;
-    }
-    popup.showModal();
-    searchInput.current?.focus({ preventScroll: true });
-    return animateDialogOpen(popup, button.current?.getBoundingClientRect(), {
-      scale: 0.25,
-      duration: 240,
-    });
-  }, [open]);
-  const {
-    items,
-    similar,
-    loading: busy,
-    failed,
-  } = useCompanySuggestions(query, 12, open);
+  const { items, similar, loading, failed } = useCompanySuggestions(
+    query,
+    12,
+    open,
+  );
   // With an empty field, recently viewed companies stand in as the options.
   const recent = useRecentCompanies();
   const recentItems = !query.trim() && recent ? recent.items : [];
@@ -64,9 +34,24 @@ export default function SiteSearch() {
   const now = Date.now();
   useEffect(() => setActive(0), [open, query]);
   function choose(id: string) {
-    setOpen(false);
+    close();
     setQuery("");
     router.push(`/company/${id}`);
+  }
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!options.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      const next = (active + step + options.length) % options.length;
+      setActive(next);
+      document
+        .getElementById(optionId(options[next]))
+        ?.scrollIntoView({ block: "nearest" });
+    } else if (event.key === "Enter" && options[active]) {
+      event.preventDefault();
+      choose(options[active]);
+    }
   }
   return (
     <>
@@ -74,10 +59,7 @@ export default function SiteSearch() {
         ref={button}
         className="header-search text-action"
         aria-label="Meklēt uzņēmumu"
-        onClick={(event) => {
-          opener.current = event.currentTarget;
-          setOpen(true);
-        }}
+        onClick={(event) => openFrom(event.currentTarget)}
       >
         <Search size={17} />
         <span>Meklēt</span>
@@ -86,18 +68,15 @@ export default function SiteSearch() {
         ref={dialog}
         className="centrs-dialog site-search-dialog"
         aria-labelledby="site-search-title"
-        onCancel={() => setOpen(false)}
-        onClose={() => {
-          setOpen(false);
-          opener.current?.focus({ preventScroll: true });
-        }}
+        onCancel={close}
+        onClose={onClosed}
       >
         <div className="section-title">
           <h2 id="site-search-title">Meklēt uzņēmumu</h2>
           <button
             className="text-action"
             aria-label="Aizvērt meklēšanu"
-            onClick={() => setOpen(false)}
+            onClick={close}
           >
             <X size={20} />
           </button>
@@ -107,13 +86,13 @@ export default function SiteSearch() {
             <label className="preview-search">
               <Search size={18} />
               <input
-                ref={searchInput}
+                ref={input}
                 autoFocus
                 role="combobox"
                 aria-expanded={options.length > 0}
                 aria-controls="site-search-results"
                 aria-activedescendant={
-                  options[active] ? `search-${options[active]}` : undefined
+                  options[active] ? optionId(options[active]) : undefined
                 }
                 aria-autocomplete="list"
                 aria-label="Nosaukums vai reģistrācijas numurs"
@@ -121,24 +100,7 @@ export default function SiteSearch() {
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 autoComplete="off"
-                onKeyDown={(event) => {
-                  if (!options.length) return;
-                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                    event.preventDefault();
-                    const next =
-                      (active +
-                        (event.key === "ArrowDown" ? 1 : -1) +
-                        options.length) %
-                      options.length;
-                    setActive(next);
-                    document
-                      .getElementById(`search-${options[next]}`)
-                      ?.scrollIntoView({ block: "nearest" });
-                  } else if (event.key === "Enter" && options[active]) {
-                    event.preventDefault();
-                    choose(options[active]);
-                  }
-                }}
+                onKeyDown={onKeyDown}
               />
             </label>
             {recentItems.length > 0 && (
@@ -149,7 +111,7 @@ export default function SiteSearch() {
                   className="text-action"
                   onClick={() => {
                     clearRecentCompanies();
-                    searchInput.current?.focus({ preventScroll: true });
+                    input.current?.focus({ preventScroll: true });
                   }}
                 >
                   Notīrīt vēsturi
@@ -157,7 +119,7 @@ export default function SiteSearch() {
               </div>
             )}
             <div className="preview-results" aria-live="polite">
-              {busy ? (
+              {loading ? (
                 <p>Ielādē…</p>
               ) : failed ? (
                 <p role="alert">Meklēšana neizdevās. Mēģini vēlreiz.</p>
@@ -174,37 +136,30 @@ export default function SiteSearch() {
                 }
               >
                 {recentItems.map((item, index) => (
-                  <button
-                    role="option"
-                    id={`search-${item.id}`}
-                    aria-selected={active === index}
+                  <SearchOption
                     key={item.id}
-                    onMouseEnter={() => setActive(index)}
-                    onClick={() => choose(item.id)}
+                    id={optionId(item.id)}
+                    name={item.name}
+                    selected={active === index}
+                    onHover={() => setActive(index)}
+                    onChoose={() => choose(item.id)}
                   >
-                    <strong>{item.name}</strong>
-                    <span>
-                      {item.id} · skatīts{" "}
-                      <RecentViewTime item={item} now={now} />
-                    </span>
-                  </button>
+                    {item.id} · skatīts <RecentViewTime item={item} now={now} />
+                  </SearchOption>
                 ))}
                 {items.map((company, index) => (
-                  <button
-                    role="option"
-                    id={`search-${company.registration_number}`}
-                    aria-selected={active === index}
+                  <SearchOption
                     key={company.registration_number}
-                    onMouseEnter={() => setActive(index)}
-                    onClick={() => choose(company.registration_number)}
+                    id={optionId(company.registration_number)}
+                    name={company.name}
+                    selected={active === index}
+                    onHover={() => setActive(index)}
+                    onChoose={() => choose(company.registration_number)}
                   >
-                    <strong>{company.name}</strong>
-                    <span>
-                      {company.registration_number} ·{" "}
-                      {statusLabel(company.status)}
-                      {similar && " · līdzīgs nosaukums"}
-                    </span>
-                  </button>
+                    {company.registration_number} ·{" "}
+                    {statusLabel(company.status)}
+                    {similar && " · līdzīgs nosaukums"}
+                  </SearchOption>
                 ))}
               </div>
             </div>
@@ -226,5 +181,34 @@ export default function SiteSearch() {
         )}
       </dialog>
     </>
+  );
+}
+
+function SearchOption({
+  id,
+  name,
+  selected,
+  onHover,
+  onChoose,
+  children,
+}: {
+  id: string;
+  name: string;
+  selected: boolean;
+  onHover: () => void;
+  onChoose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      role="option"
+      id={id}
+      aria-selected={selected}
+      onMouseEnter={onHover}
+      onClick={onChoose}
+    >
+      <strong>{name}</strong>
+      <span>{children}</span>
+    </button>
   );
 }

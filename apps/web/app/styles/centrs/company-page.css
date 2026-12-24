@@ -1,0 +1,311 @@
+/* Company page: opening, key figures, topic tabs, panels and full report. */
+.centrs {
+  width: 100%;
+  max-width: 1240px;
+  padding: 0 44px;
+  margin: auto;
+  flex: 1;
+}
+.centrs-opening {
+  padding: 22px 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 18px;
+}
+.active-status {
+  color: var(--green);
+}
+.centrs-company-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  margin-right: 2px;
+}
+.centrs-finance {
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-bottom: 16px;
+}
+.section-title h2,
+.centrs-full-report > h2 {
+  font-size: 20px;
+  letter-spacing: -0.4px;
+  font-weight: 600;
+}
+.section-title > span {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.centrs-controls {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.centrs .atlas-select-trigger {
+  min-height: 36px;
+  font-size: var(--centrs-select-font-size);
+  padding: 7px 12px;
+}
+.centrs-finance-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 32px;
+  align-items: center;
+}
+.centrs-metrics {
+  display: grid;
+  gap: 3px;
+}
+.centrs-metric {
+  border: 0;
+  background: none;
+  border-radius: 7px;
+  padding: 9px 14px;
+  text-align: left;
+  min-width: 0;
+  transition: background 160ms ease;
+}
+.centrs-metric:hover {
+  background: var(--soft);
+}
+.centrs-metric[aria-pressed="true"] {
+  background: var(--soft);
+}
+.centrs-metric > span:first-child {
+  display: block;
+  color: var(--secondary);
+}
+.centrs-metric[aria-pressed="true"] > span:first-child {
+  color: var(--green);
+}
+.centrs-metric strong {
+  display: block;
+  line-height: 1.2;
+  letter-spacing: -0.9px;
+  margin: 4px 0;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.centrs-metric strong small {
+  font-size: 10px;
+  letter-spacing: 0;
+  font-weight: 400;
+  color: var(--secondary);
+  margin-left: 7px;
+}
+.centrs-change {
+  color: var(--secondary);
+}
+.centrs-chart {
+  min-width: 0;
+}
+.centrs-chart-caption {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  margin-bottom: 12px;
+}
+.centrs-chart-caption > span:last-child {
+  font-size: 11px;
+  color: var(--secondary);
+}
+.centrs-plot {
+  height: 235px;
+  width: 100%;
+}
+.centrs-summary {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 22px;
+  align-items: center;
+}
+.centrs-summary:has(details[open]) {
+  align-items: start;
+}
+.centrs-summary-main {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.explore {
+  color: var(--green);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: end;
+  width: 44px;
+  height: 44px;
+  transition:
+    opacity 160ms ease,
+    visibility 160ms;
+}
+.explore[data-dismissed="true"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.centrs-details {
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 16px;
+  /* Tab panels swap in place; the profile keeps the tab bar steady itself. */
+  overflow-anchor: none;
+}
+.centrs-topics {
+  display: flex;
+  gap: 26px;
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.centrs-topics button {
+  flex-shrink: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 12px 0;
+  background: none;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.centrs-topics button[aria-selected="true"] {
+  color: var(--green);
+  border-bottom-color: var(--green);
+}
+.centrs-panel-loading {
+  margin: 0;
+  padding: 24px 0;
+  color: var(--warm-secondary);
+  font-size: 13px;
+}
+.centrs-panel {
+  padding-top: 16px;
+  min-width: 0;
+}
+.centrs-panel[hidden] {
+  display: none;
+}
+.centrs .people-roles {
+  margin: 0;
+}
+.centrs .people-roles li {
+  font-size: 12px;
+  padding: 2px 0;
+  gap: 10px;
+}
+.centrs .people-role-detail,
+.centrs .people-role-date {
+  font-size: 12px;
+}
+.centrs .tax-grade {
+  flex: none;
+  width: 24px;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  font-size: 26px;
+  line-height: 1;
+}
+.centrs .contract-amount strong {
+  font-size: 17px;
+}
+.centrs-full-report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px;
+  margin-top: 30px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.centrs-full-report > * {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+.centrs-full-report > h2 {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: center;
+  margin: 0;
+}
+.centrs-full-report > .chart-toolbar {
+  position: static;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: center;
+}
+@media (max-width: 600px) {
+  .centrs-full-report {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .centrs-full-report > .chart-toolbar {
+    grid-column: 1;
+    grid-row: 2;
+  }
+}
+.centrs .annual-table {
+  font-size: 12px;
+}
+.centrs .annual-table th,
+.centrs .annual-table td {
+  padding: 6px 10px;
+}
+.centrs .annual-table small {
+  display: block;
+  font-weight: 400;
+  color: var(--secondary);
+}
+.centrs .ownership-canvas {
+  display: flex;
+}
+.preview-network-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  margin-bottom: 20px;
+  font-size: 12px;
+}
+.preview-network-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.preview-network-options input {
+  accent-color: var(--green);
+  width: 15px;
+  height: 15px;
+}
+.preview-network-options > span {
+  color: var(--secondary);
+}
+.centrs .ownership-person .ownership-node > svg {
+  color: #8f7851;
+}
+.centrs .ownership-extent {
+  /* Auto margins center small graphs and become zero when scrolling is needed. */
+  flex: none;
+  margin: auto;
+}
+.source-toggle {
+  color: var(--secondary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--warm-line-strong);
+}
+.centrs #sources-panel {
+  padding-top: 15px;
+}

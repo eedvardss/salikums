@@ -1,0 +1,176 @@
+/* Competitor comparison table. */
+.competitor-comparison > .section-title {
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.competitor-sort {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  min-height: 24px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.competitor-sort span {
+  width: 10px;
+  opacity: 0.55;
+}
+.competitor-table th[aria-sort="descending"],
+.competitor-table th[aria-sort="ascending"] {
+  color: var(--ink);
+}
+.competitor-sort:hover {
+  color: var(--green);
+}
+.competitor-loading {
+  min-height: 410px;
+}
+.competitor-comparison button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.competitor-table-scroll {
+  position: relative;
+  overflow-x: auto;
+}
+.competitor-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 790px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.competitor-table thead th {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--secondary);
+  padding: 0 12px 8px;
+  text-align: right;
+}
+.competitor-table thead th:first-child {
+  text-align: right;
+}
+.competitor-table .competitor-company {
+  text-align: left;
+  width: 28%;
+}
+.competitor-table tbody th {
+  text-align: left;
+  font-weight: 500;
+  width: auto;
+}
+.competitor-table tbody th,
+.competitor-table td {
+  height: 34px;
+  padding: 5px 10px;
+  border-top: 1px solid var(--line);
+  vertical-align: middle;
+}
+.competitor-table tbody th:first-child {
+  padding-left: 4px;
+}
+@media (pointer: fine) {
+  .competitor-table tbody th,
+  .competitor-table td {
+    height: 30px;
+    padding-block: 4px;
+  }
+  .competitor-table .competitor-compare {
+    min-height: 20px;
+  }
+}
+.competitor-table .competitor-rank {
+  width: 38px;
+  min-width: 38px;
+  text-align: right;
+  padding-inline: 4px 10px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.competitor-table .competitor-gap td {
+  height: 24px;
+  padding-block: 2px;
+  text-align: left;
+  color: var(--secondary);
+  font-size: 11px;
+  border-top: 0;
+  background: var(--paper);
+}
+.competitor-table td {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.competitor-table td:last-child {
+  padding-right: 0;
+}
+.competitor-table small {
+  display: inline;
+  font-size: 12px;
+  color: var(--secondary);
+  margin-left: 8px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.competitor-table [data-current="true"] th > a {
+  color: var(--green);
+  font-weight: 600;
+}
+.competitor-compare {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-size: 12px;
+  color: var(--green);
+}
+.competitor-footer {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 10px;
+}
+.competitor-footer .registry-source {
+  margin-top: 0;
+  flex: 1;
+  min-width: 160px;
+}
+.competitor-footer details p {
+  max-width: 85ch;
+}
+@media (max-width: 700px) {
+  .competitor-comparison > .section-title {
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+}
+.competitor-comparison {
+  container-type: inline-size;
+}
+.competitor-scroll-hint {
+  display: none;
+  font-size: 12px;
+  color: var(--secondary);
+  margin-bottom: 8px;
+}
+@container (max-width: 789px) {
+  .competitor-scroll-hint {
+    display: block;
+  }
+  .competitor-table .competitor-company {
+    position: sticky;
+    left: 38px;
+    background: var(--paper);
+    z-index: 1;
+    width: 170px;
+    min-width: 170px;
+  }
+  .competitor-table .competitor-rank {
+    position: sticky;
+    left: 0;
+    background: var(--paper);
+    z-index: 2;
+  }
+}

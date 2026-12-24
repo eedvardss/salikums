@@ -4,12 +4,10 @@ import { ArrowDown, ChevronDown, MapPin } from "lucide-react";
 import type { Profile } from "@/lib/types";
 import { statusLabel } from "@/lib/format";
 import { splitCompanyTitle } from "@/lib/company-title";
+import { onPlainClick } from "@/lib/plain-click";
 import CopyButton from "@/components/copy-button";
 import { CompanyContacts, CompanyLogo } from "./company-web";
 import styles from "./company-hero.module.css";
-
-const plainClick = (event: React.MouseEvent) =>
-  !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
 
 /** "Salīdzināt" with its second target (the industry) behind a small menu. */
 function CompareButton({
@@ -67,12 +65,12 @@ function CompareButton({
           <li>
             <a
               href="?section=competitors#details"
-              onClick={(event) => {
-                if (!plainClick(event)) return;
-                event.preventDefault();
-                setOpen(false);
-                onIndustry();
-              }}
+              onClick={(event) =>
+                onPlainClick(event, () => {
+                  setOpen(false);
+                  onIndustry();
+                })
+              }
             >
               Ar nozari
               <small>Konkurenti un nozares rādītāji</small>
@@ -172,11 +170,9 @@ export default function CompanyHero({
               <a
                 key={key}
                 href={`?section=${key}#details`}
-                onClick={(event) => {
-                  if (!plainClick(event)) return;
-                  event.preventDefault();
-                  onTopic(key, true);
-                }}
+                onClick={(event) =>
+                  onPlainClick(event, () => onTopic(key, true))
+                }
               >
                 {label} <ArrowDown size={13} aria-hidden="true" />
               </a>

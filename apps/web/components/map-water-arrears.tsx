@@ -25,7 +25,7 @@ function loadMetadata() {
 }
 
 /** The active report's date, counts and test-data flag; undefined while loading or unreachable. */
-export function useWaterArrearsMetadata() {
+function useWaterArrearsMetadata() {
   const [metadata, setMetadata] = useState<WaterArrearsMetadata>();
   useEffect(() => {
     let active = true;

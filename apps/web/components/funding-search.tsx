@@ -25,54 +25,14 @@ import {
   sectionStyles as s,
 } from "./section-ui";
 import { queryOffset, usePagedResults } from "./use-paged-results";
+
 const MAX_OFFSET = 10000;
 
-function FundingList({ data }: { data: FundingResults }) {
-  return (
-    <ul className={s.ledger}>
-      {data.items.map((p) => (
-        <li key={p.id} className={`${ledger.row} ${ledger.noWhen}`}>
-          <div className={ledger.what}>
-            <Link href={`/projects/${p.id}`} className={ledger.title}>
-              {p.name}
-              <ArrowRight size={13} aria-hidden="true" />
-            </Link>
-            <div className={ledger.meta}>
-              {p.recipient ? (
-                <Link href={`/company/${p.recipient.registration_number}`}>
-                  {p.recipient.name}
-                </Link>
-              ) : p.recipient_source ? (
-                <SourceEntity entity={p.recipient_source} />
-              ) : null}
-              {data.matched_company && p.roles?.length ? (
-                <span className={ledger.area}>
-                  {data.matched_company.name} ·{" "}
-                  {p.roles.map((r) => fundingRoles[r]).join(" · ")}
-                </span>
-              ) : data.matched_source_entity && p.roles?.length ? (
-                <span className={ledger.area}>
-                  {sourceEntityName(data.matched_source_entity)} ·{" "}
-                  {roleLabels(p.roles)}
-                </span>
-              ) : null}
-              <span className={ledger.quiet}>{p.program_label}</span>
-              {p.status && <span className={ledger.quiet}>{p.status}</span>}
-            </div>
-          </div>
-          <div className={ledger.value}>
-            {money(p.eu_funding, "EUR")}
-            <small>ES finansējums</small>
-          </div>
-        </li>
-      ))}
-    </ul>
-  );
-}
+/** /projects: the EU funding overview and the searchable list of projects. */
 export default function FundingSearch() {
-  const params = useSearchParams(),
-    router = useRouter(),
-    query = params.toString();
+  const params = useSearchParams();
+  const router = useRouter();
+  const query = params.toString();
   const [q, setQ] = useState(params.get("q") || "");
   useEffect(() => setQ(new URLSearchParams(query).get("q") || ""), [query]);
   const offset = queryOffset(query, MAX_OFFSET);
@@ -95,65 +55,30 @@ export default function FundingSearch() {
     "/api/v1/funding/overview",
     "Projektu pārskatu neizdevās ielādēt.",
   ).data;
-  function update(key: string, value: string) {
-    const p = new URLSearchParams(query);
-    value ? p.set(key, value) : p.delete(key);
-    if (key !== "offset") p.delete("offset");
-    router.push("/projects" + (p.size ? "?" + p : ""), { scroll: false });
+  function update(key: "q" | "program", value: string) {
+    const next = new URLSearchParams(query);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete("offset");
+    router.push("/projects" + (next.size ? "?" + next : ""), { scroll: false });
   }
-  const program = params.get("program") || "all";
-  const programCounts = new Map(
-    (overview?.programs || []).map((p) => [p.program, p.projects]),
-  );
-  const rail = (
-    <>
-      <RailSearch
-        label="Meklēt projektu vai uzņēmumu"
-        placeholder="Projekts, uzņēmums, numurs"
-        value={q}
-        onChange={setQ}
-        onSubmit={() => update("q", q.trim())}
-        submitLabel="Meklēt projektus"
-      />
-      <Facet
-        title="Programma"
-        value={program}
-        onChange={(v) => update("program", v === "all" ? "" : v)}
-        options={fundingPrograms.map((p) => ({
-          value: p.value,
-          label:
-            p.value === "all"
-              ? "Visas programmas"
-              : p.value === "af"
-                ? p.label
-                : `ES fondi ${p.label}`,
-          count:
-            p.value === "all"
-              ? overview
-                ? [...programCounts.values()].reduce((a, b) => a + b, 0)
-                : null
-              : (programCounts.get(p.value) ?? null),
-        }))}
-      />
-      <RailLinks>
-        <Link href="/projects/opportunities">
-          Plānotie iepirkumi <ArrowRight size={13} aria-hidden="true" />
-        </Link>
-        <a
-          href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Finansējuma konkursi CFLA{" "}
-          <ArrowUpRight size={13} aria-hidden="true" />
-        </a>
-      </RailLinks>
-    </>
-  );
   return (
     <main id="main" className={`browse-page ${s.shell}`}>
       <ProjectsHeader view="overview" />
-      <SectionLayout rail={rail}>
+      <SectionLayout
+        rail={
+          <FundingRail
+            q={q}
+            onSearchChange={setQ}
+            onSearch={() => update("q", q.trim())}
+            program={params.get("program") || "all"}
+            onProgramChange={(program) =>
+              update("program", program === "all" ? "" : program)
+            }
+            overview={overview}
+          />
+        }
+      >
         {!query && overview?.available && <FundingOverview data={overview} />}
         {query ? (
           <p className={s.summary} aria-live="polite">
@@ -228,27 +153,147 @@ export default function FundingSearch() {
             )}
           </div>
         </ScrollResults>
-        <details className={s.sources}>
-          <summary>Par datiem</summary>
-          <p>
-            Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
-            projektu kopija aptver ES fondus 2014–2020, 2021–2027 un
-            Atveseļošanas fondu.{" "}
-            {data?.unlinked_available
-              ? "Šeit redzami projekti ar vismaz vienu saņēmēju, partneri vai izpildītāju, ko avots identificē ar organizācijas reģistrācijas numuru. Uzņēmumi sasaistīti ar mūsu uzņēmumu reģistra kopiju tikai pēc šī numura; iestādes un citas organizācijas bez UR ieraksta parādītas kā publicētas, bez uzņēmuma profila saites."
-              : "Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai izpildītāju."}
-          </p>
-          <p>
-            Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un
-            maksājumi ir atšķirīgi rādītāji. Datu un avotu datumi pieejami katrā
-            projektā.
-          </p>
-          <p>
-            Šis ir piešķirtā finansējuma katalogs; tas neuzrāda atvērtus
-            pieteikšanās konkursus.
-          </p>
-        </details>
+        <FundingDataNote unlinkedAvailable={data?.unlinked_available} />
       </SectionLayout>
     </main>
+  );
+}
+
+function FundingRail({
+  q,
+  onSearchChange,
+  onSearch,
+  program,
+  onProgramChange,
+  overview,
+}: {
+  /** The search text being typed. */
+  q: string;
+  onSearchChange: (text: string) => void;
+  onSearch: () => void;
+  program: string;
+  onProgramChange: (program: string) => void;
+  overview: FundingOverviewData | null;
+}) {
+  return (
+    <>
+      <RailSearch
+        label="Meklēt projektu vai uzņēmumu"
+        placeholder="Projekts, uzņēmums, numurs"
+        value={q}
+        onChange={onSearchChange}
+        onSubmit={onSearch}
+        submitLabel="Meklēt projektus"
+      />
+      <Facet
+        title="Programma"
+        value={program}
+        onChange={onProgramChange}
+        options={fundingPrograms.map(({ value, label }) => ({
+          value,
+          label:
+            value === "all" || value === "af" ? label : `ES fondi ${label}`,
+          count: projectCount(overview, value),
+        }))}
+      />
+      <RailLinks>
+        <Link href="/projects/opportunities">
+          Plānotie iepirkumi <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+        <a
+          href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
+          target="_blank"
+          rel="noreferrer"
+        >
+          Finansējuma konkursi CFLA{" "}
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
+      </RailLinks>
+    </>
+  );
+}
+
+/** Projects in a programme, or in all; null while unknown. */
+function projectCount(overview: FundingOverviewData | null, program: string) {
+  if (!overview) return null;
+  const { programs } = overview;
+  if (program === "all")
+    return programs.reduce((sum, { projects }) => sum + projects, 0);
+  return programs.find((item) => item.program === program)?.projects ?? null;
+}
+
+function FundingList({ data }: { data: FundingResults }) {
+  return (
+    <ul className={s.ledger}>
+      {data.items.map((project) => (
+        <li key={project.id} className={`${ledger.row} ${ledger.noWhen}`}>
+          <div className={ledger.what}>
+            <Link href={`/projects/${project.id}`} className={ledger.title}>
+              {project.name}
+              <ArrowRight size={13} aria-hidden="true" />
+            </Link>
+            <div className={ledger.meta}>
+              {project.recipient ? (
+                <Link
+                  href={`/company/${project.recipient.registration_number}`}
+                >
+                  {project.recipient.name}
+                </Link>
+              ) : project.recipient_source ? (
+                <SourceEntity entity={project.recipient_source} />
+              ) : null}
+              {data.matched_company && project.roles?.length ? (
+                <span className={ledger.area}>
+                  {data.matched_company.name} ·{" "}
+                  {project.roles.map((role) => fundingRoles[role]).join(" · ")}
+                </span>
+              ) : data.matched_source_entity && project.roles?.length ? (
+                <span className={ledger.area}>
+                  {sourceEntityName(data.matched_source_entity)} ·{" "}
+                  {roleLabels(project.roles)}
+                </span>
+              ) : null}
+              <span className={ledger.quiet}>{project.program_label}</span>
+              {project.status && (
+                <span className={ledger.quiet}>{project.status}</span>
+              )}
+            </div>
+          </div>
+          <div className={ledger.value}>
+            {money(project.eu_funding, "EUR")}
+            <small>ES finansējums</small>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function FundingDataNote({
+  unlinkedAvailable,
+}: {
+  /** Organisations without a company-register link are imported too. */
+  unlinkedAvailable?: boolean;
+}) {
+  return (
+    <details className={s.sources}>
+      <summary>Par datiem</summary>
+      <p>
+        Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
+        projektu kopija aptver ES fondus 2014–2020, 2021–2027 un Atveseļošanas
+        fondu.{" "}
+        {unlinkedAvailable
+          ? "Šeit redzami projekti ar vismaz vienu saņēmēju, partneri vai izpildītāju, ko avots identificē ar organizācijas reģistrācijas numuru. Uzņēmumi sasaistīti ar mūsu uzņēmumu reģistra kopiju tikai pēc šī numura; iestādes un citas organizācijas bez UR ieraksta parādītas kā publicētas, bez uzņēmuma profila saites."
+          : "Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai izpildītāju."}
+      </p>
+      <p>
+        Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un maksājumi
+        ir atšķirīgi rādītāji. Datu un avotu datumi pieejami katrā projektā.
+      </p>
+      <p>
+        Šis ir piešķirtā finansējuma katalogs; tas neuzrāda atvērtus
+        pieteikšanās konkursus.
+      </p>
+    </details>
   );
 }

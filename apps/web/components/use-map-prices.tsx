@@ -2,62 +2,33 @@
 import { useEffect, useRef, useState } from "react";
 import * as maplibre from "maplibre-gl";
 import {
-  createMapSnapshotCache,
-  createSnapshotPublisher,
-} from "@/lib/map-snapshots";
-import { firstLabelLayerId } from "@/lib/map-basemap";
-import { MapInfoItem } from "./map-info";
+  cachedPrices,
+  CELL_SIZE_TEXT,
+  formatWhole,
+  isPriceKind,
+  loadPrices,
+  PRICE_KINDS,
+  PRICE_LAYER,
+  removePrices,
+  showPrices,
+  type PriceData,
+  type PriceKind,
+} from "@/lib/map-prices";
+import MapPriceControl from "./map-price-control";
 import styles from "./map-prices.module.css";
 
-type Kind = "apartment" | "land" | "house";
-type Data = GeoJSON.FeatureCollection<GeoJSON.Polygon> & {
-  metadata: {
-    kind: Kind;
-    cellSizeM: number;
-    saleCount: number;
-    fromDate: string;
-    toDate: string;
-    generatedAt: string;
-    source: { url: string; modifiedAt: string };
-  };
-};
-const names = { apartment: "Dzīvokļi", land: "Zeme", house: "Mājas" };
-const palettes = {
-  apartment: [250, 750, 1500, 2500],
-  land: [2, 10, 30, 70],
-  house: [250, 750, 1250, 2000],
-};
-const colors = ["#edf0be", "#b3d59b", "#60ad9b", "#367e96", "#354b7d"];
-const fmt = (value: number) =>
-  value.toLocaleString("lv-LV", { maximumFractionDigits: 0 });
-/** Every zoom shows the same 1 km cells; the bundle's coarser grids are unused. */
-const size = 1000;
-const layerId = "sale-price-cells";
+const LOADING = "Ielādē darījumu cenas…";
+const FAILED = "Cenu datus neizdevās ielādēt.";
 
-type Bundle = Record<string, Data>;
-const snapshots = createMapSnapshotCache<Bundle>(async (url) => {
-  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (!response.ok) throw new Error("Price snapshot unavailable");
-  const bundle = (await response.json()) as Bundle;
-  for (const size of [1000, 5000, 20000]) {
-    if (
-      bundle[size]?.type !== "FeatureCollection" ||
-      !Array.isArray(bundle[size]?.features)
-    )
-      throw new Error("Invalid price snapshot");
-  }
-  return bundle;
-});
-const publishPrices = createSnapshotPublisher<GeoJSON.FeatureCollection>();
-
-export function useMapPrices(map: maplibre.Map | null) {
+/** The price map's switch and property kind, restored from and kept in the URL. */
+function usePriceSelection() {
   const [enabled, setEnabled] = useState(false);
-  const [kind, setKind] = useState<Kind>("apartment");
+  const [kind, setKind] = useState<PriceKind>("apartment");
   const [restored, setRestored] = useState(false);
   useEffect(() => {
     const value = new URLSearchParams(window.location.search).get("prices");
-    if (value && Object.hasOwn(names, value)) {
-      setKind(value as Kind);
+    if (value && isPriceKind(value)) {
+      setKind(value);
       setEnabled(true);
     }
     setRestored(true);
@@ -69,98 +40,74 @@ export function useMapPrices(map: maplibre.Map | null) {
     else url.searchParams.delete("prices");
     window.history.replaceState(null, "", url.pathname + url.search);
   }, [enabled, kind, restored]);
-  const [bundle, setBundle] = useState<Bundle | null>(null);
-  const data = bundle?.[size] ?? null;
-  const activeKind = data?.metadata.kind ?? kind;
+  return { enabled, setEnabled, kind, setKind };
+}
+
+function pricePopupBody(
+  cell: Record<string, unknown>,
+  kind: PriceKind,
+): HTMLElement {
+  const line = (tag: "span" | "strong" | "p" | "small", text: string) => {
+    const element = document.createElement(tag);
+    element.textContent = text;
+    return element;
+  };
+  const body = document.createElement("div");
+  body.className = styles.popup;
+  body.append(
+    line("span", `${PRICE_KINDS[kind]} · mediāna`),
+    line("strong", `${formatWhole(Number(cell.median))} €/m²`),
+    line(
+      "p",
+      `${formatWhole(Number(cell.count))} darījumi · ${CELL_SIZE_TEXT}`,
+    ),
+    line("small", `${cell.from} — ${cell.to}`),
+  );
+  return body;
+}
+
+/** The price map: median sale price per 1 km cell, its control and click popup. */
+export function useMapPrices(map: maplibre.Map | null) {
+  const { enabled, setEnabled, kind, setKind } = usePriceSelection();
+  const [data, setData] = useState<PriceData | null>(null);
   const [status, setStatus] = useState("");
-  const [retry, setRetry] = useState(0);
+  const [attempt, setAttempt] = useState(0);
   const popup = useRef<maplibre.Popup | null>(null);
+
   useEffect(() => {
     popup.current?.remove();
     if (!enabled) {
       setStatus("");
       return;
     }
-    const url = `/api/v1/map/prices/${kind}.json`;
-    const cached = snapshots.peek(url);
+    const cached = cachedPrices(kind);
     if (cached) {
-      setBundle(cached);
+      setData(cached);
       setStatus("");
       return;
     }
     let disposed = false;
-    setStatus("Ielādē darījumu cenas…");
-    void snapshots
-      .load(url)
-      .then((value) => {
+    setStatus(LOADING);
+    void loadPrices(kind)
+      .then((loaded) => {
         if (!disposed) {
-          setBundle(value);
+          setData(loaded);
           setStatus("");
         }
       })
       .catch(() => {
-        if (!disposed) setStatus("Cenu datus neizdevās ielādēt.");
+        if (!disposed) setStatus(FAILED);
       });
     return () => {
       disposed = true;
     };
-  }, [enabled, kind, retry]);
+  }, [enabled, kind, attempt]);
 
   // Keep the same 1 km cells at every zoom; camera moves do not change
   // the sample, request data or replace the installed source.
   useEffect(() => {
-    if (!map || !bundle) return;
-    const breaks = palettes[activeKind];
-    const paint: maplibre.FillLayerSpecification["paint"] = {
-      "fill-color": [
-        "step",
-        ["get", "median"],
-        colors[0],
-        breaks[0],
-        colors[1],
-        breaks[1],
-        colors[2],
-        breaks[2],
-        colors[3],
-        breaks[3],
-        colors[4],
-      ],
-      "fill-opacity": 0.66,
-    };
-    if (!map.getSource(layerId)) {
-      map.addSource(layerId, {
-        type: "geojson",
-        data: { type: "FeatureCollection", features: [] },
-        attribution:
-          '<a href="https://data.gov.lv">VZD darījumi</a> · CC BY 4.0',
-      });
-      const before = firstLabelLayerId(map);
-      map.addLayer(
-        { id: layerId, type: "fill", source: layerId, paint },
-        before,
-      );
-      map.addLayer(
-        {
-          id: layerId + "-border",
-          type: "line",
-          source: layerId,
-          paint: {
-            "line-color": "#ffffff",
-            "line-width": 0.7,
-            "line-opacity": 0.5,
-          },
-        },
-        before,
-      );
-    }
-    publishPrices(
-      map.getSource(layerId) as maplibre.GeoJSONSource,
-      bundle[size],
-    );
-    map.setPaintProperty(layerId, "fill-color", paint!["fill-color"]);
-    for (const id of [layerId, layerId + "-border"])
-      map.setLayoutProperty(id, "visibility", enabled ? "visible" : "none");
-  }, [map, enabled, bundle, activeKind]);
+    if (map && data) showPrices(map, data, enabled);
+  }, [map, enabled, data]);
 
   useEffect(() => {
     if (!map || !enabled || !data) return;
@@ -170,25 +117,14 @@ export function useMapPrices(map: maplibre.Map | null) {
           .priceMapSkip
       )
         return;
-      const props = map.queryRenderedFeatures(event.point, {
-        layers: [layerId],
+      const cell = map.queryRenderedFeatures(event.point, {
+        layers: [PRICE_LAYER],
       })[0]?.properties;
-      if (!props) return;
+      if (!cell) return;
       popup.current?.remove();
-      const body = document.createElement("div");
-      body.className = styles.popup;
-      const title = document.createElement("strong");
-      title.textContent = `${fmt(Number(props.median))} €/m²`;
-      const subtitle = document.createElement("span");
-      subtitle.textContent = `${names[activeKind]} · mediāna`;
-      const count = document.createElement("p");
-      count.textContent = `${fmt(Number(props.count))} darījumi · ${size / 1000} × ${size / 1000} km`;
-      const period = document.createElement("small");
-      period.textContent = `${props.from} — ${props.to}`;
-      body.append(subtitle, title, count, period);
       popup.current = new maplibre.Popup({ maxWidth: "280px" })
         .setLngLat(event.lngLat)
-        .setDOMContent(body)
+        .setDOMContent(pricePopupBody(cell, data.metadata.kind))
         .addTo(map);
     };
     map.on("click", click);
@@ -196,123 +132,29 @@ export function useMapPrices(map: maplibre.Map | null) {
       map.off("click", click);
       popup.current?.remove();
     };
-  }, [map, enabled, data, activeKind]);
+  }, [map, enabled, data]);
 
   useEffect(
     () => () => {
-      if (!map) return;
-      for (const id of [layerId, layerId + "-border"])
-        if (map.getLayer(id)) map.removeLayer(id);
-      if (map.getSource(layerId)) map.removeSource(layerId);
+      if (map) removePrices(map);
     },
     [map],
   );
+
   const control = (
-    <section className="map-layer-group">
-      <h3>Darījumu cenas</h3>
-      <label className={styles.toggle}>
-        <span>Cenu karte · €/m²</span>
-        <input
-          type="checkbox"
-          checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
-        />
-      </label>
-      {enabled && (
-        <div className={styles.body}>
-          <div
-            className={styles.tabs}
-            role="group"
-            aria-label="Cenu kartes īpašuma veids"
-          >
-            {(Object.keys(names) as Kind[]).map((value) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={kind === value}
-                onClick={() => setKind(value)}
-              >
-                {names[value]}
-              </button>
-            ))}
-          </div>
-          {status && (
-            <p className="map-caption" role="status">
-              {status}
-              {status.includes("neizdevās") && (
-                <>
-                  {" "}
-                  <button onClick={() => setRetry((v) => v + 1)}>
-                    Mēģināt vēlreiz
-                  </button>
-                </>
-              )}
-            </p>
-          )}
-          {data && (
-            <>
-              <div className={styles.scale} aria-label="Cenu skala">
-                {colors.map((color, index) => (
-                  <i
-                    key={color}
-                    title={
-                      index === 0
-                        ? `< ${fmt(palettes[activeKind][0])} €/m²`
-                        : index === 4
-                          ? `≥ ${fmt(palettes[activeKind][3])} €/m²`
-                          : `${fmt(palettes[activeKind][index - 1])}–${fmt(palettes[activeKind][index])} €/m²`
-                    }
-                    style={{ background: color }}
-                  />
-                ))}
-              </div>
-              <div className={styles.labels}>
-                <span>&lt; {fmt(palettes[activeKind][0])}</span>
-                <span>€/m²</span>
-                <span>≥ {fmt(palettes[activeKind][3])}</span>
-              </div>
-              <p className="map-caption">
-                {size / 1000} × {size / 1000} km · vismaz 5 darījumi
-              </p>
-              <p className={styles.period}>
-                {data.metadata.fromDate} — {data.metadata.toDate}
-              </p>
-              <MapInfoItem title="Cenu karte · atlase un aprēķins" order={75}>
-                <p>
-                  Reģistrētu pirkumu cenas mediāna par pārdoto platību. Tikai
-                  pilnas īpašumtiesības un viens objekts; mājām — viena
-                  dzīvojamā māja ar vienu zemesgabalu. Dublikāti un pretrunīgi
-                  ieraksti izslēgti.
-                </p>
-                <p>
-                  Mājas cena ietver arī zemi, bet €/m² dalītājs ir mājas
-                  platība. Zemes darījumi ietver dažādus lietošanas mērķus. Nav
-                  konkrēta īpašuma vērtējums.
-                </p>
-                <p>
-                  Šūnas ar mazāk nekā pieciem darījumiem nav iekrāsotas. Krāsa
-                  neapraksta katru īpašumu šūnā. Visos tuvinājumos izmantotas
-                  vienas un tās pašas 1 × 1 km šūnas.
-                </p>
-                <p>
-                  {fmt(data.metadata.saleCount)} ģeogrāfiski piesaistīti
-                  darījumi vietējā kopijā. Avots atjaunots:{" "}
-                  {data.metadata.source.modifiedAt?.slice(0, 10)}. Kopija
-                  sagatavota: {data.metadata.generatedAt.slice(0, 10)}.
-                </p>
-                <a
-                  href={data.metadata.source.url}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  VZD · CC BY 4.0 ↗
-                </a>
-              </MapInfoItem>
-            </>
-          )}
-        </div>
-      )}
-    </section>
+    <MapPriceControl
+      enabled={enabled}
+      kind={kind}
+      data={data}
+      status={status}
+      onEnabledChange={setEnabled}
+      onKindChange={setKind}
+      onRetry={
+        status === FAILED
+          ? () => setAttempt((previous) => previous + 1)
+          : undefined
+      }
+    />
   );
   return { control, enabled, clear: () => setEnabled(false) };
 }

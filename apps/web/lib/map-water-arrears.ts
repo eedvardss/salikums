@@ -68,7 +68,7 @@ const money = new Intl.NumberFormat("lv-LV", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
-export const formatEur = (value: number) => `${money.format(value)} €`;
+const formatEur = (value: number) => `${money.format(value)} €`;
 
 /** The layer name carries the report's own date, and says so when it is test data. */
 export function waterArrearsLabel(metadata?: WaterArrearsMetadata) {

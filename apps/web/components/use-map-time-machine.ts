@@ -8,8 +8,8 @@ import {
   type RefObject,
 } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import type { HistoryCamera } from "./map-time-machine";
-import { exitMapFullscreen } from "@/lib/map-setup";
+import type { HistoryCamera } from "@/lib/map-history-comparison";
+import { exitMapFullscreen } from "@/lib/map-controls";
 
 const cameraOf = (map: MapLibreMap): HistoryCamera => ({
   center: map.getCenter().toArray(),
