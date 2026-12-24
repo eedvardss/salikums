@@ -7,13 +7,12 @@ import {
 } from "@shared/lib/construction";
 import type { Construction } from "@shared/lib/procurement-extras";
 import { useCompanyConstruction } from "@shared/components/use-company-construction";
-import open from "./open-tenders.module.css";
-import styles from "./procurement-extras.module.css";
+import styles from "./company-construction.module.css";
 
 function DeclaredYears({ years }: { years: Construction["years"] }) {
   const columns = constructionColumns(years);
   return (
-    <div className={open.block}>
+    <div className={styles.block}>
       <h3>Komersanta deklarētie gada rādītāji</h3>
       <div className={styles.scroll}>
         <table className={styles.table}>
@@ -69,7 +68,7 @@ export default function CompanyConstruction({ company }: { company: string }) {
       </p>
     );
   return (
-    <section className={open.activity} aria-label="Būvkomersants">
+    <section className={styles.activity} aria-label="Būvkomersants">
       <div className="section-title">
         <h3>Būvkomersantu reģistrs</h3>
       </div>
@@ -84,8 +83,8 @@ export default function CompanyConstruction({ company }: { company: string }) {
           ))}
       </dl>
       {data.years.length > 0 && <DeclaredYears years={data.years} />}
-      <p className={open.note}>{data.note}</p>
-      <p className={open.note}>
+      <p className={styles.note}>{data.note}</p>
+      <p className={styles.note}>
         Avots: BVKB ·{" "}
         {data.sources?.map((source, index) => (
           <span key={source.key}>

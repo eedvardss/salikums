@@ -1,0 +1,72 @@
+/* The construction-merchant register on the company page. */
+.activity {
+  min-width: 0;
+  margin-bottom: 28px;
+}
+.activity h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.block {
+  margin: 0 0 22px;
+}
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin: 4px 0 18px;
+}
+.facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.facts dt {
+  color: var(--secondary);
+  font-size: 12px;
+}
+.facts dd {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.scroll {
+  overflow-x: auto;
+}
+.table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.table th,
+.table td {
+  padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line, #edf0ed);
+  text-align: right;
+  white-space: nowrap;
+}
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+}
+.table thead th {
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: normal;
+  vertical-align: bottom;
+}
+.table tbody th {
+  font-weight: 550;
+}
+.note {
+  margin: 4px 0 0;
+  max-width: 88ch;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}

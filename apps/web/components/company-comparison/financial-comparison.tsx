@@ -7,14 +7,17 @@ import {
   YearSelect,
 } from "@shared/components/company-comparison/report-selects";
 import { useComparableReports } from "@shared/components/company-comparison/use-comparable-reports";
+import { ViewSwitch } from "@/design/view-switch";
 import ComparisonChart from "./comparison-chart";
 import Conclusion from "./conclusion";
 import { FinancialTable } from "./financial-table";
 
-const views = [
-  ["charts", "Grafiki"],
-  ["table", "Tabula"],
-] as const;
+type View = "charts" | "table";
+
+const views: { value: View; label: string }[] = [
+  { value: "charts", label: "Grafiki" },
+  { value: "table", label: "Tabula" },
+];
 
 /** Two companies' finances: a conclusion, then charts over the years or a table of one year. */
 export function FinancialComparison({
@@ -38,7 +41,7 @@ export function FinancialComparison({
   );
   const { currency, year, leftReport, rightReport } = selection;
   const notice = pairNotice(leftReport, rightReport, currency);
-  const [view, setView] = useState<"charts" | "table">("charts");
+  const [view, setView] = useState<View>("charts");
   return (
     <section className="compare-section" aria-label="Finanšu salīdzinājums">
       <div className="compare-context">
@@ -62,18 +65,12 @@ export function FinancialComparison({
         rightReport={rightReport}
       />
       {notice && <p className="compare-note">{notice}</p>}
-      <div className="comparison-view" role="group" aria-label="Finanšu skats">
-        {views.map(([key, label]) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={view === key}
-            onClick={() => setView(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      <ViewSwitch
+        label="Finanšu skats"
+        options={views}
+        value={view}
+        onChange={setView}
+      />
       {view === "charts" ? (
         <ComparisonChart
           left={left}
