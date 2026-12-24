@@ -4,8 +4,9 @@ import type { NextConfig } from "next";
 // Next.js runs in the app's own folder; packages and shared code sit above it.
 const repository = path.resolve(process.cwd(), "../..");
 
-/** The configuration of both websites. */
-const nextConfig: NextConfig = {
+/** The configuration of both websites; they differ only in the address of the other one. */
+const siteConfig = (otherDesignUrl = ""): NextConfig => ({
+  env: { OTHER_DESIGN_URL: otherDesignUrl },
   devIndicators: false,
   // Searches travel in query strings; keep them out of the dev server's request log
   // (`next start` logs no requests).
@@ -48,5 +49,5 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-};
-export default nextConfig;
+});
+export default siteConfig;

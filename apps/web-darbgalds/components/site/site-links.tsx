@@ -1,4 +1,5 @@
 import Link from "next/link";
+import OtherDesignLink from "@shared/components/other-design-link";
 import styles from "./site-links.module.css";
 
 /** Sources, terms and corrections: at the foot of every page. */
@@ -12,6 +13,7 @@ export default function SiteLinks({ className = "" }: { className?: string }) {
       <Link href="/data-corrections">Labot datus</Link>
       <Link href="/privacy">Privātums</Link>
       <Link href="/terms">Noteikumi</Link>
+      <OtherDesignLink>Sākotnējais dizains</OtherDesignLink>
     </nav>
   );
 }

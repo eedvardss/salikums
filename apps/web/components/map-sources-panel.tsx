@@ -1,4 +1,5 @@
 import Link from "next/link";
+import OtherDesignLink from "@shared/components/other-design-link";
 import { MAP_LAYERS } from "@shared/lib/map-catalog";
 import { PHOTO_MAP } from "@shared/lib/map-imagery";
 
@@ -106,6 +107,7 @@ export default function MapSourcesPanel({
       <p>Mērījumi ir aptuveni. Kartes kontūras neaizstāj zemes robežu plānu.</p>
       <Link href="/sources">Visi datu avoti un aktualitāte ↗</Link>
       <Link href="/privacy">Privātums</Link>
+      <OtherDesignLink>Darbgalda dizains</OtherDesignLink>
     </section>
   );
 }

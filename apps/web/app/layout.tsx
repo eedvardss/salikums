@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
 import SiteSearch from "@/components/site-search";
+import OtherDesignLink from "@shared/components/other-design-link";
 import { PublicationProvider } from "@shared/components/publication-context";
 import { personsPublished } from "@shared/lib/publication";
 // Base styles, split by area; the order is the cascade order.
@@ -93,6 +94,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <Link href="/privacy">Privātums</Link>
               <Link href="/terms">Noteikumi</Link>
               <Link href="/data-corrections">Labot datus</Link>
+              <OtherDesignLink>Darbgalda dizains</OtherDesignLink>
             </nav>
           </footer>
         </PublicationProvider>

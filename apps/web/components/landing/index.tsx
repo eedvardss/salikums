@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import OtherDesignLink from "@shared/components/other-design-link";
 import { ChevronRight } from "lucide-react";
 import {
   clearRecentCompanies,
@@ -115,6 +116,7 @@ export default function Landing() {
               <Link href="/privacy">Privātums</Link>
               <Link href="/terms">Noteikumi</Link>
               <Link href="/data-corrections">Labot datus</Link>
+              <OtherDesignLink>Darbgalda dizains</OtherDesignLink>
             </nav>
           </footer>
         </div>
