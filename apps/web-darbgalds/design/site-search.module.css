@@ -9,9 +9,15 @@
 .open:hover {
   background: color-mix(in srgb, currentColor 12%, transparent);
 }
+.dialog {
+  composes: dialog from global;
+}
 .dialog[open] {
   width: min(680px, calc(100vw - 32px));
   margin-top: 12vh;
+}
+.title {
+  composes: dialog-title from global;
 }
 .field {
   display: flex;

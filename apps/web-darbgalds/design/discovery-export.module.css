@@ -1,3 +1,6 @@
+.button {
+  composes: button from global;
+}
 .button[aria-disabled="true"] {
   color: var(--quiet);
   cursor: not-allowed;
@@ -13,4 +16,8 @@
 }
 .message[data-tone="error"] {
   color: var(--red);
+}
+/* The narrow column has room for "CSV" alone. */
+.verb {
+  display: none;
 }

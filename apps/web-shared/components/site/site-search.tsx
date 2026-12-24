@@ -2,14 +2,15 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { statusLabel } from "@shared/lib/format";
-import { RecentViewTime } from "@shared/components/recent-companies";
-import { useCompanySuggestions } from "@shared/components/use-company-suggestions";
+import { statusLabel } from "../../lib/format";
+import { RecentViewTime } from "../recent-companies";
+import { useCompanySuggestions } from "../use-company-suggestions";
 import {
   clearRecentCompanies,
   useRecentCompanies,
-} from "@shared/components/use-recent-companies";
-import { useSearchDialog } from "@shared/components/use-search-dialog";
+} from "../use-recent-companies";
+import { useSearchDialog } from "../use-search-dialog";
+import styles from "@design/site-search.module.css";
 
 const optionId = (registrationNumber: string) => `search-${registrationNumber}`;
 
@@ -57,7 +58,7 @@ export default function SiteSearch() {
     <>
       <button
         ref={button}
-        className="header-search text-action"
+        className={styles.open}
         aria-label="Meklēt uzņēmumu"
         onClick={(event) => openFrom(event.currentTarget)}
       >
@@ -66,15 +67,15 @@ export default function SiteSearch() {
       </button>
       <dialog
         ref={dialog}
-        className="centrs-dialog site-search-dialog"
+        className={styles.dialog}
         aria-labelledby="site-search-title"
         onCancel={close}
         onClose={onClosed}
       >
-        <div className="section-title">
+        <div className={styles.title}>
           <h2 id="site-search-title">Meklēt uzņēmumu</h2>
           <button
-            className="text-action"
+            className={styles.close}
             aria-label="Aizvērt meklēšanu"
             onClick={close}
           >
@@ -83,7 +84,7 @@ export default function SiteSearch() {
         </div>
         {open && (
           <>
-            <label className="preview-search">
+            <label className={styles.field}>
               <Search size={18} />
               <input
                 ref={input}
@@ -104,7 +105,7 @@ export default function SiteSearch() {
               />
             </label>
             {recentItems.length > 0 && (
-              <div className="site-search-recent">
+              <div className={styles.recent}>
                 <p>Nesen skatītie uzņēmumi</p>
                 <button
                   type="button"
@@ -118,7 +119,7 @@ export default function SiteSearch() {
                 </button>
               </div>
             )}
-            <div className="preview-results" aria-live="polite">
+            <div className={styles.results} aria-live="polite">
               {loading ? (
                 <p>Ielādē…</p>
               ) : failed ? (
@@ -163,7 +164,7 @@ export default function SiteSearch() {
                 ))}
               </div>
             </div>
-            <div style={{ display: "flex", gap: 20, flexWrap: "wrap" }}>
+            <div className={styles.more}>
               <a
                 className="text-action"
                 href={`/?q=${encodeURIComponent(query.trim())}`}

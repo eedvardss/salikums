@@ -95,14 +95,6 @@
 :is(.field, .industry-input) input:disabled {
   background: var(--soft);
 }
-.field-range {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: 6px;
-  color: var(--quiet);
-}
-
 /* One choice from a menu. */
 .atlas-select-trigger {
   display: inline-flex;

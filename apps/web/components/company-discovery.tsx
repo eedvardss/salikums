@@ -1,84 +1,37 @@
 "use client";
-import { useCallback } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
-import {
-  maximumDiscoveryOffset,
-  supportedDiscoveryQuery,
-} from "@shared/lib/discovery";
+import { discoverySortOptions } from "@shared/lib/discovery";
 import { number } from "@shared/lib/format";
 import BrowseHeader from "./browse-header";
 import DiscoveryDataNote from "./discovery-data-note";
 import {
   DiscoveryExportButton,
   DiscoveryExportMessage,
-  useDiscoveryExport,
-} from "./discovery-export";
-import exportStyles from "./discovery-export.module.css";
+} from "@shared/components/companies/discovery-export";
+import exportStyles from "@design/discovery-export.module.css";
 import DiscoveryFilterForm from "./discovery-filter-form";
-import DiscoveryTable, { type DiscoveredCompany } from "./discovery-table";
+import DiscoveryTable from "./discovery-table";
 import ScrollResults from "./scroll-results";
 import Select from "@shared/components/select";
-import { useDiscoveryFilters } from "@shared/components/companies/use-discovery-filters";
-import { useDiscoveryOptions } from "@shared/components/companies/use-discovery-options";
-import {
-  queryOffset,
-  usePagedResults,
-} from "@shared/components/use-paged-results";
-
-type DiscoveryResults = {
-  items: DiscoveredCompany[];
-  total: number;
-  year: number;
-  limit: number;
-  offset: number;
-  snapshot_at: string;
-};
-
-const sortOptions = [
-  { value: "turnover", label: "Pēc apgrozījuma" },
-  { value: "employees", label: "Pēc darbinieku skaita" },
-  { value: "wage", label: "Pēc vidējās algas" },
-];
+import { useCompanyDiscovery } from "@shared/components/companies/use-company-discovery";
 
 /** /companies: filter the register by place, industry, size and status. */
 export default function CompanyDiscovery() {
-  const rawQuery = useSearchParams().toString();
-  const query = supportedDiscoveryQuery(rawQuery);
-  const offset = queryOffset(query, maximumDiscoveryOffset);
-  const paged = usePagedResults<DiscoveryResults>({
-    endpoint: "/api/v1/discovery",
-    query,
-    startOffset: offset,
-    limit: 25,
-    maxOffset: maximumDiscoveryOffset,
-    itemKey: "registration_number",
-    errorMessage: "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
-    invalidQueryMessage: "Pārbaudi ievadītos filtrus un diapazonus.",
-    nextPageErrorMessage:
-      "Neizdevās ielādēt nākamos uzņēmumus. Mēģini vēlreiz.",
-  });
-  const { data, busy: loading, error, stale, capped } = paged;
-  const filters = useDiscoveryFilters(rawQuery, query);
   const {
-    options,
-    error: optionsError,
-    retry: retryOptions,
-  } = useDiscoveryOptions();
-
-  const editing = filters.pending || filters.invalid;
-  const total = !stale && data ? data.total : null;
-  const exporter = useDiscoveryExport({
     query,
+    offset,
+    filters,
+    options,
+    exporter,
+    data,
+    stale,
     total,
-    limit: options?.export_limit,
-    ready: !editing && total != null,
-  });
-  const loadMore = useCallback(() => {
-    if (editing) return;
-    if (optionsError) retryOptions();
-    else paged.loadMore();
-  }, [editing, optionsError, retryOptions, paged.loadMore]);
+    loading,
+    error,
+    hasMore,
+    capped,
+    loadMore,
+  } = useCompanyDiscovery();
 
   return (
     <main id="main" className="browse-page">
@@ -100,7 +53,7 @@ export default function CompanyDiscovery() {
             <Select
               label="Kārtot uzņēmumus"
               value={filters.draft.sort}
-              options={sortOptions}
+              options={discoverySortOptions}
               onValueChange={(sort) => filters.setFilter("sort", sort, 0)}
             />
           </div>
@@ -109,9 +62,9 @@ export default function CompanyDiscovery() {
         <ScrollResults
           label="Uzņēmumu atlases rezultāti"
           initialLoading={!data}
-          hasMore={!editing && paged.hasMore}
+          hasMore={hasMore}
           loading={loading}
-          error={error || optionsError}
+          error={error}
           onLoadMore={loadMore}
           resetKey={query}
         >

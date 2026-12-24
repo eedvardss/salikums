@@ -4,6 +4,7 @@ import {
   metricValue,
   rankDescription,
   rankLabel,
+  shareBarWidth,
   shareLabel,
 } from "@shared/lib/rankings";
 import table from "../workbench/table.module.css";
@@ -18,7 +19,6 @@ export default function RankingsTable({
   rowProps: (index: number) => object;
 }) {
   const { metric, year, items } = result;
-  const topShare = Math.max(...items.map((item) => item.share ?? 0));
   return (
     <table className={table.table}>
       <caption className="sr-only">
@@ -80,7 +80,7 @@ export default function RankingsTable({
                     <i
                       aria-hidden="true"
                       style={{
-                        width: `${topShare ? Math.max((item.share / topShare) * 100, 1) : 0}%`,
+                        width: shareBarWidth(item.share, items),
                       }}
                     />
                   </>

@@ -1,27 +1,16 @@
 import Link from "next/link";
 import { ArrowLeftRight } from "lucide-react";
+import { type DiscoveredCompany, companyContext } from "@shared/lib/discovery";
 import { money, number } from "@shared/lib/format";
-import type { WebPresence } from "@shared/lib/types";
 import {
   type WagePoint,
   wageChange,
+  wageChangeTitle,
   wagePeriod,
   wageUnavailable,
   wageValue,
 } from "@shared/lib/wages";
 import table from "../workbench/table.module.css";
-
-export type DiscoveredCompany = {
-  web_presence?: WebPresence | null;
-  registration_number: string;
-  name: string;
-  address: string | null;
-  industry: string | null;
-  status: string;
-  turnover: number | null;
-  employees: number | null;
-  wage_estimate: WagePoint | null;
-};
 
 /** The found companies, one row each. */
 export default function DiscoveryTable({
@@ -65,11 +54,7 @@ export default function DiscoveryTable({
               <Link href={`/company/${company.registration_number}`}>
                 {company.name}
               </Link>
-              <small>
-                {company.address || company.registration_number}
-                {company.industry ? ` · NACE ${company.industry}` : ""}
-                {company.status === "inactive" ? " · Neaktīvs" : ""}
-              </small>
+              <small>{companyContext(company)}</small>
             </th>
             <td role="cell" className={table.number} data-label="Apgrozījums">
               {money(company.turnover, "EUR")}
@@ -115,14 +100,4 @@ function WageSnapshot({ point }: { point: WagePoint | null }) {
       )}
     </span>
   );
-}
-
-/** "Pret 2025. 1. cet.: +35 EUR/mēn. (+2,1%)"; empty without an earlier period. */
-function wageChangeTitle(point: WagePoint | null) {
-  if (!point?.change_from) return "";
-  const { change_amount_eur: amount, change_percent: percent } = point;
-  const amountText =
-    amount != null ? `${amount > 0 ? "+" : ""}${number(amount)} EUR/mēn.` : "";
-  const percentText = percent != null ? ` (${wageChange(point)})` : "";
-  return `Pret ${wagePeriod(point.change_from)}: ${amountText}${percentText}`;
 }

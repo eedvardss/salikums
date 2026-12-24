@@ -1,15 +1,10 @@
 "use client";
-import { useEffect } from "react";
-import { useSearchParams } from "next/navigation";
 import {
   type MetricKey,
-  type RankingFilters,
-  type RankingResult,
+  cohortDescription,
   coverageDetails,
   coverageSummary,
-  municipalityLabel,
-  parseRankingQuery,
-  rankingQuery,
+  rankingStatusOptions,
   tieNote,
 } from "@shared/lib/rankings";
 import IndustryPicker from "@shared/components/industry-picker";
@@ -30,55 +25,23 @@ import { CompanySections } from "../workbench/section-links";
 import Workbench from "../workbench/workbench";
 import RankingsDataNote from "./data-note";
 import RankingsTable from "./rankings-table";
-import {
-  type RankingOptions,
-  useRankingOptions,
-  useRankingResult,
-} from "@shared/components/rankings/use-company-rankings";
-
-const statusOptions = [
-  { value: "active", label: "Aktīvie" },
-  { value: "all", label: "Visi statusi" },
-];
-
-const showInUrl = (query: string) =>
-  window.history.replaceState(null, "", "/top" + (query ? "?" + query : ""));
+import { useRankingsPage } from "@shared/components/rankings/use-rankings-page";
 
 /** /top: the largest companies by one annual-report figure. */
 export default function CompanyRankings() {
-  const rawQuery = useSearchParams().toString();
-  const filters = parseRankingQuery(rawQuery);
-  const query = rankingQuery(filters);
-  useEffect(() => {
-    // Malformed or default-valued links are rewritten to their canonical form.
-    if (rawQuery !== query) showInUrl(query);
-  }, [rawQuery, query]);
-  const {
-    options,
-    error: optionsError,
-    retry: retryOptions,
-  } = useRankingOptions();
-  const { latest, current, loading, error, retry } = useRankingResult(query);
+  const page = useRankingsPage();
+  const { filters, options, optionsError, latest, current, error, update } =
+    page;
   const items = (!error && latest?.items) || [];
-  const { marked, rowProps } = useMarkedRow(items.length, query);
+  const { marked, rowProps } = useMarkedRow(items.length, page.query);
   /** One button brings back everything that failed. */
   function retryAll() {
-    if (error) retry();
-    if (optionsError) retryOptions();
+    if (error) page.retry();
+    if (optionsError) page.retryOptions();
   }
 
-  function update(changes: Partial<RankingFilters>) {
-    const next = rankingQuery({ ...filters, ...changes });
-    // Native history keeps focus and scroll stable and synchronizes useSearchParams.
-    if (next !== query) showInUrl(next);
-  }
-
-  const metric =
-    options?.metrics.find((option) => option.key === filters.metric) ??
-    (latest?.metric.key === filters.metric ? latest.metric : null);
-  const clear = query ? () => showInUrl("") : undefined;
-  const clearButton = clear && (
-    <button type="button" className="button" onClick={clear}>
+  const clearButton = page.clear && (
+    <button type="button" className="button" onClick={page.clear}>
       Notīrīt filtrus
     </button>
   );
@@ -100,36 +63,22 @@ export default function CompanyRankings() {
             title="Rādītājs"
             kind="view"
             value={filters.metric}
-            options={(options?.metrics ?? (metric ? [metric] : [])).map(
-              ({ key, label }) => ({ value: key, label }),
-            )}
+            options={page.metricOptions}
             onChange={(value) => update({ metric: value as MetricKey })}
           />
           <RailGroup title="Filtri">
             <RailFields>
               <SelectField
                 label="Pārskata gads"
-                value={
-                  filters.year ||
-                  // The API picks the year when none is chosen.
-                  String(latest?.year ?? options?.default_year ?? "")
-                }
-                options={(metric?.years ?? options?.years ?? []).map(
-                  (year) => ({ value: String(year), label: String(year) }),
-                )}
-                onChange={(value) =>
-                  update({
-                    year: value === String(options?.default_year) ? "" : value,
-                  })
-                }
+                value={page.year}
+                options={page.yearOptions}
+                onChange={page.chooseYear}
               />
               <IndustryPicker
                 loading={!options}
                 value={filters.industry}
                 options={options?.industries ?? []}
-                onChange={(value) =>
-                  update({ industry: value.replaceAll(".", "") })
-                }
+                onChange={page.chooseIndustry}
               />
               <MunicipalityPicker
                 loading={!options}
@@ -140,28 +89,28 @@ export default function CompanyRankings() {
               <SelectField
                 label="Statuss"
                 value={filters.status}
-                options={statusOptions}
+                options={rankingStatusOptions}
                 onChange={(value) =>
                   update({ status: value === "all" ? "all" : "active" })
                 }
               />
             </RailFields>
           </RailGroup>
-          <RailActions results="Rādīt sarakstu" onClear={clear} />
+          <RailActions results="Rādīt sarakstu" onClear={page.clear} />
         </>
       }
     >
       <PaneHeader
         title="TOP uzņēmumi"
         meta={
-          metric && latest
-            ? `${metric.label}, ${latest.year}. gads`
+          page.metric && latest
+            ? `${page.metric.label}, ${latest.year}. gads`
             : !error && "Ielādē sarakstu…"
         }
       />
       {(options || latest) && (
         <PaneNote>
-          {cohortDescription(filters, options, latest)}
+          {cohortDescription(filters, options?.municipalities ?? [], latest)}
           {current && `. ${coverageSummary(current)}`}
         </PaneNote>
       )}
@@ -204,9 +153,9 @@ export default function CompanyRankings() {
           flow
           label="TOP uzņēmumi"
           initialLoading={!latest}
-          loading={loading}
+          loading={page.loading}
           hasMore={false}
-          onLoadMore={retry}
+          onLoadMore={page.retry}
         >
           {latest && items.length > 0 && (
             <div inert={!current || undefined}>
@@ -228,35 +177,4 @@ export default function CompanyRankings() {
       />
     </Workbench>
   );
-}
-
-/** "Visas nozares · Visa Latvija · aktīvie uzņēmumi": who is being compared. */
-function cohortDescription(
-  filters: RankingFilters,
-  options: RankingOptions | null,
-  result: RankingResult | null,
-) {
-  return [
-    industryText(filters.industry, result),
-    municipalityText(filters.municipality, options, result),
-    filters.status === "active" ? "aktīvie uzņēmumi" : "visi statusi",
-  ].join(" · ");
-}
-
-function industryText(code: string, result: RankingResult | null) {
-  if (!code) return "Visas nozares";
-  const name = result?.industry?.code === code && result.industry.name;
-  return name ? `${name} (NACE ${code})` : `NACE ${code}`;
-}
-
-function municipalityText(
-  code: string,
-  options: RankingOptions | null,
-  result: RankingResult | null,
-) {
-  if (!code) return municipalityLabel(null);
-  const listed = options?.municipalities.find((option) => option.code === code);
-  const loaded =
-    result?.municipality?.code === code ? result.municipality : null;
-  return municipalityLabel(listed ?? loaded ?? { code, name: null });
 }

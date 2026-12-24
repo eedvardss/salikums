@@ -2,7 +2,7 @@ import Link from "next/link";
 import MainNav from "./main-nav";
 import Logo from "./logo";
 import PhoneMenu from "./phone-menu";
-import SiteSearch from "./site-search";
+import SiteSearch from "@shared/components/site/site-search";
 import styles from "./header.module.css";
 
 /** Site name, main links and company search; the links fold on phones. */
