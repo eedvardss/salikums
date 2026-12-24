@@ -137,6 +137,13 @@ def test_holder_without_number_keeps_name_but_no_address():
     assert {"label": "Nodrošinājuma apjoms", "value": 0.0, "type": "eur"} in company["details"]
 
 
+def test_revoked_tourism_licence_uses_the_december_2026_wording():
+    revoked = {"Licences statuss": "Atcelta", "Licences atcelšanas datums": "2026-12-15"}
+    (licence,), _ = parse_feed("tourism", feed_csv("tourism", [row("tourism", **revoked)]))
+    assert (licence["status"], licence["status_label"]) == ("cancelled", "Atcelta")
+    assert str(licence["cancelled_on"]) == "2026-12-15"
+
+
 @pytest.mark.parametrize(
     "feed,rows,drop",
     [

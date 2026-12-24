@@ -150,7 +150,7 @@ FEEDS = {
         "family_label": "Tūrisma pakalpojumi",
         "record_number": "Reģistrācijas numurs",
         "status": "Licences statuss",
-        "statuses": {"Aktīva": "active", "Apturēta": "suspended", "Anulēta": "cancelled"},
+        "statuses": {"Aktīva": "active", "Apturēta": "suspended", "Atcelta": "cancelled"},
         "dates": {
             "granted_on": "Licence spēkā no",
             "suspended_on": "Licences apturēšanas datums",
