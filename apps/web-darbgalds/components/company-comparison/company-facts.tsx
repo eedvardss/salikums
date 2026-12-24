@@ -1,7 +1,7 @@
 import type { Profile } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
 import { companyInsightName } from "@shared/lib/financial-insights";
-import { AboutData } from "@design/company-tab-ui";
+import { AboutData } from "@shared/components/company-tab-ui";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody } from "../workbench/pane-parts";
 import PairTable from "./pair-table";

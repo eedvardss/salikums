@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { flushSync } from "react-dom";
-import type { Profile } from "@shared/lib/types";
-import { loadCompanySanctions } from "@shared/lib/company-sanctions-load";
-import type { CompanySanctions } from "@shared/lib/sanctions";
+import type { Profile } from "../../lib/types";
+import { loadCompanySanctions } from "../../lib/company-sanctions-load";
+import type { CompanySanctions } from "../../lib/sanctions";
 
 /** undefined: still loading; null: could not be loaded. */
 export type LoadedSanctions = CompanySanctions | null | undefined;

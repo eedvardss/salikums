@@ -1,10 +1,10 @@
-import type { Financial } from "@shared/lib/types";
-import { money, number, reportLabel } from "@shared/lib/format";
+import type { Financial } from "../../lib/types";
+import { money, number, reportLabel } from "../../lib/format";
 import {
   periodLabel,
   previousComparable,
-} from "@shared/lib/financial-highlights";
-import { barGeometry } from "@shared/lib/print-report";
+} from "../../lib/financial-highlights";
+import { barGeometry } from "../../lib/print-report";
 
 const MAX_YEARS = 8;
 

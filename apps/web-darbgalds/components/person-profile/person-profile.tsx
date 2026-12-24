@@ -21,7 +21,7 @@ import { PersonSources } from "./person-sources";
 import ProfessionalMatches from "./professional-matches";
 
 // Loaded with the first opening, like the company profile's detail tabs.
-const Chronology = dynamic(() => import("../chronology"));
+const Chronology = dynamic(() => import("@shared/components/chronology"));
 
 const sectionTitles = {
   companies: "Uzņēmumi un lomas",

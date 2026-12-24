@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import type { PersonGroup } from "@shared/lib/types";
-import { date, money, number } from "@shared/lib/format";
-import { More, tab, useReveal } from "@design/company-tab-ui";
+import type { PersonGroup } from "../lib/types";
+import { date, money, number } from "../lib/format";
+import { More, tab } from "./company-tab-ui";
+import { useReveal } from "./use-reveal";
 import styles from "@design/people.module.css";
 
 type Role = PersonGroup["roles"][number];

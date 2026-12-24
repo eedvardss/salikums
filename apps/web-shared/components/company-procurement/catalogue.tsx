@@ -1,14 +1,14 @@
 import Link from "next/link";
-import { number, plural } from "@shared/lib/format";
+import { number, plural } from "../../lib/format";
 import {
   eur,
   eurShort,
   yearBars,
   type CatalogueSide,
-} from "@shared/lib/procurement-extras";
-import { yearSpan } from "@shared/lib/company-procurement";
-import { Block, Stats, tab } from "@design/company-tab-ui";
-import { Ranked } from "@design/company-procurement/ranked-list";
+} from "../../lib/procurement-extras";
+import { yearSpan } from "../../lib/company-procurement";
+import { Block, Stats, tab } from "../company-tab-ui";
+import { Ranked } from "./ranked-list";
 import styles from "@design/company-procurement.module.css";
 
 /** EIS e-catalogue orders for one side (sales or purchases): totals, yearly bars, top catalogues and partners. */

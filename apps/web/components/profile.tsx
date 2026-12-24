@@ -13,7 +13,7 @@ import PrintReportAction from "@/components/print-report";
 import CompanyHero, { heroStyles } from "./company-hero";
 import { useRecordCompanyView } from "@shared/components/use-recent-companies";
 import { FinanceSection } from "./company-profile/finance-section";
-import { FactsDialog } from "./company-profile/facts-dialog";
+import { FactsDialog } from "@shared/components/company-profile/facts-dialog";
 import { ProfileSources } from "./company-profile/profile-sources";
 import { TopicPanel } from "./company-profile/topic-panel";
 import { TopicTabs } from "./company-profile/topic-tabs";

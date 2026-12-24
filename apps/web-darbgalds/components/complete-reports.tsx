@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AboutData } from "@design/company-tab-ui";
+import { AboutData } from "@shared/components/company-tab-ui";
 import Facts from "./facts";
 import Select from "@shared/components/select";
 import styles from "./complete-reports.module.css";

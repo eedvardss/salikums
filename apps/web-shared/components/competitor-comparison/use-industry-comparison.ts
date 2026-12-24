@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type {
   IndustryComparison,
   IndustrySort,
-} from "@shared/lib/industry-comparison";
+} from "../../lib/industry-comparison";
 
 export type IndustryQuery = {
   /** Undefined when the company has no comparable annual report. */

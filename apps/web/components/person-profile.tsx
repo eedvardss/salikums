@@ -16,7 +16,7 @@ import ScrollResults from "./scroll-results";
 import { useMoreRows } from "@shared/components/use-more-rows";
 
 // Loaded with the first opening, like the company profile's detail tabs.
-const Chronology = dynamic(() => import("./chronology"));
+const Chronology = dynamic(() => import("@shared/components/chronology"));
 
 /** " (visi aktīvi)" when all of them are, otherwise how many are. */
 function activeCountText(data: PersonOverview) {

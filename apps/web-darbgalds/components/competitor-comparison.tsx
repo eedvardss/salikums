@@ -11,7 +11,7 @@ import { ComparisonMethod } from "@shared/components/competitor-comparison/compa
 import { CompetitorTable } from "./competitor-comparison/competitor-table";
 import { useIndustryComparison } from "@shared/components/competitor-comparison/use-industry-comparison";
 import IndustryRatios from "./industry-ratios";
-import { Status, TabTitle, tab } from "@design/company-tab-ui";
+import { Status, TabTitle, tab } from "@shared/components/company-tab-ui";
 import Switch from "./switch";
 import layout from "./competitor-comparison.module.css";
 

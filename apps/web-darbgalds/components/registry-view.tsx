@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { Profile } from "@shared/lib/types";
 import { safeUrl, sourceLabels, visibleFields } from "@shared/lib/supplemental";
 import Select from "@shared/components/select";
-import { AboutData, Block, TabTitle } from "@design/company-tab-ui";
+import { AboutData, Block, TabTitle } from "@shared/components/company-tab-ui";
 import RegistryRecords from "./registry-records";
 
 type Section = Profile["sections"][number];

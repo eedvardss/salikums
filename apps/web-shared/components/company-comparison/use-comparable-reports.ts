@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Financial } from "@shared/lib/types";
-import { comparisonYears, reportKind } from "@shared/lib/comparison";
-import { latestComparable, selectReport } from "@shared/lib/financial-insights";
+import type { Financial } from "../../lib/types";
+import { comparisonYears, reportKind } from "../../lib/comparison";
+import { latestComparable, selectReport } from "../../lib/financial-insights";
 
 /**
  * The currency and year two companies are compared in, and their reports for

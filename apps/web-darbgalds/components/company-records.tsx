@@ -15,15 +15,8 @@ import {
   type FactSource,
   type RegisterFact,
 } from "@shared/lib/register-facts";
-import {
-  AboutData,
-  Block,
-  Empty,
-  Status,
-  TabTitle,
-  tab,
-  useFetched,
-} from "@design/company-tab-ui";
+import { AboutData, Block, Empty, Status, TabTitle, tab } from "@shared/components/company-tab-ui";
+import { useFetched } from "@shared/components/use-fetched";
 import styles from "./company-records.module.css";
 
 const failure = "Lēmumu un statusu datus neizdevās ielādēt.";

@@ -1,9 +1,10 @@
 import Link from "next/link";
-import { number, plural } from "@shared/lib/format";
-import { percent } from "@shared/lib/procurement";
-import { eurShort } from "@shared/lib/procurement-extras";
-import { Block, useFetched } from "@design/company-tab-ui";
-import { Ranked } from "@design/company-procurement/ranked-list";
+import { number, plural } from "../../lib/format";
+import { percent } from "../../lib/procurement";
+import { eurShort } from "../../lib/procurement-extras";
+import { Block } from "../company-tab-ui";
+import { useFetched } from "../use-fetched";
+import { Ranked } from "./ranked-list";
 import styles from "@design/company-procurement.module.css";
 
 type BuyerProfile = {

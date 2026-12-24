@@ -1,9 +1,9 @@
-import type { Financial, Profile } from "@shared/lib/types";
-import { number } from "@shared/lib/format";
+import type { Financial, Profile } from "../../lib/types";
+import { number } from "../../lib/format";
 import {
   financialHighlights,
   periodLabel,
-} from "@shared/lib/financial-highlights";
+} from "../../lib/financial-highlights";
 import {
   altmanZ,
   ratioText,
@@ -11,13 +11,13 @@ import {
   zoneLabels,
   type Altman,
   type CapitalRow,
-} from "@shared/lib/risk-indicator";
-import { companySignals } from "@shared/lib/signals";
-import { checkedLists, type CompanySanctions } from "@shared/lib/sanctions";
+} from "../../lib/risk-indicator";
+import { companySignals } from "../../lib/signals";
+import { checkedLists, type CompanySanctions } from "../../lib/sanctions";
 import {
   factSourceCaption,
   type RegisterHighlight,
-} from "@shared/lib/register-facts";
+} from "../../lib/register-facts";
 
 /** "Svarīgākais": official flags, highlights, the Altman indicator and signals. */
 export function KeyFactsSection({

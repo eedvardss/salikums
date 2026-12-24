@@ -4,7 +4,7 @@
  * screen when the layout around it changes.
  */
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { CARD_WIDTH, type OwnershipLayout } from "@shared/lib/network-layout";
+import { CARD_WIDTH, type OwnershipLayout } from "../lib/network-layout";
 import {
   clampZoom,
   fitZoom,
@@ -14,7 +14,7 @@ import {
   viewCentre,
   ZOOM_STEP,
   type Point,
-} from "@shared/lib/network-camera";
+} from "../lib/network-camera";
 
 export function useNetworkCamera({
   canvasRef,

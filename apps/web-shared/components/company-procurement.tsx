@@ -1,37 +1,28 @@
 "use client";
 
-import { date, number } from "@shared/lib/format";
+import { date, number } from "../lib/format";
 import {
   percent,
   type ProcurementActivity,
   type ProcurementSource,
-} from "@shared/lib/procurement";
-import type { CatalogueOrders } from "@shared/lib/procurement-extras";
-import { safeUrl } from "@shared/lib/supplemental";
+} from "../lib/procurement";
+import type { CatalogueOrders } from "../lib/procurement-extras";
+import { safeUrl } from "../lib/supplemental";
 import {
   contractStats,
   uniqueSources,
   yearSpan,
-} from "@shared/lib/company-procurement";
-import {
-  AboutData,
-  Stats,
-  Status,
-  TabTitle,
-  tab,
-  useFetched,
-} from "@design/company-tab-ui";
+} from "../lib/company-procurement";
+import { AboutData, Stats, Status, TabTitle, tab } from "./company-tab-ui";
+import { useFetched } from "./use-fetched";
 import { BuyerOverview } from "./company-procurement/buyer-overview";
-import {
-  MatchedTenders,
-  OpenTenders,
-} from "@design/company-procurement/tenders";
+import { MatchedTenders, OpenTenders } from "./company-procurement/tenders";
 import {
   Contracts,
   type ContractsSection,
-} from "@design/company-procurement/contracts";
-import { Offers, Participation } from "@design/company-procurement/bidding";
-import { IubAwards } from "@design/company-procurement/iub-awards";
+} from "./company-procurement/contracts";
+import { Offers, Participation } from "./company-procurement/bidding";
+import { IubAwards } from "./company-procurement/iub-awards";
 import { CatalogueSideBlock } from "./company-procurement/catalogue";
 import { useAwardPages } from "./company-procurement/use-award-pages";
 import styles from "@design/company-procurement.module.css";

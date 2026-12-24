@@ -1,8 +1,8 @@
 /** A node's name, linked to its profile page when the source identifies one. */
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import type { Network } from "@shared/lib/types";
-import { entityHref } from "@shared/lib/network-graph";
+import type { Network } from "../lib/types";
+import { entityHref } from "../lib/network-graph";
 
 export default function NetworkEntityLink({
   node,

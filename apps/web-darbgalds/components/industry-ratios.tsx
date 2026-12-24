@@ -6,7 +6,7 @@ import {
   cohortDescription,
   type IndustryRatios as Ratios,
 } from "@shared/lib/industry-ratios";
-import { AboutData } from "@design/company-tab-ui";
+import { AboutData } from "@shared/components/company-tab-ui";
 import styles from "@design/industry-ratios.module.css";
 import { RatioRow } from "@shared/components/industry-ratios/ratio-row";
 

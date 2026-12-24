@@ -1,4 +1,4 @@
-import { number } from "@shared/lib/format";
+import { number } from "../../lib/format";
 import {
   checkedLists,
   confirmed,
@@ -7,7 +7,7 @@ import {
   matchLabel,
   type CompanySanctions,
   type SanctionsMatch,
-} from "@shared/lib/sanctions";
+} from "../../lib/sanctions";
 import type { LoadedSanctions } from "./use-printing";
 
 const MAX_MATCHES = 8;

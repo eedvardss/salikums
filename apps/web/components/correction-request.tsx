@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Select from "@shared/components/select";
-import CopyButton from "@/components/copy-button";
+import CopyButton from "@shared/components/copy-button";
 
 export default function CorrectionRequest({
   company = "",

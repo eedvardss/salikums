@@ -1,7 +1,7 @@
 import type { Profile } from "@shared/lib/types";
 import { statusLabel } from "@shared/lib/format";
 import { CompanyLogo } from "../company-web";
-import CopyButton from "../copy-button";
+import CopyButton from "@shared/components/copy-button";
 import RecordHeader from "../workbench/record-header";
 import CompanyActions from "./company-actions";
 import styles from "./company-heading.module.css";

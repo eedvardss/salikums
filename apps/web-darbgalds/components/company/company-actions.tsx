@@ -1,7 +1,7 @@
 "use client";
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { FactsDialog } from "../company-profile/facts-dialog";
+import { FactsDialog } from "@shared/components/company-profile/facts-dialog";
 import PrintReportAction from "../print-report";
 import styles from "./company-heading.module.css";
 import type { Overview } from "./use-overview";

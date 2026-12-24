@@ -1,5 +1,5 @@
-import type { PersonGroup, Profile } from "@shared/lib/types";
-import { number } from "@shared/lib/format";
+import type { PersonGroup, Profile } from "../../lib/types";
+import { number } from "../../lib/format";
 import { roleDate, roleDetails, roleLabel } from "../people";
 
 const MAX_PEOPLE = 40;

@@ -59,10 +59,10 @@
   outline: 2px solid var(--green);
   outline-offset: 4px;
 }
-.ownership-root {
+:where(.ownership-card)[data-root] {
   background: var(--soft);
 }
-.ownership-root .ownership-node-label {
+:where(.ownership-card)[data-root] .ownership-node-label {
   color: var(--green);
   font-weight: 650;
 }
@@ -268,10 +268,10 @@
   background: white;
   overflow: hidden;
 }
-.ownership-card.ownership-root {
+.ownership-card[data-root] {
   background: var(--soft);
 }
-.ownership-card.is-expanded {
+.ownership-card[data-expanded] {
   border-color: var(--green);
   box-shadow:
     0 0 0 1px var(--green),
@@ -307,7 +307,7 @@
   background: white;
   z-index: 1;
 }
-.ownership-root .ownership-open {
+:where(.ownership-card)[data-root] .ownership-open {
   background: var(--soft);
 }
 .ownership-inline .ownership-relations {

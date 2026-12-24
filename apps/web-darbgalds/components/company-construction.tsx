@@ -6,14 +6,8 @@ import {
   sharePercent,
   type Construction,
 } from "@shared/lib/procurement-extras";
-import {
-  AboutData,
-  Block,
-  Empty,
-  Status,
-  TabTitle,
-  useFetched,
-} from "@design/company-tab-ui";
+import { AboutData, Block, Empty, Status, TabTitle } from "@shared/components/company-tab-ui";
+import { useFetched } from "@shared/components/use-fetched";
 import Facts from "./facts";
 import table from "./workbench/table.module.css";
 

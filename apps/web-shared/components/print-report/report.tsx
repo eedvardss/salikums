@@ -1,7 +1,7 @@
-import type { Financial, Profile } from "@shared/lib/types";
-import { date, statusLabel } from "@shared/lib/format";
-import { companyInsightName } from "@shared/lib/financial-insights";
-import { registerHighlights } from "@shared/lib/register-facts";
+import type { Financial, Profile } from "../../lib/types";
+import { date, statusLabel } from "../../lib/format";
+import { companyInsightName } from "../../lib/financial-insights";
+import { registerHighlights } from "../../lib/register-facts";
 import { FinanceSection } from "./finance-section";
 import { KeyFactsSection } from "./key-facts-section";
 import { PeopleSection } from "./people-section";

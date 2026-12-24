@@ -10,28 +10,36 @@ import { ReportTable } from "./report-table";
 
 // Detail tabs render on demand, so their code loads with the first visit.
 const RelationshipGraph = dynamic(
-  () => import("@/components/relationship-graph"),
+  () => import("@shared/components/relationship-graph"),
 );
 const CompleteReports = dynamic(() => import("@/components/complete-reports"));
 const CompetitorComparison = dynamic(
   () => import("@/components/competitor-comparison"),
 );
-const CompanyAddress = dynamic(() => import("@/components/company-address"));
-const CompanyLicences = dynamic(() => import("@/components/company-licences"));
-const CompanyIpRights = dynamic(() => import("@/components/company-ip-rights"));
+const CompanyAddress = dynamic(
+  () => import("@shared/components/company-address"),
+);
+const CompanyLicences = dynamic(
+  () => import("@shared/components/company-licences"),
+);
+const CompanyIpRights = dynamic(
+  () => import("@shared/components/company-ip-rights"),
+);
 const CompanyRuralSupport = dynamic(
   () => import("@shared/components/company-rural-support"),
 );
 const CompanyEnvironment = dynamic(
-  () => import("@/components/company-environment"),
+  () => import("@shared/components/company-environment"),
 );
-const CompanyStateAid = dynamic(() => import("@/components/company-state-aid"));
+const CompanyStateAid = dynamic(
+  () => import("@shared/components/company-state-aid"),
+);
 const CompanyRecords = dynamic(() => import("@/components/company-records"));
 const CompanyVacancies = dynamic(
-  () => import("@/components/company-vacancies"),
+  () => import("@shared/components/company-vacancies"),
 );
 const CompanySanctions = dynamic(
-  () => import("@/components/company-sanctions"),
+  () => import("@shared/components/company-sanctions"),
 );
 const CompanyProcurement = dynamic(
   () => import("@shared/components/company-procurement"),
@@ -39,9 +47,9 @@ const CompanyProcurement = dynamic(
 const CompanyConstruction = dynamic(
   () => import("@/components/company-construction"),
 );
-const Chronology = dynamic(() => import("@/components/chronology"));
+const Chronology = dynamic(() => import("@shared/components/chronology"));
 const CompanyFunding = dynamic(() =>
-  import("@/components/company-funding").then(
+  import("@shared/components/company-funding").then(
     (module) => module.CompanyFunding,
   ),
 );

@@ -5,7 +5,7 @@ import type { Profile } from "@shared/lib/types";
 import { statusLabel } from "@shared/lib/format";
 import { splitCompanyTitle } from "@shared/lib/company-title";
 import { onPlainClick } from "@shared/lib/plain-click";
-import CopyButton from "@/components/copy-button";
+import CopyButton from "@shared/components/copy-button";
 import { CompanyContacts, CompanyLogo } from "./company-web";
 import styles from "./company-hero.module.css";
 
