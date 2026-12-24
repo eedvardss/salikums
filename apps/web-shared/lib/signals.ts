@@ -26,14 +26,27 @@ const day = (value: unknown) =>
     : "";
 const newest = (values: unknown[]) => values.map(day).sort().at(-1) || "";
 
-/** VID bans on trading that have neither ended nor been lifted. */
-const openSuspensions = (data: Pick<Profile, "sections">) =>
-  rows(data, "pdb_saimndarbibaaptureta_odata").filter(
-    (row) =>
-      row.Aizliegts_veikt_darijumus_no &&
-      !row.Aizliegts_veikt_darijumus_lidz &&
-      !row.Lemuma_par_atjaunosanu_datums,
-  );
+/** VID writes days as "02.01.2026"; text that is not a day gives "". */
+const vidDay = (value: unknown) => {
+  const [, d, m, y] = /^(\d{2})\.(\d{2})\.(\d{4})/.exec(String(value)) ?? [];
+  return y ? `${y}-${m}-${d}` : "";
+};
+
+/** VID bans on trading in force on `today`: started, and neither ended nor lifted. */
+const suspensionsInForce = (data: Pick<Profile, "sections">, today: string) =>
+  rows(data, "pdb_saimndarbibaaptureta_odata").filter((row) => {
+    const {
+      Aizliegts_veikt_darijumus_no: from,
+      Aizliegts_veikt_darijumus_lidz: until,
+      Lemuma_par_atjaunosanu_datums: lifted,
+    } = row;
+    return (
+      from &&
+      vidDay(from) <= today &&
+      !(until && vidDay(until) < today) &&
+      !(lifted && vidDay(lifted) <= today)
+    );
+  });
 
 const PROCEEDINGS: Record<string, string> = {
   INSOLVENCY: "Maksātnespējas process",
@@ -45,6 +58,7 @@ export function companySignals(
   data: Pick<Profile, "sections" | "rating" | "register_facts">,
   report: Financial | undefined,
   sanctions: { counts: SanctionsCounts; lists: string } | null,
+  today = new Date().toISOString().slice(0, 10),
 ): Signal[] {
   const signals: Signal[] = [];
 
@@ -72,7 +86,7 @@ export function companySignals(
     });
   }
 
-  const [suspension] = openSuspensions(data);
+  const [suspension] = suspensionsInForce(data, today);
   if (suspension)
     signals.push({
       key: "suspension",
