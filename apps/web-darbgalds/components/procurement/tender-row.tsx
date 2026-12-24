@@ -7,12 +7,8 @@ import {
   tenderValue,
   type OpenTender,
 } from "@shared/lib/procurement";
-import type { Fact } from "../facts";
+import { tenderFacts, tenderTitle } from "@shared/lib/tenders";
 import { LedgerRow, RowValue, RowWarning } from "../ledger/ledger";
-
-/** Some buyers publish titles in lower case. */
-export const tenderTitle = (item: OpenTender) =>
-  item.title.charAt(0).toLocaleUpperCase("lv") + item.title.slice(1);
 
 export const tenderLinks = (item: OpenTender) => [
   { href: item.eis_url, label: "EIS iepirkums" },
@@ -79,23 +75,6 @@ export default function TenderRow({
       rowProps={rowProps}
     />
   );
-}
-
-/** The published fields of the procedure. */
-export function tenderFacts(item: OpenTender): Fact[] {
-  return [
-    ["Procedūra", item.procedure],
-    ["Regulējums", item.legal_framework],
-    ["Priekšmets", item.subject_type],
-    ["Izsludināts", item.published_on && date(item.published_on)],
-    [
-      "Termiņš grozīts",
-      item.deadline_changed_on && date(item.deadline_changed_on),
-    ],
-    ["Iepirkuma numurs", item.reference],
-    ["CPV", item.cpv && cpvText(item.cpv)],
-    ["Papildu CPV", item.cpv_additional.map(cpvText).join("; ")],
-  ];
 }
 
 export function TenderBuyer({ item }: { item: OpenTender }) {

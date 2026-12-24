@@ -12,6 +12,7 @@ import {
   contractEventId,
   documentAmount,
 } from "@shared/lib/contracts";
+import { knownFacts } from "@shared/lib/text-facts";
 import { date, number } from "@shared/lib/format";
 import ScrollResults from "./scroll-results";
 import SourceOccurrences from "@shared/components/procurement/source-occurrences";
@@ -26,7 +27,7 @@ function Company({ company }: { company: ProcurementCompany | null }) {
   );
 }
 function HistoryEvent({ item }: { item: ContractEvent }) {
-  const facts = contractEventFacts(item).filter(([, value]) => value);
+  const facts = knownFacts(contractEventFacts(item));
   return (
     <li className={styles.event}>
       <div className={styles.eventBody}>

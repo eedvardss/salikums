@@ -9,6 +9,7 @@ import {
   contractFacts,
   contractHref,
 } from "@shared/lib/contracts";
+import { knownFacts } from "@shared/lib/text-facts";
 import {
   contractParties,
   type ProcurementCompany,
@@ -67,10 +68,8 @@ export default function ContractRow({ item }: { item: ProcurementOccurrence }) {
         {expanded && (
           <div id={`record-${item.id}`} className={ledger.details}>
             <dl>
-              {contractFacts(item)
-                .filter(
-                  ([label, value]) => value && !shownInRow.includes(label),
-                )
+              {knownFacts(contractFacts(item))
+                .filter(([label]) => !shownInRow.includes(label))
                 .map(([label, value]) => (
                   <div key={label}>
                     <dt>{label}</dt>

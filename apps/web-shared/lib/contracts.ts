@@ -1,9 +1,7 @@
 /** The wording of published contract documents: their amounts, fields and links. */
 import { date, money, number } from "./format.ts";
 import type { ContractEvent, ProcurementOccurrence } from "./procurement.ts";
-
-/** A label and its value; a fact without a value is not shown. */
-export type TextFact = [string, string | null | undefined];
+import type { TextFact } from "./text-facts.ts";
 
 export const contractHref = (item: ProcurementOccurrence) =>
   `/procurement/contracts/${encodeURIComponent(item.history_reference || item.id)}`;

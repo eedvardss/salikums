@@ -5,13 +5,9 @@ import {
   tenderValue,
   type OpenTender,
 } from "@shared/lib/procurement";
+import { tenderFacts, tenderTitle } from "@shared/lib/tenders";
 import Facts from "../facts";
-import {
-  TenderBuyer,
-  tenderFacts,
-  tenderLinks,
-  tenderTitle,
-} from "../procurement/tender-row";
+import { TenderBuyer, tenderLinks } from "../procurement/tender-row";
 import Preview from "./preview";
 
 /** The marked tender: when it closes, who buys, for how much. */
