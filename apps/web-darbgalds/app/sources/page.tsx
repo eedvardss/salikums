@@ -1,33 +1,21 @@
 import Link from "next/link";
 import SourceDates from "@/components/source-dates";
-import { companyNotes } from "@/components/sources/company-notes";
-import { licenceNotes } from "@/components/sources/licence-notes";
-import { mapNotes } from "@/components/sources/map-notes";
-import { publicMoneyNotes } from "@/components/sources/public-money-notes";
 import TextPage from "@/components/text-page";
 import SideSection from "@/components/workbench/side-section";
-import { fetchApi } from "@shared/lib/api";
-import type { Profile } from "@shared/lib/types";
+import { sourceNotes } from "@shared/components/sources/source-notes";
+import { loadSources } from "@shared/routes/page-data";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Datu avoti un aktualitāte" };
-
-type Sources = { sources: Profile["sources"]; snapshot_at: string };
+export { sourcesMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default async function SourcesPage() {
-  const response = await fetchApi("sources").catch(() => null);
-  const data = response?.ok ? ((await response.json()) as Sources) : null;
+  const data = await loadSources();
   return (
     <TextPage
       current="sources"
       title="Datu avoti un aktualitāte"
       lead="Katram avotam savs tvērums, datums un izmantošanas nosacījumi."
-      sections={[
-        ...companyNotes,
-        ...publicMoneyNotes,
-        ...mapNotes,
-        ...licenceNotes,
-      ]}
+      sections={sourceNotes}
       sideLabel="Kopijas datumi"
       side={
         <SideSection title="Avotu saraksts un kopijas datums">

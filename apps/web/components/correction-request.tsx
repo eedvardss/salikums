@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import Select from "@shared/components/select";
+import {
+  requestKinds,
+  useCorrectionRequest,
+} from "@shared/components/use-correction-request";
 import CopyButton from "@/components/copy-button";
 
 export default function CorrectionRequest({
@@ -11,18 +14,16 @@ export default function CorrectionRequest({
   company?: string;
   email?: string;
 }) {
-  const [kind, setKind] = useState("data");
-  const [reference, setReference] = useState(
-    company ? `/company/${company}` : "",
-  );
-  const [description, setDescription] = useState("");
-  const labels: Record<string, string> = {
-    data: "Datu kļūda",
-    identity: "Kļūdains personu sasaistījums",
-    privacy: "Personas datu tiesību pieprasījums",
-  };
-  const subject = `Salikums: ${labels[kind]}`;
-  const body = `${subject}\nLapa vai ieraksts: ${reference.trim() || "Nav norādīts"}\n\n${description.trim()}\n\nLūdzu, informējiet par pieprasījuma izskatīšanu.`;
+  const {
+    kind,
+    setKind,
+    reference,
+    setReference,
+    description,
+    setDescription,
+    message,
+    mailto,
+  } = useCorrectionRequest(company, email);
   return (
     <section className="correction-request" aria-labelledby="correction-title">
       <h2 id="correction-title">Sagatavot pieprasījumu</h2>
@@ -33,10 +34,7 @@ export default function CorrectionRequest({
             label="Pieprasījuma veids"
             value={kind}
             onValueChange={setKind}
-            options={Object.entries(labels).map(([value, label]) => ({
-              value,
-              label,
-            }))}
+            options={requestKinds}
           />
         </div>
         <label>
@@ -64,18 +62,15 @@ export default function CorrectionRequest({
         e-pasta lietotnē. Nepievienojiet personas kodu vai dokumenta kopiju.
       </p>
       <div className="correction-actions">
-        {description.trim() ? (
-          <CopyButton label="Kopēt pieprasījumu" value={body} />
+        {message ? (
+          <CopyButton label="Kopēt pieprasījumu" value={message} />
         ) : (
           <button className="button small" disabled>
             Kopēt pieprasījumu
           </button>
         )}
-        {email && description.trim() && (
-          <a
-            className="text-action"
-            href={`mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`}
-          >
+        {mailto && (
+          <a className="text-action" href={mailto}>
             Atvērt e-pastā
           </a>
         )}

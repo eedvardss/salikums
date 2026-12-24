@@ -29,19 +29,3 @@
 .text section a:hover {
   text-decoration-color: currentColor;
 }
-.links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 20px;
-  margin-top: 12px;
-}
-.links a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-}
-@media (max-width: 800px) {
-  .links a {
-    min-height: 40px;
-  }
-}

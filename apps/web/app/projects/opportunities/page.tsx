@@ -2,10 +2,7 @@ import { BrowseLoading } from "@/components/browse-header";
 import { Suspense } from "react";
 import OpportunitiesSearch from "@/components/opportunities-search";
 
-export const metadata = {
-  title: "Projekti uzņēmumiem · Iepirkumu plāni",
-  robots: { index: false, follow: true },
-};
+export { plannedProcurementsMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default function OpportunitiesPage() {
   return (

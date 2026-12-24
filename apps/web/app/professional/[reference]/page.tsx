@@ -1,13 +1,8 @@
-import { notFound } from "next/navigation";
-import type { Metadata } from "next";
 import ProfessionalProfile from "@/components/professional-profile";
-import type { ProfessionalOverview } from "@shared/lib/professional";
-import { fetchApi } from "@shared/lib/api";
+import { loadProfessional } from "@shared/routes/page-data";
+import { searchQueryParam } from "@shared/routes/route-params";
 
-export const metadata: Metadata = {
-  title: "Profesionālais pārskats",
-  robots: { index: false, follow: false },
-};
+export { professionalMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default async function ProfessionalPage({
   params,
@@ -16,30 +11,12 @@ export default async function ProfessionalPage({
   params: Promise<{ reference: string }>;
   searchParams: Promise<{ q?: string | string[] }>;
 }) {
-  let { reference } = await params;
-  try {
-    reference = decodeURIComponent(reference);
-  } catch {
-    notFound();
-  }
-  if (
-    !/^(?:bis:(?:specialist|inspector|energy)|lzra:auditor|lmb:surveyor|lad:livestock|vid:accountant):[^\s/\\]{1,150}$/.test(
-      reference,
-    )
-  )
-    notFound();
-  const response = await fetchApi(
-    `professionals/${encodeURIComponent(reference)}?limit=10`,
-  );
-  if (response.status === 404) notFound();
-  if (!response.ok) throw new Error("Neizdevās ielādēt profesionālo pārskatu.");
-  const data: ProfessionalOverview = await response.json();
-  const { q } = await searchParams;
+  const { reference, data } = await loadProfessional((await params).reference);
   return (
     <ProfessionalProfile
       key={reference}
       data={data}
-      searchQuery={typeof q === "string" ? q.slice(0, 200) : ""}
+      searchQuery={searchQueryParam((await searchParams).q)}
     />
   );
 }

@@ -3,10 +3,7 @@ import OpenTenders from "@/components/procurement/open-tenders";
 import LoadingFrame from "@/components/workbench/loading-frame";
 import { ProcurementSections } from "@/components/workbench/section-links";
 
-export const metadata = {
-  title: "Atvērtie konkursi · Iepirkumi",
-  robots: { index: false, follow: true },
-};
+export { openTendersMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default function OpenTendersPage() {
   return (

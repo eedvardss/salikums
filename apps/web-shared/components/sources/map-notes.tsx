@@ -1,4 +1,4 @@
-import type { TextSection } from "../text-page";
+import type { TextSection } from "../text-section";
 
 /** Sources of the map and its layers. */
 export const mapNotes: TextSection[] = [

@@ -1,4 +1,4 @@
-import type { TextSection } from "../text-page";
+import type { TextSection } from "../text-section";
 
 /** Sources of public money: projects, support and procurement. */
 export const publicMoneyNotes: TextSection[] = [
