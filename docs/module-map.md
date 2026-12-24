@@ -1,10 +1,43 @@
-# Backend module map
+# Module map
+
+## Websites
+
+One repository holds two designs of the same site. They run as two small Next.js apps on two addresses, against one API and one database.
+
+| Folder | What it holds |
+| --- | --- |
+| `apps/web` | The original design: pages, layout, components and styles. |
+| `apps/web-darbgalds` | The Darbgalds ("workbench") design of the same pages. |
+| `apps/web-shared` | Everything both designs use: `lib/` (types, formatting, calculations, API access, map logic), `components/` (components and hooks that are the same in both), `routes/` (request handlers), the Next.js configuration, tests and maintenance scripts. |
+
+Why two apps and not one with a switch: the designs differ in page structure and global styles, so each stays a plain Next.js site with only its own CSS, and either can be run or removed alone. Why not two branches: a data or logic change would have to be made and tested twice.
+
+Three import prefixes say where code comes from:
+
+- `@shared/…` is `apps/web-shared`.
+- `@/…` is the site's own code. Shared code never uses it.
+- `@design/…` is the site's own `design/` folder. It is the only thing shared code may ask of a site: the style sheets, colours and few visual building blocks a shared component is drawn with. Both sites have the same file names there, and each site's type check and build verify that they fit.
+
+### Where does a change go?
+
+| Change | Where | How often |
+| --- | --- | --- |
+| Data, API types, calculations, formatting, map logic, legal texts | `apps/web-shared` | once |
+| A component both designs share | `apps/web-shared/components` | once; its look, if it changes, in each `design/` folder |
+| Layout, look or wording of a page | the page's components in each app | once per design |
+| A new page | loading and logic in `apps/web-shared`, the page itself in each app | logic once, page twice |
+
+A page that only one design has must be listed in `apps/web-shared/lib/other-design.ts` with the nearest page of the other design. The footer link between the sites uses that list, and a test compares the two page folders.
+
+Packages are installed once, at the repository root (`npm ci`). `npm run typecheck`, `npm run build` and `npm test` there cover both sites.
+
+## Backend
 
 The backend package was reorganised from one flat `backend/atlas/` folder into domain subpackages on 2 December 2026. Older dated notes (kept outside this repository) use the old module names; this table translates them (`python -m atlas.<old>` is now `python -m atlas.<new>`).
 
 Unchanged, at the package top level: `atlas.api`, `atlas.mcp_server`, `atlas.services`, `atlas.models`, `atlas.warmup`, `atlas.refresh`, `atlas.refresh_sources`. New: `atlas.core.paths` (repository root, `.runtime` and bundled `data/` locations shared by every module).
 
-## Packages
+### Packages
 
 | Package | Job |
 | --- | --- |
@@ -26,7 +59,7 @@ Unchanged, at the package top level: `atlas.api`, `atlas.mcp_server`, `atlas.ser
 | `atlas.maps.georiga` | GEO RĪGA open data: 2D layers, 3D buildings, terrain and reality mesh. |
 | `atlas.maps.warm` | Ahead-of-use tile and snapshot preparation scripts. |
 
-## Old → new
+### Old → new
 
 | Old module | New module |
 | --- | --- |

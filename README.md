@@ -44,13 +44,13 @@ Needs Node 22+, Python 3.11+ and PostgreSQL 17.
 python3 -m venv backend/.venv
 backend/.venv/bin/pip install -r backend/requirements.lock.txt
 backend/.venv/bin/pip install --no-deps -e './backend[test,mcp]'
-(cd apps/web && npm ci)
+npm ci
 
 # Company register (about 1.1 GB from data.gov.lv), then run everything
 (cd backend && .venv/bin/python -m atlas.companies.build_ur_snapshot)
 backend/.venv/bin/atlas-import .runtime/ur-source/SQLite/ur_data.db
 backend/.venv/bin/python -m atlas.funding.projects .runtime/ur-source
-./scripts/dev.sh                          # web on :3000, API on :8100 (/docs)
+./scripts/dev.sh                          # original on :3000, Darbgalds on :3001, API on :8100 (/docs)
 ```
 
 Map layers and other sources are optional; each has its own importer. Runtime data lives in the git-ignored `.runtime/`. Problems? See [troubleshooting](docs/troubleshooting.md).
@@ -64,21 +64,23 @@ Sources include Uzņēmumu reģistrs, VID, EIS / IUB, CFLA, PTAC, PVD, ZVA, SPRK
 ## Layout
 
 ```text
-apps/web/        Next.js app (React 19, MapLibre)
-backend/atlas/   FastAPI API, MCP server, refresh tool; packages per domain
-                 (companies, persons, procurement, funding, registers, jobs,
-                 sanctions, addresses, webpresence, maps, core)
-backend/tests/   pytest (ATLAS_INTEGRATION=1 for database tests)
-scripts/         database, dev server and maintenance scripts
-deploy/          server installation, updates, data copy and restore
-docs/            architecture, API contract, data sources, runbooks
+apps/web/            the original website (Next.js, React 19, MapLibre)
+apps/web-darbgalds/  the same website in the Darbgalds design
+apps/web-shared/     data loading, logic and components both websites use
+backend/atlas/       FastAPI API, MCP server, refresh tool; packages per domain
+                     (companies, persons, procurement, funding, registers, jobs,
+                     sanctions, addresses, webpresence, maps, core)
+backend/tests/       pytest (ATLAS_INTEGRATION=1 for database tests)
+scripts/             database, dev server and maintenance scripts
+deploy/              server installation, updates, data copy and restore
+docs/                architecture, API contract, data sources, runbooks
 ```
 
 ## Development
 
 ```bash
 (cd backend && uvx ruff check . && .venv/bin/pytest)    # add ATLAS_INTEGRATION=1 for DB tests
-(cd apps/web && npm run typecheck && node --experimental-strip-types --test lib/*.test.mjs tests/*.test.mjs)
+npm run typecheck && npm test && npm run format:check     # both websites
 ```
 
 Ruff enforces small, single-purpose functions; modules never use each other's private names; unknown values are never shown as zero. More in [architecture](docs/architecture.md), the [API contract](docs/api-contract.md) and the [module map](docs/module-map.md).
