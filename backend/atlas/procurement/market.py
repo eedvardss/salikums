@@ -13,7 +13,6 @@ Every figure is a count or sum over official notices; nothing is scored.
 
 import re
 import time
-from datetime import date
 
 from sqlalchemy import text
 
@@ -69,9 +68,9 @@ def divisions(conn):
 
 def _children(conn, prefix):
     """The next CPV level under the prefix (division → group, group → class), with part counts."""
-    width = len(prefix) + 1 if len(prefix) < 5 else None
-    if width is None:
+    if len(prefix) >= 5:
         return []
+    width = len(prefix) + 1
     rows = conn.execute(
         text(f"""SELECT left(a.cpv_code, {width}) AS code, count(DISTINCT (a.procedure_id, a.lot)) AS parts,
                 min(l.label) AS label
@@ -85,39 +84,121 @@ def _children(conn, prefix):
     return [dict(row) for row in rows if row["code"][len(prefix) :].strip("0")]
 
 
-def overview(cpv, *, today=None):
+def overview(cpv):
     require_publication()
     prefix = _prefix(cpv)
-    key = (prefix, today)
-    cached = _CACHE.get(key)
+    cached = _CACHE.get(prefix)
     if cached and cached[0] > time.monotonic():
         return cached[1]
-    result = _overview(prefix, today or date.today())
+    result = _overview(prefix)
     if len(_CACHE) > 128:
         _CACHE.clear()
-    _CACHE[key] = (time.monotonic() + CACHE_SECONDS, result)
+    _CACHE[prefix] = (time.monotonic() + CACHE_SECONDS, result)
     return result
 
 
-def _overview(prefix, today):
+def _cpv_label(conn, prefix):
+    return conn.execute(
+        text("SELECT label FROM procurement_cpv_labels WHERE left(code, 8) = :code"),
+        {"code": prefix.ljust(8, "0")},
+    ).scalar_one_or_none()
+
+
+def _yearly_totals(conn, params):
+    rows = conn.execute(
+        text(f"""SELECT year, count(*) AS parts,
+                count(*) FILTER (WHERE amount_kind = 'framework_maximum') AS frameworks,
+                coalesce(sum(amount), 0) AS amount
+            FROM ({_PARTS}) p GROUP BY year ORDER BY year"""),
+        params,
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def _top_suppliers(conn, params):
+    rows = conn.execute(
+        text(f"""WITH won AS (
+                -- The supplier's own award value in each part it won.
+                SELECT a.supplier_number, a.procedure_id, coalesce(a.lot, '1') AS lot,
+                       max(a.amount) FILTER (WHERE {_TENDER_EUR}) AS amount
+                FROM procurement_awards a
+                WHERE a.cpv_code LIKE :prefix AND a.year >= :first AND a.supplier_number IS NOT NULL
+                GROUP BY 1, 2, 3)
+            SELECT w.supplier_number AS registration_number, {public_name_sql("c")} AS name,
+                   count(*) AS parts, coalesce(sum(w.amount), 0) AS amount
+            FROM won w
+            JOIN companies c ON c.registration_number = w.supplier_number
+            GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC LIMIT 10"""),
+        params,
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def _top_buyers(conn, params):
+    rows = conn.execute(
+        text(f"""SELECT p.buyer_number AS registration_number,
+                coalesce({public_name_sql("c")}, min(p.buyer_name)) AS name, c.registration_number IS NOT NULL AS linked,
+                count(*) AS parts, coalesce(sum(p.amount), 0) AS amount
+            FROM ({_PARTS}) p LEFT JOIN companies c ON c.registration_number = p.buyer_number
+            GROUP BY p.buyer_number, c.registration_number, c.name, c.data ORDER BY 5 DESC, 4 DESC LIMIT 10"""),
+        params,
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def _competition(conn, params):
+    """Offers received per contract part, for the parts whose offer count is published."""
+    row = (
+        conn.execute(
+            text(f"""WITH parts AS ({_PARTS}),
+            offers AS (
+                SELECT DISTINCT ON (p.procedure_id, p.lot) p.procedure_id, p.lot, o.offers
+                FROM parts p JOIN procurement_lot_offers o
+                  ON o.procurement_id IN (p.eis_procurement_id, p.procedure_id) AND coalesce(o.lot, '1') = p.lot
+                ORDER BY p.procedure_id, p.lot, o.source
+            )
+            SELECT count(*) FILTER (WHERE offers > 0) AS parts, avg(offers) FILTER (WHERE offers > 0) AS average,
+                   count(*) FILTER (WHERE offers = 1) AS single FROM offers"""),
+            params,
+        )
+        .mappings()
+        .one()
+    )
+    with_offers = row["parts"] or 0
+    return {
+        "parts": with_offers,
+        "average_offers": round(float(row["average"]), 1) if with_offers else None,
+        "single_offer_share": round(row["single"] / with_offers, 3) if with_offers else None,
+    }
+
+
+def _open_tender_count(conn, params):
+    return conn.execute(
+        text("""SELECT count(*) FROM procurement_tenders t WHERE t.deadline_at > now() AND (t.cpv_code LIKE :prefix
+            OR EXISTS (SELECT 1 FROM jsonb_array_elements(t.cpv_additional) e WHERE e->>'code' LIKE :prefix))"""),
+        {"prefix": params["prefix"]},
+    ).scalar_one()
+
+
+def _with_market_share(rows, total):
+    """Amounts rounded to cents, each with its share of the whole market's value."""
+    return [
+        {
+            **row,
+            "amount": round(float(row["amount"]), 2),
+            "share": round(float(row["amount"]) / total, 3) if total else None,
+        }
+        for row in rows
+    ]
+
+
+def _overview(prefix):
     params = {"prefix": prefix + "%", "first": FIRST_YEAR}
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='10s'"))
-        label = conn.execute(
-            text("SELECT label FROM procurement_cpv_labels WHERE left(code, 8) = :code"),
-            {"code": prefix.ljust(8, "0")},
-        ).scalar_one_or_none()
-        years = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT year, count(*) AS parts,
-                        count(*) FILTER (WHERE amount_kind = 'framework_maximum') AS frameworks,
-                        coalesce(sum(amount), 0) AS amount
-                    FROM ({_PARTS}) p GROUP BY year ORDER BY year"""),
-                params,
-            ).mappings()
-        ]
+        label = _cpv_label(conn, prefix)
+        years = _yearly_totals(conn, params)
         if not years:
             return {
                 "available": False,
@@ -125,100 +206,25 @@ def _overview(prefix, today):
                 "label": label,
                 "children": _children(conn, prefix),
             }
-        total = sum(float(y["amount"]) for y in years)
-        suppliers = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""WITH won AS (
-                        -- The supplier's own award value in each part it won.
-                        SELECT a.supplier_number, a.procedure_id, coalesce(a.lot, '1') AS lot,
-                               max(a.amount) FILTER (WHERE {_TENDER_EUR}) AS amount
-                        FROM procurement_awards a
-                        WHERE a.cpv_code LIKE :prefix AND a.year >= :first AND a.supplier_number IS NOT NULL
-                        GROUP BY 1, 2, 3)
-                    SELECT w.supplier_number AS registration_number, {public_name_sql("c")} AS name,
-                           count(*) AS parts, coalesce(sum(w.amount), 0) AS amount
-                    FROM won w
-                    JOIN companies c ON c.registration_number = w.supplier_number
-                    GROUP BY 1, 2 ORDER BY 4 DESC, 3 DESC LIMIT 10"""),
-                params,
-            ).mappings()
-        ]
-        buyers = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT p.buyer_number AS registration_number,
-                        coalesce({public_name_sql("c")}, min(p.buyer_name)) AS name, c.registration_number IS NOT NULL AS linked,
-                        count(*) AS parts, coalesce(sum(p.amount), 0) AS amount
-                    FROM ({_PARTS}) p LEFT JOIN companies c ON c.registration_number = p.buyer_number
-                    GROUP BY p.buyer_number, c.registration_number, c.name, c.data ORDER BY 5 DESC, 4 DESC LIMIT 10"""),
-                params,
-            ).mappings()
-        ]
-        competition = (
-            conn.execute(
-                text(f"""WITH parts AS ({_PARTS}),
-                offers AS (
-                    SELECT DISTINCT ON (p.procedure_id, p.lot) p.procedure_id, p.lot, o.offers
-                    FROM parts p JOIN procurement_lot_offers o
-                      ON o.procurement_id IN (p.eis_procurement_id, p.procedure_id) AND coalesce(o.lot, '1') = p.lot
-                    ORDER BY p.procedure_id, p.lot, o.source
-                )
-                SELECT count(*) FILTER (WHERE offers > 0) AS parts, avg(offers) FILTER (WHERE offers > 0) AS average,
-                       count(*) FILTER (WHERE offers = 1) AS single FROM offers"""),
-                params,
-            )
-            .mappings()
-            .one()
-        )
-        open_tenders = conn.execute(
-            text("""SELECT count(*) FROM procurement_tenders t WHERE t.deadline_at > now() AND (t.cpv_code LIKE :prefix
-                OR EXISTS (SELECT 1 FROM jsonb_array_elements(t.cpv_additional) e WHERE e->>'code' LIKE :prefix))"""),
-            {"prefix": prefix + "%"},
-        ).scalar_one()
+        suppliers = _top_suppliers(conn, params)
+        buyers = _top_buyers(conn, params)
+        competition = _competition(conn, params)
+        open_tenders = _open_tender_count(conn, params)
         children = _children(conn, prefix)
+    total = sum(float(y["amount"]) for y in years)
     top5 = sum(float(s["amount"]) for s in suppliers[:5])
-    with_offers = competition["parts"] or 0
     return {
         "available": True,
         "cpv": prefix,
         "label": label,
         "from_year": FIRST_YEAR,
-        "years": [
-            {
-                "year": y["year"],
-                "parts": y["parts"],
-                "frameworks": y["frameworks"],
-                "amount": round(float(y["amount"]), 2),
-            }
-            for y in years
-        ],
+        "years": [{**y, "amount": round(float(y["amount"]), 2)} for y in years],
         "total_amount": round(total, 2),
         "total_parts": sum(y["parts"] for y in years),
-        "suppliers": [
-            {
-                **s,
-                "amount": round(float(s["amount"]), 2),
-                "share": round(float(s["amount"]) / total, 3) if total else None,
-            }
-            for s in suppliers
-        ],
+        "suppliers": _with_market_share(suppliers, total),
         "top5_share": round(top5 / total, 3) if total else None,
-        "buyers": [
-            {
-                **b,
-                "amount": round(float(b["amount"]), 2),
-                "share": round(float(b["amount"]) / total, 3) if total else None,
-            }
-            for b in buyers
-        ],
-        "competition": {
-            "parts": with_offers,
-            "average_offers": round(float(competition["average"]), 1) if with_offers else None,
-            "single_offer_share": round(competition["single"] / with_offers, 3)
-            if with_offers
-            else None,
-        },
+        "buyers": _with_market_share(buyers, total),
+        "competition": competition,
         "open_tenders": open_tenders,
         "children": children,
         "note": NOTE,

@@ -20,11 +20,11 @@ from ..core.registration_numbers import legal_entity_number
 from .presentation import name_key
 from .professional_importer import (
     COLUMNS,
+    PublishedName,
     clean,
     profile_record,
     source_date,
     stable_id,
-    structured_name_keys,
 )
 
 LMB_URL = "https://www.lmb.lv/sertificeto-personu-registrs"
@@ -294,11 +294,8 @@ def _lmb_reference(row, names):
 
 
 def _lmb_profile(row, reference, provenance):
-    first, last = row["given_name"], row["surname"]
-    return profile_record(
-        reference, 'surveyor', row['source_id'], first + ' ' + last, structured_name_keys(first, last), provenance,
-        given_name=first, surname=last,
-    )  # fmt: skip
+    name = PublishedName.structured(row["given_name"], row["surname"])
+    return profile_record(reference, "surveyor", row["source_id"], name, provenance)
 
 
 def _lmb_credentials(row, reference, provenance):

@@ -19,7 +19,7 @@ from urllib.request import Request
 from fastapi import APIRouter, HTTPException, Query, Response
 
 from ...core.crawler import USER_AGENT
-from .layers import HTTP, fetch_sql, transaction_scope
+from .property_source import HTTP, fetch_sql, transaction_scope
 
 router = APIRouter(prefix="/api/v1/map", tags=["map"])
 MARKET_RESOURCES = {

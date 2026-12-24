@@ -18,10 +18,10 @@ from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 from xml.etree import ElementTree
 
+from ..companies.written_names import name_key as fold_name
+from ..companies.written_names import parse_entry
 from ..core.crawler import USER_AGENT
 from ..core.paths import RUNTIME
-from ..sanctions.screening import name_key as fold_name
-from ..sanctions.screening import parse_entry
 from .ip_rights import FEEDS, MARK_TYPES, STATUSES
 
 PUBLISHER = "Patentu valde"

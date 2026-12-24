@@ -25,7 +25,8 @@ from ...core.paths import RUNTIME
 from ..cache import no_redirect_opener, write_json_atomic
 from ..tiles import country_tiles
 from .cadastre import polygonal_parts
-from .store import VectorStore, publish_snapshot
+from .snapshot import publish_snapshot
+from .store import VectorStore
 
 ROOT = RUNTIME / "planning-vectors"
 SOURCE = (
@@ -279,10 +280,43 @@ def _download_pages(db, kind, count):
     return offset
 
 
+def _stored_features(db, kind):
+    rows = db.execute(
+        "SELECT id,geometry,properties FROM source WHERE repaired<>2 ORDER BY ordinal"
+    )
+    for source_id, raw, properties in rows:
+        yield {
+            "kind": kind,
+            "source_id": source_id,
+            "geometry": from_wkb(raw),
+            "properties": json.loads(properties),
+        }
+
+
+def _publish_layer(db, kind, metadata):
+    """Prepare the replacement completely before touching the active snapshot.
+
+    Failed imports/encoding/disk writes keep the old complete map available.
+    """
+    prepared = ROOT / ".prepared" / kind
+    prepared.mkdir(parents=True, exist_ok=True)
+    snapshot = prepared / f"{kind}.sqlite"
+    result = publish_snapshot(snapshot, {kind: metadata}, _stored_features(db, kind))
+    warm_layer(kind, root=prepared)
+    ready_path = prepared / f"{kind}.ready.json"
+    generation = json.loads(ready_path.read_text())["generation"]
+    destination = ROOT / f"{kind}-tiles" / generation
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    if not destination.exists():
+        (prepared / f"{kind}-tiles" / generation).replace(destination)
+    snapshot.replace(ROOT / f"{kind}.sqlite")
+    ready_path.replace(ROOT / f"{kind}.ready.json")
+    return result
+
+
 def import_layer(kind, refresh=False):
     ROOT.mkdir(parents=True, exist_ok=True)
-    target = ROOT / f"{kind}.sqlite"
-    if target.exists() and not refresh:
+    if (ROOT / f"{kind}.sqlite").exists() and not refresh:
         current = layer_store(kind).manifest()
         if current.get("complete"):
             print(json.dumps({"kind": kind, "status": "already-complete"}), flush=True)
@@ -290,74 +324,36 @@ def import_layer(kind, refresh=False):
             return current
     count = source_count(kind)
     stage = ROOT / f"{kind}.staging.sqlite"
-    db, metadata = _open_stage(stage, kind, count)
+    db, stage_metadata = _open_stage(stage, kind, count)
     try:
-        offset = _download_pages(db, kind, count)
+        downloaded = _download_pages(db, kind, count)
         if source_count(kind) != count:
             raise ValueError("Source count changed during import; not publishing")
         repaired = db.execute("SELECT count(*) FROM source WHERE repaired=1").fetchone()[0]
         omitted = db.execute("SELECT count(*) FROM source WHERE repaired=2").fetchone()[0]
-
-        def features():
-            rows = db.execute(
-                "SELECT id,geometry,properties FROM source WHERE repaired<>2 ORDER BY ordinal"
-            )
-            for sid, raw, props in rows:
-                yield {
-                    "kind": kind,
-                    "source_id": sid,
-                    "geometry": from_wkb(raw),
-                    "properties": json.loads(props),
-                }
-
-        meta = {
-            kind: {
-                "complete": True,
-                "sourceUrl": CATALOG,
-                "downloadUrl": SOURCE,
-                "licence": "CC0-1.0",
-                "sourceCount": count,
-                "featureCount": offset - omitted,
-                "sourceRecordCount": offset,
-                "omittedGeometryCount": omitted,
-                "repairedGeometryCount": repaired,
-                "fetchedAt": datetime.now(UTC).isoformat(),
-                "retrievalStartedAt": metadata["started_at"],
-                "geometryType": "polygon",
-                "attribution": "TAPIS / ĢeoLatvija · CC0",
-            }
+        counts = {
+            "featureCount": downloaded - omitted,
+            "sourceRecordCount": downloaded,
+            "omittedGeometryCount": omitted,
+            "repairedGeometryCount": repaired,
         }
-        # Prepare the replacement completely before touching the active snapshot.
-        # Failed imports/encoding/disk writes keep the old complete map available.
-        candidate_root = ROOT / ".prepared" / kind
-        candidate_root.mkdir(parents=True, exist_ok=True)
-        candidate = candidate_root / f"{kind}.sqlite"
-        result = publish_snapshot(candidate, meta, features())
-        warm_layer(kind, root=candidate_root)
-        ready_path = candidate_root / f"{kind}.ready.json"
-        generation = json.loads(ready_path.read_text())["generation"]
-        destination = ROOT / f"{kind}-tiles" / generation
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        if not destination.exists():
-            (candidate_root / f"{kind}-tiles" / generation).replace(destination)
-        candidate.replace(target)
-        ready_path.replace(ROOT / f"{kind}.ready.json")
+        metadata = {
+            "complete": True,
+            "sourceUrl": CATALOG,
+            "downloadUrl": SOURCE,
+            "licence": "CC0-1.0",
+            "sourceCount": count,
+            **counts,
+            "fetchedAt": datetime.now(UTC).isoformat(),
+            "retrievalStartedAt": stage_metadata["started_at"],
+            "geometryType": "polygon",
+            "attribution": "TAPIS / ĢeoLatvija · CC0",
+        }
+        result = _publish_layer(db, kind, metadata)
         db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         db.close()
         stage.replace(ROOT / f"{kind}.source.sqlite")
-        print(
-            json.dumps(
-                {
-                    "kind": kind,
-                    "status": "published",
-                    "featureCount": offset - omitted,
-                    "sourceRecordCount": offset,
-                    "omittedGeometryCount": omitted,
-                    "repairedGeometryCount": repaired,
-                }
-            ),
-            flush=True,
-        )
+        print(json.dumps({"kind": kind, "status": "published", **counts}), flush=True)
         return result
     finally:
         db.close()

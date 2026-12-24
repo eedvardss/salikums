@@ -27,6 +27,7 @@ BUILDING_RESOURCE = "a510737a-18ce-400f-ad4b-04fce5228272"
 PREMISES_RESOURCE = "b83be373-f444-4f50-9b98-28741845325e"
 DATASET_URL = "https://data.gov.lv/dati/dataset/varis-atvertie-dati"
 API_URL = "https://data.gov.lv/dati/api/3/action/"
+MAX_COMPANY_OFFSET = 100_000
 MAX_CACHE_ENTRIES = 512
 CACHE_SECONDS = 600
 FAILURE_CACHE_SECONDS = 30
@@ -295,69 +296,71 @@ def cached_address(code):
     return result
 
 
-def get_company_address(registration_number, limit=10, offset=0):
-    # Older register entries (e.g. mass media) keep 9-digit numbers and have addresses too.
-    if not re.fullmatch(COMPANY_NUMBER, str(registration_number)):
-        raise HTTPException(422, "Nederīgs uzņēmuma reģistrācijas numurs.")
-    registration_number = str(registration_number)
+def check_page(limit, offset, max_offset):
+    """Raise 422 for a page of registered companies outside the published bounds."""
     if (
         isinstance(limit, bool)
         or not isinstance(limit, int)
         or not 1 <= limit <= 50
         or isinstance(offset, bool)
         or not isinstance(offset, int)
-        or not 0 <= offset <= 100_000
+        or not 0 <= offset <= max_offset
     ):
         raise HTTPException(422, "Nederīga lapošanas izvēle.")
-    with engine().connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        conn.execute(text("SET LOCAL statement_timeout='4s'"))
-        row = (
-            conn.execute(
-                text("""SELECT registration_number,
+
+
+def _company_with_address(conn, registration_number):
+    row = (
+        conn.execute(
+            text("""SELECT registration_number,
             coalesce(nullif(data->>'name_in_quotes',''), name) AS name,
             address, data->>'addressid' AS address_code
             FROM companies WHERE registration_number=:reg"""),
-                {"reg": registration_number},
-            )
-            .mappings()
-            .first()
+            {"reg": registration_number},
         )
-        if row is None:
-            raise HTTPException(404, "Uzņēmums nav atrasts.")
-        company = dict(row)
-        code = parse_address_code(company["address_code"])
-        company["address_code"] = code
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise HTTPException(404, "Uzņēmums nav atrasts.")
+    return {**row, "address_code": parse_address_code(row["address_code"])}
+
+
+def _other_companies_at(conn, code, registration_number, limit, offset):
+    """The other companies registered at the same address code, active ones first."""
+    total, active, items = 0, 0, []
+    if code:
         params = {"code": code, "reg": registration_number, "limit": limit, "offset": offset}
         condition = "data->>'addressid'=:code AND registration_number<>:reg"
-        total, active = (
-            conn.execute(
-                text(
-                    f"SELECT count(*), count(*) FILTER (WHERE status='active') FROM companies WHERE {condition}"
-                ),
-                params,
-            ).one()
-            if code
-            else (0, 0)
-        )
-        rows = (
-            conn.execute(
-                text(f"""SELECT registration_number,
+        total, active = conn.execute(
+            text(
+                f"SELECT count(*), count(*) FILTER (WHERE status='active') FROM companies WHERE {condition}"
+            ),
+            params,
+        ).one()
+        rows = conn.execute(
+            text(f"""SELECT registration_number,
             coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
             FROM companies WHERE {condition}
             ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""),
-                params,
-            ).mappings()
-            if code
-            else []
-        )
-        registered = {
-            "items": [dict(r) for r in rows],
-            "total": total,
-            "active": active,
-            "limit": limit,
-            "offset": offset,
-        }
+            params,
+        ).mappings()
+        items = [dict(row) for row in rows]
+    return {"items": items, "total": total, "active": active, "limit": limit, "offset": offset}
+
+
+def get_company_address(registration_number, limit=10, offset=0):
+    # Older register entries (e.g. mass media) keep 9-digit numbers and have addresses too.
+    if not re.fullmatch(COMPANY_NUMBER, str(registration_number)):
+        raise HTTPException(422, "Nederīgs uzņēmuma reģistrācijas numurs.")
+    registration_number = str(registration_number)
+    check_page(limit, offset, MAX_COMPANY_OFFSET)
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET LOCAL statement_timeout='4s'"))
+        company = _company_with_address(conn, registration_number)
+        code = company["address_code"]
+        registered = _other_companies_at(conn, code, registration_number, limit, offset)
     resolved = cached_address(code) if code else resolve_address(None)
     return {
         **resolved,

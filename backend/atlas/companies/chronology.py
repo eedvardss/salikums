@@ -474,15 +474,6 @@ def _record_events(reg, table, source_id, record, resolutions, names):
     return builder(reg, table, source_id, record, names) if builder else None
 
 
-FACT_TYPES = {
-    "min_wage": "min_wage",
-    "blacklist": "ptac_blacklist",
-    "decisions": "ptac_decision",
-    "commitments": "ptac_commitment",
-    "complaints": "iub_complaint",
-    "public_benefit": "public_benefit",
-    "interest_representatives": "interest_representative",
-}
 COMPLAINT_LABELS = {
     "buyer": "Sūdzība par iepirkumu (IUB)",
     "complainant": "Iesniegta sūdzība (IUB)",
@@ -495,59 +486,100 @@ def _short(value):
     return value if len(value) <= MAX_DETAIL else value[: MAX_DETAIL - 1].rstrip() + "…"
 
 
+def _min_wage_events(kind, source, fact):
+    period = [("period", fact["start_on"]), ("period_end", fact["end_on"])]
+    return [event(kind, source, fact["record_number"], period)]
+
+
+def _ptac_events(kind, source, fact):
+    details = fact.get("details") or {}
+    reference = details.get("reference")
+    parts = [
+        fact.get("title"),
+        f"Nr. {reference}" if reference else None,
+        fact.get("status_label"),
+        details.get("description") if kind == "ptac_blacklist" else None,
+    ]
+    return [
+        event(
+            kind,
+            source,
+            fact["record_number"],
+            [("decision", fact["event_on"])],
+            detail=_short(" · ".join(filter(None, parts))) or None,
+            amount=fact.get("amount"),
+            currency=fact.get("currency"),
+        )
+    ]
+
+
+def _complaint_events(kind, source, fact):
+    details = fact.get("details") or {}
+    counterpart = details.get("counterpart_name")
+    party = role = None
+    if counterpart:
+        party = {
+            "name": counterpart,
+            "kind": "entity",
+            "registration_number": company_ref(details.get("counterpart_number")),
+            "person_ref": None,
+        }
+        role = (details.get("counterpart_role") or "").lower() or None
+    parts = (fact.get("title"), details.get("procurement_id"), fact.get("status_label"))
+    return [
+        event(
+            kind,
+            source,
+            fact["record_number"],
+            [("received", fact["event_on"])],
+            party=party,
+            label=COMPLAINT_LABELS.get(fact.get("role"), LABELS[kind]),
+            role=role,
+            detail=_short(" · ".join(filter(None, parts))) or None,
+        )
+    ]
+
+
+def _public_benefit_events(kind, source, fact):
+    decisions = (fact.get("details") or {}).get("decisions") or []
+    return [
+        event(
+            kind,
+            source,
+            f"{fact['record_number']}:{position}",
+            [
+                ("effective", decision.get("effective_on")),
+                ("decision", decision.get("decided_on")),
+            ],
+            detail=decision.get("decision"),
+        )
+        for position, decision in enumerate(decisions)
+    ]
+
+
+def _interest_representative_events(kind, source, fact):
+    return [event(kind, source, fact["record_number"], [("listed", fact["start_on"])])]
+
+
+# Register-fact family -> (event type, builder of that fact's events).
+FACT_EVENTS = {
+    "min_wage": ("min_wage", _min_wage_events),
+    "blacklist": ("ptac_blacklist", _ptac_events),
+    "decisions": ("ptac_decision", _ptac_events),
+    "commitments": ("ptac_commitment", _ptac_events),
+    "complaints": ("iub_complaint", _complaint_events),
+    "public_benefit": ("public_benefit", _public_benefit_events),
+    "interest_representatives": ("interest_representative", _interest_representative_events),
+}
+
+
 def fact_events(facts):
     """Events from official register facts (``register_facts.item_view`` rows)."""
     events = []
     for fact in facts:
-        kind = FACT_TYPES.get(fact["family"])
-        source, record = fact["source"], fact["record_number"]
-        details = fact.get("details") or {}
-        if kind == "min_wage":
-            events.append(
-                event(
-                    kind,
-                    source,
-                    record,
-                    [("period", fact["start_on"]), ("period_end", fact["end_on"])],
-                )
-            )
-        elif kind in ("ptac_blacklist", "ptac_decision", "ptac_commitment"):
-            reference = details.get("reference")
-            parts = [
-                fact.get("title"),
-                f"Nr. {reference}" if reference else None,
-                fact.get("status_label"),
-            ]
-            if kind == "ptac_blacklist":
-                parts.append(details.get("description"))
-            events.append(event(kind, source, record, [("decision", fact["event_on"])],
-                                detail=_short(" · ".join(filter(None, parts))) or None,
-                                amount=fact.get("amount"), currency=fact.get("currency")))  # fmt: skip
-        elif kind == "iub_complaint":
-            other = details.get("counterpart_name")
-            party = {
-                "name": other,
-                "kind": "entity",
-                "registration_number": company_ref(details.get("counterpart_number")),
-                "person_ref": None,
-            } if other else None  # fmt: skip
-            detail = " · ".join(
-                filter(
-                    None,
-                    (fact.get("title"), details.get("procurement_id"), fact.get("status_label")),
-                )
-            )
-            events.append(event(kind, source, record, [("received", fact["event_on"])], party=party,
-                                label=COMPLAINT_LABELS.get(fact.get("role"), LABELS[kind]),
-                                role=(details.get("counterpart_role") or "").lower() or None if party else None,
-                                detail=_short(detail) or None))  # fmt: skip
-        elif kind == "public_benefit":
-            for position, decision in enumerate(details.get("decisions") or []):
-                events.append(event(kind, source, f"{record}:{position}",
-                                    [("effective", decision.get("effective_on")), ("decision", decision.get("decided_on"))],
-                                    detail=decision.get("decision")))  # fmt: skip
-        elif kind == "interest_representative":
-            events.append(event(kind, source, record, [("listed", fact["start_on"])]))
+        if fact["family"] in FACT_EVENTS:
+            kind, build = FACT_EVENTS[fact["family"]]
+            events += build(kind, fact["source"], fact)
     return [e for e in events if e]
 
 
@@ -618,6 +650,84 @@ class CompanyMissing(Exception):
     pass
 
 
+def _company_records(conn, registration_number, persons):
+    """((table, source id, data) rows, truncated); natural persons' rows only with ``persons``."""
+    rows = conn.execute(
+        text("""SELECT table_name,source_id,data FROM source_records
+            WHERE company_number=:reg AND table_name=ANY(:tables)
+            ORDER BY table_name,source_id LIMIT :cap"""),
+        {
+            "reg": registration_number,
+            "tables": list(COMPANY_TABLES),
+            "cap": MAX_SOURCE_ROWS + 1,
+        },
+    ).all()
+    records = [
+        (r.table_name, r.source_id, r.data)
+        for r in rows[:MAX_SOURCE_ROWS]
+        if persons
+        or r.table_name not in PERSON_TABLES
+        or is_legal_entity_role(r.table_name, r.data)
+    ]
+    return records, len(rows) > MAX_SOURCE_ROWS
+
+
+def _reorganized_company_names(conn, company, records):
+    """{number: name} of the company itself and every company it merged with or split from."""
+    reg = company["registration_number"]
+    others = {
+        clean(data.get(side))
+        for table, _, data in records
+        if table == "reorganizations"
+        for side in ("source_entity_regcode", "final_entity_regcode")
+    } - {None, reg}
+    names = {reg: company["name"]}
+    if others:
+        names.update(
+            conn.execute(
+                text(
+                    "SELECT registration_number,name FROM companies WHERE registration_number=ANY(:codes)"
+                ),
+                {"codes": sorted(others)},
+            ).all()
+        )
+    return names
+
+
+def _person_display_names(conn, registration_number):
+    rows = conn.execute(
+        text("""SELECT reference,display_name FROM atlas_private.person_evidence
+            WHERE company_number=:reg"""),
+        {"reg": registration_number},
+    ).mappings()
+    return {row["reference"]: dict(row) for row in rows}
+
+
+def _source_entry(source):
+    """A register-fact or de minimis source in the shape of the snapshot's own sources."""
+    return {
+        "name": source["key"],
+        "url": source["dataset_url"],
+        "observed_at": source["source_modified_at"] or source["acquired_at"],
+    }
+
+
+def _register_facts(conn, registration_number):
+    """(facts, the sources that published them)."""
+    if not register_facts.tables_available(conn):
+        return [], []
+    facts = register_facts.company_facts(conn, registration_number)
+    used = {fact["source"] for fact in facts}
+    return facts, [_source_entry(s) for s in register_facts.sources(conn) if s["key"] in used]
+
+
+def _state_aid(conn, registration_number, persons):
+    """(de minimis awards, their source)."""
+    awards = deminimis.company_rows(conn, registration_number, deminimis.CHRONOLOGY_ITEMS, persons)
+    source = deminimis.source_view(conn) if awards else None
+    return awards, [_source_entry(source)] if source else []
+
+
 def load_company(registration_number, limit=50, offset=0, persons=True):
     """Dated events of one company; ``persons=False`` leaves out events naming natural persons."""
     with engine().connect() as conn:
@@ -635,72 +745,23 @@ def load_company(registration_number, limit=50, offset=0, persons=True):
         )
         if company is None:
             raise CompanyMissing(registration_number)
-        rows = conn.execute(
-            text("""SELECT table_name,source_id,data FROM source_records
-                WHERE company_number=:reg AND table_name=ANY(:tables)
-                ORDER BY table_name,source_id LIMIT :cap"""),
-            {
-                "reg": registration_number,
-                "tables": list(COMPANY_TABLES),
-                "cap": MAX_SOURCE_ROWS + 1,
-            },
-        ).all()
-        truncated = len(rows) > MAX_SOURCE_ROWS
-        rows = [(r.table_name, r.source_id, r.data) for r in rows[:MAX_SOURCE_ROWS]]
-        if not persons:
-            rows = [
-                r for r in rows if r[0] not in PERSON_TABLES or is_legal_entity_role(r[0], r[2])
-            ]
-        others = sorted({
-            code for table, _, data in rows if table == "reorganizations"
-            for code in (clean(data.get("source_entity_regcode")), clean(data.get("final_entity_regcode")))
-            if code and code != registration_number
-        })  # fmt: skip
-        names = {registration_number: company["name"]}
-        if others:
-            names.update(conn.execute(
-                text("SELECT registration_number,name FROM companies WHERE registration_number=ANY(:codes)"),
-                {"codes": others},
-            ).all())  # fmt: skip
-        resolutions = {
-            r["reference"]: dict(r)
-            for r in conn.execute(
-                text("""SELECT reference,display_name FROM atlas_private.person_evidence
-                    WHERE company_number=:reg"""),
-                {"reg": registration_number},
-            ).mappings()
-        } if persons else {}  # fmt: skip
-        snapshot_at, sources = _sources(conn, {"register", *(t for t, _, _ in rows)})
-        facts = []
-        if register_facts.tables_available(conn):
-            facts = register_facts.company_facts(conn, registration_number)
-            used = {fact["source"] for fact in facts}
-            sources += [
-                {
-                    "name": s["key"],
-                    "url": s["dataset_url"],
-                    "observed_at": s["source_modified_at"] or s["acquired_at"],
-                }
-                for s in register_facts.sources(conn)
-                if s["key"] in used
-            ]
-        aid = deminimis.company_rows(conn, registration_number, deminimis.CHRONOLOGY_ITEMS, persons)
-        if aid and (aid_source := deminimis.source_view(conn)):
-            sources.append({
-                "name": aid_source["key"], "url": aid_source["dataset_url"],
-                "observed_at": aid_source["source_modified_at"] or aid_source["acquired_at"],
-            })  # fmt: skip
+        records, truncated = _company_records(conn, registration_number, persons)
+        names = _reorganized_company_names(conn, company, records)
+        resolutions = _person_display_names(conn, registration_number) if persons else {}
+        snapshot_at, sources = _sources(conn, {"register", *(table for table, _, _ in records)})
+        facts, fact_sources = _register_facts(conn, registration_number)
+        awards, award_sources = _state_aid(conn, registration_number, persons)
     events, undated = company_events(
-        dict(company), rows, resolutions=resolutions, company_names=names
+        dict(company), records, resolutions=resolutions, company_names=names
     )
-    events = order(events + fact_events(facts) + [e for e in aid_events(aid) if e])
+    events = order(events + fact_events(facts) + [e for e in aid_events(awards) if e])
     return {
         "company_number": registration_number,
         **page(events, limit, offset),
         "undated_count": undated,
         "source_rows_truncated": truncated,
         "snapshot_at": snapshot_at,
-        "sources": sources,
+        "sources": [*sources, *fact_sources, *award_sources],
         "notes": list(COMPANY_NOTES),
     }
 

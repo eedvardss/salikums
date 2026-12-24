@@ -14,9 +14,9 @@ import sys
 import psycopg
 
 from ..core.db import psycopg_url
+from . import csp_ad_texts, employer_names
 from . import csp_employer_links as links
-from . import csp_vacancies as csp
-from . import employer_names
+from .csp_client import CspError, HumanCapitalClient
 
 
 def progress(state):
@@ -38,14 +38,14 @@ def main(argv=None):
         help="keep the temporary ad texts after the run",
     )
     args = parser.parse_args(argv)
-    client = csp.HumanCapitalClient()
+    client = HumanCapitalClient()
     try:
         with psycopg.connect(psycopg_url()) as conn:
             links.ensure_schema(conn)
             conn.commit()
             index = employer_names.load_index(conn)
             plan = links.make_plan(client, conn, index, progress=progress)
-            links.save_json("plan.json", plan)
+            csp_ad_texts.save_json("plan.json", plan)
             result = {"status": "planned", "requests": client.requests, **plan["stats"]}
             result["links"] = len(plan["links"])
             result["agency_ads"] = len(plan["updates"])
@@ -54,12 +54,12 @@ def main(argv=None):
                 result["applied"] = links.apply_plan(client, conn, plan, progress=progress)
                 result["requests"] = client.requests
                 result["snapshot"] = links.record_snapshot(conn, client.requests, result)
-    except (csp.CspError, psycopg.Error, OSError) as error:
+    except (CspError, psycopg.Error, OSError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False, indent=2))
         sys.exit(1)
     finally:
         if not args.keep_text:
-            links.cleanup()
+            csp_ad_texts.cleanup()
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))
 
 

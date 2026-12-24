@@ -18,7 +18,6 @@ from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 from psycopg import sql
-from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
 from ..companies.register_facts import source_view
@@ -29,9 +28,14 @@ from ..registers.licences import (
     SOURCE_COLUMNS,
     SOURCE_DEFINITION,
     LicenceSnapshotError,
+    column_list,
     create_tables,
+    excluded_assignments,
+    source_values,
+    upsert_source,
 )
 from . import csp_vacancies
+from .csp_vacancy_parsing import SOURCE_KEY as CSP_SOURCE_KEY
 from .nva_vacancies import SOURCE_KEY
 
 LOCK = 621917
@@ -114,18 +118,67 @@ def validate_snapshot(snapshot):
     return len(records)
 
 
+def _log_snapshot(conn, schema, source_row, snapshot_on, employer_counts):
+    """Append this import to the snapshot log; returns the snapshot ID."""
+    columns = column_list(SOURCE_COLUMNS)
+    placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
+    return conn.execute(
+        sql.SQL(
+            "INSERT INTO {} ({},snapshot_on,open_count,employer_count) VALUES ({},%s,%s,%s) RETURNING id"
+        ).format(sql.Identifier(schema, "vacancy_snapshots"), columns, placeholders),
+        (*source_row, snapshot_on, employer_counts.total(), len(employer_counts)),
+    ).fetchone()[0]
+
+
+def _store_employer_counts(conn, schema, snapshot_id, employer_counts):
+    conn.cursor().executemany(
+        sql.SQL("INSERT INTO {} (snapshot_id,company_number,open_count) VALUES (%s,%s,%s)").format(
+            sql.Identifier(schema, "vacancy_company_counts")
+        ),
+        [(snapshot_id, company, count) for company, count in employer_counts.items()],
+    )
+
+
+def _upsert_vacancies(conn, vacancies, records, seen_on):
+    """Store the listed vacancies as open; ``first_seen_on`` of a known one stays."""
+    conn.cursor().executemany(
+        sql.SQL(
+            """INSERT INTO {t} ({n},first_seen_on,last_seen_on,closed_on,in_latest)
+            VALUES ({p},%s,%s,NULL,true) ON CONFLICT (id) DO UPDATE SET {c},
+            last_seen_on=EXCLUDED.last_seen_on,closed_on=NULL,in_latest=true"""
+        ).format(
+            t=vacancies,
+            n=column_list(VACANCY_COLUMNS),
+            p=sql.SQL(",").join(sql.Placeholder() * len(VACANCY_COLUMNS)),
+            c=excluded_assignments(VACANCY_COLUMNS[1:]),
+        ),
+        [(*(record[c] for c in VACANCY_COLUMNS), seen_on, seen_on) for record in records],
+    )
+
+
+def _close_missing(conn, vacancies, records, closed_on):
+    """Close the open vacancies this import no longer lists; returns how many."""
+    return conn.execute(
+        sql.SQL(
+            "UPDATE {} SET in_latest=false,closed_on=%s WHERE source_key=%s AND in_latest AND id<>ALL(%s)"
+        ).format(vacancies),
+        (closed_on, SOURCE_KEY, [record["id"] for record in records]),
+    ).rowcount
+
+
 def publish(conn, snapshot, *, allow_drop=False, schema="public"):
     """Record one import: upsert vacancies, close the missing ones, append the snapshot log."""
     count = validate_snapshot(snapshot)
-    source = snapshot["sources"][0]
+    records = snapshot["vacancies"]
     published_at = datetime.now(UTC)
     snapshot_on = published_at.astimezone(RIGA).date()
-    per_company = Counter(record["company_number"] for record in snapshot["vacancies"])
+    employer_counts = Counter(record["company_number"] for record in records)
+    source_row = source_values(snapshot["sources"][0], published_at)
+    sources_table = sql.Identifier(schema, "vacancy_sources")
     vacancies = sql.Identifier(schema, "vacancies")
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         ensure_schema(conn, schema)
-        sources_table = sql.Identifier(schema, "vacancy_sources")
         previous = conn.execute(
             sql.SQL("SELECT row_count FROM {} WHERE source_key=%s").format(sources_table),
             (SOURCE_KEY,),
@@ -134,71 +187,18 @@ def publish(conn, snapshot, *, allow_drop=False, schema="public"):
             raise VacancySnapshotError(
                 f"{count} vacancies against {previous[0]} previously published"
             )
-        columns = sql.SQL(",").join(map(sql.Identifier, SOURCE_COLUMNS))
-        placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(",").join(
-            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
-        )
-        values = tuple(
-            published_at
-            if c == "published_at"
-            else Jsonb(source[c])
-            if c == "labels"
-            else source[c]
-            for c in SOURCE_COLUMNS
-        )
-        conn.execute(
-            sql.SQL(
-                "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
-            ).format(sources_table, columns, placeholders, updates),
-            values,
-        )
-        snapshot_id = conn.execute(
-            sql.SQL(
-                "INSERT INTO {} ({},snapshot_on,open_count,employer_count) VALUES ({},%s,%s,%s) RETURNING id"
-            ).format(sql.Identifier(schema, "vacancy_snapshots"), columns, placeholders),
-            (*values, snapshot_on, count, len(per_company)),
-        ).fetchone()[0]
-        names = sql.SQL(",").join(map(sql.Identifier, VACANCY_COLUMNS))
-        changes = sql.SQL(",").join(
-            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in VACANCY_COLUMNS[1:]
-        )
-        with conn.cursor() as cursor:
-            cursor.executemany(
-                sql.SQL(
-                    """INSERT INTO {t} ({n},first_seen_on,last_seen_on,closed_on,in_latest)
-                    VALUES ({p},%s,%s,NULL,true) ON CONFLICT (id) DO UPDATE SET {c},
-                    last_seen_on=EXCLUDED.last_seen_on,closed_on=NULL,in_latest=true"""
-                ).format(
-                    t=vacancies,
-                    n=names,
-                    p=sql.SQL(",").join(sql.Placeholder() * len(VACANCY_COLUMNS)),
-                    c=changes,
-                ),
-                [
-                    (*(r[c] for c in VACANCY_COLUMNS), snapshot_on, snapshot_on)
-                    for r in snapshot["vacancies"]
-                ],
-            )
-        closed = conn.execute(
-            sql.SQL(
-                "UPDATE {} SET in_latest=false,closed_on=%s WHERE source_key=%s AND in_latest AND id<>ALL(%s)"
-            ).format(vacancies),
-            (snapshot_on, SOURCE_KEY, [r["id"] for r in snapshot["vacancies"]]),
-        ).rowcount
-        conn.cursor().executemany(
-            sql.SQL(
-                "INSERT INTO {} (snapshot_id,company_number,open_count) VALUES (%s,%s,%s)"
-            ).format(sql.Identifier(schema, "vacancy_company_counts")),
-            [(snapshot_id, company, n) for company, n in per_company.items()],
-        )
+        upsert_source(conn, sources_table, source_row)
+        snapshot_id = _log_snapshot(conn, schema, source_row, snapshot_on, employer_counts)
+        _upsert_vacancies(conn, vacancies, records, snapshot_on)
+        closed = _close_missing(conn, vacancies, records, snapshot_on)
+        _store_employer_counts(conn, schema, snapshot_id, employer_counts)
         conn.execute(sql.SQL("ANALYZE {}").format(vacancies))
     return {
         "published_at": published_at.isoformat(),
         "snapshot_id": snapshot_id,
         "snapshot_on": snapshot_on.isoformat(),
         "open_vacancies": count,
-        "employers": len(per_company),
+        "employers": len(employer_counts),
         "closed_since_previous": closed,
         "previous_rows": previous[0] if previous else None,
     }
@@ -317,7 +317,7 @@ def csp_history(conn, registration_number):
                 AND v.first_seen_on <= m.at AND v.last_seen_on >= m.at
             GROUP BY m.start, m.at ORDER BY m.start"""
         ),
-        {"source": csp_vacancies.SOURCE_KEY, "start": HISTORY_START, "reg": registration_number},
+        {"source": CSP_SOURCE_KEY, "start": HISTORY_START, "reg": registration_number},
     ).mappings()
     return [{**row, "snapshot_on": row["snapshot_on"].isoformat()} for row in rows]
 
@@ -390,7 +390,7 @@ def notes(nva, csp):
             "Uzņēmums piesaistīts pēc CSP piesaistes (reģistrācijas numurs vai precīzs reģistrētais nosaukums), pēc "
             "sludinājumā norādītā nosaukuma, ko vienoti salīdzinām ar reģistra, bijušajiem, mājaslapu un zīmolu "
             "nosaukumiem, vai, ja sludinājumu ievietojis personāla atlases starpnieks, pēc sludinājuma teksta, kurā "
-            "nosaukts klients (to apstiprina lokāls lēmumu modelis; sludinājuma tekstu neglabājam un nerādām). "
+            "nosaukts tieši viens iespējamais klients (sludinājuma tekstu neglabājam un nerādām). "
             "Šādus sludinājumus atzīmējam «caur …». Starpnieku sludinājumi, kuros klients nav nosaukts, ir "
             "atsevišķā grupā un uzņēmuma vakanču skaitā nav ieskaitīti. No CSP datiem izvēlēti un normalizēti tikai "
             "strukturētie lauki; kontaktpersonu datus neuzglabājam un nerādām."
@@ -409,12 +409,7 @@ def notes(nva, csp):
     return out
 
 
-def brokered_ads(conn, nva, csp, params):
-    """Open ads this agency posted for clients it could not name: shown apart, not part of its hiring."""
-    if not csp:
-        return {"count": 0, "items": []}
-    union = _open_union(nva, csp, intermediated=True)
-    count = conn.execute(text(f"SELECT count(*) FROM ({union}) u"), params).scalar_one()
+def _newest_ads(conn, union, params):
     rows = conn.execute(
         text(
             f"""SELECT {_ITEM_COLUMNS} FROM ({union}) u
@@ -422,7 +417,35 @@ def brokered_ads(conn, nva, csp, params):
         ),
         {**params, "limit": MAX_ITEMS},
     ).mappings()
-    return {"count": count, "items": [item_view(row) for row in rows]}
+    return [item_view(row) for row in rows]
+
+
+def brokered_ads(conn, nva, csp, params):
+    """Open ads this agency posted for clients it could not name: shown apart, not part of its hiring."""
+    if not csp:
+        return {"count": 0, "items": []}
+    union = _open_union(nva, csp, intermediated=True)
+    count = conn.execute(text(f"SELECT count(*) FROM ({union}) u"), params).scalar_one()
+    return {"count": count, "items": _newest_ads(conn, union, params)}
+
+
+def _imported_sources(conn, nva, csp):
+    """(source descriptions, newest data day) of the vacancy sources that are imported."""
+    sources, dates = [], []
+    if nva:
+        rows = conn.execute(text("SELECT * FROM vacancy_sources ORDER BY source_key")).mappings()
+        sources += [source_view(row) for row in rows]
+        dates.append(
+            conn.execute(
+                text("SELECT max(snapshot_on) FROM vacancy_snapshots WHERE source_key=:s"),
+                {"s": SOURCE_KEY},
+            ).scalar()
+        )
+    if csp:
+        rows = conn.execute(text("SELECT * FROM csp_vacancy_sources")).mappings()
+        sources += [csp_source_view(row) for row in rows]
+        dates.append(conn.execute(text("SELECT max(as_of) FROM csp_vacancy_sources")).scalar())
+    return sources, max((d for d in dates if d), default=None)
 
 
 def build_company_vacancies(conn, registration_number):
@@ -442,36 +465,9 @@ def build_company_vacancies(conn, registration_number):
     union = _open_union(nva, csp)
     params = {"reg": registration_number}
     total = conn.execute(text(f"SELECT count(*) FROM ({union}) u"), params).scalar_one()
-    rows = conn.execute(
-        text(
-            f"""SELECT {_ITEM_COLUMNS} FROM ({union}) u
-            ORDER BY coalesce(u.posted_on, u.first_seen_on) DESC, u.record_number LIMIT :limit"""
-        ),
-        {**params, "limit": MAX_ITEMS},
-    ).mappings()
-    items = [item_view(row) for row in rows]
+    items = _newest_ads(conn, union, params)
     brokered = brokered_ads(conn, nva, csp, params)
-    sources, dates = [], []
-    if nva:
-        sources += [
-            source_view(row)
-            for row in conn.execute(
-                text("SELECT * FROM vacancy_sources ORDER BY source_key")
-            ).mappings()
-        ]
-        dates.append(
-            conn.execute(
-                text("SELECT max(snapshot_on) FROM vacancy_snapshots WHERE source_key=:s"),
-                {"s": SOURCE_KEY},
-            ).scalar()
-        )
-    if csp:
-        sources += [
-            csp_source_view(row)
-            for row in conn.execute(text("SELECT * FROM csp_vacancy_sources")).mappings()
-        ]
-        dates.append(conn.execute(text("SELECT max(as_of) FROM csp_vacancy_sources")).scalar())
-    as_of = max((d for d in dates if d), default=None)
+    sources, as_of = _imported_sources(conn, nva, csp)
     return {
         **result,
         "available": True,

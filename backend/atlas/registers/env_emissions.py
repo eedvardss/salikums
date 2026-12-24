@@ -24,6 +24,7 @@ import csv
 import hashlib
 import io
 import re
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
 from urllib.parse import quote
@@ -53,6 +54,7 @@ EEA_UUID = "ff47e25d-5d4c-491d-b9ce-de17ca61fe6d"
 EEA_DOI = f"https://doi.org/10.2909/{EEA_UUID}"
 EEA_METADATA = f"https://sdi.eea.europa.eu/catalogue/srv/api/records/{EEA_UUID}/formatters/xml"
 EEA_LANDING = f"https://sdi.eea.europa.eu/data/{EEA_UUID}"
+EEA_WEBDAV = "https://sdi.eea.europa.eu/datashare/public.php/webdav"
 EEA_FILES = {
     "air": ("F1_4_Air_Releases_Facilities.csv", "E-PRTR izmešu gaisā objektu līmenī"),
     "water": ("F2_4_Water_Releases_Facilities.csv", "E-PRTR izmešu ūdenī objektu līmenī"),
@@ -64,6 +66,75 @@ EEA_COLUMNS = {
     'waste': ('reportingYear', 'FacilityInspireId', 'facilityName', 'city', 'Longitude', 'Latitude', 'wasteTreatment', 'wasteClassification', 'wasteTransfers'),
 }  # fmt: skip
 FACILITY_COLUMNS = ("EPRTR_SectorCode", "EPRTR_SectorName", "EPRTRAnnexIMainActivity")
+
+
+@dataclass(frozen=True)
+class EprtrValue:
+    """Which columns of an E-PRTR file hold the reported value, and what it measures."""
+
+    value_column: str
+    substance_column: str
+    qualifier_column: str | None
+    metric: str
+    unit: str
+
+
+POLLUTANT_RELEASE = EprtrValue("Releases", "Pollutant", None, "release", "kg")
+WASTE_TRANSFER = EprtrValue(
+    "wasteTransfers", "wasteClassification", "wasteTreatment", "transfer", "t"
+)
+EPRTR_VALUES = {"air": POLLUTANT_RELEASE, "water": POLLUTANT_RELEASE, "waste": WASTE_TRANSFER}
+
+
+@dataclass(frozen=True)
+class EmissionDataset:
+    """The publication that a group of source files belongs to."""
+
+    register: str
+    publisher: str
+    url: str
+    package_name: str
+
+
+ETS_DATASET = EmissionDataset(
+    "ets", "Eiropas Komisija (Savienības reģistrs)", EC_PAGE, "union-registry"
+)
+EPRTR_DATASET = EmissionDataset("eprtr", "Eiropas Vides aģentūra", EEA_DOI, EEA_UUID)
+
+
+@dataclass(frozen=True)
+class DownloadedFile:
+    url: str
+    sha256: str
+    byte_size: int
+    acquired_at: datetime
+
+
+def source_row(
+    dataset, key, title, file, row_count, *, modified=None, resource_id=None, version=None
+):
+    """Provenance of one file in the shape of the licence source tables."""
+    family = key.partition(":")[2]
+    return {
+        "source_key": key,
+        "register": dataset.register,
+        "family": family,
+        "kind": "emissions",
+        "title": title,
+        "publisher": dataset.publisher,
+        "dataset_url": dataset.url,
+        "package_name": dataset.package_name,
+        "resource_id": resource_id or family,
+        "resource_url": file.url,
+        "licence_id": "CC-BY-4.0",
+        "source_modified_at": modified,
+        "metadata_modified_at": None,
+        "acquired_at": file.acquired_at,
+        "sha256": file.sha256,
+        "byte_size": file.byte_size,
+        "row_count": row_count,
+        "labels": {"family": title, "version": version},
+    }
 
 
 def clean(value):
@@ -245,151 +316,159 @@ def extraction_date(body):
     )
 
 
-def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
+def _ets_file_urls(read):
+    """(newest verified-emissions workbook, operator list) linked from the Commission page."""
     page = read(EC_PAGE, EC_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace")
     if "CC BY 4.0" not in read(EC_LEGAL, EC_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace"):
         raise ValueError("European Commission reuse notice changed; review required")
-    links = EC_VERIFIED.findall(page)
+    verified_links = EC_VERIFIED.findall(page)
     operator_links = EC_OPERATORS.findall(page)
-    if not links or not operator_links:
+    if not verified_links or not operator_links:
         raise ValueError("Union Registry files not found on the Commission page")
-    verified_path, _ = max(links, key=lambda link: int(link[1]))
-    verified_url, operators_url = (
-        "https://climate.ec.europa.eu" + verified_path,
-        "https://climate.ec.europa.eu" + operator_links[0],
-    )
-    verified, operators = (
-        read(verified_url, EC_HOSTS, MAX_XLSX),
-        read(operators_url, EC_HOSTS, MAX_XLSX),
-    )
+    newest_path, _ = max(verified_links, key=lambda link: int(link[1]))
+    site = "https://climate.ec.europa.eu"
+    return site + newest_path, site + operator_links[0]
+
+
+def ets_snapshot(read=read_url, acquired_at=None, raw_root=RAW_ROOT):
+    verified_url, operators_url = _ets_file_urls(read)
+    verified = read(verified_url, EC_HOSTS, MAX_XLSX)
+    operators = read(operators_url, EC_HOSTS, MAX_XLSX)
     installations, emissions, diagnostics = parse_ets(verified, operators)
     acquired = acquired_at or datetime.now(UTC)
-    sources = []
-    for key, url, body, title, count in (
-        (
+
+    def source(key, title, url, body, row_count, modified=None):
+        file = DownloadedFile(url, hashlib.sha256(body).hexdigest(), len(body), acquired)
+        return source_row(ETS_DATASET, key, title, file, row_count, modified=modified)
+
+    diagnostics["ets:verified_emissions"] = {
+        "raw_file": str(archive(raw_root, "ets:verified_emissions", verified, "xlsx"))
+    }
+    diagnostics["ets:operators"] = {
+        "raw_file": str(archive(raw_root, "ets:operators", operators, "xlsx"))
+    }
+    sources = [
+        source(
             "ets:verified_emissions",
+            "ES ETS pārbaudītās emisijas un bezmaksas kvotas",
             verified_url,
             verified,
-            "ES ETS pārbaudītās emisijas un bezmaksas kvotas",
             len(emissions),
+            modified=extraction_date(verified),
         ),
-        (
+        source(
             "ets:operators",
+            "ES ETS operatoru saraksts",
             operators_url,
             operators,
-            "ES ETS operatoru saraksts",
             len(installations),
         ),
-    ):
-        diagnostics[key] = {"raw_file": str(archive(raw_root, key, body, "xlsx"))}
-        modified = extraction_date(verified) if key == "ets:verified_emissions" else None
-        sources.append(
-            source_row(
-                key,
-                "ets",
-                title,
-                "Eiropas Komisija (Savienības reģistrs)",
-                EC_PAGE,
-                url,
-                acquired,
-                "union-registry",
-                hashlib.sha256(body).hexdigest(),
-                len(body),
-                count,
-                modified,
-            )
-        )
+    ]
     return installations, emissions, sources, diagnostics
 
 
 # --- E-PRTR ------------------------------------------------------------------------
 
 
-def parse_eprtr(kind, lines):
-    """(facilities, emissions, diagnostics) from one EEA facility-level CSV (any country)."""
-    reader = csv.DictReader(lines)
+def _coordinates_in_latvia(row):
+    """(latitude, longitude), or Nones when the point lies outside Latvia; a lone coordinate is kept."""
+    lat, lon = number(row["Latitude"]), number(row["Longitude"])
+    if lat is None or lon is None:
+        return lat, lon
+    south, north, west, east = LV_BOUNDS
+    if south <= lat <= north and west <= lon <= east:
+        return lat, lon
+    return None, None
+
+
+def _eprtr_facility(facility_id, row, first_year, last_year):
+    latitude, longitude = _coordinates_in_latvia(row)
+    return {
+        "id": facility_id,
+        "kind": "eprtr_facility",
+        "source_ref": row["FacilityInspireId"],
+        "name": clean(row["facilityName"]),
+        "holder_name": None,
+        "holder_identifier": None,
+        "sector": clean(row["EPRTR_SectorName"]),
+        "activity_code": clean(row["EPRTRAnnexIMainActivity"]),
+        "site": clean(row["city"]),
+        "latitude": latitude,
+        "longitude": longitude,
+        "permit_number": None,
+        "permit_status": None,
+        "permit_ended_on": None,
+        "first_year": first_year,
+        "last_year": last_year,
+        "company_number": None,
+        "match_method": None,
+        "match_evidence": None,
+        "details": {"sector_code": clean(row["EPRTR_SectorCode"])},
+    }
+
+
+def _check_eprtr_columns(kind, fieldnames):
     missing = [
         c
         for c in (*EEA_COLUMNS[kind], "countryName", *FACILITY_COLUMNS)
-        if c not in (reader.fieldnames or [])
+        if c not in (fieldnames or [])
     ]
     if missing:
         raise ValueError(f"E-PRTR {kind} schema changed; missing {missing}")
-    facilities, emissions, lv = {}, {}, []
+
+
+def parse_eprtr(kind, lines):
+    """(facilities, emissions, diagnostics, Latvian rows) from one EEA facility-level CSV (any country)."""
+    reader = csv.DictReader(lines)
+    _check_eprtr_columns(kind, reader.fieldnames)
+    reported = EPRTR_VALUES[kind]
+    facilities, emissions, latvian_rows = {}, {}, []
     diagnostics = {"rows": 0, "confidential_or_blank": 0}
     for row in reader:
         if row["countryName"] != "Latvia":
             continue
         diagnostics["rows"] += 1
-        lv.append(row)
-        amount = number(row["Releases"] if kind != "waste" else row["wasteTransfers"])
+        latvian_rows.append(row)
+        amount = number(row[reported.value_column])
         year = int(row["reportingYear"])
         if amount is None:
             diagnostics["confidential_or_blank"] += 1
             continue
-        ident = f"eprtr:{row['FacilityInspireId']}"
-        medium = {"air": "air", "water": "water", "waste": "waste"}[kind]
-        substance = row["Pollutant"] if kind != "waste" else row["wasteClassification"]
-        qualifier = "" if kind != "waste" else row["wasteTreatment"]
-        key = (
-            ident,
-            year,
-            medium,
-            "release" if kind != "waste" else "transfer",
-            substance,
-            qualifier,
-        )
+        facility_id = f"eprtr:{row['FacilityInspireId']}"
+        qualifier = row[reported.qualifier_column] if reported.qualifier_column else ""
+        key = (facility_id, year, kind, reported.metric, row[reported.substance_column], qualifier)
         if key in emissions:
             raise ValueError(f"Duplicate E-PRTR {kind} value for {key}")
-        emissions[key] = {"unit": "kg" if kind != "waste" else "t", "value": amount}
-        facility = facilities.get(ident)
-        if facility is None or year > facility["last_year"]:
-            lat, lon = number(row["Latitude"]), number(row["Longitude"])
-            if (
-                lat is not None
-                and lon is not None
-                and not (
-                    LV_BOUNDS[0] <= lat <= LV_BOUNDS[1] and LV_BOUNDS[2] <= lon <= LV_BOUNDS[3]
-                )
-            ):
-                lat = lon = None
-            facilities[ident] = {
-                "id": ident,
-                "kind": "eprtr_facility",
-                "source_ref": row["FacilityInspireId"],
-                "name": clean(row["facilityName"]),
-                "holder_name": None,
-                "holder_identifier": None,
-                "sector": clean(row["EPRTR_SectorName"]),
-                "activity_code": clean(row["EPRTRAnnexIMainActivity"]),
-                "site": clean(row["city"]),
-                "latitude": lat,
-                "longitude": lon,
-                "permit_number": None,
-                "permit_status": None,
-                "permit_ended_on": None,
-                "first_year": (facility or {}).get("first_year", year),
-                "last_year": year,
-                "company_number": None,
-                "match_method": None,
-                "match_evidence": None,
-                "details": {"sector_code": clean(row["EPRTR_SectorCode"])},
-            }
+        emissions[key] = {"unit": reported.unit, "value": amount}
+        facility = facilities.get(facility_id)
+        if facility is None:
+            facilities[facility_id] = _eprtr_facility(facility_id, row, year, year)
+        elif year > facility["last_year"]:  # the newest report describes the facility
+            facilities[facility_id] = _eprtr_facility(
+                facility_id, row, facility["first_year"], year
+            )
         else:
             facility["first_year"] = min(facility["first_year"], year)
     if not emissions:
         raise ValueError(f"No Latvian E-PRTR {kind} values found")
-    rows = [
-        {'installation_id': k[0], 'year': k[1], 'medium': k[2], 'metric': k[3], 'substance': k[4], 'qualifier': k[5], **v}
-        for k, v in emissions.items()
-    ]  # fmt: skip
-    return facilities, rows, diagnostics, lv
+    key_fields = ("installation_id", "year", "medium", "metric", "substance", "qualifier")
+    emission_rows = [
+        {**dict(zip(key_fields, key, strict=True)), **value} for key, value in emissions.items()
+    ]
+    return facilities, emission_rows, diagnostics, latvian_rows
 
 
-def eea_snapshot(
-    read=read_url, download=download_file, acquired_at=None, raw_root=RAW_ROOT, tmp_root=None
-):
-    """Download the three EEA CSVs (streamed), keep Latvia, and describe the sources."""
+@dataclass(frozen=True)
+class EeaShare:
+    """The EEA download share: its public page, the access header and the published version."""
+
+    url: str
+    headers: dict
+    version: str | None
+
+
+def _open_eea_share(read):
+    """Check the licence and find the current share token on the landing page."""
     metadata = read(EEA_METADATA, EEA_HOSTS, 4 * 1024 * 1024).decode("utf-8", "replace")
     if "CC-BY 4.0" not in metadata:
         raise ValueError("EEA industrial reporting licence changed; review required")
@@ -399,43 +478,53 @@ def eea_snapshot(
     )
     if not token:
         raise ValueError("EEA download share not found")
-    auth = {"Authorization": "Basic " + base64.b64encode(f"{token[1]}:".encode()).decode()}
-    share = f"https://sdi.eea.europa.eu/datashare/s/{token[1]}"
-    version = re.search(
-        r"ver\. ([\d.]+ \w+\. \d{4})",
-        read(
-            "https://sdi.eea.europa.eu/datashare/public.php/webdav/README.md",
-            EEA_HOSTS,
-            1024 * 1024,
-            auth,
-        ).decode("utf-8", "replace"),
+    headers = {"Authorization": "Basic " + base64.b64encode(f"{token[1]}:".encode()).decode()}
+    readme = read(f"{EEA_WEBDAV}/README.md", EEA_HOSTS, 1024 * 1024, headers)
+    version = re.search(r"ver\. ([\d.]+ \w+\. \d{4})", readme.decode("utf-8", "replace"))
+    return EeaShare(
+        f"https://sdi.eea.europa.eu/datashare/s/{token[1]}",
+        headers,
+        version[1] if version else None,
     )
+
+
+def _merge_facilities(facilities, found, source_key):
+    """Add one file's facilities; the file with the newest report describes a facility found in several."""
+    for facility_id, facility in found.items():
+        facility["source_key"] = source_key
+        current = facilities.get(facility_id)
+        if current is None or facility["last_year"] > current["last_year"]:
+            facilities[facility_id] = {
+                **facility,
+                "first_year": min(facility["first_year"], (current or facility)["first_year"]),
+            }
+        else:
+            current["first_year"] = min(current["first_year"], facility["first_year"])
+
+
+def eea_snapshot(
+    read=read_url, download=download_file, acquired_at=None, raw_root=RAW_ROOT, tmp_root=None
+):
+    """Download the three EEA CSVs (streamed), keep Latvia, and describe the sources."""
+    share = _open_eea_share(read)
     facilities, emissions, sources, diagnostics = {}, [], [], {}
     acquired = acquired_at or datetime.now(UTC)
     tmp_root = Path(tmp_root or raw_root)
     tmp_root.mkdir(parents=True, exist_ok=True)
     for kind, (filename, title) in EEA_FILES.items():
-        url = f"https://sdi.eea.europa.eu/datashare/public.php/webdav/{quote('User friendly .csv file')}/{filename}"
+        source_key = f"eprtr:{kind}"
+        url = f"{EEA_WEBDAV}/{quote('User friendly .csv file')}/{filename}"
         temporary = tmp_root / f"{kind}.download"
         try:
-            digest, size = download(url, EEA_HOSTS, temporary, MAX_CSV, auth)
+            digest, size = download(url, EEA_HOSTS, temporary, MAX_CSV, share.headers)
             with open(temporary, encoding="utf-8-sig", newline="") as handle:
-                found, rows, counts, lv_rows = parse_eprtr(kind, handle)
+                found, rows, counts, latvian_rows = parse_eprtr(kind, handle)
         finally:
             temporary.unlink(missing_ok=True)
-        for fid, facility in found.items():
-            facility["source_key"] = f"eprtr:{kind}"
-            current = facilities.get(fid)
-            if current is None or facility["last_year"] > current["last_year"]:
-                facilities[fid] = {
-                    **facility,
-                    "first_year": min(facility["first_year"], (current or facility)["first_year"]),
-                }
-            else:
-                current["first_year"] = min(current["first_year"], facility["first_year"])
-        emissions += [{**r, "source_key": f"eprtr:{kind}"} for r in rows]
-        subset = archive(raw_root, f"eprtr_{kind}", latvian_csv(lv_rows), "csv")
-        diagnostics[f"eprtr:{kind}"] = {
+        _merge_facilities(facilities, found, source_key)
+        emissions += [{**row, "source_key": source_key} for row in rows]
+        subset = archive(raw_root, f"eprtr_{kind}", latvian_csv(latvian_rows), "csv")
+        diagnostics[source_key] = {
             **counts,
             "download_sha256": digest,
             "download_bytes": size,
@@ -443,20 +532,13 @@ def eea_snapshot(
         }
         sources.append(
             source_row(
-                f"eprtr:{kind}",
-                "eprtr",
+                EPRTR_DATASET,
+                source_key,
                 title,
-                "Eiropas Vides aģentūra",
-                EEA_DOI,
-                share,
-                acquired,
-                EEA_UUID,
-                digest,
-                size,
+                DownloadedFile(share.url, digest, size, acquired),
                 counts["rows"],
-                None,
                 resource_id=filename,
-                version=version[1] if version else None,
+                version=share.version,
             )
         )
     return list(facilities.values()), emissions, sources, diagnostics
@@ -480,46 +562,6 @@ def latvian_csv(rows):
     writer.writeheader()
     writer.writerows(rows)
     return out.getvalue().encode()
-
-
-def source_row(
-    key,
-    register,
-    title,
-    publisher,
-    dataset_url,
-    resource_url,
-    acquired,
-    package,
-    digest,
-    size,
-    count,
-    modified,
-    *,
-    resource_id=None,
-    version=None,
-):
-    family = key.partition(":")[2]
-    return {
-        "source_key": key,
-        "register": register,
-        "family": family,
-        "kind": "emissions",
-        "title": title,
-        "publisher": publisher,
-        "dataset_url": dataset_url,
-        "package_name": package,
-        "resource_id": resource_id or family,
-        "resource_url": resource_url,
-        "licence_id": "CC-BY-4.0",
-        "source_modified_at": modified,
-        "metadata_modified_at": None,
-        "acquired_at": acquired,
-        "sha256": digest,
-        "byte_size": size,
-        "row_count": count,
-        "labels": {"family": title, "version": version},
-    }
 
 
 def fetch_snapshot(**kwargs):

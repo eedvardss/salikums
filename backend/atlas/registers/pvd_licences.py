@@ -258,10 +258,12 @@ def fetch_snapshot(read=open_data.read_url, get=None, acquired_at=None, raw_root
     stream, exported = unpack(body)
     digest, path = open_data.archive_raw(raw_root, body, exported, suffix=".zip")
     records, diagnostics = parse_register(stream)
+    file = open_data.SourceFile(
+        result, resource, PUBLISHER, acquired_at or datetime.now(UTC), digest, len(body)
+    )
     source = open_data.source_entry(
-        SOURCE_KEY, REGISTER, 'establishments', 'registration', result, resource, publisher=PUBLISHER,
-        acquired=acquired_at or datetime.now(UTC), digest=digest, size=len(body), rows=len(records), labels=LABELS,
-    )  # fmt: skip
+        file, REGISTER, "establishments", "registration", rows=len(records), labels=LABELS
+    )
     source["source_modified_at"] = exported
     return {
         "sources": [source],

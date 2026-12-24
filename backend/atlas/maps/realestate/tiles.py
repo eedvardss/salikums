@@ -21,14 +21,8 @@ from shapely.geometry import Point
 
 from ...core.paths import RUNTIME
 from ..tiles import parse_bbox
-from ..vector.store import (
-    EXTENT,
-    WORLD,
-    VectorStore,
-    gzip_tile,
-    publish_snapshot,
-    tile_bounds,
-)
+from ..vector.snapshot import publish_snapshot
+from ..vector.store import EXTENT, WORLD, VectorStore, gzip_tile, tile_bounds
 from . import index
 
 ROOT = RUNTIME / "map-property-vectors"
@@ -195,7 +189,7 @@ def refresh(kind):
 
 
 def refresh_source(kind):
-    from .layers import build_property_snapshot
+    from .property_source import build_property_snapshot
 
     def rebuild(current_kind):
         count = build_property_snapshot(current_kind)
@@ -228,7 +222,7 @@ async def tile(kind: KINDS, generation: str, z: int, x: int, y: int):
 @router.get("/{kind}")
 def fallback(kind: KINDS, bbox: str = Query(max_length=120), limit: int = Query(500, ge=1, le=500)):
     """A truthful bounded fallback during preparation: actual records, never grid dots."""
-    from .layers import feature_collection
+    from .property_source import feature_collection
 
     bounds = parse_bbox(bbox)
     snapshot = index.read(kind, bounds, limit)

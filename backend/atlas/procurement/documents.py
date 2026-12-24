@@ -35,6 +35,7 @@ IUB_PUBLICATION_HOSTS = frozenset(
 )
 ROLES = {"buyer": "Pasūtītājs", "supplier": "Piegādātājs"}
 MAX_LIMIT = 50
+MIN_QUERY_LENGTH = 3  # the search indexes store three-letter pieces
 MAX_OFFSET = 100_000
 STATEMENT_TIMEOUT = "8s"
 # The unfiltered list counts every contract row (~0.4 s); imports are rare, so a
@@ -298,6 +299,19 @@ def search(q="", company="", role="all", limit=20, offset=0):
     return result
 
 
+def _too_short(limit, offset):
+    """An empty page for text that would match most contracts and run into the time limit."""
+    return {
+        "items": [],
+        "total": 0,
+        "limit": limit,
+        "offset": offset,
+        "snapshot_at": None,
+        "source_url": SOURCE_URL,
+        "coverage_note": f"Meklēšanai ievadi vismaz {MIN_QUERY_LENGTH} rakstzīmes.",
+    }
+
+
 def _search(q, company, role, limit, offset):
     # The explicit projection names only UR-verified companies, never raw rows.
     require_publication()
@@ -309,6 +323,8 @@ def _search(q, company, role, limit, offset):
         raise ValueError("Unknown procurement role")
     limit = max(1, min(int(limit), MAX_LIMIT))
     offset = max(0, min(int(offset), MAX_OFFSET))
+    if q and len(q) < MIN_QUERY_LENGTH:
+        return _too_short(limit, offset)
     conditions = [
         "r.table_name = 'eis_contracts'",
         "c.registration_number ~ '^[0-9]{11}$'",

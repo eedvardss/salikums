@@ -26,7 +26,7 @@ from shapely.ops import transform
 from ...core.crawler import USER_AGENT
 from ..cache import retry, write_atomic
 from .context import FLOOD_STORES, ROOT
-from .store import publish_snapshot
+from .snapshot import publish_snapshot
 
 SERVICES = {
     "floodSea": ("Juras_pludu_kartes_3_cikls", 1, "Juras_pludi_100_3_cikls"),

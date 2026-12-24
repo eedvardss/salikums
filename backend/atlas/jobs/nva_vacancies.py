@@ -147,10 +147,12 @@ def fetch_snapshot(read=open_data.read_url, acquired_at=None, raw_root=RAW_ROOT)
     modified = open_data.timestamp(resource.get("last_modified"))
     digest, path = open_data.archive_raw(raw_root, body, modified)
     records, diagnostics = parse(body)
+    file = open_data.SourceFile(
+        result, resource, PUBLISHER, acquired_at or datetime.now(UTC), digest, len(body)
+    )
     source = open_data.source_entry(
-        SOURCE_KEY, REGISTER, 'vacancies', 'list', result, resource, publisher=PUBLISHER,
-        acquired=acquired_at or datetime.now(UTC), digest=digest, size=len(body), rows=len(records), labels=LABELS,
-    )  # fmt: skip
+        file, REGISTER, "vacancies", "list", rows=len(records), labels=LABELS
+    )
     return {
         "sources": [source],
         "vacancies": records,

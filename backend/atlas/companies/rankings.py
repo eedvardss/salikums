@@ -302,6 +302,150 @@ def validate(metric, year, industry, municipality, status, limit):
     return industry, municipality or ""
 
 
+@dataclass(frozen=True)
+class Cohort:
+    """The companies one ranking is about, as SQL fragments over `c` (company) and `f` (filing)."""
+
+    value: str
+    filings: str
+    # Supplies the municipality code; empty when the discovery index already holds it.
+    code_join: str
+    has_municipality_code: str
+    industry_condition: str
+    municipality_condition: str
+    status_condition: str
+    params: dict
+
+    @property
+    def where(self):
+        return (
+            f"({self.status_condition}) AND ({self.industry_condition})"
+            f" AND ({self.municipality_condition})"
+        )
+
+    def joins(self, *, require_report):
+        code_join = self.code_join if "municipality" in self.params else ""
+        return _joins(self.filings, require_report, code_join)
+
+
+def _cohort(conn, metric, year, industry, municipality, status):
+    """(cohort, how its municipality codes were read)."""
+    source = filings.source(conn) if metric in filings.ADDITIONAL_METRICS else filings.TABLE
+    code_join, code, method = _code_source(conn)
+    industry_condition, municipality_condition, status_condition, value, params = cohort_sql(
+        metric, industry, municipality, status, code
+    )
+    cohort = Cohort(
+        value=value,
+        filings=source,
+        code_join=code_join,
+        has_municipality_code=f"coalesce({code} ~ '{ATVK_PATTERN}', false)",
+        industry_condition=industry_condition,
+        municipality_condition=municipality_condition,
+        status_condition=status_condition,
+        params={**params, "year": year},
+    )
+    return cohort, method
+
+
+def _cohort_stats(conn, cohort, additive):
+    """Cohort size, companies with a report, companies with a value and the value total."""
+    value = cohort.value
+    # Shares divide by the sum of non-negative values (a negative turnover or assets
+    # figure would shrink the total and push listed shares above 100%).
+    total = f"sum({value}) FILTER (WHERE {value} >= 0)" if additive else "NULL"
+    return (
+        conn.execute(
+            text(f"""SELECT count(*) AS cohort, count(f.company_number) AS with_report,
+                count({value}) AS ranked, {total} AS total
+            {cohort.joins(require_report=False)} WHERE {cohort.where}"""),
+            cohort.params,
+        )
+        .mappings()
+        .first()
+    )
+
+
+def _unclassified_companies(conn, cohort):
+    """Companies the filters cannot place because VID publishes no industry or municipality for them."""
+    has_code = cohort.has_municipality_code
+    return (
+        conn.execute(
+            text(f"""SELECT
+                count(*) FILTER (WHERE c.industry IS NULL AND {cohort.municipality_condition}) AS no_industry,
+                count(f.company_number) FILTER (WHERE c.industry IS NULL AND {cohort.municipality_condition})
+                    AS no_industry_reported,
+                count(*) FILTER (WHERE NOT {has_code} AND {cohort.industry_condition}) AS no_municipality,
+                count(f.company_number) FILTER (WHERE NOT {has_code} AND {cohort.industry_condition})
+                    AS no_municipality_reported
+            FROM discovery_companies c
+            LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
+            {cohort.code_join}
+            WHERE ({cohort.status_condition}) AND (c.industry IS NULL OR NOT {has_code})"""),
+            cohort.params,
+        )
+        .mappings()
+        .first()
+    )
+
+
+def _top_companies(conn, cohort, limit):
+    """The largest values, plus one row past the limit to detect a tie across it."""
+    value = cohort.value
+    rows = conn.execute(
+        text(f"""SELECT c.registration_number, c.name, c.status, c.industry, c.industry_year,
+            c.municipality AS territory, f.source_id AS report_id, {value} AS value
+        {cohort.joins(require_report=True)}
+        WHERE {cohort.where} AND {value} IS NOT NULL
+        ORDER BY {value} DESC NULLS LAST, c.registration_number
+        LIMIT :fetch"""),
+        {**cohort.params, "fetch": limit + 1},
+    ).mappings()
+    return [dict(row) for row in rows.all()]
+
+
+def _companies_with_value(conn, cohort, value):
+    return conn.execute(
+        text(f"""SELECT count(*) {cohort.joins(require_report=True)}
+            WHERE {cohort.where} AND {cohort.value} = :boundary"""),
+        {**cohort.params, "boundary": value},
+    ).scalar_one()
+
+
+def _coverage(stats, unclassified):
+    return {
+        "cohort": stats["cohort"],
+        "with_report": stats["with_report"],
+        "ranked": stats["ranked"],
+        "without_report": stats["cohort"] - stats["with_report"],
+        "without_value": stats["with_report"] - stats["ranked"],
+        "without_industry": {
+            "companies": unclassified["no_industry"],
+            "with_report": unclassified["no_industry_reported"],
+        },
+        "without_municipality": {
+            "companies": unclassified["no_municipality"],
+            "with_report": unclassified["no_municipality_reported"],
+        },
+    }
+
+
+def _basis(metric, year, code_source, classification_years):
+    """How the figures were chosen, for the page's method note."""
+    return {
+        "report_type": "individual",
+        "currency": "EUR",
+        "period": "calendar_year",
+        "year": year,
+        "profit_measure": "profit_after_tax" if metric == "profit_after_tax" else None,
+        "cohort_total": "sum_of_non_negative_values" if METRICS[metric].additive else None,
+        "industry_source": "vid_annual_tax_nace",
+        "municipality_method": "vid_atvk_code",
+        "municipality_code_source": code_source,
+        "classification_years": classification_years,
+    }
+
+
 def rank(
     metric="turnover", year=None, industry="", municipality="", status="active", limit=MAX_LIMIT
 ):
@@ -310,78 +454,21 @@ def rank(
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
-        at, cached = _published_catalogue(conn)
+        at, published = _published_catalogue(conn)
         if year is None:
             year = default_year(conn)
-        source = filings.source(conn) if metric in filings.ADDITIONAL_METRICS else filings.TABLE
-        known = {row["code"]: row for row in cached["municipalities"]}
-        if municipality and municipality not in known:
+        municipality_names = {row["code"]: row["name"] for row in published["municipalities"]}
+        if municipality and municipality not in municipality_names:
             raise RankingError("Nezināma pašvaldība.")
-        code_join, code, method = _code_source(conn)
-        industry_condition, municipality_condition, status_condition, value, params = cohort_sql(
-            metric, industry, municipality, status, code
+        cohort, code_source = _cohort(conn, metric, year, industry, municipality, status)
+        stats = _cohort_stats(conn, cohort, definition.additive)
+        unclassified = _unclassified_companies(conn, cohort)
+        items, tie_continues = ranked_items(_top_companies(conn, cohort, limit), limit)
+        boundary_ties = (
+            _companies_with_value(conn, cohort, items[-1]["value"]) if tie_continues else None
         )
-        params["year"] = year
-        cohort_join = code_join if municipality else ""
-        where = f"({status_condition}) AND ({industry_condition}) AND ({municipality_condition})"
-        # Shares divide by the sum of non-negative values (a negative turnover or assets
-        # figure would shrink the total and push listed shares above 100%).
-        total = f"sum({value}) FILTER (WHERE {value} >= 0)" if definition.additive else "NULL"
-        stats = (
-            conn.execute(
-                text(f"""SELECT count(*) AS cohort, count(f.company_number) AS with_report,
-                    count({value}) AS ranked, {total} AS total
-                {_joins(source, False, cohort_join)} WHERE {where}"""),
-                params,
-            )
-            .mappings()
-            .first()
-        )
-        has_code = f"coalesce({code} ~ '{ATVK_PATTERN}', false)"
-        gaps = (
-            conn.execute(
-                text(f"""SELECT
-                    count(*) FILTER (WHERE c.industry IS NULL AND {municipality_condition}) AS no_industry,
-                    count(f.company_number) FILTER (WHERE c.industry IS NULL AND {municipality_condition})
-                        AS no_industry_reported,
-                    count(*) FILTER (WHERE NOT {has_code} AND {industry_condition}) AS no_municipality,
-                    count(f.company_number) FILTER (WHERE NOT {has_code} AND {industry_condition})
-                        AS no_municipality_reported
-                FROM discovery_companies c
-                LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
-                {code_join}
-                WHERE ({status_condition}) AND (c.industry IS NULL OR NOT {has_code})"""),
-                params,
-            )
-            .mappings()
-            .first()
-        )
-        rows = (
-            conn.execute(
-                text(f"""SELECT c.registration_number, c.name, c.status, c.industry, c.industry_year,
-                    c.municipality AS territory, f.source_id AS report_id, {value} AS value
-                {_joins(source, True, cohort_join)}
-                WHERE {where} AND {value} IS NOT NULL
-                ORDER BY {value} DESC NULLS LAST, c.registration_number
-                LIMIT :fetch"""),
-                {**params, "fetch": limit + 1},
-            )
-            .mappings()
-            .all()
-        )
-        items, tie_continues = ranked_items([dict(row) for row in rows], limit)
-        boundary_ties = None
-        if tie_continues:
-            boundary_ties = conn.execute(
-                text(f"""SELECT count(*) {_joins(source, True, cohort_join)}
-                    WHERE {where} AND {value} = :boundary"""),
-                {**params, "boundary": items[-1]["value"]},
-            ).scalar_one()
-    names = catalogue()
     for item in items:
         item["industry_name"] = industry_name(item["industry"], item.get("industry_year"))[0]
-    items = with_shares(items, stats["total"], definition.additive)
-    selected = known.get(municipality)
     return {
         "metric": {
             "key": metric,
@@ -392,42 +479,19 @@ def rank(
         "year": year,
         "status": status,
         "limit": limit,
-        "industry": {"code": industry, "name": (names.get(industry) or {}).get("name")}
+        "industry": {"code": industry, "name": (catalogue().get(industry) or {}).get("name")}
         if industry
         else None,
-        "municipality": {"code": municipality, "name": selected["name"]} if selected else None,
-        "items": items,
+        "municipality": {"code": municipality, "name": municipality_names[municipality]}
+        if municipality
+        else None,
+        "items": with_shares(items, stats["total"], definition.additive),
         "tie_continues": tie_continues,
         # Companies sharing the last listed value, listed or not (only when the tie continues).
         "boundary_ties": boundary_ties,
         "ranking_method": RANKING_METHOD,
-        "coverage": {
-            "cohort": stats["cohort"],
-            "with_report": stats["with_report"],
-            "ranked": stats["ranked"],
-            "without_report": stats["cohort"] - stats["with_report"],
-            "without_value": stats["with_report"] - stats["ranked"],
-            "without_industry": {
-                "companies": gaps["no_industry"],
-                "with_report": gaps["no_industry_reported"],
-            },
-            "without_municipality": {
-                "companies": gaps["no_municipality"],
-                "with_report": gaps["no_municipality_reported"],
-            },
-        },
+        "coverage": _coverage(stats, unclassified),
         "cohort_total": stats["total"] if definition.additive else None,
-        "basis": {
-            "report_type": "individual",
-            "currency": "EUR",
-            "period": "calendar_year",
-            "year": year,
-            "profit_measure": "profit_after_tax" if metric == "profit_after_tax" else None,
-            "cohort_total": "sum_of_non_negative_values" if definition.additive else None,
-            "industry_source": "vid_annual_tax_nace",
-            "municipality_method": "vid_atvk_code",
-            "municipality_code_source": method,
-            "classification_years": cached["classification_years"],
-        },
+        "basis": _basis(metric, year, code_source, published["classification_years"]),
         "snapshot_at": at.isoformat(),
     }

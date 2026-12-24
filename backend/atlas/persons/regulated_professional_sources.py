@@ -25,7 +25,7 @@ from zoneinfo import ZoneInfo
 from ..core.crawler import USER_AGENT
 from ..core.registration_numbers import legal_entity_number
 from .presentation import name_key
-from .professional_importer import COLUMNS, clean, profile_record, stable_id
+from .professional_importer import COLUMNS, PublishedName, clean, profile_record, stable_id
 
 VID_URL = "https://www6.vid.gov.lv/LAGR"
 VI_URL = "https://registri.vi.gov.lv/apd"
@@ -237,9 +237,8 @@ def _accountant_profile(reference, key, number, full_name, provenance):
     # The source labels combined given-name/surname order but gives no
     # boundary for multipart names. Do not invent structured components.
     display_name = full_name.title() if full_name.isupper() else full_name
-    return profile_record(
-        reference, "responsible_accountant", number, display_name, [key], provenance
-    )
+    name = PublishedName(display_name, [key])
+    return profile_record(reference, "responsible_accountant", number, name, provenance)
 
 
 def _accountants_source(number, provenance, row_count):

@@ -11,7 +11,8 @@ from atlas.maps.vector.forest_overview import (
     country_tiles,
     dissolve_tile,
 )
-from atlas.maps.vector.store import VectorStore, publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import VectorStore
 
 
 def tile(features):

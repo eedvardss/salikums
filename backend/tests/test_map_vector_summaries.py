@@ -7,13 +7,8 @@ import mapbox_vector_tile
 import pytest
 from shapely.geometry import MultiPoint, Point, Polygon, box
 
-from atlas.maps.vector.store import (
-    EXTENT,
-    WORLD,
-    VectorStore,
-    publish_snapshot,
-    tile_bounds,
-)
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import EXTENT, WORLD, VectorStore, tile_bounds
 from atlas.maps.vector.summaries import SummaryStore
 
 

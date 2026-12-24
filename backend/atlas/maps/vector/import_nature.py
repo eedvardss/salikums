@@ -19,7 +19,7 @@ from shapely.ops import transform
 from ...core.crawler import USER_AGENT
 from ..cache import retry, write_atomic
 from .nature import PATH
-from .store import publish_snapshot
+from .snapshot import publish_snapshot
 
 BASE = "https://ozols.gov.lv/arcgis/rest/services/OZOLS_DABASDATI_PUB_DATU_APMAINA/MapServer"
 LAYERS = {"protectedAreas": 4, "natureMonuments": 5, "notableTrees": 7}

@@ -7,7 +7,7 @@ from sqlalchemy import text
 from atlas.api import app
 from atlas.companies import events
 from atlas.core.db import engine
-from atlas.funding import indicators, projects
+from atlas.funding import indicators, projects, published_projects
 
 integration = pytest.mark.skipif(
     not os.environ.get("ATLAS_INTEGRATION"), reason="Imported snapshot required"
@@ -141,8 +141,8 @@ def test_trail_payment_scope_participant_counts_and_pagination():
             JOIN companies c ON c.registration_number=f.company_number WHERE f.project_id=:id"""),
             {"id": reference},
         ).scalar_one()
-    first = projects.trail(reference, 2, 0)
-    second = projects.trail(reference, 2, 2)
+    first = published_projects.trail(reference, 2, 0)
+    second = published_projects.trail(reference, 2, 2)
     assert first["participants"]["total"] == expected == second["participants"]["total"]
     assert not {p["registration_number"] for p in first["participants"]["items"]} & {
         p["registration_number"] for p in second["participants"]["items"]

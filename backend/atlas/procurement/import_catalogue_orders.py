@@ -1,4 +1,4 @@
-"""Import EIS e-catalogue order and delivery totals (VDAA open data, CC0-1.0).
+"""Import EIS e-catalogue order and delivery totals (IUB open data, CC0-1.0).
 
     python -m atlas.procurement.import_catalogue_orders [--from-year 2022]
 
@@ -125,7 +125,7 @@ def collect(from_year, root=base.ROOT, workers=3):
     for key, files in by_kind.items():
         modified = max((f["last_modified"] for f in files if f["last_modified"]), default=None)
         sources.append({
-            "key": f"eis_catalogue_{key}", "title": DATASETS[key][3], "publisher": "VDAA (EIS)",
+            "key": f"eis_catalogue_{key}", "title": DATASETS[key][3], "publisher": "IUB (EIS)",
             "dataset_url": f"https://data.gov.lv/dati/dataset/{packages[key]['name']}", "licence": packages[key]["license_id"],
             "files": [{k: f[k] for k in ("name", "url", "last_modified", "sha256")} for f in files],
             # CKAN resource timestamps are naive UTC.

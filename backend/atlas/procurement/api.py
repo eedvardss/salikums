@@ -12,6 +12,7 @@ from . import (
     construction_activity,
     contract_history,
     market,
+    open_tenders,
     opportunities,
     tender_matches,
 )
@@ -66,8 +67,9 @@ def procurement_tenders(
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0, le=10_000),
 ):
+    filters = open_tenders.TenderFilters(q=q, cpv=cpv, buyer=buyer, due=due, day=day, value=value)
     try:
-        return activity.tenders(q, cpv, buyer, limit, offset, due=due, day=day, value=value)
+        return open_tenders.search(filters, limit, offset)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 

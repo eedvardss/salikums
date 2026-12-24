@@ -1,6 +1,6 @@
 import pytest
 
-from atlas.maps.realestate import index, layers
+from atlas.maps.realestate import index, layers, property_source
 
 
 @pytest.fixture(autouse=True)
@@ -74,11 +74,17 @@ def test_unknown_kind_cannot_write_paths():
 
 
 def test_keyset_paging_does_not_drop_shared_coordinate_identity(monkeypatch):
-    records = [{"_id": i, layers._LNG: 24, layers._LAT: 57} for i in range(1, 2000)]
+    records = [
+        {"_id": i, property_source._LNG: 24, property_source._LAT: 57} for i in range(1, 2000)
+    ]
     queries = []
     pages = [
         [*records, dict(records[-1])],
-        [records[-1], dict(records[-1]), {"_id": 2000, layers._LNG: 24, layers._LAT: 57}],
+        [
+            records[-1],
+            dict(records[-1]),
+            {"_id": 2000, property_source._LNG: 24, property_source._LAT: 57},
+        ],
         [],
     ]
 
@@ -86,8 +92,8 @@ def test_keyset_paging_does_not_drop_shared_coordinate_identity(monkeypatch):
         queries.append(query)
         return pages.pop(0)
 
-    monkeypatch.setattr(layers, "fetch_sql", fetch)
-    result = list(layers._snapshot_pages("newBuildings"))
+    monkeypatch.setattr(property_source, "fetch_sql", fetch)
+    result = list(property_source._snapshot_pages("newBuildings"))
     assert len(result) == 2
     assert sum(map(len, result)) == 2001
     assert '"_id" > 1998' in queries[1]
@@ -99,10 +105,12 @@ def test_snapshot_endpoint_avoids_remote_fetch_even_on_new_bounds(monkeypatch):
 
     index.publish("newBuildings", [[feature(1)]], {"name": "BIS"})
     monkeypatch.setattr(
-        layers, "_fetch", lambda *a: pytest.fail("network on local indexed viewport")
+        layers, "fetch_features", lambda *a: pytest.fail("network on local indexed viewport")
     )
     monkeypatch.setattr(
-        layers, "fetch_sql", lambda *a, **kw: pytest.fail("network on local indexed overview")
+        property_source,
+        "fetch_sql",
+        lambda *a, **kw: pytest.fail("network on local indexed overview"),
     )
     app = FastAPI()
     app.include_router(layers.router)

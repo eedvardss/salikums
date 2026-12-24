@@ -150,3 +150,11 @@ def test_an_essential_source_table_cannot_silently_become_empty(tmp_path):
     verify_counts(
         FakeImportConnection(previous), src, {**counts, "officers": 5}, allow_large_drop=False
     )
+
+
+def test_withdrawn_shareholder_data_is_never_imported():
+    from atlas.companies import build_ur_snapshot, import_ur
+
+    withdrawn = {"stockholders", "stockholders_joint_owners"}
+    assert withdrawn.isdisjoint(build_ur_snapshot.REGISTER_TABLES)
+    assert withdrawn.isdisjoint(import_ur.REGISTER_RECORD_TABLES)

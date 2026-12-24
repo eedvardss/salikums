@@ -163,6 +163,16 @@ def test_zva_malformed_register_fails_closed(rows, drop):
         zva_licences.parse_register(zva_csv(rows, drop))
 
 
+def test_zva_keeps_only_the_newest_version_of_a_premises():
+    old = zva_row(object_id="100", object_name="Vecais nosaukums")
+    new = zva_row(object_id="205", object_name="Jaunais nosaukums")
+    for rows in ([old, new], [new, old]):
+        records, diagnostics = zva_licences.parse_register(zva_csv(rows))
+        assert [r["record_number"] for r in records] == ["A00003/324"]
+        assert "Jaunais nosaukums" in json.dumps(records[0]["details"], ensure_ascii=False)
+        assert diagnostics["superseded_versions"] == 1
+
+
 def zva_catalogue(
     licence="CC0-1.0", organization="zalu-valsts-agentura", url="https://dati.zva.gov.lv/x.csv"
 ):

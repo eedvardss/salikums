@@ -123,34 +123,73 @@ def ensure_schema(conn, schema="public"):
     create_tables(conn, schema, definitions, INDEXES)
 
 
-def publish_sources(conn, sources_table, snapshots_table, sources, published_at):
+def previous_row_counts(conn, sources_table, keys):
+    """Rows each source had at its last publication; sources never published are absent."""
+    return dict(
+        conn.execute(
+            sql.SQL("SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)").format(
+                sources_table
+            ),
+            (keys,),
+        ).fetchall()
+    )
+
+
+def refuse_large_drop(counts, previous, error_type):
+    """Raise ``error_type`` when a source would lose over half of its published rows."""
+    for key, count in counts.items():
+        if key in previous and count < previous[key] * MAX_DROP:
+            raise error_type(f"{key}: {count} rows against {previous[key]} previously published")
+
+
+def column_list(columns):
+    return sql.SQL(",").join(map(sql.Identifier, columns))
+
+
+def excluded_assignments(columns):
+    """``a=EXCLUDED.a,b=EXCLUDED.b`` for an ON CONFLICT ... DO UPDATE SET clause."""
+    return sql.SQL(",").join(
+        sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(column)) for column in columns
+    )
+
+
+def source_values(source, published_at, columns=SOURCE_COLUMNS):
+    """One provenance row in column order."""
+    return tuple(
+        published_at
+        if column == "published_at"
+        else Jsonb(source[column])
+        if column == "labels"
+        else source[column]
+        for column in columns
+    )
+
+
+def upsert_source(conn, sources_table, values, columns=SOURCE_COLUMNS):
+    conn.execute(
+        sql.SQL("INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}").format(
+            sources_table,
+            column_list(columns),
+            sql.SQL(",").join(sql.Placeholder() * len(columns)),
+            excluded_assignments(columns[1:]),
+        ),
+        values,
+    )
+
+
+def publish_sources(
+    conn, sources_table, snapshots_table, sources, published_at, columns=SOURCE_COLUMNS
+):
     """Upsert each source row and append it to the publication log."""
-    source_columns = sql.SQL(",").join(map(sql.Identifier, SOURCE_COLUMNS))
-    placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
-    updates = sql.SQL(",").join(
-        sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
+    append_to_log = sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
+        snapshots_table,
+        column_list(columns),
+        sql.SQL(",").join(sql.Placeholder() * len(columns)),
     )
     for source in sources:
-        values = tuple(
-            published_at
-            if column == "published_at"
-            else Jsonb(source[column])
-            if column == "labels"
-            else source[column]
-            for column in SOURCE_COLUMNS
-        )
-        conn.execute(
-            sql.SQL(
-                "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
-            ).format(sources_table, source_columns, placeholders, updates),
-            values,
-        )
-        conn.execute(
-            sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                snapshots_table, source_columns, placeholders
-            ),
-            values,
-        )
+        values = source_values(source, published_at, columns)
+        upsert_source(conn, sources_table, values, columns)
+        conn.execute(append_to_log, values)
 
 
 def _check_record(register, record, counts, ids, numbers):
@@ -211,6 +250,61 @@ def _validate(register, snapshot):
     return counts
 
 
+def _stage_licences(conn, licences_table, records, counts):
+    """Copy the records into a transaction-local table and check that every row arrived."""
+    conn.execute(
+        sql.SQL("CREATE TEMP TABLE licences_staging (LIKE {} INCLUDING ALL) ON COMMIT DROP").format(
+            licences_table
+        )
+    )
+    with conn.cursor().copy(
+        sql.SQL("COPY licences_staging ({}) FROM STDIN").format(column_list(LICENCE_COLUMNS))
+    ) as copy:
+        for record in records:
+            copy.write_row(
+                tuple(
+                    json.dumps(record[c], ensure_ascii=False) if c == "details" else record.get(c)
+                    for c in LICENCE_COLUMNS
+                )
+            )
+    staged = dict(
+        conn.execute("SELECT source_key,count(*) FROM licences_staging GROUP BY 1").fetchall()
+    )
+    if staged != counts:
+        raise LicenceSnapshotError("Staged licence rows differ from the validated snapshot")
+
+
+def _replace_licences(conn, licences_table, keys):
+    """Swap the published rows of these sources for the staged ones."""
+    columns = column_list(LICENCE_COLUMNS)
+    conn.execute(sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(licences_table), (keys,))
+    conn.execute(
+        sql.SQL("INSERT INTO {} ({}) SELECT {} FROM licences_staging").format(
+            licences_table, columns, columns
+        )
+    )
+    # Explicit drop: inside a caller's open transaction this block is a savepoint.
+    conn.execute("DROP TABLE licences_staging")
+    conn.execute(sql.SQL("ANALYZE {}").format(licences_table))
+
+
+def _company_match_counts(conn, schema, register):
+    """(records with an LV holder, those matching a company); (None, None) without a companies table.
+
+    Diagnostics only: the exact-number join is repeated at read time.
+    """
+    if not conn.execute("SELECT to_regclass(%s)", (f"{schema}.companies",)).fetchone()[0]:
+        return None, None
+    return conn.execute(
+        sql.SQL(
+            """SELECT count(*), count(c.registration_number) FROM {} l
+            LEFT JOIN {} c ON c.registration_number=l.holder_identifier
+            WHERE l.register=%s AND l.holder_country='LV'"""
+        ).format(sql.Identifier(schema, "licences"), sql.Identifier(schema, "companies")),
+        (register,),
+    ).fetchone()
+
+
 def publish_register(conn, register, snapshot, *, allow_drop=False, schema="public"):
     """Replace one register's published licences atomically; return counts.
 
@@ -221,47 +315,15 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema="publ
     counts = validate_snapshot(register, snapshot)
     published_at = datetime.now(UTC)
     keys = list(counts)
+    sources_table = sql.Identifier(schema, "licence_sources")
+    licences_table = sql.Identifier(schema, "licences")
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         ensure_schema(conn, schema)
-        sources_table = sql.Identifier(schema, "licence_sources")
-        previous = dict(
-            conn.execute(
-                sql.SQL("SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)").format(
-                    sources_table
-                ),
-                (keys,),
-            ).fetchall()
-        )
+        previous = previous_row_counts(conn, sources_table, keys)
         if not allow_drop:
-            for key, count in counts.items():
-                if key in previous and count < previous[key] * MAX_DROP:
-                    raise LicenceSnapshotError(
-                        f"{key}: {count} rows against {previous[key]} previously published"
-                    )
-        conn.execute(
-            sql.SQL(
-                "CREATE TEMP TABLE licences_staging (LIKE {} INCLUDING ALL) ON COMMIT DROP"
-            ).format(sql.Identifier(schema, "licences"))
-        )
-        columns = sql.SQL(",").join(map(sql.Identifier, LICENCE_COLUMNS))
-        with conn.cursor().copy(
-            sql.SQL("COPY licences_staging ({}) FROM STDIN").format(columns)
-        ) as copy:
-            for record in snapshot["licences"]:
-                copy.write_row(
-                    tuple(
-                        json.dumps(record[c], ensure_ascii=False)
-                        if c == "details"
-                        else record.get(c)
-                        for c in LICENCE_COLUMNS
-                    )
-                )
-        staged = dict(
-            conn.execute("SELECT source_key,count(*) FROM licences_staging GROUP BY 1").fetchall()
-        )
-        if staged != counts:
-            raise LicenceSnapshotError("Staged licence rows differ from the validated snapshot")
+            refuse_large_drop(counts, previous, LicenceSnapshotError)
+        _stage_licences(conn, licences_table, snapshot["licences"], counts)
         publish_sources(
             conn,
             sources_table,
@@ -269,36 +331,15 @@ def publish_register(conn, register, snapshot, *, allow_drop=False, schema="publ
             snapshot["sources"],
             published_at,
         )
-        licences_table = sql.Identifier(schema, "licences")
-        conn.execute(
-            sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(licences_table), (keys,)
-        )
-        conn.execute(
-            sql.SQL("INSERT INTO {} ({}) SELECT {} FROM licences_staging").format(
-                licences_table, columns, columns
-            )
-        )
-        # Explicit drop: inside a caller's open transaction this block is a savepoint.
-        conn.execute("DROP TABLE licences_staging")
-        conn.execute(sql.SQL("ANALYZE {}").format(licences_table))
-        matched = None
-        if conn.execute("SELECT to_regclass(%s)", (f"{schema}.companies",)).fetchone()[0]:
-            # Diagnostics only: the exact-number join is repeated at read time.
-            matched = conn.execute(
-                sql.SQL(
-                    """SELECT count(*), count(c.registration_number) FROM {} l
-                    LEFT JOIN {} c ON c.registration_number=l.holder_identifier
-                    WHERE l.register=%s AND l.holder_country='LV'"""
-                ).format(licences_table, sql.Identifier(schema, "companies")),
-                (register,),
-            ).fetchone()
+        _replace_licences(conn, licences_table, keys)
+        lv_records, matched_records = _company_match_counts(conn, schema, register)
     return {
         "register": register,
         "published_at": published_at.isoformat(),
         "rows": counts,
         "previous_rows": previous,
-        "lv_holder_records": matched[0] if matched else None,
-        "lv_holder_records_matched_to_companies": matched[1] if matched else None,
+        "lv_holder_records": lv_records,
+        "lv_holder_records_matched_to_companies": matched_records,
     }
 
 
@@ -312,6 +353,7 @@ NOTES = [
     "Ieraksti sasaistīti ar uzņēmumu tikai pēc precīza reģistrācijas numura, ko publicējusi iestāde.",
 ]
 CURRENT = ("active", "registered", "approved")
+_HELD_BY = "holder_country='LV' AND holder_identifier=:reg"
 _STATUS_ORDER = f"CASE WHEN status IN {CURRENT} THEN 0 WHEN status = 'suspended' THEN 1 ELSE 2 END"
 _ORDER = f"{_STATUS_ORDER}, granted_on DESC NULLS LAST, record_number"
 _ITEM_COLUMNS = ", ".join(c for c in LICENCE_COLUMNS if c not in ("source_row", "register"))
@@ -373,6 +415,63 @@ def _item(row):
     return item
 
 
+def _published_sources(conn):
+    rows = conn.execute(text("SELECT * FROM licence_sources ORDER BY register, title")).mappings()
+    return {row["source_key"]: _source_view(row) for row in rows}
+
+
+def _family_counts(conn, registration_number, sources):
+    """Every stored record of the holder counted per source and status."""
+    counts = {}
+    for row in conn.execute(
+        text(
+            f"""SELECT source_key, status, count(*) AS n, min(status_label) AS label FROM licences
+            WHERE {_HELD_BY} GROUP BY 1, 2"""
+        ),
+        {"reg": registration_number},
+    ).mappings():
+        counts.setdefault(row["source_key"], []).append(
+            {"status": row["status"], "status_label": row["label"], "count": row["n"]}
+        )
+    families = [
+        {"source": key, "total": sum(s["count"] for s in by_status), "statuses": by_status}
+        for key, by_status in counts.items()
+    ]
+    # Families with current records first, licences before registrations, then the larger ones.
+    families.sort(
+        key=lambda f: (
+            not any(s["status"] in CURRENT for s in f["statuses"]),
+            sources.get(f["source"], {}).get("kind") != "licence",
+            -f["total"],
+            f["source"],
+        )
+    )
+    return families
+
+
+def _source_page(conn, registration_number, source, offset, limit):
+    """One page of a single source's records."""
+    return conn.execute(
+        text(
+            f"""SELECT {_ITEM_COLUMNS} FROM licences WHERE {_HELD_BY} AND source_key=:source
+            ORDER BY {_ORDER}, id LIMIT :limit OFFSET :offset"""
+        ),
+        {"reg": registration_number, "source": source, "limit": limit, "offset": offset},
+    ).mappings()
+
+
+def _first_of_every_source(conn, registration_number, limit):
+    return conn.execute(
+        text(
+            f"""SELECT {_ITEM_COLUMNS} FROM (
+                SELECT *, row_number() OVER (PARTITION BY source_key ORDER BY {_ORDER}, id) AS rank
+                FROM licences WHERE {_HELD_BY}) ranked
+            WHERE rank <= :page ORDER BY source_key, rank"""
+        ),
+        {"reg": registration_number, "page": limit},
+    ).mappings()
+
+
 def company_licences(registration_number, source=None, offset=0, limit=PAGE):
     """Licence records under this exact number: per-source counts plus a page of items.
 
@@ -392,60 +491,15 @@ def company_licences(registration_number, source=None, offset=0, limit=PAGE):
         "notes": NOTES,
     }
     limit = max(1, min(limit, MAX_PAGE))
-    where = "holder_country='LV' AND holder_identifier=:reg"
     with engine().connect() as conn:
         if not tables_available(conn):
             return empty
-        sources = {
-            row["source_key"]: _source_view(row)
-            for row in conn.execute(
-                text("SELECT * FROM licence_sources ORDER BY register, title")
-            ).mappings()
-        }
-        counts = {}
-        for row in conn.execute(
-            text(
-                f"""SELECT source_key, status, count(*) AS n, min(status_label) AS label FROM licences
-                WHERE {where} GROUP BY 1, 2"""
-            ),
-            {"reg": registration_number},
-        ).mappings():
-            counts.setdefault(row["source_key"], []).append(
-                {"status": row["status"], "status_label": row["label"], "count": row["n"]}
-            )
-        families = [
-            {"source": key, "total": sum(s["count"] for s in by_status), "statuses": by_status}
-            for key, by_status in counts.items()
-        ]
-        # Families with current records first, licences before registrations, then the larger ones.
-        families.sort(
-            key=lambda f: (
-                not any(s["status"] in CURRENT for s in f["statuses"]),
-                sources.get(f["source"], {}).get("kind") != "licence",
-                -f["total"],
-                f["source"],
-            )
-        )
-        params = {"reg": registration_number, "limit": limit, "offset": max(offset, 0)}
+        sources = _published_sources(conn)
+        families = _family_counts(conn, registration_number, sources)
         if source:
-            params["source"] = source
-            rows = conn.execute(
-                text(
-                    f"""SELECT {_ITEM_COLUMNS} FROM licences WHERE {where} AND source_key=:source
-                    ORDER BY {_ORDER}, id LIMIT :limit OFFSET :offset"""
-                ),
-                params,
-            ).mappings()
+            rows = _source_page(conn, registration_number, source, max(offset, 0), limit)
         else:
-            rows = conn.execute(
-                text(
-                    f"""SELECT {_ITEM_COLUMNS} FROM (
-                        SELECT *, row_number() OVER (PARTITION BY source_key ORDER BY {_ORDER}, id) AS rank
-                        FROM licences WHERE {where}) ranked
-                    WHERE rank <= :page ORDER BY source_key, rank"""
-                ),
-                {**params, "page": limit},
-            ).mappings()
+            rows = _first_of_every_source(conn, registration_number, limit)
         items = [_item(row) for row in rows]
     return {
         **empty,

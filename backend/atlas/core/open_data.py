@@ -7,6 +7,7 @@ stop at a size cap. Exact bytes are archived content-addressed under ``.runtime`
 
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from pathlib import Path
@@ -109,26 +110,38 @@ def archive_raw(folder, body, modified, suffix=".csv"):
     return digest, path
 
 
-def source_entry(source_key, register, family, kind, result, resource, *, publisher, acquired, digest, size,
-                 rows, labels, dataset_url=None):  # fmt: skip
+@dataclass(frozen=True)
+class SourceFile:
+    """One downloaded publication: its catalogue entry and the exact bytes that were read."""
+
+    result: dict
+    resource: dict
+    publisher: str
+    acquired: datetime
+    digest: str
+    size: int
+
+
+def source_entry(file, register, family, kind, *, rows, labels):
     """Provenance row in the licence/register-fact source shape."""
+    result, resource = file.result, file.resource
     return {
-        "source_key": source_key,
+        "source_key": f"{register}:{family}",
         "register": register,
         "family": family,
         "kind": kind,
         "title": result.get("title") or labels.get("family") or family,
-        "publisher": publisher,
-        "dataset_url": dataset_url or DATASET + result["name"],
+        "publisher": file.publisher,
+        "dataset_url": DATASET + result["name"],
         "package_name": result["name"],
         "resource_id": resource["id"],
         "resource_url": resource["url"],
         "licence_id": result["license_id"],
         "source_modified_at": timestamp(resource.get("last_modified")),
         "metadata_modified_at": timestamp(result.get("metadata_modified")),
-        "acquired_at": acquired,
-        "sha256": digest,
-        "byte_size": size,
+        "acquired_at": file.acquired,
+        "sha256": file.digest,
+        "byte_size": file.size,
         "row_count": rows,
         "labels": labels,
     }

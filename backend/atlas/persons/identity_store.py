@@ -46,6 +46,8 @@ EVIDENCE_INDEXES = (
 
 
 EVIDENCE = "atlas_private.person_evidence"
+STAGED_EVIDENCE = f"{EVIDENCE}{STAGING}"
+_EVIDENCE_COLUMNS = ",".join(Evidence.__dataclass_fields__)
 SEARCH_NAME_INDEXES = (
     # Accent-folded person search (LIKE '%...%') over one row per group spelling.
     ("person_search_names_search_idx", SEARCH_NAMES, "USING gin (search_name gin_trgm_ops)"),
@@ -108,15 +110,13 @@ def rebuild_search_names(conn):
     publish_search_names(conn)
 
 
-def stage_identity(conn, src, source_table="source_records"):
-    if source_table not in ("source_records", "source_records_staging"):
-        raise ValueError("Invalid source table")
+def _create_staging(conn):
     conn.execute("CREATE SCHEMA IF NOT EXISTS atlas_private")
     conn.execute("REVOKE ALL ON SCHEMA atlas_private FROM PUBLIC")
     conn.execute("""CREATE TABLE IF NOT EXISTS atlas_private.person_separations
                     (reference text PRIMARY KEY, reason text NOT NULL, created_at timestamptz DEFAULT now())""")
-    conn.execute("DROP TABLE IF EXISTS atlas_private.person_evidence_staging")
-    conn.execute("""CREATE TABLE atlas_private.person_evidence_staging (
+    conn.execute(f"DROP TABLE IF EXISTS {STAGED_EVIDENCE}")
+    conn.execute(f"""CREATE TABLE {STAGED_EVIDENCE} (
         reference text PRIMARY KEY, company_number text NOT NULL, table_name text NOT NULL,
         source_id text NOT NULL,
         source_name text NOT NULL, forename text NOT NULL, surname text NOT NULL,
@@ -124,28 +124,42 @@ def stage_identity(conn, src, source_table="source_records"):
         invalid_evidence boolean NOT NULL,
         source_payload jsonb, resolved_ref text, display_name text, name_keys text[], match_method text,
         resolution_reason text, resolver_version text)""")
-    tables = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    columns = ",".join(Evidence.__dataclass_fields__)
+
+
+def _snapshot_evidence(src):
+    """(evidence, public source row) for every natural person in the SQLite snapshot."""
+    available = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table in PERSON_TABLES:
+        if table not in available:
+            continue
+        company_key = (
+            "legal_entity_registration_number"
+            if table == "beneficial_owners"
+            else "at_legal_entity_registration_number"
+        )
+        for raw in src.execute(f"SELECT * FROM {table}"):
+            row = dict(raw)
+            company = clean(row.get(company_key))
+            evidence = extract_evidence(table, company, row) if company else None
+            if evidence:
+                yield evidence, public_record(row)
+
+
+def _load_evidence(conn, src):
     with conn.cursor().copy(
-        f"COPY atlas_private.person_evidence_staging ({columns},source_payload) FROM STDIN"
+        f"COPY {STAGED_EVIDENCE} ({_EVIDENCE_COLUMNS},source_payload) FROM STDIN"
     ) as copy:
-        for table in PERSON_TABLES:
-            if table not in tables:
-                continue
-            company_key = (
-                "legal_entity_registration_number"
-                if table == "beneficial_owners"
-                else "at_legal_entity_registration_number"
-            )
-            for raw in src.execute(f"SELECT * FROM {table}"):
-                row = dict(raw)
-                company = clean(row.get(company_key))
-                evidence = extract_evidence(table, company, row) if company else None
-                if evidence:
-                    copy.write_row((*asdict(evidence).values(), Jsonb(public_record(row))))
-    # Check every source field before attaching evidence. Stale snapshots cannot
-    # enrich a reused row ID, and rows outside the imported company set are dropped.
-    conn.execute(f"""DELETE FROM atlas_private.person_evidence_staging e WHERE NOT EXISTS
+        for evidence, public_row in _snapshot_evidence(src):
+            copy.write_row((*asdict(evidence).values(), Jsonb(public_row)))
+
+
+def _match_imported_snapshot(conn, source_table):
+    """Keep only evidence of imported rows; refuse when an imported person has none.
+
+    Checks every source field before attaching evidence. Stale snapshots cannot
+    enrich a reused row ID, and rows outside the imported company set are dropped.
+    """
+    conn.execute(f"""DELETE FROM {STAGED_EVIDENCE} e WHERE NOT EXISTS
         (SELECT 1 FROM {source_table} s WHERE s.company_number=e.company_number
          AND s.table_name=e.table_name AND s.source_id=e.source_id AND s.data=e.source_payload)""")
     missing = conn.execute(f"""SELECT count(*) FROM {source_table} s
@@ -153,51 +167,65 @@ def stage_identity(conn, src, source_table="source_records"):
                AND s.data->>'entity_type'='NATURAL_PERSON'))
         AND coalesce(nullif(btrim(s.data->>'name'),''),nullif(btrim(s.data->>'forename'),''),
                      nullif(btrim(s.data->>'surname'),'')) IS NOT NULL
-        AND NOT EXISTS (SELECT 1 FROM atlas_private.person_evidence_staging e
+        AND NOT EXISTS (SELECT 1 FROM {STAGED_EVIDENCE} e
           WHERE s.company_number=e.company_number AND s.table_name=e.table_name
-            AND s.source_id=e.source_id)""")
-    if missing := missing.fetchone()[0]:
+            AND s.source_id=e.source_id)""").fetchone()[0]
+    if missing:
         raise ValueError(
             f"{missing} person records do not match the imported snapshot; publication cancelled"
         )
-    conn.execute("ALTER TABLE atlas_private.person_evidence_staging DROP COLUMN source_payload")
-    records = [
-        Evidence(*row)
-        for row in conn.execute(f"SELECT {columns} FROM atlas_private.person_evidence_staging")
-    ]
-    separated = [
-        r[0] for r in conn.execute("SELECT reference FROM atlas_private.person_separations")
-    ]
-    # Rights requests and the special-category switch apply before anything is resolved or published.
-    dropped = drop_staged(
-        conn, records, "atlas_private.person_evidence_staging", source_table, separated
-    )
-    records = [r for r in records if r.reference not in dropped]
-    resolutions = resolve_records(records, separated)
+    conn.execute(f"ALTER TABLE {STAGED_EVIDENCE} DROP COLUMN source_payload")
+
+
+def _store_resolutions(conn, resolutions):
+    """Write each record's resolved group next to its evidence."""
     conn.execute("""CREATE TEMP TABLE person_resolution_updates
         (reference text, resolved_ref text, display_name text, name_keys text[], match_method text,
          resolution_reason text, resolver_version text) ON COMMIT DROP""")
     with conn.cursor().copy("COPY person_resolution_updates FROM STDIN") as copy:
         for reference, resolution in resolutions.items():
             copy.write_row((reference, *resolution.values()))
-    conn.execute("""UPDATE atlas_private.person_evidence_staging e SET
+    conn.execute(f"""UPDATE {STAGED_EVIDENCE} e SET
         resolved_ref=u.resolved_ref,display_name=u.display_name,name_keys=u.name_keys,
         match_method=u.match_method,resolution_reason=u.resolution_reason,resolver_version=u.resolver_version
         FROM person_resolution_updates u WHERE e.reference=u.reference""")
     # One ALTER validates every resolution column in a single table scan.
     conn.execute(
-        "ALTER TABLE atlas_private.person_evidence_staging "
+        f"ALTER TABLE {STAGED_EVIDENCE} "
         + ", ".join(f"ALTER COLUMN {column} SET NOT NULL" for column in RESOLUTION_COLUMNS)
     )
+
+
+def _publish_evidence(conn):
+    """Swap the staged evidence in, together with the search names built from it."""
     create_indexes(conn, EVIDENCE_INDEXES, STAGING)
-    # Search names come from the same staged evidence and are published with it.
-    stage_search_names(conn, f"{EVIDENCE}{STAGING}")
+    stage_search_names(conn, STAGED_EVIDENCE)
     conn.execute(f"DROP TABLE IF EXISTS {EVIDENCE}")
-    conn.execute(f"ALTER TABLE {EVIDENCE}{STAGING} RENAME TO person_evidence")
+    conn.execute(f"ALTER TABLE {STAGED_EVIDENCE} RENAME TO person_evidence")
     rename_staged_indexes(conn, EVIDENCE_INDEXES, STAGING)
     publish_search_names(conn)
     conn.execute("REVOKE ALL ON ALL TABLES IN SCHEMA atlas_private FROM PUBLIC")
     conn.execute(f"ANALYZE {EVIDENCE}")
+
+
+def stage_identity(conn, src, source_table="source_records"):
+    if source_table not in ("source_records", "source_records_staging"):
+        raise ValueError("Invalid source table")
+    _create_staging(conn)
+    _load_evidence(conn, src)
+    _match_imported_snapshot(conn, source_table)
+    records = [
+        Evidence(*row) for row in conn.execute(f"SELECT {_EVIDENCE_COLUMNS} FROM {STAGED_EVIDENCE}")
+    ]
+    separated = [
+        r[0] for r in conn.execute("SELECT reference FROM atlas_private.person_separations")
+    ]
+    # Rights requests and the special-category switch apply before anything is resolved or published.
+    dropped = drop_staged(conn, records, STAGED_EVIDENCE, source_table, separated)
+    records = [r for r in records if r.reference not in dropped]
+    resolutions = resolve_records(records, separated)
+    _store_resolutions(conn, resolutions)
+    _publish_evidence(conn)
     return {
         "records": len(records),
         "groups": len({r["resolved_ref"] for r in resolutions.values()}),
@@ -220,6 +248,26 @@ def company_resolutions(conn, company):
     }
 
 
+def _change_separation(conn, separate, reason, clear):
+    """Record or remove an operator's decision to keep one source occurrence on its own."""
+    table, company, source_id = parse_reference(separate or clear)
+    if not conn.execute(
+        "SELECT 1 FROM source_records WHERE table_name=%s AND company_number=%s AND source_id=%s",
+        (table, company, source_id),
+    ).fetchone():
+        raise ValueError("Unknown source occurrence")
+    if not separate:
+        conn.execute("DELETE FROM atlas_private.person_separations WHERE reference=%s", (clear,))
+        return
+    if not reason or not reason.strip():
+        raise ValueError("A reason is required for a separation")
+    conn.execute(
+        """INSERT INTO atlas_private.person_separations (reference,reason) VALUES (%s,%s)
+        ON CONFLICT (reference) DO UPDATE SET reason=excluded.reason""",
+        (separate, reason),
+    )
+
+
 def backfill(path, separate=None, reason=None, clear=None):
     path = Path(path).resolve()
     if not path.is_file():
@@ -234,25 +282,7 @@ def backfill(path, separate=None, reason=None, clear=None):
         if Path(snapshot_path).resolve() != path:
             raise ValueError("Use the input file of the currently imported snapshot")
         if separate or clear:
-            reference = separate or clear
-            table, company, source_id = parse_reference(reference)
-            if not conn.execute(
-                "SELECT 1 FROM source_records WHERE table_name=%s AND company_number=%s AND source_id=%s",
-                (table, company, source_id),
-            ).fetchone():
-                raise ValueError("Unknown source occurrence")
-            if separate:
-                if not reason or not reason.strip():
-                    raise ValueError("A reason is required for a separation")
-                conn.execute(
-                    """INSERT INTO atlas_private.person_separations (reference,reason) VALUES (%s,%s)
-                    ON CONFLICT (reference) DO UPDATE SET reason=excluded.reason""",
-                    (separate, reason),
-                )
-            else:
-                conn.execute(
-                    "DELETE FROM atlas_private.person_separations WHERE reference=%s", (clear,)
-                )
+            _change_separation(conn, separate, reason, clear)
         counts = stage_identity(conn, src)
     return counts
 

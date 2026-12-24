@@ -249,13 +249,19 @@ def fetch_snapshot(read=open_data.read_url, acquired_at=None, raw_root=RAW_ROOT)
         )
         facts += records
         diagnostics[family] = feed_diagnostics
+        file = open_data.SourceFile(
+            result, resource, PUBLISHER, acquired_at or datetime.now(UTC), digest, size
+        )
         sources.append(
             open_data.source_entry(
-                f'{REGISTER}:{family}', REGISTER, family, 'list', result, resource, publisher=PUBLISHER,
-                acquired=acquired_at or datetime.now(UTC), digest=digest, size=size, rows=len(records),
-                labels={'family': config['family_label']},
+                file,
+                REGISTER,
+                family,
+                "list",
+                rows=len(records),
+                labels={"family": config["family_label"]},
             )
-        )  # fmt: skip
+        )
     return {"sources": sources, "facts": facts, "diagnostics": diagnostics}
 
 
@@ -394,10 +400,12 @@ def fetch_excise_snapshot(read=open_data.read_url, download=open_data.download, 
         partial.replace(path)
     with path.open(encoding="utf-8-sig", newline="") as stream:
         records, diagnostics = parse_excise(stream)
+    file = open_data.SourceFile(
+        result, resource, PUBLISHER, acquired_at or datetime.now(UTC), digest, size
+    )
     source = open_data.source_entry(
-        f'{REGISTER}:excise', REGISTER, 'excise', 'licence', result, resource, publisher=PUBLISHER,
-        acquired=acquired_at or datetime.now(UTC), digest=digest, size=size, rows=len(records), labels=EXCISE_LABELS,
-    )  # fmt: skip
+        file, REGISTER, "excise", "licence", rows=len(records), labels=EXCISE_LABELS
+    )
     return {
         "sources": [source],
         "licences": records,

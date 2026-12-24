@@ -17,7 +17,7 @@ Unchanged, at the package top level: `atlas.api`, `atlas.mcp_server`, `atlas.ser
 | `atlas.funding` | Public funding: CFLA projects, de minimis aid and LAD support. |
 | `atlas.registers` | Official licence, permit, environmental and IP registers. |
 | `atlas.jobs` | Vacancies from NVA and CSP and employer matching. |
-| `atlas.sanctions` | Sanctions lists: download, parsing, storage, matching and screening. |
+| `atlas.sanctions` | Sanctions lists: download, parsing, storage and matching. |
 | `atlas.maps` | Map: shared tile and cache plumbing and the base layers. |
 | `atlas.maps.context` | Map overlays from official context sources: nature, environment, planning, relief, utilities. |
 | `atlas.maps.vector` | Native vector store, its tiles and summaries, and the vector-layer importers. |
@@ -213,7 +213,6 @@ Unchanged, at the package top level: `atlas.api`, `atlas.mcp_server`, `atlas.ser
 | `atlas.sanctions_parse_xml` | `atlas.sanctions.parse_xml` |
 | `atlas.sanctions_sources` | `atlas.sanctions.sources` |
 | `atlas.sanctions_store` | `atlas.sanctions.store` |
-| `atlas.screening` | `atlas.sanctions.screening` |
 | `atlas.sprk_licences` | `atlas.registers.sprk_licences` |
 | `atlas.suppress` | `atlas.persons.suppress` |
 | `atlas.tender_matches` | `atlas.procurement.tender_matches` |

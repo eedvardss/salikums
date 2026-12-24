@@ -15,7 +15,7 @@ from fastapi import HTTPException
 from sqlalchemy import bindparam, text
 
 from ..core.db import engine
-from .discovery import build_selection, check_ranges, ready
+from .discovery import build_selection, ready
 from .wages import latest_for_companies
 
 EXPORT_LIMIT = 50_000
@@ -162,14 +162,14 @@ def _financial_source_date(conn):
     return csv_date(value)
 
 
-def export(**filters):
+def export(filters):
     """Validate, count and open the selection; returns (total, filename, CSV chunks, close)."""
-    check_ranges(filters)
+    filters.check_ranges()
     conn = engine().connect()
     try:
         conn.execute(text(f"SET LOCAL statement_timeout='{STATEMENT_TIMEOUT}'"))
         at = ready(conn)
-        selection = build_selection(conn, **filters)
+        selection = build_selection(conn, filters)
         year = selection.year
         total = selection.count(conn)
         if total > EXPORT_LIMIT:
@@ -179,7 +179,7 @@ def export(**filters):
                 f"{_grouped(EXPORT_LIMIT)} uzņēmumiem — sašaurini filtrus.",
             )
         join, ordering = selection.ordered_join(conn)
-        link_filters = {key: filters.get(key) for key in (*FILTERS, "flag")}
+        link_filters = {key: getattr(filters, key) for key in (*FILTERS, "flag")}
         context = {
             "year": year,
             "snapshot_date": csv_date(at),
@@ -187,7 +187,7 @@ def export(**filters):
             "selection": selection_path(
                 link_filters,
                 year,
-                filters.get("status", "active"),
+                filters.status,
                 selection.sort,
                 selection.signals,
             ),

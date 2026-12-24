@@ -154,7 +154,7 @@ FEEDS = {
         "dates": {
             "granted_on": "Licence spēkā no",
             "suspended_on": "Licences apturēšanas datums",
-            "cancelled_on": "Licences anulēšanas datums",
+            "cancelled_on": "Licences atcelšanas datums",
             "restored_on": "Licences atjaunošanas datums",
         },
         "premises_address": None,

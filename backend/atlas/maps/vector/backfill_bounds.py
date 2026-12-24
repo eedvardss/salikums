@@ -7,7 +7,7 @@ Only stores explicitly configured with tight_bounds=True use this metadata.
 import argparse
 import json
 
-from .store import backfill_geographic_bounds
+from .snapshot import backfill_geographic_bounds
 
 
 def main():

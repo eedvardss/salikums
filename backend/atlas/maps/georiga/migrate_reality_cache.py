@@ -12,7 +12,8 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from ..cache import write_atomic
-from . import reality as r
+from .b3dm import repack_b3dm
+from .reality import CACHE
 
 
 def migrate(path):
@@ -20,7 +21,7 @@ def migrate(path):
         raw = gzip.decompress(path.read_bytes())
         if raw[:4] != b"b3dm":
             return 0
-        upgraded = r.repack_b3dm(raw)
+        upgraded = repack_b3dm(raw)
         if upgraded is None:
             return 0
         write_atomic(path, gzip.compress(upgraded, compresslevel=5, mtime=0))
@@ -31,7 +32,7 @@ def migrate(path):
 
 
 def main():
-    files = list(r.CACHE.glob("*.gz"))
+    files = list(CACHE.glob("*.gz"))
     started = time.monotonic()
     with ThreadPoolExecutor(8) as pool:
         results = list(pool.map(migrate, files))

@@ -24,8 +24,8 @@ from pyproj import Transformer
 from ...core.paths import RUNTIME
 from .import_deals import building_code
 from .index import ROOT as POINT_ROOT
-from .layers import fetch_sql
 from .market import MARKET_RESOURCES, market_source, positive, whole_ratio, window_start
+from .property_source import fetch_sql
 
 ROOT = RUNTIME / "map-prices"
 SIZES = (1000, 5000, 20000)

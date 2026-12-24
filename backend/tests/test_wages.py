@@ -389,7 +389,7 @@ def test_real_profile_and_discovery_share_latest_vid_wage_snapshot():
         previous = points[expected_previous]["estimated_monthly_gross_eur"]
         assert point["change_amount_eur"] == round(current - previous, 2)
         # Selecting a UR financial year does not relabel newer VID wage data.
-        result = discovery.discover(q=reg, year=2024, limit=10)
+        result = discovery.discover(discovery.DiscoveryFilters(q=reg, year=2024), limit=10)
         assert result["year"] == 2024
         assert result["items"][0]["registration_number"] == reg
         assert result["items"][0]["wage_estimate"] == point

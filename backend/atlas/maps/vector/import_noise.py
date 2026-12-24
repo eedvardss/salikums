@@ -22,7 +22,7 @@ from shapely.ops import transform
 from ...core.crawler import USER_AGENT
 from ..cache import file_sha256, retry, stream_download
 from .context import ROOT, STORE
-from .store import publish_snapshot
+from .snapshot import publish_snapshot
 
 CATALOG = "https://data.gov.lv/dati/api/3/action/package_show?id=vides-troksnis"
 SOURCE_ROOT = ROOT.parent / "context-vector-sources"

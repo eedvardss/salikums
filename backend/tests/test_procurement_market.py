@@ -16,13 +16,11 @@ def test_cpv_prefix_is_two_to_five_digits():
     os.getenv("ATLAS_INTEGRATION") != "1", reason="requires local imported IUB awards"
 )
 def test_live_parts_count_once_and_suppliers_get_their_own_award_value():
-    from datetime import date
-
     from sqlalchemy import text
 
     from atlas.core.db import engine
 
-    result = market._overview("45000", date(2026, 12, 1))
+    result = market._overview("45000")
     with engine().connect() as conn:
         parts, once = conn.execute(
             text("""SELECT count(*), sum(m) FROM (SELECT max(amount) FILTER (WHERE amount_kind = 'tender') AS m

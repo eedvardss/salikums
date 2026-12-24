@@ -9,14 +9,15 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 
-from ..context import environment, nature
+from ..context import environment, nature_overview, nature_raster
+from ..context.nature_source import LAYERS
 
 
 def prepare(item):
     family, kind, force = item
     start = time.perf_counter()
     if family == "natureRaster":
-        meta = nature.warm_protected_raster(force)
+        meta = nature_raster.warm_protected_raster(force)
         return {
             "family": family,
             "kind": kind,
@@ -25,8 +26,8 @@ def prepare(item):
             "fetchedAt": meta["fetched_at"],
         }
     if family == "nature":
-        records = nature.warm_overview(kind, force)
-        status = nature.overview_status(kind)
+        records = nature_overview.warm_overview(kind, force)
+        status = nature_overview.overview_status(kind)
     else:
         records = environment.warm_records(kind, force)
         status = environment.snapshot_status(kind)
@@ -44,7 +45,7 @@ def main():
     parser.add_argument("--refresh", action="store_true")
     args = parser.parse_args()
     jobs = (
-        [("nature", kind, args.refresh) for kind in nature.LAYERS]
+        [("nature", kind, args.refresh) for kind in LAYERS]
         + [("environment", kind, args.refresh) for kind in environment.SOURCES]
         + [("natureRaster", "protectedAreas", args.refresh)]
     )

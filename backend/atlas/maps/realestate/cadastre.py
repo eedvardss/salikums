@@ -21,7 +21,15 @@ from PIL import Image
 
 from ...core.crawler import USER_AGENT
 from ...core.paths import RUNTIME
-from ..cache import GIB, FlightCache, StoredTiles, env_number, no_redirect_opener
+from ..cache import (
+    GIB,
+    FlightCache,
+    StoredTiles,
+    TileLoading,
+    TileStorage,
+    env_number,
+    no_redirect_opener,
+)
 from ..tiles import WORLD as _HALF_WORLD
 from ..tiles import blank_png, checked_tile_bounds, tile_bounds
 
@@ -146,17 +154,21 @@ def _valid_tile(data):
 TILES = StoredTiles(
     RUNTIME / "cadastre-raster-v1",
     env_number("ATLAS_MAP_CADASTRE_REFRESH_HOURS", 24) * 3600,
-    workers=6,  # Of the eight shared slots, two stay free for parcel inspection.
-    pending=256,
-    memory_bytes=64 * 1024 * 1024,
-    limits=lambda: (
-        int(env_number("ATLAS_MAP_CADASTRE_CACHE_GB", 16) * GIB),
-        int(env_number("ATLAS_MAP_CADASTRE_CACHE_FILES", 2_000_000)),
+    _valid_tile,
+    TileStorage(
+        memory_bytes=64 * 1024 * 1024,
+        limits=lambda: (
+            int(env_number("ATLAS_MAP_CADASTRE_CACHE_GB", 16) * GIB),
+            int(env_number("ATLAS_MAP_CADASTRE_CACHE_FILES", 2_000_000)),
+        ),
+        max_tile=_MAX_RESPONSE,
     ),
-    validate=_valid_tile,
-    busy=_BUSY,
-    max_tile=_MAX_RESPONSE,
-    name="cadastre-tiles",
+    TileLoading(
+        workers=6,  # Of the eight shared slots, two stay free for parcel inspection.
+        pending=256,
+        busy=_BUSY,
+        name="cadastre-tiles",
+    ),
 )
 
 

@@ -32,15 +32,17 @@ def test_api_boolean_contract_and_existing_pagination_are_forwarded(monkeypatch)
     seen = []
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "false")
     monkeypatch.setattr(
-        discovery, "discover", lambda **filters: seen.append(filters) or {"items": [], "total": 0}
+        discovery,
+        "discover",
+        lambda filters, **page: seen.append((filters, page)) or {"items": [], "total": 0},
     )
     client = TestClient(api.app)
     response = client.get(
         "/api/v1/discovery?year=2025&offset=25&limit=25&profitable_3y=1&turnover_growing=true&employees_growing=0&margin_falling=false"
     )
     assert response.status_code == 200
-    expected = api.DiscoveryFilters(year=2025, profitable_3y=True, turnover_growing=True)
-    assert seen == [{**vars(expected), "limit": 25, "offset": 25}]
+    expected = discovery.DiscoveryFilters(year=2025, profitable_3y=True, turnover_growing=True)
+    assert seen == [(expected, {"limit": 25, "offset": 25})]
     seen.clear()
     assert client.get("/api/v1/discovery?profitable_3y=maybe").status_code == 422
     assert seen == []
@@ -225,8 +227,8 @@ def test_all_signal_combinations_use_exact_periods_selected_filings_and_and_sema
 def test_snapshot_results_independently_match_source_reports_and_pagination(flags):
     from atlas.core.domain import financial_view
 
-    first = discovery.discover(year=2025, limit=5, **flags)
-    second = discovery.discover(year=2025, limit=5, offset=5, **flags)
+    first = discovery.discover(discovery.DiscoveryFilters(year=2025, **flags), limit=5)
+    second = discovery.discover(discovery.DiscoveryFilters(year=2025, **flags), limit=5, offset=5)
     assert first["items"] and second["items"]
     assert first["total"] == second["total"]
     assert not {r["registration_number"] for r in first["items"]} & {

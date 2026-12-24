@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
+from atlas.maps.georiga import b3dm, reality_mesh, reality_overview
 from atlas.maps.georiga import reality as r
 
 
@@ -48,7 +49,7 @@ def unpack(data):
 @pytest.mark.parametrize("normals,omit", [(False, False), (True, False), (True, True)])
 def test_prepared_tile_preserves_geolocation_and_uv(normals, omit):
     args = sample(normals, omit)
-    feature, doc, binary = unpack(r.make_glb(*args))
+    feature, doc, binary = unpack(reality_mesh.make_glb(*args))
     center = feature["RTC_CENTER"]
     position = []
     for i in range(3):
@@ -57,7 +58,7 @@ def test_prepared_tile_preserves_geolocation_and_uv(normals, omit):
             q[a] * doc["nodes"][0]["scale"][a] + doc["nodes"][0]["translation"][a] for a in range(3)
         )
     assert position[:3] == pytest.approx((0, 0, 0), abs=0.001)
-    expected = r._ECEF[3857].transform(2683625, 7749608, 10)
+    expected = reality_mesh._ECEF[3857].transform(2683625, 7749608, 10)
     assert [center[i] + position[3 + i] for i in range(3)] == pytest.approx(expected, abs=0.01)
     uv_offset = doc["bufferViews"][1]["byteOffset"]
     assert struct.unpack_from("<6f", binary, uv_offset) == (0, 0, 1, 0, 0, 1)
@@ -67,7 +68,7 @@ def test_prepared_tile_preserves_geolocation_and_uv(normals, omit):
 def test_truncated_geometry_is_rejected():
     scene, node, geometry, texture, schema = sample()
     with pytest.raises(ValueError, match="Truncated"):
-        r.make_glb(scene, node, geometry[:20], texture, schema)
+        reality_mesh.make_glb(scene, node, geometry[:20], texture, schema)
 
 
 def test_disk_cache_survives_repeated_reads(tmp_path, monkeypatch):
@@ -168,8 +169,8 @@ def test_overview_is_a_small_valid_b3dm_covering_the_scene(monkeypatch):
     quad = array("f", [0, 0, 0, 40, 0, 0, 0, 40, 0, 40, 0, 0, 40, 40, 5, 0, 40, 0])
     uvs = array("f", [0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1])
     payload = struct.pack("<II", 6, 1) + quad.tobytes() + uvs.tobytes() + bytes(16)
-    monkeypatch.setattr(r, "photo_texture", lambda *a: None)
-    data = r.make_overview(scene, node, [(node, payload, texture)], schema)
+    monkeypatch.setattr(reality_overview, "photo_texture", lambda *a: None)
+    data = reality_overview.make_overview(scene, node, [(node, payload, texture)], schema)
     _feature, doc, _binary = unpack(data)
     assert doc["accessors"][2]["count"] % 3 == 0 and doc["accessors"][2]["count"] > 0
     assert doc["images"][0]["mimeType"] == "image/jpeg"
@@ -213,7 +214,7 @@ def test_transport_oserrors_remain_retryable(monkeypatch):
 
 
 def test_positions_are_four_byte_aligned():
-    _, doc, _ = unpack(r.make_glb(*sample()))
+    _, doc, _ = unpack(reality_mesh.make_glb(*sample()))
     accessor = doc["accessors"][0]
     view = doc["bufferViews"][accessor["bufferView"]]
     stride = view.get("byteStride", 3 * {5123: 2, 5126: 4}[accessor["componentType"]])
@@ -227,8 +228,10 @@ def test_geographic_overview_keeps_metric_resolution(monkeypatch):
     quad = array("f", [0, 0, 0, 0.04, 0, 0, 0, 0.04, 0, 0.04, 0, 0, 0.04, 0.04, 5, 0, 0.04, 0])
     uvs = array("f", [0, 0, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1])
     payload = struct.pack("<II", 6, 1) + quad.tobytes() + uvs.tobytes() + bytes(16)
-    monkeypatch.setattr(r, "photo_texture", lambda *a: None)
-    feature, doc, binary = unpack(r.make_overview(scene, node, [(node, payload, texture)], schema))
+    monkeypatch.setattr(reality_overview, "photo_texture", lambda *a: None)
+    feature, doc, binary = unpack(
+        reality_overview.make_overview(scene, node, [(node, payload, texture)], schema)
+    )
     assert doc["accessors"][0]["count"] > 1000
     import numpy as np
 
@@ -240,7 +243,7 @@ def test_geographic_overview_keeps_metric_resolution(monkeypatch):
         + doc["nodes"][0]["translation"]
         + feature["RTC_CENTER"]
     )
-    lon, lat, _ = r._ECEF[4326].transform(*absolute.T, direction="INVERSE")
+    lon, lat, _ = reality_mesh._ECEF[4326].transform(*absolute.T, direction="INVERSE")
     assert 23.999 <= lon.min() <= lon.max() <= 24.041
     assert 56.999 <= lat.min() <= lat.max() <= 57.041
 
@@ -268,7 +271,7 @@ def test_legacy_position_layouts_migrate_without_geometry_changes(stride):
         "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
         "nodes": [{"mesh": 0, "scale": [20, 30, 40], "translation": [1, 2, 3]}],
     }
-    js = r.compact(doc)
+    js = b3dm.compact(doc)
     js += b" " * (-len(js) % 4)
     binary += bytes(-len(binary) % 4)
     glb = (
@@ -285,14 +288,14 @@ def test_legacy_position_layouts_migrate_without_geometry_changes(stride):
         + feature
         + glb
     )
-    upgraded = r.repack_b3dm(raw)
+    upgraded = b3dm.repack_b3dm(raw)
     _, actual, data = unpack(upgraded)
     assert actual["nodes"] == doc["nodes"]
     assert actual["accessors"][0]["componentType"] == 5126
     assert struct.unpack_from("<9f", data) == pytest.approx(
         [v / 65535 for p in positions for v in p], abs=1e-7
     )
-    assert r.repack_b3dm(upgraded) is None
+    assert b3dm.repack_b3dm(upgraded) is None
 
 
 def test_legacy_empty_cache_is_refetched(monkeypatch, tmp_path):
@@ -300,11 +303,11 @@ def test_legacy_empty_cache_is_refetched(monkeypatch, tmp_path):
 
     scene = next(iter(r.SCENES.values()))
     monkeypatch.setattr(r, "CACHE", tmp_path / "v4")
-    old_rev = hashlib.sha256(r.compact(["v3", scene["updated"], scene["url"]])).hexdigest()[:12]
+    old_rev = hashlib.sha256(b3dm.compact(["v3", scene["updated"], scene["url"]])).hexdigest()[:12]
     key = f"{scene['id']}/{old_rev}/123.b3dm"
     old = tmp_path / "v3" / (hashlib.sha256(key.encode()).hexdigest() + ".gz")
     old.parent.mkdir()
-    old.write_bytes(gzip.compress(r.empty_b3dm()))
+    old.write_bytes(gzip.compress(b3dm.empty_b3dm()))
     calls = []
 
     def fresh(*args):
@@ -322,7 +325,7 @@ def test_legacy_hierarchy_is_reused_with_new_asset_urls(monkeypatch, tmp_path):
     path, revision = r.legacy_asset(scene, "root.json")
     path.parent.mkdir()
     old_url = f"/api/v1/map/reality/{scene['id']}/{revision}/nodes/123.b3dm"
-    path.write_bytes(gzip.compress(r.compact({"root": {"content": {"uri": old_url}}})))
+    path.write_bytes(gzip.compress(b3dm.compact({"root": {"content": {"uri": old_url}}})))
 
     def never_fetch(*_):
         raise AssertionError("healthy cached hierarchy must not be refetched")

@@ -147,12 +147,12 @@ def test_manifest_retains_old_generation_but_signals_pending_refresh(source, mon
 
 
 def test_completed_index_refresh_triggers_point_preparation(source, monkeypatch):
-    from atlas.maps.realestate import layers
+    from atlas.maps.realestate import property_source
 
     calls = []
     monkeypatch.setattr(index, "refresh", lambda kind, builder: builder(kind))
     monkeypatch.setattr(
-        layers, "build_property_snapshot", lambda kind: calls.append(("index", kind))
+        property_source, "build_property_snapshot", lambda kind: calls.append(("index", kind))
     )
     monkeypatch.setattr(tiles, "refresh", lambda kind: calls.append(("points", kind)))
     tiles.refresh_source("landTransactions")

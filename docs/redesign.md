@@ -1,6 +1,6 @@
 # Atlas redesign: publish evidence once, read by question
 
-Design proposal, 2026-12-11. **Start with safe publication, then split the
+Design proposal, 2026-12-11; file names under "Today" describe the code at that date. **Start with safe publication, then split the
 company profile into independently readable sections.** A faster query is of
 limited use if it runs against an incomplete import. A faster profile needs
 to avoid loading unopened sections, not just run the same queries in parallel.

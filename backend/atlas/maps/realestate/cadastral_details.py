@@ -1,7 +1,7 @@
 """Building, premises, ownership-type, mark and value-composition facts for one cadastral object.
 
 Reads the remaining VZD cadastre open-data resources (Property, Ownership, PremiseGroup, Mark)
-through the bounded municipal-packet index in map_cadastral_profile. Ownership is limited to
+through the bounded municipal-packet index in cadastral_packets. Ownership is limited to
 the public legal status and person type the source publishes; no names or codes exist there.
 """
 
@@ -11,7 +11,7 @@ from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Response
 
-from . import cadastral_profile as cadastre
+from . import cadastral_packets as cadastre
 from .tax import LAW_URL, estimate
 
 router = APIRouter(prefix="/api/v1/map/cadastre/details", tags=["map"])

@@ -15,7 +15,7 @@ import re
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
-from ..companies.register_facts import FactSnapshotError
+from ..companies.publish_register_facts import FactSnapshotError
 from ..core import open_data
 from ..core.paths import RUNTIME
 from ..core.registration_numbers import legal_entity_number_from
@@ -244,11 +244,21 @@ def fetch_snapshot(read=open_data.read_url, acquired_at=None, raw_root=RAW_ROOT)
             raise FactSnapshotError(f"Empty PTAC {feed} publication")
         facts += records
         diagnostics[feed] = {**feed_diagnostics, "raw_file": str(path)}
+        file = open_data.SourceFile(
+            result, resource, PUBLISHER, acquired_at or datetime.now(UTC), digest, len(body)
+        )
         sources.append(
             open_data.source_entry(
-                f'{REGISTER}:{feed}', REGISTER, feed, 'list', result, resource, publisher=PUBLISHER,
-                acquired=acquired_at or datetime.now(UTC), digest=digest, size=len(body), rows=len(records),
-                labels={'family': config['family_label'], 'date': config['date'], 'reference': config['number']},
+                file,
+                REGISTER,
+                feed,
+                "list",
+                rows=len(records),
+                labels={
+                    "family": config["family_label"],
+                    "date": config["date"],
+                    "reference": config["number"],
+                },
             )
-        )  # fmt: skip
+        )
     return {"sources": sources, "facts": facts, "diagnostics": diagnostics}

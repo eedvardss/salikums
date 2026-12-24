@@ -98,7 +98,42 @@ def _matches(label, tokens):
     )
 
 
+def _source_rows(tokens, limit, reader, use_source_cache):
+    """At most ``limit + 1`` address rows from the publisher's own search action."""
+    addresses.verify_source(reader, use_cache=use_source_cache)
+    source = addresses.source_action(
+        "datastore_search_sql", {"sql": _search_sql(tokens, limit)}, reader
+    )
+    rows = source.get("records")
+    if (
+        not isinstance(rows, list)
+        or len(rows) > limit + 1
+        or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)
+    ):
+        raise addresses.AddressSourceUnavailable("Changed address search schema")
+    return rows
+
+
+def _is_active_match(row, tokens):
+    return (
+        str(row["TIPS_CD"]) == "108"
+        and row["STATUSS"] == "EKS"
+        and row["DAT_BEIG"] in (None, "")
+        and isinstance(row["STD"], str)
+        and row["STD"].strip() != ""
+        and _matches(row["STD"], tokens)
+    )
+
+
+def _present_address(row):
+    return {
+        **addresses.public_address(row),
+        "map_point": addresses.address_point(row, "address"),
+    }
+
+
 def _search_uncached(tokens, limit, reader, *, use_source_cache):
+    """The publisher's live search, re-ranked locally; used when no local index is built."""
     result = {
         "status": "available",
         "items": [],
@@ -109,52 +144,16 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
         "notes": [],
     }
     try:
-        addresses.verify_source(reader, use_cache=use_source_cache)
-        source = addresses.source_action(
-            "datastore_search_sql", {"sql": _search_sql(tokens, limit)}, reader
-        )
-        rows = source.get("records")
-        if (
-            not isinstance(rows, list)
-            or len(rows) > limit + 1
-            or any(not isinstance(row, dict) or not set(_FIELDS) <= row.keys() for row in rows)
-        ):
-            raise addresses.AddressSourceUnavailable("Changed address search schema")
+        rows = _source_rows(tokens, limit, reader, use_source_cache)
         codes = Counter(addresses.parse_address_code(row["KODS"]) for row in rows)
-        skipped = 0
-        items = []
-        for row in rows:
-            code = addresses.parse_address_code(row["KODS"])
-            if (
-                code is None
-                or codes[code] != 1
-                or str(row["TIPS_CD"]) != "108"
-                or row["STATUSS"] != "EKS"
-                or row["DAT_BEIG"] not in (None, "")
-                or not isinstance(row["STD"], str)
-                or not row["STD"].strip()
-                or not _matches(row["STD"], tokens)
-            ):
-                skipped += 1
-                continue
-            items.append(
-                {
-                    **addresses.public_address(row),
-                    "map_point": addresses.address_point(row, "address"),
-                }
-            )
-        items.sort(
-            key=lambda item: search_index.rank(
-                item["label"], tokens, search_index.fallback_prior(item["label"])
-            )
-        )
-        result.update(items=items[:limit], has_more=len(rows) > limit)
-        if skipped:
-            result["notes"].append("Neapstiprināti vai dublēti avota ieraksti nav parādīti.")
-        result["notes"].append(
-            "Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts."
-        )
-        return result
+        confirmed = [
+            row
+            for row in rows
+            if (code := addresses.parse_address_code(row["KODS"])) is not None
+            and codes[code] == 1
+            and _is_active_match(row, tokens)
+        ]
+        items = [_present_address(row) for row in confirmed]
     except (
         addresses.AddressSourceUnavailable,
         OSError,
@@ -162,9 +161,21 @@ def _search_uncached(tokens, limit, reader, *, use_source_cache):
         TypeError,
         TimeoutError,
     ):
-        result.update(status="unavailable", items=[], has_more=False)
+        result.update(status="unavailable")
         result["notes"] = ["VZD adrešu meklēšana šobrīd nav pieejama."]
         return result
+    items.sort(
+        key=lambda item: search_index.rank(
+            item["label"], tokens, search_index.fallback_prior(item["label"])
+        )
+    )
+    result.update(items=items[:limit], has_more=len(rows) > limit)
+    if len(confirmed) < len(rows):
+        result["notes"].append("Neapstiprināti vai dublēti avota ieraksti nav parādīti.")
+    result["notes"].append(
+        "Meklēšana rāda ēku un zemes vienību adreses; kopējais rezultātu skaits nav aprēķināts."
+    )
+    return result
 
 
 def _search_local(tokens, limit):
@@ -178,13 +189,7 @@ def _search_local(tokens, limit):
         "limit": limit,
         "has_more": has_more,
         "total": None,
-        "items": [
-            {
-                **addresses.public_address(row),
-                "map_point": addresses.address_point(row, "address"),
-            }
-            for row in rows
-        ],
+        "items": [_present_address(row) for row in rows],
         "source": addresses.source_reference(info.get("snapshot_imported_at")),
         "notes": [
             (
@@ -241,36 +246,32 @@ def search_addresses(query="", limit=20, *, read_json=None):
     return result
 
 
+def _companies_at(conn, code, limit, offset):
+    """(total, one page) of the companies registered at an address code, active ones first."""
+    params = {"code": code, "limit": limit, "offset": offset}
+    total = conn.execute(
+        text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"), params
+    ).scalar_one()
+    rows = conn.execute(
+        text("""SELECT registration_number,
+            coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
+            FROM companies WHERE data->>'addressid'=:code
+            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""),
+        params,
+    ).mappings()
+    return total, [dict(row) for row in rows]
+
+
 def get_address(address_code, limit=20, offset=0):
     require_publication()
     code = addresses.parse_address_code(address_code)
     if code is None:
         raise HTTPException(422, "Nederīgs Valsts adrešu reģistra kods.")
-    if (
-        isinstance(limit, bool)
-        or not isinstance(limit, int)
-        or not 1 <= limit <= 50
-        or isinstance(offset, bool)
-        or not isinstance(offset, int)
-        or not 0 <= offset <= MAX_COMPANY_OFFSET
-    ):
-        raise HTTPException(422, "Nederīga lapošanas izvēle.")
+    addresses.check_page(limit, offset, MAX_COMPANY_OFFSET)
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='4s'"))
-        params = {"code": code, "limit": limit, "offset": offset}
-        total = conn.execute(
-            text("SELECT count(*) FROM companies WHERE data->>'addressid'=:code"),
-            params,
-        ).scalar_one()
-        rows = conn.execute(
-            text("""SELECT registration_number,
-            coalesce(nullif(data->>'name_in_quotes',''), name) AS name, status, address
-            FROM companies WHERE data->>'addressid'=:code
-            ORDER BY status='active' DESC, name, registration_number LIMIT :limit OFFSET :offset"""),
-            params,
-        ).mappings()
-        companies = [dict(row) for row in rows]
+        total, companies = _companies_at(conn, code, limit, offset)
         observed = conn.execute(
             text("SELECT observed_at FROM snapshots WHERE id=1")
         ).scalar_one_or_none()

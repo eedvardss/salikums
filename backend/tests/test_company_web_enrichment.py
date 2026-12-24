@@ -2,12 +2,11 @@ import socket
 
 import pytest
 
-from atlas.webpresence.enrichment import (
-    FetchError,
+from atlas.webpresence.enrichment import candidate_urls
+from atlas.webpresence.fetching import FetchError, SafeFetcher
+from atlas.webpresence.page_evidence import (
     Page,
-    SafeFetcher,
     business_phones,
-    candidate_urls,
     permitted_candidate,
     verify_page,
 )
@@ -138,7 +137,7 @@ def test_fax_is_not_a_phone():
 
 
 def test_robots_redirect_loop_is_bounded(monkeypatch):
-    from atlas.webpresence import enrichment as module
+    from atlas.webpresence import fetching as module
 
     calls = []
 
@@ -180,7 +179,7 @@ def test_named_employee_business_mobile_is_not_general_contact():
 
 
 def test_https_host_header_omits_default_port(monkeypatch):
-    from atlas.webpresence import enrichment as module
+    from atlas.webpresence import fetching as module
 
     captured = {}
 
@@ -234,7 +233,7 @@ def test_cookie_policy_is_contact_candidate():
 
 
 def test_separate_contact_page_requires_verified_site_address_and_single_phone():
-    from atlas.webpresence.enrichment import verified_contact_phones
+    from atlas.webpresence.page_evidence import verified_contact_phones
 
     c = {**C, "address": "Rīga, Testa iela 4 - 2"}
     html = '<p>SIA Example Latvia Rīga Testa iela 4-2 Zvaniet <a href="tel:+37167123456">+371 67123456</a></p>'
@@ -268,7 +267,7 @@ def test_malformed_links_do_not_discard_page_text():
 
 def test_a_redirect_through_a_denied_host_is_never_followed(monkeypatch):
     """example.lv -> lursoft.lv -> example.lv: the directory host gets no request (invariant audit REG-10)."""
-    from atlas.webpresence import enrichment as module
+    from atlas.webpresence import fetching as module
 
     routes = {
         ('example.lv', '/robots.txt'): (404, None), ('lursoft.lv', '/robots.txt'): (404, None),

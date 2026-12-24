@@ -11,7 +11,7 @@ from atlas.api import app
 from atlas.companies import discovery
 from atlas.core.db import engine
 from atlas.core.domain import contains_pattern
-from atlas.funding import projects
+from atlas.funding import projects, published_projects
 
 client = TestClient(app)
 integration = pytest.mark.skipif(
@@ -115,7 +115,10 @@ def test_discovery_ranges_and_pagination():
     opts = discovery.options()
     assert opts["default_year"] in opts["years"]
     filtered = discovery.discover(
-        year=opts["default_year"], turnover_min=1000000, employees_min=10, limit=10
+        discovery.DiscoveryFilters(
+            year=opts["default_year"], turnover_min=1000000, employees_min=10
+        ),
+        limit=10,
     )
     assert filtered["items"]
     assert all(r["turnover"] >= 1000000 and r["employees"] >= 10 for r in filtered["items"])
@@ -126,8 +129,13 @@ def test_discovery_ranges_and_pagination():
         r["registration_number"] for r in b["items"]
     }
     place = opts["places"][0]["municipality"]
-    assert discovery.discover(location=place)["total"] > 0
-    assert discovery.discover(q="nonexistent-company-fixture-zzzz")["total"] == 0
+    assert discovery.discover(discovery.DiscoveryFilters(location=place))["total"] > 0
+    assert (
+        discovery.discover(discovery.DiscoveryFilters(q="nonexistent-company-fixture-zzzz"))[
+            "total"
+        ]
+        == 0
+    )
 
 
 @integration
@@ -147,14 +155,14 @@ def test_project_payment_totals_do_not_multiply_with_participants():
                 "SELECT company_number FROM funding_participants GROUP BY company_number HAVING count(DISTINCT role)>1 ORDER BY company_number LIMIT 1"
             )
         ).scalar_one()
-    results = projects.search(company=reg, limit=50)
-    assert projects.search(q=reg)["total"] == results["total"]
-    assert projects.search(q=reg)["matched_company"]["registration_number"] == reg
+    results = published_projects.search(company=reg, limit=50)
+    assert published_projects.search(q=reg)["total"] == results["total"]
+    assert published_projects.search(q=reg)["matched_company"]["registration_number"] == reg
     assert len({r["id"] for r in results["items"]}) == len(results["items"])
     for role in ("recipient", "partner", "contractor"):
-        subset = projects.search(company=reg, role=role)
+        subset = published_projects.search(company=reg, role=role)
         assert all(role in p["roles"] for p in subset["items"])
-    project = projects.detail(results["items"][0]["id"], limit=2)
+    project = published_projects.detail(results["items"][0]["id"], limit=2)
     assert len(project["payments"]["items"]) <= 2 and len(project["contracts"]["items"]) <= 2
     assert project["payment_count"] == project["payments"]["total"]
 

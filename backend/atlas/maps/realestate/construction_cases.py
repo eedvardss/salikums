@@ -15,8 +15,8 @@ from fastapi import APIRouter, HTTPException, Response
 from sqlalchemy import text
 
 from ...core.db import engine
-from ...procurement.activity import source_list
 from ...procurement.bis_construction import ACTIVE_STAGES
+from ...procurement.notice_sources import source_list
 from ..vector import cadastre as store
 from .context import group_objects, index_rows
 

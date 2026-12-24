@@ -165,7 +165,7 @@ def test_forest_category_keeps_inventory_distinction():
 
 def test_forest_merge_preserves_exact_wkb_and_is_atomic(tmp_path):
     from atlas.maps.vector.import_forest import combine_snapshots
-    from atlas.maps.vector.store import publish_snapshot
+    from atlas.maps.vector.snapshot import publish_snapshot
 
     paths = []
     geom = Polygon([(2700000, 7700000), (2700100, 7700000), (2700000, 7700100), (2700000, 7700000)])

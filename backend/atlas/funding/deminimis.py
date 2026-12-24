@@ -293,24 +293,3 @@ def company_aid(registration_number):
         "years": [{"year": y["year"], "records": y["records"], "amount": float(y["amount"])} for y in years],
         "institutions": ordered, "items": items, "source": source, "notes": NOTES,
     }  # fmt: skip
-
-
-def batch_summary(conn, numbers):
-    """({number: aid summary}, source view) for screening; the source is None when nothing is imported."""
-    if not numbers or not tables_available(conn):
-        return {}, None
-    rows = conn.execute(
-        text(f"""SELECT company_number, count(*) AS records, sum(amount) AS amount, max(assigned_on) AS latest,
-            array_agg(DISTINCT institution ORDER BY institution) AS institutions
-            FROM deminimis_awards WHERE company_number=ANY(CAST(:numbers AS text[])){_visible()}
-            GROUP BY 1"""),
-        {"numbers": list(numbers)},
-    ).mappings()
-    summaries = {
-        r["company_number"]: {
-            "records": r["records"], "amount_eur": float(r["amount"]), "latest_on": _iso(r["latest"]),
-            "institutions": [short_name(i) or i for i in r["institutions"]],
-        }
-        for r in rows
-    }  # fmt: skip
-    return summaries, source_view(conn)

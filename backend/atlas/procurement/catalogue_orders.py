@@ -1,6 +1,6 @@
 """Aggregate EIS e-catalogue orders and deliveries per year, buyer, supplier and catalogue.
 
-Sources (VDAA, CC0-1.0, daily): ``pirkuma-pasutijumu-datu-grupa`` (approved
+Sources (IUB, CC0-1.0, daily): ``pirkuma-pasutijumu-datu-grupa`` (approved
 orders, ``EIS_E_PASUT_APST_{year}.csv``) and ``piegazu-datu-grupa`` (qualified
 deliveries, ``EIS_E_PASUT_{year}.csv``). Both are line-item files; only sums per
 group are kept. Orders and deliveries describe the same purchases at two stages,

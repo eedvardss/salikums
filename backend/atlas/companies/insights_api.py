@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from ..core.publication import person_publication_enabled, require_publication
 from ..funding import indicators as funding_indicators
-from ..funding import projects as funding_projects
+from ..funding import published_projects
 from . import chronology, events
 
 router = APIRouter()
@@ -19,7 +19,7 @@ def project_money_trail(
     offset: int = Query(default=0, ge=0, le=10000),
 ):
     require_publication()
-    return funding_projects.trail(reference, limit, offset)
+    return published_projects.trail(reference, limit, offset)
 
 
 @router.get("/api/v1/funding/{reference}/indicators")

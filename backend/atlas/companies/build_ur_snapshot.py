@@ -51,11 +51,10 @@ REGISTER_TABLES = (
     *REQUIRED_TABLES,
     *COMPANY_KEYS,
     "members_joint_owners",
-    "stockholders_joint_owners",
     "reorganizations",
 )
 REGISTER_PUBLISHERS = ("ur", "valsts-ienemumu-dienests")
-EIS_PUBLISHER = "vdaa"
+EIS_PUBLISHER = "iub"
 EIS_FILE = re.compile(r"eis_e_iepirkumi_rezultati_\d{4}\.csv")
 EU_FUND_FILES = {
     "saraksts": "es_fondu_projektu_saraksts.csv",

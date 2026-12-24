@@ -28,7 +28,7 @@ from ...core.crawler import USER_AGENT
 from ...core.lks import latvia_tm
 from ..cache import file_sha256, retry, staging_file, stream_download, write_atomic
 from .context import FOREST_STORE, ROOT
-from .store import SCHEMA, publish_snapshot
+from .snapshot import SCHEMA, publish_snapshot
 
 SOURCE_DIR = ROOT.parent / "context-vector-sources" / "forest"
 REGIONS = {
@@ -231,79 +231,94 @@ def prepare_region(region, refresh=False):
     return target
 
 
+def _check_regional_snapshot(db):
+    """Return the attached region's (generation, layer metadata) if it is complete."""
+    metadata = dict(db.execute("SELECT key,value FROM source.metadata"))
+    layer = json.loads(
+        db.execute("SELECT metadata FROM source.layers WHERE kind='forestStands'").fetchone()[0]
+    )
+    count = db.execute("SELECT count(*) FROM source.features").fetchone()[0]
+    indexed = db.execute("SELECT count(*) FROM source.spatial").fetchone()[0]
+    if (
+        metadata.get("complete") != "true"
+        or layer.get("complete") is not True
+        or count != layer.get("featureCount")
+        or indexed != count
+    ):
+        raise ValueError("Incomplete regional snapshot")
+    return metadata["generation"], layer
+
+
+def _copy_region(db, path, id_offset):
+    """Append one regional snapshot; returns its (generation, layer metadata)."""
+    db.execute("ATTACH DATABASE ? AS source", (f"file:{Path(path).resolve()}?mode=ro",))
+    generation, layer = _check_regional_snapshot(db)
+    db.execute(
+        """INSERT INTO features SELECT id+?,kind,source_id,geometry,overview,area,
+                json_set(properties,'$.category_code',json_extract(properties,'$.category'),'$.category',
+                    coalesce((SELECT label FROM categories WHERE code=json_extract(properties,'$.category')),json_extract(properties,'$.category')))
+                FROM source.features""",
+        (id_offset,),
+    )
+    db.execute(
+        "INSERT INTO spatial SELECT id+?,minx,maxx,miny,maxy FROM source.spatial", (id_offset,)
+    )
+    db.commit()
+    db.execute("DETACH DATABASE source")
+    print("Merged", Path(path).stem, layer["featureCount"], flush=True)
+    return generation, layer
+
+
+def _merge_regions(db, paths, metadata):
+    """Fill an empty national snapshot; returns the published summary."""
+    digest = hashlib.sha256(json.dumps([metadata, LAND_CATEGORIES], sort_keys=True).encode())
+    repairs = 0
+    db.execute("PRAGMA journal_mode=OFF")
+    db.executescript(SCHEMA)
+    db.execute("DROP INDEX feature_area")
+    db.execute("CREATE TEMP TABLE categories(code TEXT PRIMARY KEY,label TEXT NOT NULL)")
+    db.executemany("INSERT INTO categories VALUES(?,?)", LAND_CATEGORIES.items())
+    db.commit()
+    for path in paths:
+        last_id = db.execute("SELECT max(id) FROM features").fetchone()[0] or 0
+        generation, layer = _copy_region(db, path, last_id)
+        digest.update(generation.encode())
+        repairs += layer.get("repairedGeometries", 0)
+    count = db.execute("SELECT count(*) FROM features").fetchone()[0]
+    db.execute("CREATE INDEX feature_area ON features(area)")
+    full = {
+        **metadata["forestStands"],
+        "id": "forestStands",
+        "sourceLayer": "forestStands",
+        "complete": True,
+        "featureCount": count,
+        "repairedGeometries": repairs,
+    }
+    db.execute("INSERT INTO layers VALUES(?,?)", ("forestStands", json.dumps(full)))
+    generation = digest.hexdigest()[:24]
+    db.executemany(
+        "INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", generation)]
+    )
+    db.commit()
+    db.execute("PRAGMA optimize")
+    return {
+        "generation": generation,
+        "counts": {"forestStands": count},
+        "repairedGeometries": {"forestStands": repairs},
+    }
+
+
 def combine_snapshots(paths, metadata, target=None):
     """Copy already validated exact WKB/overview bytes, rebuilding IDs and RTree."""
     target = Path(target or FOREST_STORE.path)
     target.parent.mkdir(parents=True, exist_ok=True)
     stage = staging_file(target.parent, "forest-merge-")
     db = sqlite3.connect(stage)
-    digest = hashlib.sha256(json.dumps([metadata, LAND_CATEGORIES], sort_keys=True).encode())
-    offset = 0
-    repairs = 0
     try:
-        db.execute("PRAGMA journal_mode=OFF")
-        db.executescript(SCHEMA)
-        db.execute("DROP INDEX feature_area")
-        db.execute("CREATE TEMP TABLE categories(code TEXT PRIMARY KEY,label TEXT NOT NULL)")
-        db.executemany("INSERT INTO categories VALUES(?,?)", LAND_CATEGORIES.items())
-        db.commit()
-        for path in paths:
-            db.execute("ATTACH DATABASE ? AS source", (f"file:{Path(path).resolve()}?mode=ro",))
-            source_meta = dict(db.execute("SELECT key,value FROM source.metadata"))
-            layer = json.loads(
-                db.execute(
-                    "SELECT metadata FROM source.layers WHERE kind='forestStands'"
-                ).fetchone()[0]
-            )
-            count = db.execute("SELECT count(*) FROM source.features").fetchone()[0]
-            indexed = db.execute("SELECT count(*) FROM source.spatial").fetchone()[0]
-            if (
-                source_meta.get("complete") != "true"
-                or layer.get("complete") is not True
-                or count != layer.get("featureCount")
-                or indexed != count
-            ):
-                raise ValueError("Incomplete regional snapshot")
-            digest.update(source_meta["generation"].encode())
-            repairs += layer.get("repairedGeometries", 0)
-            db.execute(
-                """INSERT INTO features SELECT id+?,kind,source_id,geometry,overview,area,
-                json_set(properties,'$.category_code',json_extract(properties,'$.category'),'$.category',
-                    coalesce((SELECT label FROM categories WHERE code=json_extract(properties,'$.category')),json_extract(properties,'$.category')))
-                FROM source.features""",
-                (offset,),
-            )
-            db.execute(
-                "INSERT INTO spatial SELECT id+?,minx,maxx,miny,maxy FROM source.spatial", (offset,)
-            )
-            offset = db.execute("SELECT max(id) FROM features").fetchone()[0] or 0
-            db.commit()
-            db.execute("DETACH DATABASE source")
-            print("Merged", Path(path).stem, count, flush=True)
-        count = db.execute("SELECT count(*) FROM features").fetchone()[0]
-        db.execute("CREATE INDEX feature_area ON features(area)")
-        full = {
-            **metadata["forestStands"],
-            "id": "forestStands",
-            "sourceLayer": "forestStands",
-            "complete": True,
-            "featureCount": count,
-            "repairedGeometries": repairs,
-        }
-        db.execute("INSERT INTO layers VALUES(?,?)", ("forestStands", json.dumps(full)))
-        generation = digest.hexdigest()[:24]
-        db.executemany(
-            "INSERT INTO metadata VALUES(?,?)", [("complete", "true"), ("generation", generation)]
-        )
-        db.commit()
-        db.execute("PRAGMA optimize")
+        summary = _merge_regions(db, paths, metadata)
         db.close()
         stage.replace(target)
-        return {
-            "generation": generation,
-            "counts": {"forestStands": count},
-            "repairedGeometries": {"forestStands": repairs},
-        }
+        return summary
     except Exception:
         db.close()
         stage.unlink(missing_ok=True)

@@ -16,7 +16,7 @@ from atlas.companies import (
     register_facts,
     ur_interest_representatives,
 )
-from atlas.companies.register_facts import (
+from atlas.companies.publish_register_facts import (
     FactSnapshotError,
     publish_register,
     validate_snapshot,
@@ -550,7 +550,5 @@ def test_ptac_row_bound_counts_data_rows_not_line_numbers(monkeypatch):
 
 
 def test_malformed_fact_snapshot_is_a_snapshot_error():
-    with pytest.raises(register_facts.FactSnapshotError, match="Malformed"):
-        register_facts.validate_snapshot(
-            "ptac", {"sources": [{"source_key": None}, {"source_key": "x"}]}
-        )
+    with pytest.raises(FactSnapshotError, match="Malformed"):
+        validate_snapshot("ptac", {"sources": [{"source_key": None}, {"source_key": "x"}]})

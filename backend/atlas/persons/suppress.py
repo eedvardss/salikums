@@ -23,6 +23,7 @@ import argparse
 import re
 import sys
 from collections import defaultdict
+from dataclasses import dataclass, replace
 
 import psycopg
 from psycopg import sql
@@ -280,44 +281,66 @@ def purge_caches():
     companies_discovery.clear_options_cache()
 
 
-def add_rule(conn, name, *, request_ref, masked_code=None, company_number=None, professionals=False,
-             all_namesakes=False, note=None, reference=None):  # fmt: skip
+@dataclass(frozen=True)
+class SuppressionRequest:
+    """One person's request: the name plus the context that tells them from their namesakes."""
+
+    name: str
+    request_ref: str
+    masked_code: str | None = None
+    company_number: str | None = None
+    professionals: bool = False
+    all_namesakes: bool = False
+    note: str | None = None
+
+    def check(self):
+        if len(name_key(self.name).split()) < 2:
+            raise ValueError("Give the full name (at least two words)")
+        if self.masked_code and not MASKED_CODE.fullmatch(self.masked_code):
+            raise ValueError("The masked code looks like 010190-*****")
+        if self.company_number and not re.fullmatch(r"[0-9]{11}", self.company_number):
+            raise ValueError("The company number has 11 digits")
+        if not (self.masked_code or self.company_number or self.all_namesakes):
+            raise ValueError(
+                "Add --code or --company, or --all-namesakes to remove every person with this name"
+            )
+        if not self.request_ref.strip():
+            raise ValueError("A request reference is required")
+
+
+def _filled_from_evidence(conn, request, reference):
+    """The request with name and context from the UR evidence of a person_ref, and that evidence's keys."""
+    row = conn.execute(
+        f"SELECT source_name,masked_code,company_number,name_keys FROM {EVIDENCE} WHERE reference=%s",
+        (reference,),
+    ).fetchone()
+    if row is None:
+        raise ValueError("Unknown person reference")
+    name, code, company, keys = row
+    masked_code = request.masked_code or code
+    company_number = request.company_number or (None if masked_code else company)
+    filled = replace(request, name=name, masked_code=masked_code, company_number=company_number)
+    return filled, set(keys)
+
+
+def add_rule(conn, request, reference=None):
     """Insert a rule and apply it at once. ``reference`` (a person_ref) fills name and context from UR evidence."""
     keys = set()
     if reference:
-        row = conn.execute(
-            f"SELECT source_name,masked_code,company_number,name_keys FROM {EVIDENCE} WHERE reference=%s",
-            (reference,),
-        ).fetchone()
-        if row is None:
-            raise ValueError("Unknown person reference")
-        name, code, company, keys = row[0], row[1], row[2], set(row[3])
-        masked_code = masked_code or code
-        company_number = company_number or (None if masked_code else company)
-    if len(name_key(name).split()) < 2:
-        raise ValueError("Give the full name (at least two words)")
-    if masked_code and not MASKED_CODE.fullmatch(masked_code):
-        raise ValueError("The masked code looks like 010190-*****")
-    if company_number and not re.fullmatch(r"[0-9]{11}", company_number):
-        raise ValueError("The company number has 11 digits")
-    if not (masked_code or company_number or all_namesakes):
-        raise ValueError(
-            "Add --code or --company, or --all-namesakes to remove every person with this name"
-        )
-    if not request_ref.strip():
-        raise ValueError("A request reference is required")
+        request, keys = _filled_from_evidence(conn, request, reference)
+    request.check()
     ensure_table(conn)
     rule_id = conn.execute(
         f"""INSERT INTO {RULES} (label,name_keys,masked_code,company_number,professionals,request_ref,note)
             VALUES (%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
         (
-            name,
-            sorted(keys | set(rule_keys(name))),
-            masked_code,
-            company_number,
-            professionals,
-            request_ref,
-            note,
+            request.name,
+            sorted(keys | set(rule_keys(request.name))),
+            request.masked_code,
+            request.company_number,
+            request.professionals,
+            request.request_ref,
+            request.note,
         ),
     ).fetchone()[0]
     counts, companies = apply_live(conn)
@@ -357,12 +380,17 @@ def _parser():
 def _add_command(conn, args, parser):
     if not (args.name or args.reference):
         parser.error("--name or --reference is required")
+    request = SuppressionRequest(
+        name=args.name or "",
+        request_ref=args.request_ref,
+        masked_code=args.code,
+        company_number=args.company,
+        professionals=args.professionals,
+        all_namesakes=args.all_namesakes,
+        note=args.note,
+    )
     try:
-        rule_id, counts, companies = add_rule(
-            conn, args.name or '', request_ref=args.request_ref, masked_code=args.code,
-            company_number=args.company, professionals=args.professionals,
-            all_namesakes=args.all_namesakes, note=args.note, reference=args.reference,
-        )  # fmt: skip
+        rule_id, counts, companies = add_rule(conn, request, args.reference)
     except ValueError as error:
         parser.exit(2, f"{error}\n")
     print(f"Rule {rule_id} added. Removed: {counts}")

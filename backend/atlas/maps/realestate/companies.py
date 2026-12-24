@@ -82,6 +82,24 @@ def employee_summary(rows):
     }
 
 
+# Companies registered at the given address codes, with employees of the latest year any of them reported.
+_COMPANIES_SQL = """WITH matched AS MATERIALIZED (
+            SELECT registration_number,coalesce(nullif(data->>'name_in_quotes',''),name) AS name,status,address
+            FROM companies WHERE data->>'addressid'=ANY(:codes) LIMIT 10001
+        ), reporting AS (
+            SELECT max(f.year) AS year FROM discovery_financials f JOIN matched c ON c.registration_number=f.company_number
+            WHERE c.status='active' AND f.year<:current_year AND f.employees>=0
+        ) SELECT c.*,f.year,f.employees FROM matched c CROSS JOIN reporting y
+          LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=y.year
+            AND c.status='active' AND f.employees>=0
+          ORDER BY (c.status='active') DESC,c.name,c.registration_number"""
+
+
+def _registered_companies(conn, codes):
+    parameters = {"codes": codes, "current_year": date.today().year}
+    return [dict(row) for row in conn.execute(text(_COMPANIES_SQL), parameters).mappings()]
+
+
 def property_companies(kind, reference, offset=0):
     require_publication()
     if kind not in ("parcels", "buildings") or not re.fullmatch(
@@ -107,26 +125,7 @@ def property_companies(kind, reference, offset=0):
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='5s'"))
         observed = ready(conn)
-        rows = (
-            [
-                dict(row)
-                for row in conn.execute(
-                    text("""WITH matched AS MATERIALIZED (
-            SELECT registration_number,coalesce(nullif(data->>'name_in_quotes',''),name) AS name,status,address
-            FROM companies WHERE data->>'addressid'=ANY(:codes) LIMIT 10001
-        ), reporting AS (
-            SELECT max(f.year) AS year FROM discovery_financials f JOIN matched c ON c.registration_number=f.company_number
-            WHERE c.status='active' AND f.year<:current_year AND f.employees>=0
-        ) SELECT c.*,f.year,f.employees FROM matched c CROSS JOIN reporting y
-          LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=y.year
-            AND c.status='active' AND f.employees>=0
-          ORDER BY (c.status='active') DESC,c.name,c.registration_number"""),
-                    {"codes": codes, "current_year": date.today().year},
-                ).mappings()
-            ]
-            if codes
-            else []
-        )
+        rows = _registered_companies(conn, codes) if codes else []
     if len(rows) > 10000:
         raise HTTPException(422, "Izvēlētajā objektā ir pārāk daudz uzņēmumu.")
     employees = employee_summary(rows)

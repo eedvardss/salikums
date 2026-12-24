@@ -8,10 +8,9 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from atlas.maps.georiga import import_3d as importer
+from atlas.maps.georiga import import_3d_dtm, import_3d_lod1, import_3d_lod2, relief
 from atlas.maps.georiga import layers_3d as routes
 from atlas.maps.georiga import models_3d as g
-from atlas.maps.georiga import relief
 from atlas.maps.vector.store import VectorStore
 
 E0, N0 = 506010.0, 312010.0  # Vecrīga, LKS-92 TM
@@ -227,7 +226,7 @@ def test_lod2_import_publishes_tiles_and_serves_building_lookup(store, monkeypat
     monkeypatch.setattr(
         g, "download", lambda resource, directory: (directory / resource["file"], "ab" * 32)
     )
-    report = importer.import_lod2()
+    report = import_3d_lod2.import_lod2()
     assert report["buildings"] == 2 and report["tiles"]["cells"]["count"] == 2
     assert not list(store.glob("lod2-*"))  # staging files are gone
 
@@ -268,7 +267,7 @@ def test_lod1_import_keeps_published_heights(store, monkeypatch):
     package["resources"][0]["size"] = archive.stat().st_size
     monkeypatch.setattr(g, "ckan_resources", lambda dataset: package)
     monkeypatch.setattr(g, "download", lambda resource, directory: (archive, "cd" * 32))
-    report = importer.import_lod1()
+    report = import_3d_lod1.import_lod1()
     assert report["buildings"] == 1 and report["height_mismatch"] == 0
     store_ = VectorStore(
         g.LOD1_PATH, ("georigaLod1",), "/api/v1/map/georiga-3d/lod1", maxzoom=16, tight_bounds=True
@@ -295,16 +294,16 @@ def test_dtm_products_and_elevation_lookup(store, monkeypatch):
     sheet = {"name": "4311-32.1", "bounds": [west, north - 250, west + 250, north]}
     monkeypatch.setattr(g, "dtm_sheets", lambda: [sheet])
     monkeypatch.setattr(
-        importer,
+        import_3d_dtm,
         "dtm_grids",
         lambda sheets, step, workers: (
             {"4311-32.1": (sheet["bounds"], grid)},
             [{**sheet, "etag": "e1"}],
         ),
     )
-    monkeypatch.setattr(importer, "HILLSHADE_ZOOMS", range(15, 17))
-    monkeypatch.setattr(importer, "CONTOUR_ZOOMS", range(15, 17))
-    report = importer.import_dtm(step=1.0)
+    monkeypatch.setattr(import_3d_dtm, "HILLSHADE_ZOOMS", range(15, 17))
+    monkeypatch.setattr(import_3d_dtm, "CONTOUR_ZOOMS", range(15, 17))
+    report = import_3d_dtm.import_dtm(step=1.0)
     assert (
         report["products"]["hillshade"]["tiles"] > 0 and report["products"]["contours"]["tiles"] > 0
     )
@@ -355,9 +354,9 @@ def test_dtm_steps_that_do_not_make_whole_aligned_chunks_are_refused_before_down
     def no_download(*args):
         raise AssertionError("sampled before the step was validated")
 
-    monkeypatch.setattr(importer, "dtm_grids", no_download)
+    monkeypatch.setattr(import_3d_dtm, "dtm_grids", no_download)
     with pytest.raises(ValueError, match="whole 250-cell chunks"):
-        importer.import_dtm(step=4.9)  # 2500 m / 4.9 m = 510.2 cells: a 250 x 10 edge block
+        import_3d_dtm.import_dtm(step=4.9)  # 2500 m / 4.9 m = 510.2 cells: a 250 x 10 edge block
 
 
 def test_elevation_never_reshapes_a_short_chunk_into_another_square(store):
@@ -396,7 +395,7 @@ def test_lod2_import_without_any_usable_building_fails_clearly(store, monkeypatc
     )
     monkeypatch.setattr(g, "building", lambda triangles: None)
     with pytest.raises(ValueError, match="no usable LOD2 buildings"):
-        importer.import_lod2()
+        import_3d_lod2.import_lod2()
     assert not list(store.glob("lod2-*")) and not g.LOD2_PATH.exists()
 
 
@@ -406,7 +405,7 @@ def test_dtm_import_without_finite_heights_fails_instead_of_writing_infinity(sto
     sheet = {"name": "4311-32.1", "bounds": [west, north - 250, west + 250, north]}
     monkeypatch.setattr(g, "dtm_sheets", lambda: [sheet])
     monkeypatch.setattr(
-        importer,
+        import_3d_dtm,
         "dtm_grids",
         lambda sheets, step, workers: (
             {"4311-32.1": (sheet["bounds"], grid)},
@@ -414,5 +413,5 @@ def test_dtm_import_without_finite_heights_fails_instead_of_writing_infinity(sto
         ),
     )
     with pytest.raises(ValueError, match="no finite heights"):
-        importer.import_dtm(step=1.0)
+        import_3d_dtm.import_dtm(step=1.0)
     assert not list(store.glob("dtm-*")) and not g.DTM_PATH.exists()

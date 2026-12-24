@@ -191,7 +191,7 @@ def test_real_search_detail_graph_and_export():
 def test_company_subroutes_accept_every_stored_number_form_and_only_ascii_digits(monkeypatch):
     """9-digit register numbers (the register's older entries, e.g. 000900046) reach every
     company sub-route; digits of other scripts are refused before any data access (REG-8, REG-12)."""
-    from atlas import api
+    from atlas.companies import api as companies_api
     from atlas.companies import register_facts
     from atlas.funding import deminimis, lad_support
     from atlas.jobs import vacancies
@@ -207,7 +207,9 @@ def test_company_subroutes_accept_every_stored_number_form_and_only_ascii_digits
             name,
             lambda number, *args: seen.append(number) or {"registration_number": number},
         )
-    monkeypatch.setattr(api, "get_company_address", lambda number, *args: seen.append(number) or {})
+    monkeypatch.setattr(
+        companies_api, "get_company_address", lambda number, *args: seen.append(number) or {}
+    )
     paths = ("licences", "rural-support", "environment", "state-aid", "records", "vacancies")
     for path in paths:
         assert client.get(f"/api/v1/companies/000900046/{path}").status_code == 200, path

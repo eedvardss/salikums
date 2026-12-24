@@ -466,73 +466,115 @@ def _source_view(row):
     }  # fmt: skip
 
 
+def _json_values(row):
+    """One stored row as plain JSON values."""
+
+    def plain(value):
+        if hasattr(value, "isoformat"):
+            return _iso(value)
+        return _number(value) if isinstance(value, Decimal) else value
+
+    return {key: plain(value) for key, value in row.items()}
+
+
+def _support_sources(conn):
+    query = text("SELECT * FROM lad_support_sources ORDER BY year, source_key")
+    return [_source_view(row) for row in conn.execute(query).mappings()]
+
+
+def _yearly_totals(conn, registration_number):
+    rows = conn.execute(
+        text(f"""SELECT source_key,year,fund,sum(eu_amount) eu,sum(national_amount) national,count(*) lines
+        FROM lad_support_payments WHERE company_number=:reg{_visible()} GROUP BY 1,2,3 ORDER BY 2,1,3"""),
+        {"reg": registration_number},
+    ).mappings()
+    return [
+        {
+            "source": row["source_key"],
+            "year": row["year"],
+            "fund": row["fund"],
+            "eu_amount": _number(row["eu"]),
+            "national_amount": _number(row["national"]),
+            "lines": row["lines"],
+        }
+        for row in rows
+    ]
+
+
+def _measure_totals(conn, registration_number):
+    rows = conn.execute(
+        text(f"""SELECT source_key,fund,measure_code,measure_name,sum(eu_amount) eu,sum(national_amount) national
+        FROM lad_support_payments WHERE company_number=:reg{_visible()}
+        GROUP BY 1,2,3,4 ORDER BY sum(eu_amount)+sum(national_amount) DESC, 3"""),
+        {"reg": registration_number},
+    ).mappings()
+    return [
+        {
+            "source": row["source_key"],
+            "fund": row["fund"],
+            "measure_code": row["measure_code"],
+            "measure_name": row["measure_name"],
+            "eu_amount": _number(row["eu"]),
+            "national_amount": _number(row["national"]),
+        }
+        for row in rows
+    ]
+
+
+def _payments(conn, registration_number):
+    rows = conn.execute(
+        text(f"""SELECT id,source_key AS source,fund,year,beneficiary_name,municipality,measure_code,measure_name,
+            objective,project_start,project_end,eu_amount,national_amount,match_method
+        FROM lad_support_payments WHERE company_number=:reg{_visible()}
+        ORDER BY year DESC, eu_amount+national_amount DESC, id LIMIT :limit"""),
+        {"reg": registration_number, "limit": MAX_ITEMS},
+    ).mappings()
+    return [_json_values(row) for row in rows]
+
+
+def _fisheries(conn, registration_number):
+    """Every fisheries project counted and summed, with the largest listed."""
+    rows = conn.execute(
+        text(f"""SELECT id,source_key AS source,fund,beneficiary_name,measure_code,measure_name,title,
+            project_start,project_end,public_funding,eu_funding,eu_rate,location,match_method
+        FROM lad_fisheries_projects WHERE company_number=:reg{_visible()}
+        ORDER BY public_funding DESC NULLS LAST, id LIMIT :limit"""),
+        {"reg": registration_number, "limit": MAX_ITEMS},
+    ).mappings()
+    items = [_json_values(row) for row in rows]
+    count, funding = conn.execute(
+        text(
+            f"SELECT count(*),sum(public_funding) FROM lad_fisheries_projects WHERE company_number=:reg{_visible()}"
+        ),
+        {"reg": registration_number},
+    ).one()
+    return {"count": count, "public_funding": _number(funding), "items": items}
+
+
 def company_support(registration_number):
     """Support received under one exact registration number, as clean JSON with provenance."""
     require_publication()
-    empty = {
-        'available': False, 'registration_number': registration_number, 'total': 0,
-        'years': [], 'funds': [], 'items': [], 'fisheries': {'count': 0, 'public_funding': None, 'items': []},
-        'sources': [], 'notes': NOTES,
-    }  # fmt: skip
-    visible, params = _visible(), {"reg": registration_number}
     with engine().connect() as conn:
         if not tables_available(conn):
-            return empty
-        sources = [
-            _source_view(r)
-            for r in conn.execute(
-                text("SELECT * FROM lad_support_sources ORDER BY year, source_key")
-            ).mappings()
-        ]
-        years = [
-            {'source': r['source_key'], 'year': r['year'], 'fund': r['fund'], 'eu_amount': _number(r['eu']),
-             'national_amount': _number(r['national']), 'lines': r['lines']}
-            for r in conn.execute(
-                text(f"""SELECT source_key,year,fund,sum(eu_amount) eu,sum(national_amount) national,count(*) lines
-                FROM lad_support_payments WHERE company_number=:reg{visible} GROUP BY 1,2,3 ORDER BY 2,1,3"""),
-                params,
-            ).mappings()
-        ]  # fmt: skip
-        measures = [
-            {'source': r['source_key'], 'fund': r['fund'], 'measure_code': r['measure_code'],
-             'measure_name': r['measure_name'], 'eu_amount': _number(r['eu']), 'national_amount': _number(r['national'])}
-            for r in conn.execute(
-                text(f"""SELECT source_key,fund,measure_code,measure_name,sum(eu_amount) eu,sum(national_amount) national
-                FROM lad_support_payments WHERE company_number=:reg{visible}
-                GROUP BY 1,2,3,4 ORDER BY sum(eu_amount)+sum(national_amount) DESC, 3"""),
-                params,
-            ).mappings()
-        ]  # fmt: skip
-        items = [
-            {k: (_iso(v) if hasattr(v, 'isoformat') else _number(v) if isinstance(v, Decimal) else v) for k, v in r.items()}
-            for r in conn.execute(
-                text(f"""SELECT id,source_key AS source,fund,year,beneficiary_name,municipality,measure_code,measure_name,
-                    objective,project_start,project_end,eu_amount,national_amount,match_method
-                FROM lad_support_payments WHERE company_number=:reg{visible}
-                ORDER BY year DESC, eu_amount+national_amount DESC, id LIMIT :limit"""),
-                {**params, 'limit': MAX_ITEMS},
-            ).mappings()
-        ]  # fmt: skip
-        projects = [
-            {k: (_iso(v) if hasattr(v, 'isoformat') else _number(v) if isinstance(v, Decimal) else v) for k, v in r.items()}
-            for r in conn.execute(
-                text(f"""SELECT id,source_key AS source,fund,beneficiary_name,measure_code,measure_name,title,
-                    project_start,project_end,public_funding,eu_funding,eu_rate,location,match_method
-                FROM lad_fisheries_projects WHERE company_number=:reg{visible}
-                ORDER BY public_funding DESC NULLS LAST, id LIMIT :limit"""),
-                {**params, 'limit': MAX_ITEMS},
-            ).mappings()
-        ]  # fmt: skip
-        fish_total = conn.execute(
-            text(
-                f"SELECT count(*),sum(public_funding) FROM lad_fisheries_projects WHERE company_number=:reg{visible}"
-            ),
-            params,
-        ).one()
-    total = sum(y["lines"] for y in years) + fish_total[0]
+            return {
+                'available': False, 'registration_number': registration_number, 'total': 0,
+                'years': [], 'funds': [], 'items': [],
+                'fisheries': {'count': 0, 'public_funding': None, 'items': []},
+                'sources': [], 'notes': NOTES,
+            }  # fmt: skip
+        sources = _support_sources(conn)
+        years = _yearly_totals(conn, registration_number)
+        measures = _measure_totals(conn, registration_number)
+        payments = _payments(conn, registration_number)
+        fisheries = _fisheries(conn, registration_number)
     return {
-        'available': True, 'registration_number': registration_number, 'total': total,
-        'years': years, 'measures': measures, 'items': items,
-        'fisheries': {'count': fish_total[0], 'public_funding': _number(fish_total[1]), 'items': projects},
-        'sources': sources, 'notes': NOTES,
-    }  # fmt: skip
+        "available": True,
+        "registration_number": registration_number,
+        "total": sum(year["lines"] for year in years) + fisheries["count"],
+        "years": years,
+        "measures": measures,
+        "items": payments,
+        "fisheries": fisheries,
+        "sources": sources,
+        "notes": NOTES,
+    }

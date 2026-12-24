@@ -9,6 +9,7 @@ import pytest
 
 from atlas import services
 from atlas.companies import chronology, relationship_network
+from atlas.companies import profile as company_profile
 from atlas.companies import universal_search as search
 from atlas.core.publication import (
     PublicationUnavailable,
@@ -70,18 +71,22 @@ def test_only_organisations_remain_among_role_holders():
         ],
         "beneficial_owners": [{"raw": {}, "name": "Owner"}],
     }
-    kept = services._legal_entities_only(people)
+    kept = company_profile._legal_entities_only(people)
     assert [p["name"] for p in kept["officers"]] == ["LEGAL_ENTITY"]
     assert [p["name"] for p in kept["members"]] == ["LEGAL_ENTITY", "FOREIGN_ENTITY"]
     assert kept["beneficial_owners"] == []
 
 
 def test_notes_drop_person_matching_and_follow_the_wage_switch(monkeypatch):
-    assert any(n.startswith(services.PERSON_NOTE) for n in services.coverage_notes(True))
-    assert not any(n.startswith(services.PERSON_NOTE) for n in services.coverage_notes(False))
-    assert any("mazāk nekā 3 nodarbinātajiem" in n for n in services.coverage_notes())
+    assert any(
+        n.startswith(company_profile.PERSON_NOTE) for n in company_profile.coverage_notes(True)
+    )
+    assert not any(
+        n.startswith(company_profile.PERSON_NOTE) for n in company_profile.coverage_notes(False)
+    )
+    assert any("mazāk nekā 3 nodarbinātajiem" in n for n in company_profile.coverage_notes())
     monkeypatch.setenv("ATLAS_WAGE_MIN_EMPLOYEES", "5")
-    assert any("mazāk nekā 5 nodarbinātajiem" in n for n in services.coverage_notes())
+    assert any("mazāk nekā 5 nodarbinātajiem" in n for n in company_profile.coverage_notes())
 
 
 def test_graph_leaves_out_people_but_keeps_organisations():
@@ -136,7 +141,7 @@ def stub_sources(monkeypatch):
     for module, name in (
         (search.services, "search_companies"),
         (search.services, "search_person_directory"),
-        (search.funding_projects, "search"),
+        (search.published_projects, "search"),
         (search.procurement_documents, "search"),
         (search, "addresses"),
         (search, "industries"),
@@ -225,7 +230,7 @@ class TestAgainstImportedData:
         )
         assert any(r["raw"]["entity_type"] == "LEGAL_ENTITY" for r in people["members"])
         assert all(g["person_ref"] is None for g in people["groups"])
-        assert {s["id"] for s in profile["sections"]}.isdisjoint(services.PERSON_SECTIONS)
+        assert {s["id"] for s in profile["sections"]}.isdisjoint(company_profile.PERSON_SECTIONS)
         assert "beneficial_owners" not in {s["name"] for s in profile["sources"]}
         assert profile["financials"] == everything["financials"]
 

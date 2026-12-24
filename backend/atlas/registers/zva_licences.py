@@ -234,7 +234,27 @@ def _premises_details(row, number, object_id, identifier, issued):
     return details
 
 
-def _register_record(row, line, diagnostics, seen):
+def _current_versions(rows):
+    """Only the newest version of each licence at each premises, in published order.
+
+    When premises data changes, ZVA adds a row with a new, higher ``object_id`` and may leave the
+    old one in the file; ``object_initial_id`` stays the same in both.
+    """
+    newest = {}
+    for line, row in rows:
+        premises = _row_licence_and_premises(row, line)
+        version = clean(row["object_id"])
+        if not (version or "").isdigit():
+            raise ValueError(f"Missing or unexpected ZVA premises version on row {line}")
+        if premises in newest and int(version) == newest[premises][0]:
+            raise ValueError(f"Duplicate ZVA licence and premises {'/'.join(premises)}")
+        if premises not in newest or int(version) > newest[premises][0]:
+            newest[premises] = (int(version), line)
+    kept = {line for _, line in newest.values()}
+    return [(line, row) for line, row in rows if line in kept]
+
+
+def _register_record(row, line, diagnostics):
     """One licence at one premises, or None when the holder is a natural person."""
     family = _row_family(row, line)
     status_code = _row_status_code(row)
@@ -248,9 +268,6 @@ def _register_record(row, line, diagnostics, seen):
     status, label = _row_status(row, status_code, diagnostics)
     source_key = f"{REGISTER}:{family}"
     record_number = f"{number}/{object_id}"
-    if (source_key, record_number) in seen:
-        raise ValueError(f"Duplicate ZVA licence and premises {record_number}")
-    seen.add((source_key, record_number))
     issued, valid_from = (
         zva_date(row["issued"], "issued"),
         zva_date(row["valid_from"], "valid_from"),
@@ -286,18 +303,19 @@ def _register_record(row, line, diagnostics, seen):
 def parse_register(body):
     """Validated records for the three families, plus diagnostics."""
     reader = _register_reader(body)
-    records, seen = [], set()
+    records = []
     diagnostics = {
         'columns_not_imported': sorted(set(reader.fieldnames) - set(COLUMNS)),
         'personal_identifier_dropped': 0, 'foreign_or_other_identifier': 0, 'suspended_active_rows': 0,
         'premises': 0,
     }  # fmt: skip
-    for line, row in enumerate(reader, start=2):
-        if not _row_has_values(row, line):
-            continue
+    rows = [(line, row) for line, row in enumerate(reader, start=2) if _row_has_values(row, line)]
+    current = _current_versions(rows)
+    diagnostics["superseded_versions"] = len(rows) - len(current)
+    for line, row in current:
         if len(records) >= MAX_ROWS:
             raise ValueError("ZVA register exceeds row bound")
-        record = _register_record(row, line, diagnostics, seen)
+        record = _register_record(row, line, diagnostics)
         if record is not None:
             records.append(record)
     if not records:
@@ -316,14 +334,18 @@ def fetch_snapshot(read=open_data.read_url, get=None, acquired_at=None, raw_root
     digest, path = open_data.archive_raw(raw_root, body, exported)
     records, diagnostics = parse_register(body)
     acquired = acquired_at or datetime.now(UTC)
+    file = open_data.SourceFile(result, resource, PUBLISHER, acquired, digest, len(body))
     sources = []
     for family, config in FAMILIES.items():
         rows = [r for r in records if r["family"] == family]
         source = open_data.source_entry(
-            f'{REGISTER}:{family}', REGISTER, family, 'licence', result, resource, publisher=PUBLISHER,
-            acquired=acquired, digest=digest, size=len(body), rows=len(rows),
-            labels={'family': config['label'], 'dictionary': FIELD_DICTIONARY, **LABELS},
-        )  # fmt: skip
+            file,
+            REGISTER,
+            family,
+            "licence",
+            rows=len(rows),
+            labels={"family": config["label"], "dictionary": FIELD_DICTIONARY, **LABELS},
+        )
         # The live file's own export time; the catalogue entry carries no date.
         source["source_modified_at"] = exported or source["source_modified_at"]
         sources.append(source)

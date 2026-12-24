@@ -276,7 +276,7 @@ def company_inputs(row):
     return {name: _plain(row.get(name)) for name in names}
 
 
-def load(reg, year, scope="class", similar=False):
+def _check_query(reg, year, scope, similar):
     if (
         not re.fullmatch(r"\d{11}", reg)
         or not isinstance(year, int)
@@ -285,6 +285,32 @@ def load(reg, year, scope="class", similar=False):
         or not isinstance(similar, bool)
     ):
         raise ValueError("Invalid industry ratio query")
+
+
+def _reference_turnover(own):
+    """The turnover the similar-size range is built around, or None without a usable one."""
+    turnover = _plain(own.get("turnover")) if own.get("report_id") else None
+    return turnover if turnover is not None and turnover > 0 else None
+
+
+def _peer_rows(conn, params, scope, similar, turnover):
+    """(peer rows, None), or ([], reason) when no comparable cohort exists."""
+    if similar and turnover is None:
+        return [], "missing_size_reference"
+    query = {**params, "cap": MAX_COHORT + 1}
+    if scope == "division":
+        query["industry"] += "%"
+    if similar:
+        exact = Decimal(str(turnover))
+        query.update(size_min=exact / 2, size_max=exact * 2)
+    rows = conn.execute(text(cohort_sql(scope, similar)), query).mappings().all()
+    if len(rows) > MAX_COHORT:
+        return [], "cohort_too_large"
+    return rows, None
+
+
+def load(reg, year, scope="class", similar=False):
+    _check_query(reg, year, scope, similar)
     params = {"reg": reg, "year": year, "previous_year": year - 1}
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
@@ -296,54 +322,36 @@ def load(reg, year, scope="class", similar=False):
         own = dict(own)
         industry = (own.pop("industry") or "").replace(".", "")
         prefix = industry[:2] if scope == "division" else industry
-        turnover = _plain(own.get("turnover")) if own.get("report_id") else None
-        size = (
-            {"min": turnover / 2, "max": turnover * 2}
-            if similar and turnover is not None and turnover > 0
-            else None
-        )
-        response = {
-            "registration_number": reg,
-            "year": year,
-            "previous_year": year - 1,
-            "scope": scope,
-            "industry": prefix,
-            "similar": similar,
-            "size_range": size,
-            "snapshot_at": snapshot.isoformat(),
-            "basis": "individual_calendar_year_EUR",
-            "status": "active",
-            "selected_excluded": True,
-            "quantile_method": "linear_n_minus_1",
-            "percentile_method": "midrank",
-            "min_distribution_count": MIN_DISTRIBUTION,
-            "population_count": 0,
-            "company": {
-                "status": own["status"],
-                "report_id": own.get("report_id"),
-                "previous_report_id": own.get("previous_report_id"),
-                "inputs": company_inputs(own),
-            },
-        }
-        reason = None
-        rows = []
-        if not re.fullmatch(r"\d{2,4}", industry):
-            reason = "missing_industry"
-        elif similar and size is None:
-            reason = "missing_size_reference"
+        turnover = _reference_turnover(own) if similar else None
+        if re.fullmatch(r"\d{2,4}", industry):
+            cohort = {**params, "industry": prefix}
+            rows, reason = _peer_rows(conn, cohort, scope, similar, turnover)
         else:
-            query = dict(
-                params, industry=prefix + "%" if scope == "division" else prefix, cap=MAX_COHORT + 1
-            )
-            if size:
-                query.update(
-                    size_min=Decimal(str(turnover)) / 2, size_max=Decimal(str(turnover)) * 2
-                )
-            rows = conn.execute(text(cohort_sql(scope, similar)), query).mappings().all()
-            if len(rows) > MAX_COHORT:
-                reason, rows = "cohort_too_large", []
-        response["population_count"] = len(rows)
-        response["metrics"] = summarize(own, rows)
-        if reason:
-            response["reason"] = reason
-        return response
+            rows, reason = [], "missing_industry"
+    response = {
+        "registration_number": reg,
+        "year": year,
+        "previous_year": year - 1,
+        "scope": scope,
+        "industry": prefix,
+        "similar": similar,
+        "size_range": {"min": turnover / 2, "max": turnover * 2} if turnover else None,
+        "snapshot_at": snapshot.isoformat(),
+        "basis": "individual_calendar_year_EUR",
+        "status": "active",
+        "selected_excluded": True,
+        "quantile_method": "linear_n_minus_1",
+        "percentile_method": "midrank",
+        "min_distribution_count": MIN_DISTRIBUTION,
+        "population_count": len(rows),
+        "company": {
+            "status": own["status"],
+            "report_id": own.get("report_id"),
+            "previous_report_id": own.get("previous_report_id"),
+            "inputs": company_inputs(own),
+        },
+        "metrics": summarize(own, rows),
+    }
+    if reason:
+        response["reason"] = reason
+    return response

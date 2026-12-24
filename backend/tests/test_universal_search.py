@@ -22,7 +22,7 @@ def stub_sources(monkeypatch):
     for module, name in (
         (search.services, "search_companies"),
         (search.services, "search_person_directory"),
-        (search.funding_projects, "search"),
+        (search.published_projects, "search"),
         (search.procurement_documents, "search"),
         (search, "addresses"),
         (search, "industries"),

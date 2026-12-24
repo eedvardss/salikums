@@ -11,8 +11,8 @@ from sqlalchemy.pool import NullPool
 
 from atlas.companies import discovery_signals
 from atlas.core.db import database_url, psycopg_url
+from atlas.jobs import csp_client, csp_vacancy_parsing, vacancies
 from atlas.jobs import csp_vacancies as csp
-from atlas.jobs import vacancies
 
 AS_OF = {
     "nva.gov.lv": date(2026, 10, 9),
@@ -59,7 +59,7 @@ def cv(**values):
 
 
 def test_nva_ad_keeps_pay_kind_dates_link_and_a_capitalised_title():
-    record, reason = csp.normalise(nva(), AS_OF)
+    record, reason = csp_vacancy_parsing.normalise(nva(), AS_OF)
     assert reason is None
     assert record["id"] == "csp:vacancies:101" and record["source_key"] == "csp:vacancies"
     assert record["portal"] == "nva.gov.lv" and record["nva_number"] == "260928-1"
@@ -78,26 +78,32 @@ def test_nva_ad_keeps_pay_kind_dates_link_and_a_capitalised_title():
 
 
 def test_nva_pay_unit_follows_the_pay_kind_then_the_hundred_euro_rule():
-    hourly = csp.normalise(nva(nva_pay_kind="Stundas tarifa likme", nva_salary="5.2-5.6"), AS_OF)[0]
+    hourly = csp_vacancy_parsing.normalise(
+        nva(nva_pay_kind="Stundas tarifa likme", nva_salary="5.2-5.6"), AS_OF
+    )[0]
     assert (hourly["salary_from"], hourly["salary_to"], hourly["salary_unit"]) == (
         Decimal("5.2"),
         Decimal("5.6"),
         "hour",
     )
-    unstated = csp.normalise(nva(nva_pay_kind=None, nva_salary="10"), AS_OF)[0]
+    unstated = csp_vacancy_parsing.normalise(nva(nva_pay_kind=None, nva_salary="10"), AS_OF)[0]
     assert (unstated["salary_from"], unstated["salary_to"], unstated["salary_unit"]) == (
         10,
         10,
         "hour",
     )
-    monthly = csp.normalise(nva(nva_pay_kind=None, nva_salary="1000-2000"), AS_OF)[0]
+    monthly = csp_vacancy_parsing.normalise(nva(nva_pay_kind=None, nva_salary="1000-2000"), AS_OF)[
+        0
+    ]
     assert monthly["salary_unit"] == "month"
-    absurd = csp.normalise(nva(nva_pay_kind="Laika darba alga", nva_salary="12"), AS_OF)[0]
+    absurd = csp_vacancy_parsing.normalise(
+        nva(nva_pay_kind="Laika darba alga", nva_salary="12"), AS_OF
+    )[0]
     assert absurd["salary_unit"] is None and absurd["salary_from"] is None
 
 
 def test_cv_ad_with_a_lower_bound_only_and_remote_work():
-    record = csp.normalise(cv(), AS_OF)[0]
+    record = csp_vacancy_parsing.normalise(cv(), AS_OF)[0]
     assert (record["salary_from"], record["salary_to"], record["salary_unit"]) == (
         1700,
         None,
@@ -111,7 +117,7 @@ def test_cv_ad_with_a_lower_bound_only_and_remote_work():
     assert record["valid_until"] == date(2026, 11, 9) and record["posted_on"] == date(2026, 10, 9)
     assert record["title"] == "Business Support Specialist"
     assert record["url"] is None  # cv.lv gives no link and none is guessed
-    abroad = csp.normalise(
+    abroad = csp_vacancy_parsing.normalise(
         cv(cv_town="Berlin", cv_country="Germany", cv_hourly="true", cv_from="12", cv_to="14"),
         AS_OF,
     )[0]
@@ -120,7 +126,7 @@ def test_cv_ad_with_a_lower_bound_only_and_remote_work():
 
 def test_visidarbi_pay_text_year_less_deadline_and_link_host():
     link = "https://www.visidarbi.lv/darba-sludinajums/x/6ac88d2c52867"
-    record = csp.normalise(
+    record = csp_vacancy_parsing.normalise(
         row(3, vd_title='Preču grupas pārdošanas speciālists', vd_salary='8.1 - 8.1 / st. (bruto)', vd_time='Pilna slodze',
             vd_location='Rīga', vd_until='Termiņš 23.10', vd_link=link),
         AS_OF,
@@ -131,7 +137,7 @@ def test_visidarbi_pay_text_year_less_deadline_and_link_host():
         "gross",
     )
     assert record["valid_until"] == date(2026, 10, 23) and record["url"] == link
-    net = csp.normalise(
+    net = csp_vacancy_parsing.normalise(
         row(3, vd_title="X", vd_salary="2 700 - 3 400 (neto)", vd_link="https://evil.example/x"),
         AS_OF,
     )[0]
@@ -141,7 +147,7 @@ def test_visidarbi_pay_text_year_less_deadline_and_link_host():
         "net",
         None,
     )
-    rollover = csp.normalise(
+    rollover = csp_vacancy_parsing.normalise(
         row(
             3,
             vd_title="X",
@@ -157,7 +163,7 @@ def test_visidarbi_pay_text_year_less_deadline_and_link_host():
 def test_ss_ad_uses_the_extracted_pay_only_when_the_portal_states_none():
     ad = {'ss_title': 'Pārdevējs', 'ss_location': 'Rīga, Vecrīga', 'ss_days': 'Maiņās', 'ss_posted': '09.10.2026 12:26',
               'ss_url': 'https://www.ss.lv/msg/lv/work/are-required/seller/blxdfi.html', 'ss_reg': 'Lv40003900011'}  # fmt: skip
-    record = csp.normalise(
+    record = csp_vacancy_parsing.normalise(
         row(4, **ad, llm_from="850", llm_to="1350", llm_currency="EUR", llm_hourly="FALSE"), AS_OF
     )[0]
     assert (record["salary_from"], record["salary_to"], record["salary_unit"]) == (
@@ -167,9 +173,13 @@ def test_ss_ad_uses_the_extracted_pay_only_when_the_portal_states_none():
     )
     assert record["posted_on"] == date(2026, 10, 9) and record["schedule"] == "Maiņās"
     assert record["url"].startswith("https://www.ss.lv/")
-    dollars = csp.normalise(row(4, **ad, llm_from="850", llm_currency="USD"), AS_OF)[0]
+    dollars = csp_vacancy_parsing.normalise(
+        row(4, **ad, llm_from="850", llm_currency="USD"), AS_OF
+    )[0]
     assert dollars["salary_from"] is None
-    cv_ad = csp.normalise(cv(llm_from="5000", llm_to="6000", llm_currency="EUR"), AS_OF)[0]
+    cv_ad = csp_vacancy_parsing.normalise(
+        cv(llm_from="5000", llm_to="6000", llm_currency="EUR"), AS_OF
+    )[0]
     assert (
         cv_ad["salary_from"] == 1700
     )  # the portal's own figure wins, and the fallback is ss.lv and visidarbi only
@@ -187,22 +197,25 @@ def test_ads_that_cannot_be_trusted_to_an_employer_are_not_stored():
         "unknown_portal": nva(src=9),
     }
     for reason, bad in cases.items():
-        assert csp.normalise(bad, AS_OF) == (None, reason), reason
+        assert csp_vacancy_parsing.normalise(bad, AS_OF) == (None, reason), reason
     # A personal-code shaped or foreign number is not a Latvian legal entity.
-    assert csp.normalise(nva(nmk="29019012345"), AS_OF)[1] == "not_linked"
-    assert csp.normalise(nva(nmk="4000390001"), AS_OF)[1] == "not_linked"
+    assert csp_vacancy_parsing.normalise(nva(nmk="29019012345"), AS_OF)[1] == "not_linked"
+    assert csp_vacancy_parsing.normalise(nva(nmk="4000390001"), AS_OF)[1] == "not_linked"
 
 
 def test_a_numeric_link_number_is_read_like_text():
     # The query casts nmk to text; a number that still arrives as JSON integer must not crash the run (U-1).
     assert "min(b.nmk)::text AS nmk" in csp.page_query(0, date(2026, 10, 6))
-    record, reason = csp.normalise(nva(nmk=40003900011), AS_OF)
+    record, reason = csp_vacancy_parsing.normalise(nva(nmk=40003900011), AS_OF)
     assert reason is None and record["company_number"] == "40003900011"
-    assert csp.normalise(nva(nmk=62402900001), AS_OF)[0]["company_number"] == "62402900001"
+    assert (
+        csp_vacancy_parsing.normalise(nva(nmk=62402900001), AS_OF)[0]["company_number"]
+        == "62402900001"
+    )
 
 
 def test_open_means_seen_on_the_portals_newest_day():
-    old = csp.normalise(nva(last_seen="2026-10-08"), AS_OF)[0]
+    old = csp_vacancy_parsing.normalise(nva(last_seen="2026-10-08"), AS_OF)[0]
     assert old["in_latest"] is False
 
 
@@ -226,14 +239,16 @@ def test_rate_limiter_waits_for_the_window_and_remembers_requests(tmp_path):
         clock["now"] += seconds
 
     path = tmp_path / "log.json"
-    limiter = csp.RateLimiter(
+    limiter = csp_client.RateLimiter(
         limit=3, window=900, path=path, clock=lambda: clock["now"], sleep=sleep
     )
     for _ in range(3):
         limiter.wait()
     assert slept == []
     # A new process (new limiter object) sees the same log and must wait for the oldest request to age out.
-    again = csp.RateLimiter(limit=3, window=900, path=path, clock=lambda: clock["now"], sleep=sleep)
+    again = csp_client.RateLimiter(
+        limit=3, window=900, path=path, clock=lambda: clock["now"], sleep=sleep
+    )
     again.wait()
     assert slept == [901]
 
@@ -277,8 +292,8 @@ def test_client_retries_rate_limits_and_server_errors_then_reads_rows():
             raise answer
         return answer
 
-    limiter = csp.RateLimiter(limit=90, clock=lambda: 0.0, sleep=slept.append)
-    client = csp.HumanCapitalClient(limiter, opener=opener, sleep=slept.append)
+    limiter = csp_client.RateLimiter(limit=90, clock=lambda: 0.0, sleep=slept.append)
+    client = csp_client.HumanCapitalClient(limiter, opener=opener, sleep=slept.append)
     assert client.sql("SELECT 1") == [{"id": 1}]
     assert client.requests == 3 and slept == [
         7,
@@ -295,11 +310,13 @@ def test_requests_are_spaced_at_least_the_minimum_interval_apart():
         slept.append(seconds)
         clock["now"] += seconds
 
-    limiter = csp.RateLimiter(limit=90, min_interval=10, clock=lambda: clock["now"], sleep=sleep)
+    limiter = csp_client.RateLimiter(
+        limit=90, min_interval=10, clock=lambda: clock["now"], sleep=sleep
+    )
     for _ in range(3):
         limiter.wait()
     assert slept == [10, 10]
-    assert csp.HumanCapitalClient().limiter.min_interval == csp.MIN_INTERVAL >= 10
+    assert csp_client.HumanCapitalClient().limiter.min_interval == csp_client.MIN_INTERVAL >= 10
 
 
 def test_a_rate_limit_without_retry_after_waits_out_the_whole_window():
@@ -316,8 +333,8 @@ def test_a_rate_limit_without_retry_after_waits_out_the_whole_window():
             raise answer
         return answer
 
-    limiter = csp.RateLimiter(limit=3, window=900, clock=lambda: clock["now"], sleep=sleep)
-    client = csp.HumanCapitalClient(limiter, opener=opener, sleep=sleep)
+    limiter = csp_client.RateLimiter(limit=3, window=900, clock=lambda: clock["now"], sleep=sleep)
+    client = csp_client.HumanCapitalClient(limiter, opener=opener, sleep=sleep)
     assert client.sql("SELECT 1") == []
     assert clock["now"] >= 900
 
@@ -328,19 +345,19 @@ def test_client_refuses_errors_and_unexpected_replies():
             {"isError": True, "content": [{"type": "text", "text": "SQL execution error: nope"}]}
         )
 
-    client = csp.HumanCapitalClient(
-        csp.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=failing
+    client = csp_client.HumanCapitalClient(
+        csp_client.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=failing
     )
-    with pytest.raises(csp.CspError, match="rejected"):
+    with pytest.raises(csp_client.CspError, match="rejected"):
         client.sql("SELECT 1")
 
     def forbidden(request, timeout):
         raise HTTPError("u", 403, "Forbidden", {}, None)
 
-    client = csp.HumanCapitalClient(
-        csp.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=forbidden
+    client = csp_client.HumanCapitalClient(
+        csp_client.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=forbidden
     )
-    with pytest.raises(csp.CspError, match="HTTP 403"):
+    with pytest.raises(csp_client.CspError, match="HTTP 403"):
         client.sql("SELECT 1")
 
 
@@ -354,8 +371,8 @@ def test_event_stream_replies_are_understood():
     def opener(request, timeout):
         return Response(body, {"Content-Type": "text/event-stream"})
 
-    client = csp.HumanCapitalClient(
-        csp.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=opener
+    client = csp_client.HumanCapitalClient(
+        csp_client.RateLimiter(clock=lambda: 0.0, sleep=lambda s: None), opener=opener
     )
     assert client._rpc("ping") == {"ok": True}
 
@@ -364,7 +381,7 @@ def test_portal_days_must_exist_and_the_discovery_flag_reads_both_sources():
     assert csp.parse_portals([{"src": 1, "as_of": "2026-10-09"}]) == {
         "nva.gov.lv": date(2026, 10, 9)
     }
-    with pytest.raises(csp.CspError):
+    with pytest.raises(csp_client.CspError):
         csp.parse_portals([])
     predicate, table = discovery_signals.register_flag_predicate("open_vacancies")
     assert (
@@ -442,7 +459,7 @@ def test_pull_resumes_then_refreshes_incrementally_and_logs_snapshots():
         assert counts == [("backfill", 4), ("incremental", 2)]
         # An older copy than the stored one is refused.
         stale = FakeClient([], [{"src": 1, "as_of": "2026-10-01"}])
-        with pytest.raises(csp.CspError, match="older"):
+        with pytest.raises(csp_client.CspError, match="older"):
             csp.run(stale, conn, size=2, now=NOW, schema="pg_temp")
         conn.rollback()
 

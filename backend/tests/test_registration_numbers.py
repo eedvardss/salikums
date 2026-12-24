@@ -85,7 +85,7 @@ def test_every_adapter_and_matcher_reads_the_same_number(value):
     from atlas.jobs import employer_names
     from atlas.persons import professional_importer
     from atlas.registers import environment_match, vid_registers
-    from atlas.registers.vvd_permits import Parse
+    from atlas.registers.vvd_permit_parsing import Parse
     from atlas.sanctions import lists
 
     assert lv_identifier(vid_registers.vid_code(value)) == "62402900001"

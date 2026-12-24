@@ -16,7 +16,7 @@ Read existing public-source SQLite snapshots in read-only mode. Treat this as a 
 The specialty tables produced by the legacy builder have weaker transformation provenance than original UR/VID tables. Label imported origin and keep this explicit; replace them with direct, versioned CSV adapters as those source integrations are implemented. Never present import time as source freshness.
 
 ## Backend layout
-`backend/atlas/` keeps only the app wiring at its top level (`api.py`, `mcp_server.py`, `services.py`, `models.py`, `warmup.py`, `refresh.py`, `refresh_sources.py`). Everything else lives in one domain subpackage per job: `core` (database, publication gates, identifiers, paths, fetch identity), `companies`, `addresses`, `webpresence`, `persons`, `procurement`, `funding`, `registers`, `jobs`, `sanctions` and `maps` (with `context`, `vector`, `realestate`, `mobility`, `georiga` and `warm`). Modules import each other relatively; filesystem locations come from `atlas.core.paths`. The full old → new module table is in [module-map.md](module-map.md).
+`backend/atlas/` keeps only the app wiring at its top level (`api.py`, `mcp_server.py`, `services.py`, `status_api.py`, `models.py`, `warmup.py`, `refresh.py`, `refresh_sources.py`). Everything else lives in one domain subpackage per job: `core` (database, publication gates, identifiers, paths, fetch identity), `companies`, `addresses`, `webpresence`, `persons`, `procurement`, `funding`, `registers`, `jobs`, `sanctions` and `maps` (with `context`, `vector`, `realestate`, `mobility`, `georiga` and `warm`). Modules import each other relatively; filesystem locations come from `atlas.core.paths`. The full old → new module table is in [module-map.md](module-map.md).
 
 ## API and MCP
 Versioned REST endpoints and OpenAPI are the website contract. Read-only MCP tools call the same service functions. Neither transport can accept arbitrary SQL or access local files. Query sizes and graph expansion are bounded. Unknown company IDs return 404; unavailable data is null/empty with context, never a fabricated zero.
@@ -33,7 +33,7 @@ Check unit normalization, missing/zero handling, restatement selection and perso
 ## Person overview (2026-09-23)
 
 Person pages are anchored to a public natural-person source occurrence and browse
-exact name matches across officers, members, stockholders and beneficial owners.
+exact name matches across officers, members and beneficial owners.
 The overview labels this uncertainty next to the name. It does not create global
 person identities or change the stored company graph. A shared service supplies
 REST and MCP, with company-level pagination and explicit source dates. Record

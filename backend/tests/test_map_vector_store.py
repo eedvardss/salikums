@@ -6,7 +6,8 @@ import mapbox_vector_tile
 import pytest
 from shapely.geometry import Point, Polygon, box
 
-from atlas.maps.vector.store import EXTENT, VectorStore, publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import EXTENT, VectorStore
 
 
 def item(geom, identity="1", kind="area"):

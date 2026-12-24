@@ -8,7 +8,7 @@ import psycopg
 import pytest
 from sqlalchemy import create_engine
 
-from atlas.funding import projects
+from atlas.funding import projects, published_projects
 
 COMPANY = "40003000001"
 MUNICIPALITY = "90000000002"
@@ -198,7 +198,7 @@ def database(monkeypatch):
         )
     engine = create_engine(TEST_URL.replace("postgresql://", "postgresql+psycopg://"))
     monkeypatch.setattr(projects, "psycopg_url", lambda: TEST_URL)
-    monkeypatch.setattr(projects, "engine", lambda: engine)
+    monkeypatch.setattr(published_projects, "engine", lambda: engine)
     yield
     engine.dispose()
 
@@ -210,7 +210,7 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
     assert counts["projects"] == 5 and counts["unlinked_roles"] == 5
     p1, p2, p3 = (projects.project_key("2127", n) for n in ("p/1", "p/2", "p/3"))
 
-    detail = projects.detail(p1)
+    detail = published_projects.detail(p1)
     assert detail["participants"] == [
         {"registration_number": COMPANY, "name": "Fixture SIA", "role": "recipient"}
     ]
@@ -222,11 +222,11 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
     ]
     assert unlinked[2] == {"identifier": SCHOOL, "name": "Fixture skola", "roles": ["contractor"]}
     assert detail["unlinked_participants_total"] == 3
-    assert projects.detail(p2)["recipient_source"]["identifier"] == MUNICIPALITY
+    assert published_projects.detail(p2)["recipient_source"]["identifier"] == MUNICIPALITY
     with pytest.raises(projects.HTTPException):
-        projects.detail(p3)  # No participant with an exact organisation identifier.
+        published_projects.detail(p3)  # No participant with an exact organisation identifier.
 
-    found = projects.search(q=MUNICIPALITY)
+    found = published_projects.search(q=MUNICIPALITY)
     assert {p["id"] for p in found["items"]} == {p1, p2}
     assert found["matched_company"] is None and found["unlinked_available"] is True
     assert found["matched_source_entity"]["identifier"] == MUNICIPALITY
@@ -235,11 +235,11 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
         "FIXTURE NOVADA PAŠVALDĪBA",
     }
     assert {p["id"]: p["roles"] for p in found["items"]} == {p1: ["partner"], p2: ["recipient"]}
-    assert [p["id"] for p in projects.search(company=MUNICIPALITY, role="recipient")["items"]] == [
-        p2
-    ]
-    assert {p["id"] for p in projects.search(q="novada pasvaldiba")["items"]} == {p1, p2}
-    company = projects.search(company=COMPANY)
+    assert [
+        p["id"] for p in published_projects.search(company=MUNICIPALITY, role="recipient")["items"]
+    ] == [p2]
+    assert {p["id"] for p in published_projects.search(q="novada pasvaldiba")["items"]} == {p1, p2}
+    company = published_projects.search(company=COMPANY)
     assert company["matched_company"]["registration_number"] == COMPANY
     assert company["matched_source_entity"] is None
 
@@ -250,7 +250,7 @@ def test_publication_api_and_atomic_failure(tmp_path, database):
     write_sources(tmp_path, broken)
     with pytest.raises(ValueError):
         projects.import_funding(tmp_path)
-    assert projects.detail(p1)["unlinked_participants_total"] == 3
+    assert published_projects.detail(p1)["unlinked_participants_total"] == 3
 
 
 @throwaway
@@ -260,9 +260,9 @@ def test_api_degrades_before_unlinked_rows_are_imported(tmp_path, database):
     with psycopg.connect(TEST_URL, autocommit=True) as conn:
         conn.execute("DROP TABLE funding_unlinked_participants")
     p1 = projects.project_key("2127", "p/1")
-    detail = projects.detail(p1)
+    detail = published_projects.detail(p1)
     assert detail["unlinked_participants"] is None and detail["unlinked_participants_total"] is None
-    found = projects.search(q=MUNICIPALITY)
+    found = published_projects.search(q=MUNICIPALITY)
     assert found["total"] == 0 and found["matched_source_entity"] is None
     assert found["unlinked_available"] is False
-    assert projects.search(company=COMPANY)["total"] == 3
+    assert published_projects.search(company=COMPANY)["total"] == 3

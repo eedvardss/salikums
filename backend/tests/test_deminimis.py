@@ -294,13 +294,6 @@ def test_company_only_mode_withholds_sole_traders_but_local_mode_does_not(monkey
     assert not any("NOT sole_trader" in s for s in conn.statements)
     deminimis.company_rows(conn, "40000000001", 5, persons=False)
     assert "NOT sole_trader" in conn.statements[-1]
-    conn.statements.clear()
-    summaries, source = deminimis.batch_summary(conn, ["40000000001"])
-    assert any("NOT sole_trader" in s for s in conn.statements)
-    assert (
-        summaries["40000000001"]["institutions"] == ["ALTUM", "Cēsu novada pašvaldība"]
-        and source["key"] == "fm:deminimis"
-    )
 
 
 def test_endpoint_is_empty_without_tables_validates_the_number_and_respects_the_gate(monkeypatch):
@@ -310,7 +303,6 @@ def test_endpoint_is_empty_without_tables_validates_the_number_and_respects_the_
         body["available"] is False and body["total"] == 0 and body["items"] == [] and body["notes"]
     )
     assert deminimis.aid_count(Recorder(present=False), "40000000001") is None
-    assert deminimis.batch_summary(Recorder(present=False), ["40000000001"]) == ({}, None)
     assert client.get("/api/v1/companies/4000000001/state-aid").status_code == 422
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "true")
     monkeypatch.delenv("ATLAS_PUBLIC_LAUNCH_APPROVED", raising=False)

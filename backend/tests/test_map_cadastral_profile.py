@@ -7,9 +7,10 @@ import zlib
 
 import pytest
 
+from atlas.maps.realestate import cadastral_packets, cadastral_records
 from atlas.maps.realestate import cadastral_profile as profile
 
-N = profile.NS
+N = cadastral_records.NS
 
 
 def elem(xml):
@@ -23,18 +24,18 @@ def test_exact_typed_values_exclude_property_and_forecasts():
       <ValuationRowData><ValueType>prog</ValueType><ObjectCadastralValue>15000</ObjectCadastralValue><ObjectCadastralValueDate>2027-01-01</ObjectCadastralValueDate></ValuationRowData>
       <ValuationRowData><ValueType>proj</ValueType><ObjectCadastralValue>18000</ObjectCadastralValue><ObjectCadastralValueDate>2027-01-01</ObjectCadastralValueDate></ValuationRowData>
     </ValuationDataList></ROOT>""")
-    kind, reference, facts = profile._record("valuation", item)
+    kind, reference, facts = cadastral_records.cadastral_record("valuation", item)
     assert (kind, reference) == ("parcel", "12345678901")
     assert [(v["kind"], v["amount"]) for v in facts["values"]] == [("fisc", 10000), ("univ", 24000)]
     item.find(N + "ObjectRelation/" + N + "ObjectType").text = "PROPERTY"
-    assert profile._record("valuation", item) is None
+    assert cadastral_records.cadastral_record("valuation", item) is None
 
 
 def test_building_area_is_not_footprint_and_parcel_relation_is_explicit():
     item = elem(
         """<ROOT><BuildingBasicData><BuildingCadastreNr>12345678901001</BuildingCadastreNr><BuildingArea>320.5</BuildingArea><BuildingConstrArea>175.8</BuildingConstrArea><BuildingGroundFloors>2</BuildingGroundFloors><BuildingUndergroundFloors>0</BuildingUndergroundFloors></BuildingBasicData><ObjectRelation><ObjectType>PARCEL</ObjectType><ObjectCadastreNr>98765432109</ObjectCadastreNr></ObjectRelation></ROOT>"""
     )
-    _, _, facts = profile._record("building", item)
+    _, _, facts = cadastral_records.cadastral_record("building", item)
     assert facts["areaM2"] == 320.5 and facts["footprintM2"] == 175.8
     assert facts["undergroundFloors"] == 0
     assert facts["parcelReferences"] == ["98765432109"]
@@ -66,14 +67,14 @@ def test_stream_packet_checks_region_crc_namespace_and_part_count():
     xml = "<ParcelItemList><ParcelItemData><ParcelBasicData><ParcelCadastreNr>12345678901</ParcelCadastreNr><ParcelArea>900</ParcelArea></ParcelBasicData></ParcelItemData></ParcelItemList>"
     raw, info = packet(xml)
     connection = db()
-    meta = profile._parse_packet(raw, info, "parcel", "0034000", connection)
+    meta = cadastral_packets._parse_packet(raw, info, "parcel", "0034000", connection)
     assert meta["PreparedDate"] == "2026-09-26"
     assert json.loads(connection.execute("SELECT value FROM facts").fetchone()[0])["areaM2"] == 900
     with pytest.raises(ValueError, match="identity"):
-        profile._parse_packet(raw, info, "parcel", "0035000", db())
+        cadastral_packets._parse_packet(raw, info, "parcel", "0035000", db())
     info.CRC += 1
     with pytest.raises(ValueError, match="Corrupt"):
-        profile._parse_packet(raw, info, "parcel", "0034000", db())
+        cadastral_packets._parse_packet(raw, info, "parcel", "0034000", db())
 
 
 def test_unavailable_valuation_does_not_invent_zero(monkeypatch):
@@ -104,33 +105,33 @@ def test_unavailable_valuation_does_not_invent_zero(monkeypatch):
 
 def test_no_prefix_or_wrong_identity_lookup(monkeypatch):
     with pytest.raises(ValueError):
-        profile._cache_path("parcel", "../1234")
+        cadastral_packets._cache_path("parcel", "../1234")
     wrong = elem(
         "<ROOT><BuildingBasicData><BuildingCadastreNr>12345678901</BuildingCadastreNr><BuildingArea>10</BuildingArea></BuildingBasicData></ROOT>"
     )
-    assert profile._record("building", wrong) is None
+    assert cadastral_records.cadastral_record("building", wrong) is None
     for invalid in (None, "", "NaN", "Infinity", "-2", True):
-        assert profile._number(invalid) is None
+        assert cadastral_records._number(invalid) is None
 
 
 def test_repeated_identical_source_records_deduplicate_but_conflicts_fail():
     item = "<ParcelItemData><ParcelBasicData><ParcelCadastreNr>12345678901</ParcelCadastreNr><ParcelArea>900</ParcelArea></ParcelBasicData></ParcelItemData>"
     raw, info = packet("<ParcelItemList>" + item + item + "</ParcelItemList>")
     connection = db()
-    profile._parse_packet(raw, info, "parcel", "0034000", connection)
+    cadastral_packets._parse_packet(raw, info, "parcel", "0034000", connection)
     assert connection.execute("SELECT count(*) FROM facts").fetchone()[0] == 1
     raw, info = packet(
         "<ParcelItemList>" + item + item.replace(">900<", ">1000<") + "</ParcelItemList>"
     )
     with pytest.raises(ValueError, match="Conflicting cadastral records"):
-        profile._parse_packet(raw, info, "parcel", "0034000", db())
+        cadastral_packets._parse_packet(raw, info, "parcel", "0034000", db())
 
 
 def test_encumbrance_uses_exact_source_name_and_measure_without_guessing():
     item = elem(
         """<ROOT><ObjectRelation><ObjectCadastreNr>12345678901</ObjectCadastreNr><ObjectType>PARCEL</ObjectType></ObjectRelation><EncumbranceList><EncumbranceRowData><EncumbranceKind><EncumbranceKindId>9999999999</EncumbranceKindId><EncumbranceKindName>Avota nosaukums</EncumbranceKindName></EncumbranceKind><EncumbranceArea>0.0198</EncumbranceArea><EncumbranceMeasure>ha</EncumbranceMeasure></EncumbranceRowData></EncumbranceList></ROOT>"""
     )
-    kind, reference, data = profile._record("encumbrance", item)
+    kind, reference, data = cadastral_records.cadastral_record("encumbrance", item)
     assert (kind, reference) == ("parcel", "12345678901")
     assert data["encumbranceCount"] == 1
     assert data["encumbrances"][0] == {
@@ -142,7 +143,7 @@ def test_encumbrance_uses_exact_source_name_and_measure_without_guessing():
         "number": "",
     }
     item.find(N + "ObjectRelation/" + N + "ObjectType").text = "PARCEL PART"
-    assert profile._record("encumbrance", item) is None
+    assert cadastral_records.cadastral_record("encumbrance", item) is None
 
 
 def test_building_detail_keeps_wear_materials_areas_and_flags():
@@ -156,7 +157,7 @@ def test_building_detail_keeps_wear_materials_areas_and_flags():
       <BuildingOrPremiseGroupExplicationData><TotalArea>538.3</TotalArea><TotalAreaDetails><ExpedientArea>445.5</ExpedientArea><ExpedientAreaDetails><FlatTotalArea>445.5</FlatTotalArea><FlatTotalAreaDetails><FlatArea>445.5</FlatArea><FlatAreaDetails><LivingArea>292.9</LivingArea><FlatAuxArea>152.6</FlatAuxArea></FlatAreaDetails></FlatTotalAreaDetails></ExpedientAreaDetails><SharedArea>92.8</SharedArea></TotalAreaDetails></BuildingOrPremiseGroupExplicationData>
       <ImprovementItemData><ImprovementList><ImprovementData><ImprovementTypeName>Gāzes apgāde</ImprovementTypeName></ImprovementData><ImprovementData><ImprovementTypeName>Elektroapgāde</ImprovementTypeName></ImprovementData></ImprovementList></ImprovementItemData>
       <ObjectRelation><ObjectCadastreNr>12345678901</ObjectCadastreNr><ObjectType>PARCEL</ObjectType></ObjectRelation></ROOT>""")
-    _, _, facts = profile._record("building", item)
+    _, _, facts = cadastral_records.cadastral_record("building", item)
     assert facts["wearGroup"] == "V4" and facts["wearDate"] == "2025-03-05"
     assert facts["premiseGroupCount"] == 12 and facts["volumeM3"] == 1957
     assert [e["name"] for e in facts["elements"]] == ["Pamati", "Jumta segums"]  # canonical order
@@ -180,7 +181,7 @@ def test_building_detail_keeps_wear_materials_areas_and_flags():
         and facts["kindName"].startswith("Daudzdzīvokļu")
     )
     item.find(f"{N}BuildingBasicData/{N}BuildingDeprecation").text = "40"
-    _, _, facts = profile._record("building", item)
+    _, _, facts = cadastral_records.cadastral_record("building", item)
     assert facts["wearPercent"] == 40 and "wearGroup" not in facts
 
 
@@ -188,14 +189,14 @@ def test_new_resources_keep_relations_and_owner_types_only():
     group = elem(
         """<ROOT><PremiseGroupBasicData><PremiseGroupCadastreNr>12345678901001002</PremiseGroupCadastreNr><PremiseGroupName>Dzīvoklis</PremiseGroupName><PremiseGroupUseKind><PremiseGroupUseKindId>1122</PremiseGroupUseKindId><PremiseGroupUseKindName>Dzīvojamo telpu grupa</PremiseGroupUseKindName></PremiseGroupUseKind><PremiseGroupBuildingFloor>-1</PremiseGroupBuildingFloor><PremiseGroupPremiseCount>8</PremiseGroupPremiseCount><PremiseGroupArea>68.6</PremiseGroupArea></PremiseGroupBasicData><ObjectRelation><ObjectCadastreNr>12345678901001</ObjectCadastreNr><ObjectType>BUILDING</ObjectType></ObjectRelation></ROOT>"""
     )
-    [(kind, key, facts)] = profile._record("premisegroup", group)
+    [(kind, key, facts)] = cadastral_records.cadastral_record("premisegroup", group)
     assert (kind, key) == ("premisegroup", "12345678901001:12345678901001002")
     assert facts["floor"] == -1 and facts["premises"] == 8 and facts["areaM2"] == 68.6
     prop = elem("""<ROOT><CadastreObjectIdData><PropertyKind>Dzīvokļa īpašums</PropertyKind><ProCadastreNr>12349093830</ProCadastreNr></CadastreObjectIdData><PropertyContentData><ObjectList>
       <ObjectData><ObjectKindData>Telpu grupa</ObjectKindData><ObjectCadastreNrData>12345678901001002</ObjectCadastreNrData></ObjectData>
       <ObjectData><ObjectKindData>Zemes vienība</ObjectKindData><ObjectCadastreNrData>12345678901</ObjectCadastreNrData><ShareParts>686</ShareParts><NrOfShares>4455</NrOfShares></ObjectData>
     </ObjectList></PropertyContentData></ROOT>""")
-    rows = profile._record("property", prop)
+    rows = cadastral_records.cadastral_record("property", prop)
     assert rows[0][:2] == ("property", "12349093830")
     assert rows[0][2]["objects"][1] == {
         "type": "parcel",
@@ -208,13 +209,13 @@ def test_new_resources_keep_relations_and_owner_types_only():
       <OwnershipStatusKind><OwnershipStatus>Īpašnieks</OwnershipStatus><PersonStatus>fiziska persona</PersonStatus></OwnershipStatusKind>
       <OwnershipStatusKind><OwnershipStatus>Īpašnieks</OwnershipStatus><PersonStatus>Jānis Paraudziņš</PersonStatus></OwnershipStatusKind>
     </OwnershipStatusKindList></ROOT>""")
-    assert profile._record("ownership", owner) == [
+    assert cadastral_records.cadastral_record("ownership", owner) == [
         ("property", "12349093830", {"owners": [["Īpašnieks", "fiziska persona"]]})
     ]
     mark = elem(
         """<ROOT><ObjectRelation><ObjectCadastreNr>12345678901</ObjectCadastreNr><ObjectType>PARCEL</ObjectType></ObjectRelation><MarkList><MarkRecData><MarkType>2008</MarkType><MarkDate>2019-06-03</MarkDate><MarkDescription>Daugava</MarkDescription></MarkRecData></MarkList></ROOT>"""
     )
-    [(kind, ref, facts)] = profile._record("mark", mark)
+    [(kind, ref, facts)] = cadastral_records.cadastral_record("mark", mark)
     assert (kind, ref, facts["marks"][0]["code"]) == ("parcel", "12345678901", "2008")
 
 
@@ -236,8 +237,10 @@ def test_child_rows_use_exact_prefix_range(tmp_path, monkeypatch):
     )
     connection.commit()
     connection.close()
-    monkeypatch.setattr(profile, "_index", lambda resource, region: path)
-    rows, source = profile.child_facts("premisegroup", "0034000", "premisegroup", "12345678901001")
+    monkeypatch.setattr(cadastral_packets, "_shared_index", lambda resource, region: path)
+    rows, source = cadastral_packets.child_facts(
+        "premisegroup", "0034000", "premisegroup", "12345678901001"
+    )
     assert [r for r, _ in rows] == ["12345678901001001", "12345678901001002"]
     assert "etag" not in source
 
@@ -251,12 +254,16 @@ def test_outdated_cache_version_rebuilds(tmp_path, monkeypatch):
     connection.execute("INSERT INTO metadata VALUES(?)", (json.dumps({"etag": "same"}),))
     connection.commit()
     connection.close()
-    monkeypatch.setattr(profile, "_cache_path", lambda resource, region: path)
+    monkeypatch.setattr(cadastral_packets, "_cache_path", lambda resource, region: path)
 
     def directory(resource):
         raise RuntimeError("refetch")
 
-    monkeypatch.setattr(profile, "_directory", directory)
+    monkeypatch.setattr(cadastral_packets, "open_archive", directory)
     with pytest.raises(RuntimeError, match="refetch"):
-        profile._ensure("building", "0034000")  # fresh mtime, but parser version 1 < 2
-    assert profile._ensure("parcel", "0034000") == path  # unchanged parser keeps the cache
+        cadastral_packets._ensure_index(
+            "building", "0034000"
+        )  # fresh mtime, but parser version 1 < 2
+    assert (
+        cadastral_packets._ensure_index("parcel", "0034000") == path
+    )  # unchanged parser keeps the cache

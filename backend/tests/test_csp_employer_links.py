@@ -7,10 +7,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 
 from atlas.core.db import database_url, psycopg_url
+from atlas.jobs import csp_ad_clients, csp_ad_texts, vacancies
 from atlas.jobs import csp_employer_links as links
 from atlas.jobs import csp_vacancies as csp
 from atlas.jobs import employer_names as names
-from atlas.jobs import vacancies
 from atlas.jobs.employer_names import NameIndex
 from tests.test_csp_vacancies import AS_OF, FIELDS, NOW
 from tests.test_employer_names import index as base_index
@@ -94,7 +94,9 @@ def test_a_client_is_a_name_with_a_form_quotes_or_number_or_a_long_name_next_to_
     )
     got = {
         c.number: c
-        for c in links.candidates(text, found, set(), exclude={AGENCY}, common={"darba", "vieta"})
+        for c in csp_ad_clients.candidates(
+            text, found, set(), exclude={AGENCY}, common={"darba", "vieta"}
+        )
     }
     # "Darba vieta" is not a company; the plain "Testapak" is too short to count without a form, quotes or number.
     assert set(got) == {"40003900046", "40103900003"}
@@ -102,15 +104,17 @@ def test_a_client_is_a_name_with_a_form_quotes_or_number_or_a_long_name_next_to_
     assert not got["40103900003"].strong  # plain name, accepted because "klients" stands next to it
     # The agency itself is never its own client, and an unrelated plain name without a cue is ignored.
     assert AGENCY not in got
-    assert links.candidates("Piedāvājam darbu. Glastest ražo stiklu.", found, set()) == []
+    assert csp_ad_clients.candidates("Piedāvājam darbu. Glastest ražo stiklu.", found, set()) == []
 
 
 def test_a_name_followed_by_another_companys_number_is_not_that_company():
     found = index()
     text = 'Darbs pie SIA "Testel2" (reģ. nr. 40003900011).'
-    assert [c.number for c in links.candidates(text, found, set())] == [CLIENT]
+    assert [c.number for c in csp_ad_clients.candidates(text, found, set())] == [CLIENT]
     assert (
-        links.candidates('Darbs pie SIA "Glastest", reģ. nr. 40003900011', found, set())[0].number
+        csp_ad_clients.candidates('Darbs pie SIA "Glastest", reģ. nr. 40003900011', found, set())[
+            0
+        ].number
         == CLIENT
     )
 
@@ -118,8 +122,8 @@ def test_a_name_followed_by_another_companys_number_is_not_that_company():
 def test_generic_names_are_those_mostly_written_in_lower_case():
     found = index()
     texts = ["Atrodi darba vieta tuvu mājām"] * 4 + ["Darba vieta: Rīga"]
-    assert links.generic_keys(texts, found) == {"darba vieta"}
-    assert links.common_tokens(["darba vieta"] * 10 + ["Glastest"], share=0.5) == {
+    assert csp_ad_clients.generic_keys(texts, found) == {"darba vieta"}
+    assert csp_ad_clients.common_tokens(["darba vieta"] * 10 + ["Glastest"], share=0.5) == {
         "darba",
         "vieta",
     }
@@ -134,14 +138,14 @@ def test_a_client_is_attributed_only_when_the_text_names_exactly_one_company():
         5: "Mūsu klients Paraugciems meklē strādniekus.",  # one name, but no legal form, quotes or number beside it
     }
     ads = [(1, AGENCY), (2, AGENCY), (3, AGENCY), (4, AGENCY), (5, AGENCY)]
-    outcome, count = links.attribute(ads, texts, found, set(), set())
+    outcome, count = csp_ad_clients.attribute(ads, texts, found, set(), set())
     # Ad 2 lists two partners: unknown. Ad 4 has no text: absent. Ad 5 has no legal form or quotes: unknown.
     assert outcome == {1: ("40003900046", 1.0), 2: None, 3: None, 5: None}
     assert count == 1
 
 
 def test_the_ad_text_query_asks_only_for_the_given_ads_and_the_other_queries_never_for_a_body():
-    query = links.text_query([5, 7])
+    query = csp_ad_texts.text_query([5, 7])
     assert "IN (5, 7)" in query and "left(" in query
     for other in (
         links.unlinked_query(0),
@@ -152,7 +156,7 @@ def test_the_ad_text_query_asks_only_for_the_given_ads_and_the_other_queries_nev
 
 
 def test_ad_text_is_kept_in_a_temporary_file_that_cleanup_removes(tmp_path, monkeypatch):
-    monkeypatch.setattr(links, "RUNTIME_DIR", tmp_path / "temp")
+    monkeypatch.setattr(csp_ad_texts, "RUNTIME_DIR", tmp_path / "temp")
 
     class Client:
         requests = 0
@@ -161,10 +165,13 @@ def test_ad_text_is_kept_in_a_temporary_file_that_cleanup_removes(tmp_path, monk
             self.requests += 1
             return [{"id": 9, "src": 2, "body": 'Mūsu klients SIA "Glastest"'}]
 
-    texts = links.ensure_texts(Client(), [9, 10], links.load_texts())
+    texts = csp_ad_texts.ensure_texts(Client(), [9, 10], csp_ad_texts.load_texts())
     assert texts == {9: 'Mūsu klients SIA "Glastest"', 10: ""}
-    assert links.load_texts() == {9: 'Mūsu klients SIA "Glastest"', 10: ""} or links.load_texts()[9]
-    links.cleanup()
+    assert (
+        csp_ad_texts.load_texts() == {9: 'Mūsu klients SIA "Glastest"', 10: ""}
+        or csp_ad_texts.load_texts()[9]
+    )
+    csp_ad_texts.cleanup()
     assert not (tmp_path / "temp").exists()
 
 
@@ -314,7 +321,7 @@ def test_a_rare_name_in_capitals_counts_only_beside_company_or_staff_words():
     found.add_company("40003900021", 'SIA "TESTĒTĀJS"', "TESTĒTĀJS", True, "9003", "SIA")
     # An image ad's OCR text: the client's brand in capitals beside its staff, no legal form or quotes.
     ocr = "Grāmatvedība klientu portfelim un sadarbība ar citiem PARAUGFIRMA grāmatvežiem un IT komandu."
-    got = links.candidates(ocr, found, set(), caps_block=frozenset())
+    got = csp_ad_clients.candidates(ocr, found, set(), caps_block=frozenset())
     assert [c.number for c in got] == ["40103900008"] and got[0].strong
     # A term in brackets, a job title and a capitalised word without a company cue are no client.
     for text in (
@@ -322,11 +329,13 @@ def test_a_rare_name_in_capitals_counts_only_beside_company_or_staff_words():
         "TESTĒTĀJS/-A reklāmas komandā",
     ):
         assert not any(
-            c.strong for c in links.candidates(text, found, set(), caps_block=frozenset())
+            c.strong for c in csp_ad_clients.candidates(text, found, set(), caps_block=frozenset())
         )
     # Ordinary words (lowercase elsewhere, a dictionary word or a place) never count, cue or not.
     blocked = frozenset({"paraugfirma"})
-    assert not any(c.strong for c in links.candidates(ocr, found, set(), caps_block=blocked))
+    assert not any(
+        c.strong for c in csp_ad_clients.candidates(ocr, found, set(), caps_block=blocked)
+    )
 
 
 def test_an_english_as_is_not_the_legal_form_as():

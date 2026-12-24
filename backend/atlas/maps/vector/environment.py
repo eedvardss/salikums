@@ -12,7 +12,8 @@ from shapely.ops import unary_union
 
 from ...core.paths import RUNTIME
 from ..context import environment as source
-from .store import VectorStore, prepared_router, publish_snapshot
+from .snapshot import publish_snapshot
+from .store import VectorStore, prepared_router
 
 KINDS = ("pollutionHistorical", "degradedBuildings")
 PATH = RUNTIME / "map-vectors/environment.sqlite"

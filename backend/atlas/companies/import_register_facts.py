@@ -21,7 +21,7 @@ from collections import Counter
 import psycopg
 
 from ..core.db import engine, psycopg_url
-from .register_facts import (
+from .publish_register_facts import (
     REGISTERS,
     FactSnapshotError,
     publish_register,
@@ -39,11 +39,11 @@ def fetch(register):
 
         return fetch_snapshot()
     if register == "iub":
-        from ..procurement.iub_complaints import fetch_snapshot, screening_resolver
+        from ..procurement.iub_complaints import exact_name_resolver, fetch_snapshot
 
         # Name resolution reads the published company register (read only).
         with engine().connect() as conn:
-            return fetch_snapshot(screening_resolver(conn))
+            return fetch_snapshot(exact_name_resolver(conn))
     if register == "ur":
         from .ur_interest_representatives import fetch_snapshot
 

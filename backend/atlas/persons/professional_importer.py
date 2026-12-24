@@ -13,6 +13,7 @@ import json
 import re
 import unicodedata
 from collections import defaultdict
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from urllib.parse import urlencode, urlparse
 from urllib.request import Request, urlopen
@@ -256,14 +257,28 @@ def structured_name_keys(given_name, surname):
     return sorted({name_key(f"{given_name} {surname}"), name_key(f"{surname} {given_name}")})
 
 
-def profile_record(
-    reference, kind, source_id, name, name_keys, provenance, given_name="", surname="", status=None
-):
-    """One public profile row; adapters without structured names pass empty name parts."""
+@dataclass(frozen=True)
+class PublishedName:
+    """A name as its register publishes it; the parts stay empty when the source gives none."""
+
+    full: str
+    keys: list
+    given_name: str = ""
+    surname: str = ""
+
+    @classmethod
+    def structured(cls, given_name, surname):
+        keys = structured_name_keys(given_name, surname)
+        return cls(f"{given_name} {surname}", keys, given_name, surname)
+
+
+def profile_record(reference, kind, source_id, name, provenance, status=None):
+    """One public profile row for a ``PublishedName``."""
     return {
-        'reference': reference, 'kind': kind, 'source_id': source_id, 'given_name': given_name,
-        'surname': surname, 'name': name, 'name_keys': name_keys, 'search_key': search_text(name),
-        'status': status, 'issued_on': None, 'ended_on': None, **provenance,
+        'reference': reference, 'kind': kind, 'source_id': source_id, 'given_name': name.given_name,
+        'surname': name.surname, 'name': name.full, 'name_keys': name.keys,
+        'search_key': search_text(name.full), 'status': status, 'issued_on': None, 'ended_on': None,
+        **provenance,
     }  # fmt: skip
 
 
@@ -396,15 +411,12 @@ class _BisSnapshot:
             self.excluded_drafts += 1
             return
         family, number, first, last = identity
-        full_name = first + " " + last
-        reference = _bis_reference(family, number, name_key(full_name), self.names)
+        name = PublishedName.structured(first, last)
+        reference = _bis_reference(family, number, name_key(name.full), self.names)
         profile = self.profiles.setdefault(
             reference,
-            profile_record(
-                reference, KINDS[family], number, full_name, structured_name_keys(first, last), provenance,
-                given_name=first, surname=last,
-            ),
-        )  # fmt: skip
+            profile_record(reference, KINDS[family], number, name, provenance),
+        )
         if key in PRIMARY_FEEDS:
             self._add_register_status(row, family, reference, profile)
         self._add_child(key, row, family, reference, provenance)

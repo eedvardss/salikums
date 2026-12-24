@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 from shapely.geometry import box
 
-from atlas.maps.vector.store import VectorStore, prepared_manifest, publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import VectorStore, prepared_manifest
 from atlas.maps.warm import vectors as warmer
 
 

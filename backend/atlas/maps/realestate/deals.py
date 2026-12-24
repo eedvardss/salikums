@@ -177,83 +177,134 @@ def _median(deals, since=None):
     }
 
 
-def timeline_from(db, kind, reference, unit=None, today=None):
-    today = today or date.today()
+def _snapshot_metadata(db):
     row = db.execute("SELECT value FROM metadata WHERE key='snapshot'").fetchone()
     snapshot = json.loads(row[0]) if row else {}
     if snapshot.get("schema_version") != SCHEMA_VERSION:
         raise HTTPException(503, "Darījumu vēsture vēl nav sagatavota.")
-    db.row_factory = sqlite3.Row
+    return snapshot
+
+
+def _property_rows(db, kind, reference):
+    """Source rows linked to the property, newest sale first."""
     kinds = _KINDS[kind]
-    rows = db.execute(
+    return db.execute(
         f"""SELECT d.* FROM links l JOIN deals d ON d.id=l.row
         WHERE l.ref=? AND d.kind IN ({",".join("?" * len(kinds))}) ORDER BY d.date DESC, d.deal DESC, d.id""",
         (("b:" if kind == "building" else "p:") + reference, *kinds),
     ).fetchall()
-    labels = dict(db.execute("SELECT id,text FROM labels").fetchall()) if rows else {}
-    counts = _source_counts(db, {row["deal"] for row in rows})
+
+
+def _group_by_deal(rows):
+    """{(deal ID, date, amount): [(row, data), ...]} with each object listed once."""
     groups = {}
     for row in rows:
-        data = json.loads(row["data"])
         # A repeated ID with a different date or amount is kept apart, not merged.
-        key = (row["deal"], row["date"], row["amount"])
-        group = groups.setdefault(key, {"rows": [], "seen": set()})
+        objects = groups.setdefault((row["deal"], row["date"], row["amount"]), {})
         identity = (row["kind"], row["unit"] or row["building"] or "land")
-        if identity not in group["seen"]:
-            group["seen"].add(identity)
-            group["rows"].append((row, data))
-    deals = []
-    for (ident, sold, amount), group in groups.items():
-        first, data = group["rows"][0]
-        total, composition = max(
-            (
-                _composition(row["kind"], data, counts.get((row["kind"], ident), 1))
-                for row, data in group["rows"]
-            ),
-            key=lambda item: item[0],
-        )
-        deals.append(
-            {
-                "id": str(ident),
-                "date": sold,
-                "amount": amount,
-                "address": first["address"],
-                "kind": first["kind"],
-                "propertyType": _OBJECTS.get(first["object"] or ""),
-                "objectCount": total,
-                "composition": composition,
-                "priceM2": _price(first["kind"], {**data, "amount": amount}, total)
-                if len(group["rows"]) == 1
-                else None,
-                "objects": [_object(row, data, labels, total == 1) for row, data in group["rows"]],
-                "seller": _party(data.get("seller"), labels),
-                "buyer": _party(data.get("buyer"), labels),
-            }
-        )
+        objects.setdefault(identity, (row, json.loads(row["data"])))
+    return {key: list(objects.values()) for key, objects in groups.items()}
+
+
+def _deal(key, objects, source_counts, labels):
+    ident, sold, amount = key
+    first, data = objects[0]
+    total, composition = max(
+        (
+            _composition(row["kind"], row_data, source_counts.get((row["kind"], ident), 1))
+            for row, row_data in objects
+        ),
+        key=lambda item: item[0],
+    )
+    return {
+        "id": str(ident),
+        "date": sold,
+        "amount": amount,
+        "address": first["address"],
+        "kind": first["kind"],
+        "propertyType": _OBJECTS.get(first["object"] or ""),
+        "objectCount": total,
+        "composition": composition,
+        "priceM2": _price(first["kind"], {**data, "amount": amount}, total)
+        if len(objects) == 1
+        else None,
+        "objects": [_object(row, row_data, labels, total == 1) for row, row_data in objects],
+        "seller": _party(data.get("seller"), labels),
+        "buyer": _party(data.get("buyer"), labels),
+    }
+
+
+def _sold_units(deals):
+    """Every premises group sold in the building, with its number of deals; flats first."""
+    units = {}
+    for deal in deals:
+        if deal["kind"] != "apartment":
+            continue
+        for item in deal["objects"]:
+            unit = units.setdefault(
+                item["reference"],
+                {"reference": item["reference"], "label": item["label"], "count": 0},
+            )
+            unit["count"] += 1
+            if item["label"].startswith("Dz."):
+                unit["label"] = item["label"]
+    return sorted(
+        units.values(),
+        key=lambda unit: (
+            not unit["label"].startswith("Dz."),
+            _natural(unit["label"]),
+            unit["reference"],
+        ),
+    )
+
+
+def _price_summary(deals, today):
     # Residential flats have the comparable €/m²; otherwise any single whole object.
     flats = [deal for deal in deals if deal["propertyType"] == "Dzīvoklis"]
     basis = flats or deals
     since = window_start(today).isoformat()
-    units = {}
-    for deal in deals:
-        for item in deal["objects"]:
-            if deal["kind"] == "apartment":
-                entry = units.setdefault(
-                    item["reference"],
-                    {
-                        "reference": item["reference"],
-                        "label": item["label"],
-                        "count": 0,
-                    },
-                )
-                entry["count"] += 1
-                if item["label"].startswith("Dz."):
-                    entry["label"] = item["label"]
-    if unit:
-        deals = [
-            deal for deal in deals if any(item.get("reference") == unit for item in deal["objects"])
-        ]
-    sources = {resource["kind"]: resource for resource in snapshot.get("resources", [])}
+    return {
+        "basis": "flats" if flats else "all",
+        "recent": {"from": since, **_median(basis, since)},
+        "all": _median(basis),
+    }
+
+
+def _source(snapshot, kinds):
+    resources = {resource["kind"]: resource for resource in snapshot.get("resources", [])}
+    return {
+        "publisher": "Valsts zemes dienests",
+        "licence": "CC BY 4.0",
+        "importedAt": snapshot.get("imported_at"),
+        "datasets": [
+            {
+                "name": _DATASET_NAMES[name],
+                "url": resources[name]["dataset"],
+                "modifiedAt": resources[name]["source_modified_at"],
+                "from": resources[name]["from"],
+                "to": resources[name]["to"],
+            }
+            for name in kinds
+            if name in resources
+        ],
+    }
+
+
+def timeline_from(db, kind, reference, unit=None, today=None):
+    """The property's deals; ``unit`` narrows the list but not the units or price summary."""
+    snapshot = _snapshot_metadata(db)
+    db.row_factory = sqlite3.Row
+    rows = _property_rows(db, kind, reference)
+    labels = dict(db.execute("SELECT id,text FROM labels").fetchall()) if rows else {}
+    source_counts = _source_counts(db, {row["deal"] for row in rows})
+    all_deals = [
+        _deal(key, objects, source_counts, labels) for key, objects in _group_by_deal(rows).items()
+    ]
+    deals = [
+        deal
+        for deal in all_deals
+        if not unit or any(item.get("reference") == unit for item in deal["objects"])
+    ]
     return {
         "kind": kind,
         "reference": reference,
@@ -261,35 +312,9 @@ def timeline_from(db, kind, reference, unit=None, today=None):
         "count": len(deals),
         "limited": len(deals) > MAX_DEALS,
         "deals": deals[:MAX_DEALS],
-        "units": sorted(
-            units.values(),
-            key=lambda entry: (
-                not entry["label"].startswith("Dz."),
-                _natural(entry["label"]),
-                entry["reference"],
-            ),
-        ),
-        "summary": {
-            "basis": "flats" if flats else "all",
-            "recent": {"from": since, **_median(basis, since)},
-            "all": _median(basis),
-        },
-        "source": {
-            "publisher": "Valsts zemes dienests",
-            "licence": "CC BY 4.0",
-            "importedAt": snapshot.get("imported_at"),
-            "datasets": [
-                {
-                    "name": _DATASET_NAMES[name],
-                    "url": sources[name]["dataset"],
-                    "modifiedAt": sources[name]["source_modified_at"],
-                    "from": sources[name]["from"],
-                    "to": sources[name]["to"],
-                }
-                for name in kinds
-                if name in sources
-            ],
-        },
+        "units": _sold_units(all_deals),
+        "summary": _price_summary(all_deals, today or date.today()),
+        "source": _source(snapshot, _KINDS[kind]),
     }
 
 

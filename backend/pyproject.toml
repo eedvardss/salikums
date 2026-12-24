@@ -36,7 +36,12 @@ line-length = 100
 # catch ValueError to report a bad upstream file instead of crashing a run.
 extend-ignore = ["TRY004"]
 # One job per function: these limits are enforced, not advisory.
-extend-select = ["C901", "PLR0911", "PLR0912", "PLR0915"]
+extend-select = ["C901", "PLR0911", "PLR0912", "PLR0913", "PLR0915"]
+
+[tool.ruff.lint.pylint]
+# More than nine parameters belong in a small dataclass.
+max-args = 9
+max-statements = 45
 
 [tool.ruff.lint.per-file-ignores]
 # Test doubles answer many different SQL statements, one return per statement.

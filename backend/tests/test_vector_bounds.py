@@ -7,11 +7,8 @@ from contextlib import contextmanager
 from pyproj import Transformer
 from shapely.geometry import box
 
-from atlas.maps.vector.store import (
-    VectorStore,
-    backfill_geographic_bounds,
-    publish_snapshot,
-)
+from atlas.maps.vector.snapshot import backfill_geographic_bounds, publish_snapshot
+from atlas.maps.vector.store import VectorStore
 
 
 def test_publish_persists_conservative_bounds_without_changing_default_country_coverage(tmp_path):

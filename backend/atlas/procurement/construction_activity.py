@@ -13,7 +13,7 @@ from sqlalchemy import text
 
 from ..core.db import engine
 from ..core.publication import require_publication
-from .activity import source_list
+from .notice_sources import source_list
 
 SOURCE_TABLE = "construction_sources"
 SOURCE_KEYS = ("bis_builders", "bis_history", "bis_activity")

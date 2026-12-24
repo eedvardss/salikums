@@ -8,7 +8,8 @@ import pytest
 from fastapi import HTTPException
 from shapely.geometry import box
 
-from atlas.maps.vector.store import VectorStore, publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import VectorStore
 
 
 def make_store(tmp_path, name="source"):

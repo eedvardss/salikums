@@ -13,25 +13,31 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from atlas.maps.context import nature
+from atlas.maps.context import (
+    nature,
+    nature_detail,
+    nature_overview,
+    nature_raster,
+    nature_source,
+)
 
 
 @pytest.fixture(autouse=True)
 def reset(monkeypatch, tmp_path):
-    monkeypatch.setattr(nature, "_SNAPSHOT_DIR", tmp_path)
-    nature._POINT_INDEXES.clear()
+    monkeypatch.setattr(nature_source, "SNAPSHOT_DIR", tmp_path)
+    nature_overview._POINT_INDEXES.clear()
     nature._CACHE.clear()
     nature._FLIGHTS.clear()
-    nature._OVERVIEWS.clear()
-    nature._OVERVIEW_FETCHED.clear()
-    nature._OVERVIEW_REFRESHING.clear()
-    nature._OVERVIEW_RETRY_AFTER.clear()
-    nature._RASTER_SNAPSHOTS.clear()
-    nature._RASTER_REFRESHING.clear()
-    nature._RASTER_RETRY_AFTER.clear()
-    nature._DETAIL_CACHE.clear()
-    nature._DETAIL_FLIGHTS.clear()
-    nature._DETAIL_RETRY_AFTER.clear()
+    nature_overview.POINTS.clear()
+    nature_overview.FETCHED_AT.clear()
+    nature_overview._REFRESHING.clear()
+    nature_overview._RETRY_AFTER.clear()
+    nature_raster._SNAPSHOTS.clear()
+    nature_raster._REFRESHING.clear()
+    nature_raster._RETRY_AFTER.clear()
+    nature_detail._CACHE.clear()
+    nature_detail._FLIGHTS.clear()
+    nature_detail._RETRY_AFTER.clear()
 
 
 def client():
@@ -41,7 +47,7 @@ def client():
 
 
 def test_unlisted_layers_and_invalid_requests_never_fetch(monkeypatch):
-    monkeypatch.setattr(nature, "_download", lambda _: pytest.fail("unexpected fetch"))
+    monkeypatch.setattr(nature_source, "download", lambda _: pytest.fail("unexpected fetch"))
     c = client()
     for path in (
         "species/inspect?lng=24&lat=57",
@@ -57,7 +63,7 @@ def test_unlisted_layers_and_invalid_requests_never_fetch(monkeypatch):
 
 
 def test_outside_latvia_is_transparent_without_download(monkeypatch):
-    monkeypatch.setattr(nature, "_download", lambda _: pytest.fail("unexpected fetch"))
+    monkeypatch.setattr(nature_source, "download", lambda _: pytest.fail("unexpected fetch"))
     image = Image.open(BytesIO(nature._tile("protectedAreas", 8, 0, 0)))
     assert image.getchannel("A").getbbox() is None
 
@@ -66,7 +72,9 @@ def test_fixed_tile_provider_requests_explicit_mercator_and_only_selected_layer(
     out = BytesIO()
     Image.new("RGBA", (512, 512), (0, 100, 0, 255)).save(out, "PNG")
     requests = []
-    monkeypatch.setattr(nature, "_download", lambda url: requests.append(url) or out.getvalue())
+    monkeypatch.setattr(
+        nature_source, "download", lambda url: requests.append(url) or out.getvalue()
+    )
     z = 16
     x = int((24.1 + 180) / 360 * 2**z)
     y = int((1 - math.asinh(math.tan(math.radians(57))) / math.pi) / 2 * 2**z)
@@ -81,7 +89,7 @@ def test_fixed_tile_provider_requests_explicit_mercator_and_only_selected_layer(
 
 
 def test_provider_error_is_not_a_cached_blank_tile(monkeypatch):
-    monkeypatch.setattr(nature, "_download", lambda _: b'{"error":{"message":"unavailable"}}')
+    monkeypatch.setattr(nature_source, "download", lambda _: b'{"error":{"message":"unavailable"}}')
     c = client()
     assert c.get("/api/v1/map/nature/protectedAreas/8/145/78.png").status_code == 502
     assert not nature._CACHE
@@ -106,7 +114,7 @@ def test_inspection_omits_sensitive_unknown_fields_and_zero_measurements(monkeyp
         ]
     }
     monkeypatch.setattr(
-        nature, "_download", lambda url: requests.append(url) or json.dumps(payload).encode()
+        nature_source, "download", lambda url: requests.append(url) or json.dumps(payload).encode()
     )
     result = json.loads(nature._inspection("notableTrees", 24.5, 57.4))
     assert result["items"][0]["title"] == "Public park oak"
@@ -121,8 +129,8 @@ def test_inspection_omits_sensitive_unknown_fields_and_zero_measurements(monkeyp
 
 def test_inspection_limits_results_and_reports_truncation(monkeypatch):
     monkeypatch.setattr(
-        nature,
-        "_download",
+        nature_source,
+        "download",
         lambda _: json.dumps(
             {"features": [{"attributes": {"OBJECTID": i, "NAME": "Site"}} for i in range(7)]}
         ).encode(),
@@ -165,7 +173,7 @@ def test_cache_byte_limit_and_expiry(monkeypatch):
 def test_redirects_are_rejected():
     from urllib.request import HTTPRedirectHandler
 
-    handler = next(h for h in nature._HTTP.handlers if isinstance(h, HTTPRedirectHandler))
+    handler = next(h for h in nature_source._HTTP.handlers if isinstance(h, HTTPRedirectHandler))
     with pytest.raises(ValueError):
         handler.redirect_request(None, None, 302, "", {}, "https://untrusted.example")
 
@@ -185,10 +193,10 @@ def test_national_overview_is_cached_paginated_and_geometry_only(monkeypatch):
         ]
         return json.dumps({"features": features, "exceededTransferLimit": offset == 0}).encode()
 
-    monkeypatch.setattr(nature, "_download", download)
+    monkeypatch.setattr(nature_source, "download", download)
     data = nature._tile("notableTrees", 6, 36, 19)
     assert Image.open(BytesIO(data)).getchannel("A").getbbox()
-    assert len(nature._overview_points("notableTrees")) == 3001
+    assert len(nature_overview.overview_points("notableTrees")) == 3001
     assert len(urls) == 2
     params = parse_qs(urlparse(urls[1]).query)
     assert params["resultOffset"] == ["3000"]
@@ -200,7 +208,7 @@ def test_national_overview_is_cached_paginated_and_geometry_only(monkeypatch):
 
 
 def test_overview_polygon_marker_uses_generalized_geometry():
-    assert nature._representative_point(
+    assert nature_overview._representative_point(
         {
             "rings": [
                 [[2600000, 7600000], [2600020, 7600000], [2600020, 7600010], [2600000, 7600000]]
@@ -209,35 +217,35 @@ def test_overview_polygon_marker_uses_generalized_geometry():
     ) == (2600010, 7600005)
     for geometry in ({"x": float("nan"), "y": 7760000}, {"x": 0, "y": 0}, {"rings": []}):
         with pytest.raises(ValueError):
-            nature._representative_point(geometry)
+            nature_overview._representative_point(geometry)
 
 
 def test_incomplete_overview_does_not_cache_partial_points(monkeypatch):
     monkeypatch.setattr(
-        nature,
-        "_download",
+        nature_source,
+        "download",
         lambda _: json.dumps({"features": [], "exceededTransferLimit": True}).encode(),
     )
     with pytest.raises(ValueError):
-        nature._overview_points("notableTrees")
-    assert not nature._OVERVIEWS
+        nature_overview.overview_points("notableTrees")
+    assert not nature_overview.POINTS
 
 
 def test_overview_invalid_duplicate_pagination_is_rejected(monkeypatch):
     feature = {"attributes": {"OBJECTID": 1}, "geometry": {"x": 2680000, "y": 7760000}}
     monkeypatch.setattr(
-        nature,
-        "_download",
+        nature_source,
+        "download",
         lambda _: json.dumps({"features": [feature], "exceededTransferLimit": True}).encode(),
     )
     with pytest.raises(ValueError, match="pagination"):
-        nature._overview_points("notableTrees")
-    assert not nature._OVERVIEWS
+        nature_overview.overview_points("notableTrees")
+    assert not nature_overview.POINTS
 
 
 def test_national_zoom_route_returns_overview_without_official_export(monkeypatch):
-    monkeypatch.setattr(nature, "_overview_points", lambda _: ((2680000, 7760000),))
-    monkeypatch.setattr(nature, "_download", lambda _: pytest.fail("no suppressed export"))
+    monkeypatch.setattr(nature_overview, "overview_points", lambda _: ((2680000, 7760000),))
+    monkeypatch.setattr(nature_source, "download", lambda _: pytest.fail("no suppressed export"))
     response = client().get("/api/v1/map/nature/notableTrees/4/9/4.png")
     assert response.status_code == 200
     assert Image.open(BytesIO(response.content)).getchannel("A").getbbox()
@@ -257,15 +265,17 @@ def test_neighbouring_overview_tiles_share_one_snapshot(monkeypatch):
             }
         ).encode()
 
-    monkeypatch.setattr(nature, "_download", download)
+    monkeypatch.setattr(nature_source, "download", download)
     with ThreadPoolExecutor(max_workers=8) as pool:
-        results = list(pool.map(lambda _: nature._overview_points("notableTrees"), range(8)))
+        results = list(
+            pool.map(lambda _: nature_overview.overview_points("notableTrees"), range(8))
+        )
     assert all(result == ((2680000, 7760000),) for result in results)
     assert len(calls) == 1
 
 
 def test_overview_does_not_compete_for_detail_export_slots(monkeypatch):
-    monkeypatch.setattr(nature, "_overview_points", lambda _: ((2680000, 7760000),))
+    monkeypatch.setattr(nature_overview, "overview_points", lambda _: ((2680000, 7760000),))
     for _ in range(6):
         assert nature._SLOTS.acquire(blocking=False)
     try:
@@ -280,8 +290,8 @@ def test_exact_tree_snapshot_serves_detail_and_survives_memory_clear(monkeypatch
     point = (2680000.123456, 7760000.654321)
     urls = []
     monkeypatch.setattr(
-        nature,
-        "_download",
+        nature_source,
+        "download",
         lambda url: (
             urls.append(url)
             or json.dumps(
@@ -293,10 +303,10 @@ def test_exact_tree_snapshot_serves_detail_and_survives_memory_clear(monkeypatch
             ).encode()
         ),
     )
-    assert nature._overview_points("notableTrees") == (point,)
-    nature._OVERVIEWS.clear()
+    assert nature_overview.overview_points("notableTrees") == (point,)
+    nature_overview.POINTS.clear()
     monkeypatch.setattr(
-        nature, "_download", lambda _: pytest.fail("cached snapshot must not refetch")
+        nature_source, "download", lambda _: pytest.fail("cached snapshot must not refetch")
     )
     z = 17
     x = int((point[0] + 20037508.342789244) / 40075016.68557849 * 2**z)
@@ -304,23 +314,23 @@ def test_exact_tree_snapshot_serves_detail_and_survives_memory_clear(monkeypatch
     response = client().get(f"/api/v1/map/nature/notableTrees/{z}/{x}/{y}.png")
     assert response.status_code == 200
     assert Image.open(BytesIO(response.content)).getchannel("A").getbbox()
-    assert nature._overview_points("notableTrees") == (point,)
+    assert nature_overview.overview_points("notableTrees") == (point,)
     assert len(urls) == 1 and "/7/query?" in urls[0]
 
 
 def test_invalid_disk_snapshot_is_not_used():
-    nature._SNAPSHOT_DIR.mkdir(exist_ok=True)
-    path = nature._SNAPSHOT_DIR / "notableTrees-v2.json"
+    nature_source.SNAPSHOT_DIR.mkdir(exist_ok=True)
+    path = nature_source.SNAPSHOT_DIR / "notableTrees-v2.json"
     for raw in (
         {"fetched_at": time.time(), "points": [[float("nan"), 7760000]]},
         {"fetched_at": time.time(), "points": [[0, 0]]},
     ):
         path.write_text(json.dumps(raw))
-        assert nature._read_point_snapshot("notableTrees") is None
+        assert nature_overview._read_point_snapshot("notableTrees") is None
 
 
 def test_tree_detail_does_not_compete_for_official_export_slots(monkeypatch):
-    monkeypatch.setattr(nature, "_overview_points", lambda _: ((2680000, 7760000),))
+    monkeypatch.setattr(nature_overview, "overview_points", lambda _: ((2680000, 7760000),))
     for _ in range(6):
         assert nature._SLOTS.acquire(blocking=False)
     try:
@@ -339,19 +349,23 @@ def test_tree_detail_never_substitutes_polygon_centres(monkeypatch):
             ]
         },
     }
-    monkeypatch.setattr(nature, "_download", lambda _: json.dumps({"features": [feature]}).encode())
+    monkeypatch.setattr(
+        nature_source, "download", lambda _: json.dumps({"features": [feature]}).encode()
+    )
     with pytest.raises(ValueError, match="exact point"):
-        nature._overview_points("notableTrees")
-    assert not nature._OVERVIEWS
+        nature_overview.overview_points("notableTrees")
+    assert not nature_overview.POINTS
 
 
-@pytest.mark.parametrize("kind", nature.LAYERS)
+@pytest.mark.parametrize("kind", nature_source.LAYERS)
 def test_each_nature_snapshot_survives_restart_and_preserves_representation(kind, monkeypatch):
     point = (2680000.1, 7760000.2)
-    nature._write_point_snapshot(kind, (point,))
-    monkeypatch.setattr(nature, "_download", lambda _: pytest.fail("restart must not download"))
-    assert nature._overview_points(kind) == (point,)
-    assert nature.overview_status(kind)["representation"] == (
+    nature_overview._write_point_snapshot(kind, (point,))
+    monkeypatch.setattr(
+        nature_source, "download", lambda _: pytest.fail("restart must not download")
+    )
+    assert nature_overview.overview_points(kind) == (point,)
+    assert nature_overview.overview_status(kind)["representation"] == (
         "exact-points" if kind == "notableTrees" else "overview-centres"
     )
 
@@ -359,7 +373,7 @@ def test_each_nature_snapshot_survives_restart_and_preserves_representation(kind
 def test_expired_nature_snapshot_returns_immediately_while_one_refresh_runs(monkeypatch):
     old = (2680000, 7760000)
     new = (2680001, 7760001)
-    nature._write_point_snapshot("notableTrees", (old,), time.time() - 7200)
+    nature_overview._write_point_snapshot("notableTrees", (old,), time.time() - 7200)
     entered = threading.Event()
     release = threading.Event()
     calls = []
@@ -372,45 +386,45 @@ def test_expired_nature_snapshot_returns_immediately_while_one_refresh_runs(monk
             {"features": [{"attributes": {"OBJECTID": 1}, "geometry": {"x": new[0], "y": new[1]}}]}
         ).encode()
 
-    monkeypatch.setattr(nature, "_download", fetch)
+    monkeypatch.setattr(nature_source, "download", fetch)
     start = time.perf_counter()
-    assert nature._overview_points("notableTrees") == (old,)
+    assert nature_overview.overview_points("notableTrees") == (old,)
     assert time.perf_counter() - start < 0.15
     assert entered.wait(1)
     for _ in range(5):
-        assert nature._overview_points("notableTrees") == (old,)
-    assert len(calls) == 1 and nature.overview_status("notableTrees")["stale"]
+        assert nature_overview.overview_points("notableTrees") == (old,)
+    assert len(calls) == 1 and nature_overview.overview_status("notableTrees")["stale"]
     release.set()
     for _ in range(100):
-        if "notableTrees" not in nature._OVERVIEW_REFRESHING:
+        if "notableTrees" not in nature_overview._REFRESHING:
             break
         time.sleep(0.005)
-    assert nature._overview_points("notableTrees") == (new,)
-    assert not nature.overview_status("notableTrees")["stale"]
+    assert nature_overview.overview_points("notableTrees") == (new,)
+    assert not nature_overview.overview_status("notableTrees")["stale"]
 
 
 def test_failed_nature_refresh_keeps_old_complete_disk(monkeypatch):
     old = (2680000, 7760000)
-    nature._write_point_snapshot("protectedAreas", (old,), time.time() - 7200)
-    before = (nature._SNAPSHOT_DIR / "protectedAreas-v3.json").read_bytes()
-    monkeypatch.setattr(nature, "_download", lambda _: b'{"error":{"message":"offline"}}')
-    assert nature._overview_points("protectedAreas") == (old,)
+    nature_overview._write_point_snapshot("protectedAreas", (old,), time.time() - 7200)
+    before = (nature_source.SNAPSHOT_DIR / "protectedAreas-v3.json").read_bytes()
+    monkeypatch.setattr(nature_source, "download", lambda _: b'{"error":{"message":"offline"}}')
+    assert nature_overview.overview_points("protectedAreas") == (old,)
     for _ in range(100):
-        if "protectedAreas" not in nature._OVERVIEW_REFRESHING:
+        if "protectedAreas" not in nature_overview._REFRESHING:
             break
         time.sleep(0.005)
-    assert nature._overview_points("protectedAreas") == (old,)
-    assert nature.overview_status("protectedAreas")["stale"]
-    assert (nature._SNAPSHOT_DIR / "protectedAreas-v3.json").read_bytes() == before
+    assert nature_overview.overview_points("protectedAreas") == (old,)
+    assert nature_overview.overview_status("protectedAreas")["stale"]
+    assert (nature_source.SNAPSHOT_DIR / "protectedAreas-v3.json").read_bytes() == before
 
 
 def test_polygon_snapshot_cannot_claim_exact_tree_coordinates(monkeypatch):
-    nature._write_point_snapshot("notableTrees", ((2680000, 7760000),))
-    path = nature._SNAPSHOT_DIR / "notableTrees-v3.json"
+    nature_overview._write_point_snapshot("notableTrees", ((2680000, 7760000),))
+    path = nature_source.SNAPSHOT_DIR / "notableTrees-v3.json"
     raw = json.loads(path.read_text())
     raw["representation"] = "overview-centres"
     path.write_text(json.dumps(raw))
-    assert nature._read_point_snapshot("notableTrees") is None
+    assert nature_overview._read_point_snapshot("notableTrees") is None
 
 
 def test_protected_boundaries_prebuilt_exact_grid_not_overview_centres(monkeypatch):
@@ -426,18 +440,20 @@ def test_protected_boundaries_prebuilt_exact_grid_not_overview_centres(monkeypat
         image.save(buffer, "PNG")
         return buffer.getvalue()
 
-    monkeypatch.setattr(nature, "_download", atlas)
-    meta = nature.prepare_protected_raster()
+    monkeypatch.setattr(nature_source, "download", atlas)
+    meta = nature_raster.prepare_protected_raster()
     assert meta["tileCount"] == 35 and len(calls) == 1
     params = parse_qs(urlparse(calls[0]).query)
     assert params["layers"] == ["show:4"] and params["bboxSR"] == params["imageSR"] == ["3857"]
     monkeypatch.setattr(
-        nature, "_download", lambda _: pytest.fail("prepared boundaries must not fetch")
+        nature_source, "download", lambda _: pytest.fail("prepared boundaries must not fetch")
     )
     monkeypatch.setattr(
-        nature, "_overview_points", lambda _: pytest.fail("must use boundaries, not centres")
+        nature_overview,
+        "overview_points",
+        lambda _: pytest.fail("must use boundaries, not centres"),
     )
-    nature._RASTER_SNAPSHOTS.clear()
+    nature_raster._SNAPSHOTS.clear()
     data = nature._tile("protectedAreas", 8, meta["minX"] + 1, meta["minY"] + 1)
     tile = Image.open(BytesIO(data))
     assert tile.size == (256, 256) and tile.getpixel((0, 0)) == (255, 1, 2, 200)
@@ -450,14 +466,14 @@ def test_failed_boundary_refresh_preserves_last_complete_atlas(monkeypatch):
         Image.new("RGBA", (width, height), (0, 100, 0, 100)).save(out, "PNG")
         return out.getvalue()
 
-    monkeypatch.setattr(nature, "_download", atlas)
-    meta = nature.prepare_protected_raster()
-    before = (nature._SNAPSHOT_DIR / "protectedAreas-z8-v1.json").read_bytes()
-    monkeypatch.setattr(nature, "_download", lambda _: b'{"error":"offline"}')
+    monkeypatch.setattr(nature_source, "download", atlas)
+    meta = nature_raster.prepare_protected_raster()
+    before = (nature_source.SNAPSHOT_DIR / "protectedAreas-z8-v1.json").read_bytes()
+    monkeypatch.setattr(nature_source, "download", lambda _: b'{"error":"offline"}')
     with pytest.raises(OSError):
-        nature.prepare_protected_raster()
-    assert (nature._SNAPSHOT_DIR / "protectedAreas-z8-v1.json").read_bytes() == before
-    assert nature._local_raster_tile("protectedAreas", 8, meta["minX"], meta["minY"])
+        nature_raster.prepare_protected_raster()
+    assert (nature_source.SNAPSHOT_DIR / "protectedAreas-z8-v1.json").read_bytes() == before
+    assert nature_raster.raster_tile("protectedAreas", 8, meta["minX"], meta["minY"])
 
 
 def detail_image():
@@ -484,7 +500,7 @@ def test_concurrent_detail_tiles_share_one_native_metatile(monkeypatch):
         time.sleep(0.04)
         return data
 
-    monkeypatch.setattr(nature, "_download", download)
+    monkeypatch.setattr(nature_source, "download", download)
     x, y = 37154, 20220
     with ThreadPoolExecutor(max_workers=12) as pool:
         results = list(
@@ -506,21 +522,21 @@ def test_concurrent_detail_tiles_share_one_native_metatile(monkeypatch):
 
 def test_detail_snapshot_survives_restart_without_remote_export(monkeypatch):
     data, _ = detail_image()
-    monkeypatch.setattr(nature, "_download", lambda _: data)
+    monkeypatch.setattr(nature_source, "download", lambda _: data)
     first = nature._tile("protectedAreas", 16, 37154, 20220)
-    nature._DETAIL_CACHE.clear()
+    nature_detail._CACHE.clear()
     nature._CACHE.clear()
     monkeypatch.setattr(
-        nature, "_download", lambda _: pytest.fail("restart must use native disk cache")
+        nature_source, "download", lambda _: pytest.fail("restart must use native disk cache")
     )
     assert nature._tile("protectedAreas", 16, 37154, 20220) == first
 
 
 def test_stale_detail_is_immediate_and_refresh_failure_preserves_it(monkeypatch):
     data, _ = detail_image()
-    key = nature._detail_key("protectedAreas", 16, 37154, 20220)
+    key = nature_detail._tile_key("protectedAreas", 16, 37154, 20220)
     fetched = time.time() - 7200
-    nature._write_detail_disk(key, fetched, data)
+    nature_detail._write_disk(key, fetched, data)
     entered = threading.Event()
     release = threading.Event()
     calls = []
@@ -531,7 +547,7 @@ def test_stale_detail_is_immediate_and_refresh_failure_preserves_it(monkeypatch)
         release.wait(2)
         raise OSError("offline")
 
-    monkeypatch.setattr(nature, "_download", fail)
+    monkeypatch.setattr(nature_source, "download", fail)
     start = time.perf_counter()
     response = nature.nature_tile("protectedAreas", 16, 37154, 20220)
     assert time.perf_counter() - start < 0.15 and entered.wait(1)
@@ -542,33 +558,36 @@ def test_stale_detail_is_immediate_and_refresh_failure_preserves_it(monkeypatch)
     assert len(calls) == 1
     release.set()
     for _ in range(100):
-        if not nature._DETAIL_FLIGHTS:
+        if not nature_detail._FLIGHTS:
             break
         time.sleep(0.005)
-    assert nature._read_detail_disk(key) == (fetched, data)
-    assert nature._detail_metatile("protectedAreas", 16, 37154, 20220) == (fetched, data)
+    assert nature_detail._read_disk(key) == (fetched, data)
+    assert nature_detail.metatile("protectedAreas", 16, 37154, 20220) == (fetched, data)
     assert len(calls) == 1
 
 
 def test_failed_or_wrong_size_detail_is_not_persisted(monkeypatch):
     wrong = BytesIO()
     Image.new("RGBA", (256, 256)).save(wrong, "PNG")
-    monkeypatch.setattr(nature, "_download", lambda _: wrong.getvalue())
+    monkeypatch.setattr(nature_source, "download", lambda _: wrong.getvalue())
     with pytest.raises(ValueError, match="Invalid native"):
-        nature._detail_metatile("protectedAreas", 16, 37154, 20220)
-    assert not nature._DETAIL_CACHE
-    assert nature._read_detail_disk(nature._detail_key("protectedAreas", 16, 37154, 20220)) is None
-    assert not nature._DETAIL_FLIGHTS
+        nature_detail.metatile("protectedAreas", 16, 37154, 20220)
+    assert not nature_detail._CACHE
+    assert (
+        nature_detail._read_disk(nature_detail._tile_key("protectedAreas", 16, 37154, 20220))
+        is None
+    )
+    assert not nature_detail._FLIGHTS
 
 
 def test_detail_disk_cache_bound_evicts_oldest(monkeypatch):
     data, _ = detail_image()
-    monkeypatch.setattr(nature, "_DETAIL_DISK_ROWS", 2)
+    monkeypatch.setattr(nature_detail, "_DISK_ROWS", 2)
     now = time.time()
     for i in range(3):
-        nature._write_detail_disk(f"fixture-{i}", now - 3 + i, data)
-    assert nature._read_detail_disk("fixture-0") is None
-    assert nature._read_detail_disk("fixture-1") and nature._read_detail_disk("fixture-2")
+        nature_detail._write_disk(f"fixture-{i}", now - 3 + i, data)
+    assert nature_detail._read_disk("fixture-0") is None
+    assert nature_detail._read_disk("fixture-1") and nature_detail._read_disk("fixture-2")
 
 
 def test_many_waiting_detail_requests_leave_local_tiles_responsive(monkeypatch):
@@ -585,9 +604,9 @@ def test_many_waiting_detail_requests_leave_local_tiles_responsive(monkeypatch):
         release.wait(3)
         return data
 
-    monkeypatch.setattr(nature, "_download", download)
-    nature._OVERVIEWS["notableTrees"] = (time.monotonic() + 3600, ((2680000, 7760000),))
-    nature._OVERVIEW_FETCHED["notableTrees"] = time.time()
+    monkeypatch.setattr(nature_source, "download", download)
+    nature_overview.POINTS["notableTrees"] = (time.monotonic() + 3600, ((2680000, 7760000),))
+    nature_overview.FETCHED_AT["notableTrees"] = time.time()
 
     async def check():
         tasks = [

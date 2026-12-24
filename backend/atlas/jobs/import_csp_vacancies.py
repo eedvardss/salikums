@@ -21,6 +21,8 @@ import psycopg
 
 from ..core.db import psycopg_url
 from . import csp_vacancies as csp
+from .csp_client import CspError, HumanCapitalClient
+from .csp_vacancy_parsing import normalise
 
 
 def dry_run(client, size):
@@ -29,7 +31,7 @@ def dry_run(client, size):
     rows = client.sql(csp.page_query(0, csp.EARLIEST, size))
     stored, reasons, portals = [], Counter(), Counter()
     for row in rows:
-        record, reason = csp.normalise(row, as_of)
+        record, reason = normalise(row, as_of)
         if record:
             stored.append(record)
             portals[record["portal"]] += 1
@@ -60,7 +62,7 @@ def main(argv=None):
     parser.add_argument("--max-requests", type=int, help="stop cleanly after this many requests")
     parser.add_argument("--page-size", type=int, default=csp.PAGE_SIZE)
     args = parser.parse_args(argv)
-    client = csp.HumanCapitalClient()
+    client = HumanCapitalClient()
     try:
         if args.dry_run:
             result = dry_run(client, args.page_size)
@@ -74,7 +76,7 @@ def main(argv=None):
                     full=args.full,
                     progress=progress,
                 )
-    except (csp.CspError, psycopg.Error, OSError) as error:
+    except (CspError, psycopg.Error, OSError) as error:
         print(json.dumps({"status": "failed", "error": str(error)}, ensure_ascii=False, indent=2))
         sys.exit(1)
     print(json.dumps(result, ensure_ascii=False, default=str, indent=2))

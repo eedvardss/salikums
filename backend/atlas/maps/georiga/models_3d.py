@@ -27,12 +27,17 @@ from shapely.geometry import MultiPolygon, Polygon
 
 from ...core.crawler import USER_AGENT
 from ...core.paths import ROOT
+from .b3dm import Texture, encode_b3dm, encode_glb, index_shared_vertices, textured_mesh
 
 STORE = ROOT / ".runtime/georiga-3d"
 SOURCES = STORE / "sources"
 LOD2_PATH = STORE / "lod2.sqlite"
 LOD1_PATH = STORE / "lod1.sqlite"
 DTM_PATH = STORE / "dtm.sqlite"
+
+# Version of the published 3D products; part of every generation.
+CONVERTER = "georiga-3d-2"
+BLOCK = 1000.0  # metres: coarse overview tile and unit of the published coverage
 
 LICENSE = "CC BY 4.0"
 ATTRIBUTION = "© GEO RĪGA · CC BY 4.0"
@@ -463,111 +468,15 @@ def mesh_b3dm(parts, origin_lks):
     uv = np.column_stack([(shade + 0.5) / SHADES, np.where(roof, 0.75, 0.25)]).astype(np.float32)
     keys = np.empty(len(local), dtype=[("q", "<i8", 3), ("u", "<u1"), ("r", "?")])
     keys["q"], keys["u"], keys["r"] = np.rint(local * 1000).astype(np.int64), shade, roof
-    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
-    order = np.argsort(first, kind="stable")
-    rank = np.empty(len(order), dtype=np.int64)
-    rank[order] = np.arange(len(order))
-    indices = rank[inverse.reshape(-1)]
-    picks = first[order]
-    return _pack(origin.tolist(), local[picks].astype(np.float32), uv[picks], indices)
-
-
-def _pack(rtc, vertices, uv, indices):
-    binary = bytearray()
-    views = []
-
-    def add(data, target=None):
-        binary.extend(b"\x00" * (-len(binary) % 4))
-        view = {"buffer": 0, "byteOffset": len(binary), "byteLength": len(data)}
-        views.append({**view, "target": target} if target else view)
-        binary.extend(data)
-        return len(views) - 1
-
-    short = len(vertices) <= 65535
-    accessors = [
-        {
-            "bufferView": add(np.ascontiguousarray(vertices, "<f4").tobytes(), 34962),
-            "componentType": 5126,
-            "count": len(vertices),
-            "type": "VEC3",
-            "min": vertices.min(axis=0).tolist(),
-            "max": vertices.max(axis=0).tolist(),
-        },
-        {
-            "bufferView": add(np.ascontiguousarray(uv, "<f4").tobytes(), 34962),
-            "componentType": 5126,
-            "count": len(uv),
-            "type": "VEC2",
-        },
-        {
-            "bufferView": add(
-                np.asarray(indices).astype("<u2" if short else "<u4").tobytes(), 34963
-            ),
-            "componentType": 5123 if short else 5125,
-            "count": len(indices),
-            "type": "SCALAR",
-        },
-    ]
-    image = add(_palette())
+    indices, picks = index_shared_vertices(keys)
+    texture = Texture(_palette(), "image/png", mag_filter=9728, min_filter=9728)
+    mesh, binary = textured_mesh(local[picks].astype(np.float32), uv[picks], indices, texture)
     document = {
         "asset": {"version": "2.0", "copyright": "GEO RĪGA · CC BY 4.0"},
         "extensionsUsed": ["KHR_materials_unlit"],
-        "buffers": [{"byteLength": len(binary)}],
-        "bufferViews": views,
-        "accessors": accessors,
-        "images": [{"bufferView": image, "mimeType": "image/png"}],
-        "samplers": [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33071}],
-        "textures": [{"source": 0, "sampler": 0}],
-        "materials": [
-            {
-                "pbrMetallicRoughness": {
-                    "baseColorTexture": {"index": 0},
-                    "metallicFactor": 0,
-                    "roughnessFactor": 1,
-                },
-                "extensions": {"KHR_materials_unlit": {}},
-                "doubleSided": True,
-            }
-        ],
-        "meshes": [
-            {
-                "primitives": [
-                    {"attributes": {"POSITION": 0, "TEXCOORD_0": 1}, "indices": 2, "material": 0}
-                ]
-            }
-        ],
-        "nodes": [{"mesh": 0}],
-        "scenes": [{"nodes": [0]}],
-        "scene": 0,
+        **mesh,
     }
-    return _b3dm(rtc, _glb(document, binary))
-
-
-def _compact(value):
-    return json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode()
-
-
-def _glb(document, binary):
-    js = _compact(document)
-    js += b" " * (-len(js) % 4)
-    binary = bytes(binary) + b"\x00" * (-len(binary) % 4)
-    chunks = (
-        struct.pack("<II", len(js), 0x4E4F534A)
-        + js
-        + struct.pack("<II", len(binary), 0x004E4942)
-        + binary
-    )
-    return struct.pack("<III", 0x46546C67, 2, 12 + len(chunks)) + chunks
-
-
-def _b3dm(rtc, glb):
-    feature = _compact({"BATCH_LENGTH": 0, "RTC_CENTER": rtc})
-    feature += b" " * (-(28 + len(feature)) % 8)
-    return (
-        struct.pack("<4sIIIIII", b"b3dm", 1, 28 + len(feature) + len(glb), len(feature), 0, 0, 0)
-        + feature
-        + glb
-    )
+    return encode_b3dm(origin.tolist(), encode_glb(document, binary))
 
 
 def region(bounds_lks, height):

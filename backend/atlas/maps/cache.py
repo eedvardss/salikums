@@ -10,8 +10,10 @@ import tempfile
 import threading
 import time
 from collections import OrderedDict
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from pathlib import Path
 from urllib.request import HTTPRedirectHandler, build_opener
 
@@ -230,6 +232,26 @@ class DiskBudget:
         return removed
 
 
+@dataclass(frozen=True)
+class TileStorage:
+    """How much a tile cache may keep in memory and on disk."""
+
+    memory_bytes: int
+    limits: Callable[[], tuple[int, int]]  # Current (bytes, files) allowed on disk.
+    max_tile: int = 2 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class TileLoading:
+    """The fixed pool that fetches tiles, and what a caller hears when it is full."""
+
+    workers: int
+    pending: int
+    busy: str
+    retry_after: float = 30
+    name: str = "tiles"
+
+
 class StoredTiles:
     """Tiles kept on disk and always answered from there at once.
 
@@ -240,34 +262,22 @@ class StoredTiles:
     loads run on a fixed pool with a bounded queue.
     """
 
-    def __init__(
-        self,
-        root,
-        refresh_after,
-        *,
-        workers,
-        pending,
-        memory_bytes,
-        limits,
-        validate,
-        busy,
-        max_tile=2 * 1024 * 1024,
-        retry_after=30,
-        name="tiles",
-    ):
+    def __init__(self, root, refresh_after, validate, storage, loading):
         self.root = Path(root)
         self.refresh_after = refresh_after
         self.validate = validate
-        self.busy = busy
-        self.max_tile = max_tile
-        self.retry_after = retry_after
-        self.memory = ByteLRU(max_bytes=memory_bytes, size=lambda item: len(item[0]))
-        self.budget = DiskBudget(lambda: self.root, "*/*/*/*.png", limits)
+        self.busy = loading.busy
+        self.max_tile = storage.max_tile
+        self.retry_after = loading.retry_after
+        self.memory = ByteLRU(max_bytes=storage.memory_bytes, size=lambda item: len(item[0]))
+        self.budget = DiskBudget(lambda: self.root, "*/*/*/*.png", storage.limits)
         self.flights = {}
         self.retry = {}
         self._lock = threading.Lock()
-        self._pending = threading.BoundedSemaphore(pending)
-        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix=name)
+        self._pending = threading.BoundedSemaphore(loading.pending)
+        self._pool = ThreadPoolExecutor(
+            max_workers=loading.workers, thread_name_prefix=loading.name
+        )
 
     def path(self, key):
         *parts, last = key

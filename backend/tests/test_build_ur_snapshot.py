@@ -195,7 +195,7 @@ def fake_catalogue(monkeypatch, register_packages, licence="CC0-1.0"):
             "results": register_packages
             if query["fq"] == "organization:ur"
             else [eis]
-            if "vdaa" in query["fq"]
+            if "iub" in query["fq"]
             else []
         }
 
@@ -238,7 +238,7 @@ def test_plan_refuses_an_eis_file_published_twice(monkeypatch):
 
     def ckan(action, **query):
         result = search(action, **query)
-        if action == "package_search" and "vdaa" in query["fq"]:
+        if action == "package_search" and "iub" in query["fq"]:
             return {"results": [*result["results"], closed]}
         return result
 

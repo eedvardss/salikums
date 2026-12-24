@@ -180,21 +180,16 @@ def fetch_snapshot(read=open_data.read_url, acquired_at=None, raw_root=RAW_ROOT)
     digest, path = open_data.archive_raw(raw_root, body, modified, suffix=".xlsx")
     records, diagnostics = parse_register(body)
     acquired = acquired_at or datetime.now(UTC)
+    file = open_data.SourceFile(result, resource, PUBLISHER, acquired, digest, len(body))
     sources = []
     for family, config in FAMILIES.items():
         rows = [r for r in records if r["family"] == family]
         sources.append(
             open_data.source_entry(
-                f"{REGISTER}:{family}",
+                file,
                 REGISTER,
                 family,
                 config["kind"],
-                result,
-                resource,
-                publisher=PUBLISHER,
-                acquired=acquired,
-                digest=digest,
-                size=len(body),
                 rows=len(rows),
                 labels={
                     "family": config["label"],

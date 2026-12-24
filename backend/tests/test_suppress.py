@@ -145,8 +145,8 @@ def test_cli_waits_for_a_running_import_before_changing_published_data(monkeypat
         def execute(self, statement, params=()):
             statements.append((statement, params))
 
-    def add_rule(conn, name, **options):
-        statements.append(("add_rule", name))
+    def add_rule(conn, request, reference=None):
+        statements.append(("add_rule", request.name))
         return 1, {"source_records": 1}, []
 
     monkeypatch.setattr(suppress.psycopg, "connect", lambda url: Connection())
@@ -174,9 +174,8 @@ def test_cli_waits_for_a_running_import_before_changing_published_data(monkeypat
 )
 def test_rules_are_validated_before_the_database_is_touched(arguments, message):
     arguments = {"request_ref": "2026-001", **arguments}
-    name = arguments.pop("name")
     with pytest.raises(ValueError, match=message):
-        suppress.add_rule(None, name, **arguments)
+        suppress.add_rule(None, suppress.SuppressionRequest(**arguments))
 
 
 integration = pytest.mark.skipif(

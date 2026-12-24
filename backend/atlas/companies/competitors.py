@@ -67,7 +67,17 @@ def rank_population(company, peers, sort, direction, similar, company_eligible=T
     return own, others, len(ordered)
 
 
-def load(reg, year, scope="class", sort="turnover", direction="desc", similar=False, offset=0):
+# Displayed and sorted values are normalized through the same domain transformer. Only the
+# financial fields used here are fetched, not the balance/cash-flow documents.
+_COMPANY_REPORT_SQL = """SELECT c.registration_number,c.name,c.industry,c.industry_year,c.status,
+      r.metadata,r.income
+    FROM discovery_companies c
+    LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
+    LEFT JOIN financial_reports r
+      ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id"""
+
+
+def _validate_query(reg, year, scope, sort, direction, similar, offset):
     if (
         not re.fullmatch(r"\d{11}", reg)
         or not 1900 <= year <= 2200
@@ -79,27 +89,43 @@ def load(reg, year, scope="class", sort="turnover", direction="desc", similar=Fa
         or not 0 <= offset <= 1000000
     ):
         raise ValueError("Invalid industry query")
+
+
+def _company_report(conn, reg, year):
+    return (
+        conn.execute(
+            text(f"{_COMPANY_REPORT_SQL} WHERE c.registration_number=:reg"),
+            {"reg": reg, "year": year},
+        )
+        .mappings()
+        .first()
+    )
+
+
+def _active_peers(conn, reg, year, scope, prefix):
+    """Other active companies of the industry that filed a comparable report for the year."""
+    operator, pattern = ("LIKE", prefix + "%") if scope == "division" else ("=", prefix)
+    rows = conn.execute(
+        text(f"""{_COMPANY_REPORT_SQL} WHERE c.registration_number<>:reg AND c.status='active'
+            AND {INDUSTRY_CODE_SQL} {operator} :industry AND r.source_id IS NOT NULL"""),
+        {"reg": reg, "year": year, "industry": pattern},
+    ).mappings()
+    return [present(row) for row in rows]
+
+
+def _unranked_reason(status, company):
+    if status != "active":
+        return "inactive"
+    return "missing_report" if company["report_id"] is None else "missing_size_reference"
+
+
+def load(reg, year, scope="class", sort="turnover", direction="desc", similar=False, offset=0):
+    _validate_query(reg, year, scope, sort, direction, similar, offset)
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout = '12s'"))
         snapshot = ready(conn)
-        # Normalize displayed and sorted values through the same domain transformer.
-        # Fetch only financial fields used here, not the balance/cash-flow documents.
-        columns = (
-            "c.registration_number,c.name,c.industry,c.industry_year,c.status,r.metadata,r.income"
-        )
-        joins = """FROM discovery_companies c
-          LEFT JOIN discovery_financials f ON f.company_number=c.registration_number AND f.year=:year
-          LEFT JOIN financial_reports r
-            ON r.company_number=f.company_number AND r.year=f.year AND r.source_id=f.source_id"""
-        own = (
-            conn.execute(
-                text(f"SELECT {columns} {joins} WHERE c.registration_number=:reg"),
-                {"reg": reg, "year": year},
-            )
-            .mappings()
-            .first()
-        )
+        own = _company_report(conn, reg, year)
         if own is None:
             return None
         company = dict(present(own), rank=None)
@@ -118,37 +144,23 @@ def load(reg, year, scope="class", sort="turnover", direction="desc", similar=Fa
             "sort": sort,
             "direction": direction,
             "similar": similar,
+            "benchmarks": peer_benchmarks([], company),
         }
-        response["benchmarks"] = peer_benchmarks([], company)
         if not re.fullmatch(r"\d{2,4}", industry):
             return dict(response, reason="missing_industry")
-        params = {
-            "reg": reg,
-            "year": year,
-            "industry": prefix + "%" if scope == "division" else prefix,
-        }
-        operator = "LIKE" if scope == "division" else "="
-        condition = f"""c.registration_number<>:reg AND c.status='active'
-            AND {INDUSTRY_CODE_SQL} {operator} :industry AND r.source_id IS NOT NULL"""
-        raw = conn.execute(text(f"SELECT {columns} {joins} WHERE {condition}"), params).mappings()
-        eligible = own["status"] == "active" and company["report_id"] is not None
-        company, rows, ranked_total = rank_population(
-            company, [present(r) for r in raw], sort, direction, similar, eligible
-        )
-        response.update(
-            company=company,
-            ranked_total=ranked_total,
-            total=len(rows),
-            items=rows[offset : offset + PAGE_SIZE],
-            has_more=offset + PAGE_SIZE < len(rows),
-            benchmarks=peer_benchmarks(rows, company),
-        )
-        if company["rank"] is None:
-            response["company_rank_reason"] = (
-                "inactive"
-                if own["status"] != "active"
-                else "missing_report"
-                if company["report_id"] is None
-                else "missing_size_reference"
-            )
-        return response
+        peers = _active_peers(conn, reg, year, scope, prefix)
+    eligible = own["status"] == "active" and company["report_id"] is not None
+    company, rows, ranked_total = rank_population(
+        company, peers, sort, direction, similar, eligible
+    )
+    response.update(
+        company=company,
+        ranked_total=ranked_total,
+        total=len(rows),
+        items=rows[offset : offset + PAGE_SIZE],
+        has_more=offset + PAGE_SIZE < len(rows),
+        benchmarks=peer_benchmarks(rows, company),
+    )
+    if company["rank"] is None:
+        response["company_rank_reason"] = _unranked_reason(own["status"], company)
+    return response

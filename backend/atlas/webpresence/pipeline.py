@@ -22,6 +22,18 @@ from html import escape
 from pathlib import Path
 
 from . import enrichment as base
+from .fetching import SafeFetcher
+from .page_evidence import (
+    LEGAL,
+    Page,
+    business_phones,
+    host_key,
+    normalized,
+    origin,
+    permitted_candidate,
+    tokens,
+    verify_page,
+)
 
 RULES = 1
 # Search-provider responses that end a run (credentials, quota or rate limit).
@@ -29,7 +41,7 @@ SEARCH_STOP_REASONS = ("search_http_401", "search_http_402", "search_http_403", 
 
 
 def domains(company):
-    parts = base.tokens(company["name"])
+    parts = tokens(company["name"])
     if not parts:
         return []
     full = "".join(parts)
@@ -76,7 +88,7 @@ def search(company, provider):
 
 def owner_evidence_allowed(evidence):
     """Address corroboration identifies an entity, not the site's legal owner."""
-    text = base.normalized(evidence.get("excerpt", ""))
+    text = normalized(evidence.get("excerpt", ""))
     number = evidence.get("registration_number", "")
     before = text.split(number, 1)[0] if number else text
     if re.search(
@@ -101,10 +113,10 @@ def _address_evidence(company, page):
 
     Trading brands can differ from the registered name. Require the registry address as
     extra corroboration; a number on an arbitrary page is insufficient."""
-    address = set(re.findall(r"[a-z0-9]+", base.normalized(company.get("address") or "")))
-    text = base.normalized(page.text)
+    address = set(re.findall(r"[a-z0-9]+", normalized(company.get("address") or "")))
+    text = normalized(page.text)
     if (
-        not base.permitted_candidate(page.url)
+        not permitted_candidate(page.url)
         or len(address) < 4
         or not any(w.isdigit() for w in address)
         or not address.issubset(set(re.findall(r"[a-z0-9]+", text)))
@@ -121,26 +133,26 @@ def _address_evidence(company, page):
 def _names_legal_owner(company, number, before):
     """Whether the text just before an exact identifier names this company as a legal entity."""
     clean = re.sub(
-        r"https?://\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu)\b", "", base.normalized(before)
+        r"https?://\S+|[\w.+-]+@[\w.-]+|\b[\w-]+\.(?:lv|com|eu)\b", "", normalized(before)
     )
     words = set(re.findall(r"[a-z0-9]+", clean))
     return (
-        set(base.tokens(company["name"])).issubset(words)
+        set(tokens(company["name"])).issubset(words)
         and bool(
             re.search(
                 r"\b(?:sia|as|ik|ltd|limited|akciju sabiedriba|kooperativa sabiedriba)\b", clean
             )
         )
-        and bool(base.LEGAL.search(base.normalized(before[-100:])))
+        and bool(LEGAL.search(normalized(before[-100:])))
         and not re.search(r"klient|partner|piegadataj|supplier|customer|paraugs|piemers", clean)
         and not any(n != number for n in re.findall(r"(?<!\d)(\d{11})(?!\d)", before))
     )
 
 
 def strict_verify(company, page, homepage):
-    if not base.tokens(company["name"]):
+    if not tokens(company["name"]):
         return None
-    evidence = base.verify_page(company, page, homepage) or _address_evidence(company, page)
+    evidence = verify_page(company, page, homepage) or _address_evidence(company, page)
     if not evidence:
         return None
     number = company["registration_number"]
@@ -165,14 +177,14 @@ def automatic_fields(result):
         start = excerpt.find(number) if number else -1
         block = excerpt[start + len(number) :] if start >= 0 else ""
         block = re.split(r"\b(?:SIA|AS|Ltd|Limited)\b", block, maxsplit=1)[0]
-        for p in base.business_phones(base.Page("<p>" + escape(block) + "</p>", e["source_url"])):
+        for p in business_phones(Page("<p>" + escape(block) + "</p>", e["source_url"])):
             allowed[p["number"]] = p
     if result["status"] == "verified":
-        hosts = {base.host_key(w["url"]) for w in result["websites"] if w.get("url")}
+        hosts = {host_key(w["url"]) for w in result["websites"] if w.get("url")}
         for phone in result.get("contact_page_phones", []):
             if (
                 phone.get("rule") == "single_contact_on_verified_site_with_registry_address"
-                and base.host_key(phone.get("source_url", "")) in hosts
+                and host_key(phone.get("source_url", "")) in hosts
             ):
                 allowed[phone["number"]] = phone
     result["phones"] = list(allowed.values())
@@ -181,7 +193,7 @@ def automatic_fields(result):
     return result
 
 
-class CoordinatedFetcher(base.SafeFetcher):
+class CoordinatedFetcher(SafeFetcher):
     """Share per-host request spacing across the independent timeout workers."""
 
     def __init__(self, output):
@@ -192,19 +204,51 @@ class CoordinatedFetcher(base.SafeFetcher):
         self.responses.mkdir(exist_ok=True)
 
     def raw(self, url, redirects=0, robots_fetch=False):
-        import fcntl
-
         cached_path = (
             self.responses / hashlib.sha256((url + str(robots_fetch)).encode()).hexdigest()
         )
+        if response := self._cached_response(cached_path, url):
+            return response
+        host = urllib.parse.urlsplit(url).hostname or ""
+        failure = self.throttles / (hashlib.sha256(host.encode()).hexdigest() + ".dns.json")
+        self._raise_known_dns_failure(failure, host)
+        self._wait_for_host(url)
         try:
-            record = json.loads(cached_path.read_text())
+            response = super().raw(url, redirects, robots_fetch=robots_fetch)
+            status, mime, _, final_url = response
+            if final_url == url and status in (200, 404, 410) and (robots_fetch or "html" in mime):
+                self._cache_response(cached_path, response)
+            return response
+        except socket.gaierror as exc:
+            # A redirect to another, missing host must not mark this one as missing.
+            if exc.errno == socket.EAI_NONAME and getattr(exc, "failed_host", host) == host:
+                exc.failed_host = host
+                base.save_json(failure, {"expires": time.time() + 3600})
+            raise
+
+    def _cached_response(self, path, url):
+        try:
+            record = json.loads(path.read_text())
             if record["expires"] > time.time():
                 return record["status"], record["mime"], base64.b64decode(record["body"]), url
         except (OSError, ValueError, KeyError):
             pass
-        host = urllib.parse.urlsplit(url).hostname or ""
-        failure = self.throttles / (hashlib.sha256(host.encode()).hexdigest() + ".dns.json")
+        return None
+
+    def _cache_response(self, path, response):
+        status, mime, body, _ = response
+        record = {
+            "expires": time.time() + 600,
+            "status": status,
+            "mime": mime,
+            "body": base64.b64encode(body).decode(),
+        }
+        temporary = path.with_suffix("." + str(os.getpid()) + ".tmp")
+        temporary.write_text(json.dumps(record))
+        temporary.replace(path)
+
+    def _raise_known_dns_failure(self, failure, host):
+        """Repeat a recent name-not-found for ``host`` without asking the resolver again."""
         try:
             cached = json.loads(failure.read_text())
             if cached["expires"] > time.time():
@@ -213,7 +257,12 @@ class CoordinatedFetcher(base.SafeFetcher):
                 raise error
         except (FileNotFoundError, ValueError, KeyError):
             pass
-        path = self.throttles / hashlib.sha256(base.host_key(url).encode()).hexdigest()
+
+    def _wait_for_host(self, url):
+        """Take the host's next request slot; the lock file is shared by all worker processes."""
+        import fcntl
+
+        path = self.throttles / hashlib.sha256(host_key(url).encode()).hexdigest()
         with path.open("a+") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             lock.seek(0)
@@ -221,31 +270,12 @@ class CoordinatedFetcher(base.SafeFetcher):
                 state = json.loads(lock.read())
             except ValueError:
                 state = {"last": 0, "delay": 1}
-            delay = max(state["delay"], self.delays.get(base.origin(url), 1))
+            delay = max(state["delay"], self.delays.get(origin(url), 1))
             time.sleep(max(0, state["last"] + delay - time.time()))
             lock.seek(0)
             lock.truncate()
             json.dump({"last": time.time(), "delay": delay}, lock)
             lock.flush()
-        try:
-            response = super().raw(url, redirects, robots_fetch=robots_fetch)
-            status, mime, body, final_url = response
-            if final_url == url and status in (200, 404, 410) and (robots_fetch or "html" in mime):
-                record = {
-                    "expires": time.time() + 600,
-                    "status": status,
-                    "mime": mime,
-                    "body": base64.b64encode(body).decode(),
-                }
-                temporary = cached_path.with_suffix("." + str(os.getpid()) + ".tmp")
-                temporary.write_text(json.dumps(record))
-                temporary.replace(cached_path)
-            return response
-        except socket.gaierror as exc:
-            if exc.errno == socket.EAI_NONAME and getattr(exc, "failed_host", host) == host:
-                exc.failed_host = host
-                base.save_json(failure, {"expires": time.time() + 3600})
-            raise
 
 
 def worker(jobfile):
@@ -377,7 +407,7 @@ def known_candidates(company, directory):
         record = json.loads(path.read_text())
     except (OSError, ValueError):
         return None
-    urls = [u for u in record.get("urls", []) if base.permitted_candidate(u)]
+    urls = [u for u in record.get("urls", []) if permitted_candidate(u)]
     if not urls:
         return None
     return {

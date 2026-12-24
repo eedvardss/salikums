@@ -12,7 +12,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from atlas.maps import photo
-from atlas.maps.cache import DiskBudget, StoredTiles, env_number
+from atlas.maps.cache import DiskBudget, StoredTiles, TileLoading, TileStorage, env_number
 from atlas.maps.realestate import cadastre as cad
 from atlas.maps.warm import layers
 
@@ -34,13 +34,10 @@ def valid(data):
 def store(tmp_path):
     return StoredTiles(
         tmp_path,
-        refresh_after=3600,
-        workers=2,
-        pending=8,
-        memory_bytes=1024 * 1024,
-        limits=lambda: (10**9, 10**6),
-        validate=valid,
-        busy="busy",
+        3600,
+        valid,
+        TileStorage(memory_bytes=1024 * 1024, limits=lambda: (10**9, 10**6)),
+        TileLoading(workers=2, pending=8, busy="busy"),
     )
 
 
@@ -155,12 +152,9 @@ def test_full_queue_answers_busy_instead_of_waiting(tmp_path):
     store = StoredTiles(
         tmp_path,
         3600,
-        workers=1,
-        pending=1,
-        memory_bytes=1024,
-        limits=lambda: (10**9, 10**6),
-        validate=valid,
-        busy="busy",
+        valid,
+        TileStorage(memory_bytes=1024, limits=lambda: (10**9, 10**6)),
+        TileLoading(workers=1, pending=1, busy="busy"),
     )
     try:
         store.schedule(("a", 1, 1, 1), lambda: release.wait(3) and png())

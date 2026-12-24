@@ -296,23 +296,66 @@ def building_energy_collection(energy_stream, object_stream, cadastre_path, sour
     )
 
 
+def _population_cells(payload):
+    """The parallel (codes, geometries, values) arrays as rows."""
+    arrays = [payload.get(key) for key in ("codes", "geoms", "data")]
+    if (
+        not all(isinstance(array, list) for array in arrays)
+        or len({len(array) for array in arrays}) != 1
+        or len(arrays[0]) > 100_000
+    ):
+        raise ValueError("Mismatched or oversized population arrays")
+    return list(zip(*arrays, strict=True))
+
+
+def _published_population(raw_value):
+    """The published count; 5 is the source's code for a confidential 1–10."""
+    if not re.fullmatch(r"\d+", str(raw_value)):
+        raise ValueError("Unexpected population value; refusing to coerce missing data")
+    value = int(raw_value)
+    if value > 100_000 or (0 < value <= 10 and value != 5):
+        raise ValueError("Population confidentiality rule changed")
+    return value
+
+
+def _population_feature(code, value, geometry, period):
+    suppressed = value == 5
+    low, high = (1, 10) if suppressed else (value, value)
+    label = "1–10" if suppressed else str(value)
+    ident = "population:" + code
+    properties = {
+        "id": ident,
+        "kind": "populationDensity",
+        "title": label + " iedzīvotāji · 1 km²",
+        "gridCode": code,
+        "referenceDate": period,
+        "year": int(period[:4]),
+        "populationLabel": label,
+        "populationLow": low,
+        "populationHigh": high,
+        "densityLabel": label + " iedz./km²",
+        "densityLow": low,
+        "densityHigh": high,
+        "suppressed": suppressed,
+        "cellKm2": 1,
+        "experimental": True,
+    }
+    if not suppressed:
+        properties["population"] = value
+        properties["densityPerKm2"] = value
+    return {"type": "Feature", "id": ident, "geometry": geometry, "properties": properties}
+
+
 def population_density_collection(payload, spatial_metadata, source):
     """Keep publisher polygons and the 1–10-person confidentiality interval."""
     if spatial_metadata.get("su_id") != "20" or "1 km" not in spatial_metadata.get("name", ""):
         raise ValueError("Expected the official 1 km population grid")
-    arrays = [payload.get(k) for k in ("codes", "geoms", "data")]
-    if (
-        not all(isinstance(a, list) for a in arrays)
-        or len({len(a) for a in arrays}) != 1
-        or len(arrays[0]) > 100_000
-    ):
-        raise ValueError("Mismatched or oversized population arrays")
+    cells = _population_cells(payload)
     period = source.get("referenceDate", "")
     if not _date(period):
         raise ValueError("Missing population reference date")
     features, seen = [], set()
-    suppressed_count = 0
-    for code, raw_geometry, raw_value in zip(*arrays, strict=False):
+    for code, raw_geometry, raw_value in cells:
         if (
             not isinstance(code, str)
             or not re.fullmatch(r"1kmX\d{3,4}Y\d{3,4}", code)
@@ -320,46 +363,17 @@ def population_density_collection(payload, spatial_metadata, source):
         ):
             raise ValueError("Invalid or duplicate population grid identity")
         seen.add(code)
-        if not re.fullmatch(r"\d+", str(raw_value)):
-            raise ValueError("Unexpected population value; refusing to coerce missing data")
-        value = int(raw_value)
-        if value > 100_000 or (0 < value <= 10 and value != 5):
-            raise ValueError("Population confidentiality rule changed")
+        value = _published_population(raw_value)
         geometry = _geometry(shape(json.loads(raw_geometry)))
         if geometry["type"] != "Polygon":
             raise ValueError("Expected official grid polygons")
-        suppressed = value == 5
-        low, high = (1, 10) if suppressed else (value, value)
-        label = "1–10" if suppressed else str(value)
-        suppressed_count += int(suppressed)
-        ident = "population:" + code
-        props = {
-            "id": ident,
-            "kind": "populationDensity",
-            "title": label + " iedzīvotāji · 1 km²",
-            "gridCode": code,
-            "referenceDate": period,
-            "year": int(period[:4]),
-            "populationLabel": label,
-            "populationLow": low,
-            "populationHigh": high,
-            "densityLabel": label + " iedz./km²",
-            "densityLow": low,
-            "densityHigh": high,
-            "suppressed": suppressed,
-            "cellKm2": 1,
-            "experimental": True,
-        }
-        if not suppressed:
-            props["population"] = value
-            props["densityPerKm2"] = value
-        features.append({"type": "Feature", "id": ident, "geometry": geometry, "properties": props})
+        features.append(_population_feature(code, value, geometry, period))
     return _collection(
         features,
         source,
         year=int(period[:4]),
         resolutionMeters=1000,
-        suppressedCount=suppressed_count,
+        suppressedCount=sum(feature["properties"]["suppressed"] for feature in features),
         totalSourceGridCells=int(payload["cnt"]),
         coverage="CSP publicētās 1 km² režģa šūnas ar iedzīvotāju skaitu; eksperimentālā statistika.",
         note="1–10 iedzīvotāji avotā aizstāti ar 5; šeit saglabāts intervāls. Neiekrāsota šūna nav apgalvojums par nulli. Šūnas nenorāda iedzīvotāju precīzas adreses vai cilvēku plūsmu.",

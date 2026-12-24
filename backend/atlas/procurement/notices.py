@@ -405,6 +405,32 @@ def iub_projection(notice):
     return pick_fields(notice, IUB_FIELDS)
 
 
+def _iub_lot(lot):
+    """One lot's deadline, estimate, received offers and decision date."""
+    process = lot.get("tenderingProcess") or {}
+    statistics = process.get("receivedSubmissionsStatistics") or {}
+    offers = statistics.get("receivedNumberOfOffers") if isinstance(statistics, dict) else None
+    offers = offers if offers is not None else process.get("receivedSubmissionsCount")
+    deadline = riga_time(
+        process.get("deadlineReceiptTendersEndDate"),
+        process.get("deadlineReceiptTendersEndTime"),
+        "%d/%m/%Y",
+    ) or riga_time(
+        process.get("deadlineReceiptRequests"),
+        process.get("deadlineReceiptRequestsTime"),
+        "%d/%m/%Y",
+    )
+    info = lot.get("additionalInformation") or {}
+    result = lot.get("result") if isinstance(lot.get("result"), dict) else {}
+    return {
+        "lot": lot_key(str(lot.get("sequenceNumber") or "")),
+        "deadline_at": deadline,
+        "estimated": amount(str(info.get("estimatedValue") or "")),
+        "offers": int(offers) if str(offers).isdigit() else None,
+        "decided_on": day(result.get("decisionDate"), "%d/%m/%Y"),
+    }
+
+
 def iub_notices(notices):
     """Compact IUB notice versions: only the fields used for tenders and BT-760."""
     result = []
@@ -416,33 +442,6 @@ def iub_notices(notices):
         if not UUID.fullmatch(identifier or "") or not UUID.fullmatch(procedure or ""):
             continue
         organization = notice.get("organizationData") or {}
-        lots = []
-        for lot in dict_entries(notice.get("lots")):
-            process = lot.get("tenderingProcess") or {}
-            statistics = process.get("receivedSubmissionsStatistics") or {}
-            offers = (
-                statistics.get("receivedNumberOfOffers") if isinstance(statistics, dict) else None
-            )
-            offers = offers if offers is not None else process.get("receivedSubmissionsCount")
-            deadline = riga_time(
-                process.get("deadlineReceiptTendersEndDate"),
-                process.get("deadlineReceiptTendersEndTime"),
-                "%d/%m/%Y",
-            )
-            deadline = deadline or riga_time(
-                process.get("deadlineReceiptRequests"),
-                process.get("deadlineReceiptRequestsTime"),
-                "%d/%m/%Y",
-            )
-            info = lot.get("additionalInformation") or {}
-            result_info = lot.get("result") if isinstance(lot.get("result"), dict) else {}
-            lots.append({
-                "lot": lot_key(str(lot.get("sequenceNumber") or "")),
-                "deadline_at": deadline,
-                "estimated": amount(str(info.get("estimatedValue") or "")),
-                "offers": int(offers) if str(offers).isdigit() else None,
-                "decided_on": day(result_info.get("decisionDate"), "%d/%m/%Y"),
-            })  # fmt: skip
         process = notice.get("tenderingProcess") or {}
         main = notice.get("cpvType")
         result.append({
@@ -464,7 +463,7 @@ def iub_notices(notices):
             "legal_framework": IUB_LEGAL_BASIS.get(notice.get("procedureLegalBasis")),
             "subject_type": {"supplies": "Piegāde", "services": "Pakalpojums", "works": "Būvdarbi"}.get(
                 (notice.get("procurementProject") or {}).get("mainNatureType")),
-            "lots": lots,
+            "lots": [_iub_lot(lot) for lot in dict_entries(notice.get("lots"))],
         })  # fmt: skip
     return result
 

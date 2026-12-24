@@ -132,6 +132,11 @@ class ProcurementProjectionTest(unittest.TestCase):
         self.assertEqual(contains_pattern("GRĀMATVEDĪBA"), "%gramatvediba%")
         self.assertEqual(contains_pattern("100%_\\"), "%100\\%\\_\\\\%")
 
+    def test_one_or_two_letters_answer_at_once_without_a_database_search(self):
+        page = module.search("ar")
+        self.assertEqual((page["items"], page["total"]), ([], 0))
+        self.assertIn("vismaz 3", page["coverage_note"])
+
     def test_official_iub_pvs_and_eform_links_retained_without_wildcard_hosts(self):
         row = verified_row()
         for host in ("pvs.iub.gov.lv", "eformsb.pvs.iub.gov.lv"):

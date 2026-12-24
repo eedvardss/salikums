@@ -32,11 +32,13 @@ Approvals are stored per deployment in `.runtime/refresh/approved.json`. Once so
 
 On macOS, use a launchd agent with the same two commands. Only one refresh runs at a time; a second one exits straight away.
 
-## Known constraints (2 December 2026)
+## Known constraints (24 December 2026)
 
 - `planning` (TAPIS, `geo-dpps.viss.gov.lv`) and `licences-pvd` (`pakalpojumi.pvd.gov.lv`) refuse TCP connections from outside Latvia. Run them from a Latvian address.
-- `environment-emissions` depends on the EEA SDI portal, which returned 503 for every page on 2 December 2026.
+- `environment-emissions` depends on the EEA SDI portal, which returned 503 for every page on 2 and 24 December 2026.
 - `csp-vacancies` and `csp-employer-links` fail cleanly while CSP's Human Capital MCP redirects (HTTP 307) to the PxWeb server. That started around CSP's 25 November – 1 December data-centre move. Re-check before approving them.
+- The register no longer publishes joint-stock company shareholders (`stockholders.csv`), after a Constitutional Court ruling in autumn 2026. The importers leave them out; do not restore them from an old copy.
+- The EIS datasets moved from VDAA to IUB in December 2026, and VVD started publishing coordinates in LKS-2020. Both are handled; a further move stops the import with a clear message.
 - `forest` needs `bsdtar` (libarchive; Debian/Ubuntu: `libarchive-tools`). VMD publishes 7-Zip archives.
 - One-off or manually supplied map inputs (relief, walking network, internet coverage, tariff boundaries, energy and population, civic transport archives) are not in the registry.
 

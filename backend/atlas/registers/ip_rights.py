@@ -28,8 +28,15 @@ from sqlalchemy import text
 
 from ..core.db import engine
 from ..core.publication import require_publication
+from .licences import (
+    column_list,
+    create_tables,
+    excluded_assignments,
+    previous_row_counts,
+    publish_sources,
+    refuse_large_drop,
+)
 
-MAX_DROP = 0.5  # Refuse a refresh that loses over half of a source's rows.
 LOCK = 621916
 
 # Per kind: the resource file name, the record element and the title shown in the sources list.
@@ -154,20 +161,13 @@ class IpSnapshotError(ValueError):
 
 
 def ensure_schema(conn, schema="public"):
+    # Foreign keys follow the schema, so a test schema never depends on public tables.
     prefix = sql.Identifier(schema).as_string(conn) + "."
-    for table, definition in TABLE_DEFINITIONS.items():
-        conn.execute(
-            sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(
-                sql.Identifier(schema, table),
-                sql.SQL(definition.replace("REFERENCES ", "REFERENCES " + prefix)),
-            )
-        )
-    for name, table, expression in INDEXES:
-        conn.execute(
-            sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {} {}").format(
-                sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
-            )
-        )
+    definitions = {
+        table: definition.replace("REFERENCES ", "REFERENCES " + prefix)
+        for table, definition in TABLE_DEFINITIONS.items()
+    }
+    create_tables(conn, schema, definitions, INDEXES)
 
 
 def validate_snapshot(snapshot):
@@ -189,115 +189,95 @@ def validate_snapshot(snapshot):
     return counts
 
 
+def _stage_rights(conn, rights_table, owners_table, rights, counts):
+    """Copy rights and owners into transaction-local tables and check that every right arrived."""
+    create_staging = "CREATE TEMP TABLE {} (LIKE {} EXCLUDING ALL) ON COMMIT DROP"
+    conn.execute(sql.SQL(create_staging).format(sql.Identifier("ip_rights_staging"), rights_table))
+    conn.execute("ALTER TABLE ip_rights_staging DROP COLUMN first_seen_at")
+    conn.execute(sql.SQL(create_staging).format(sql.Identifier("ip_owners_staging"), owners_table))
+    with conn.cursor() as cursor:
+        with cursor.copy(
+            sql.SQL("COPY ip_rights_staging ({}) FROM STDIN").format(column_list(RIGHT_COLUMNS))
+        ) as copy:
+            for right in rights:
+                copy.write_row(
+                    tuple(
+                        json.dumps(right[c], ensure_ascii=False) if c == "classes" else right[c]
+                        for c in RIGHT_COLUMNS
+                    )
+                )
+        with cursor.copy(
+            sql.SQL("COPY ip_owners_staging ({}) FROM STDIN").format(column_list(OWNER_COLUMNS))
+        ) as copy:
+            for right in rights:
+                for owner in right["owners"]:
+                    copy.write_row(
+                        tuple(right["id"] if c == "right_id" else owner[c] for c in OWNER_COLUMNS)
+                    )
+    staged = dict(
+        conn.execute("SELECT source_key, count(*) FROM ip_rights_staging GROUP BY 1").fetchall()
+    )
+    if staged != counts:
+        raise IpSnapshotError("Staged rows differ from the validated snapshot")
+
+
+def _replace_rights(conn, rights_table, keys):
+    """Upsert keeps first_seen_at; rights gone from the register are removed (owners cascade)."""
+    conn.execute(
+        sql.SQL(
+            "INSERT INTO {t} ({c}) SELECT {c} FROM ip_rights_staging ON CONFLICT (id) DO UPDATE SET {u}"
+        ).format(
+            t=rights_table,
+            c=column_list(RIGHT_COLUMNS),
+            u=excluded_assignments(RIGHT_COLUMNS[1:]),
+        )
+    )
+    conn.execute(
+        sql.SQL(
+            "DELETE FROM {} WHERE source_key=ANY(%s) AND id NOT IN (SELECT id FROM ip_rights_staging)"
+        ).format(rights_table),
+        (keys,),
+    )
+
+
+def _replace_owners(conn, owners_table):
+    conn.execute(
+        sql.SQL("DELETE FROM {} WHERE right_id IN (SELECT id FROM ip_rights_staging)").format(
+            owners_table
+        )
+    )
+    conn.execute(
+        sql.SQL("INSERT INTO {t} ({c}) SELECT {c} FROM ip_owners_staging").format(
+            t=owners_table, c=column_list(OWNER_COLUMNS)
+        )
+    )
+
+
 def publish(conn, snapshot, *, allow_drop=False, schema="public"):
     """Replace the rights of both registers atomically; returns counts."""
     counts = validate_snapshot(snapshot)
     published_at = datetime.now(UTC)
     keys = list(counts)
-    rights_table, owners_table = (sql.Identifier(schema, t) for t in ("ip_rights", "ip_owners"))
     sources_table = sql.Identifier(schema, "ip_sources")
+    rights_table = sql.Identifier(schema, "ip_rights")
+    owners_table = sql.Identifier(schema, "ip_owners")
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         ensure_schema(conn, schema)
-        previous = dict(
-            conn.execute(
-                sql.SQL("SELECT source_key, row_count FROM {} WHERE source_key=ANY(%s)").format(
-                    sources_table
-                ),
-                (keys,),
-            ).fetchall()
-        )
+        previous = previous_row_counts(conn, sources_table, keys)
         if not allow_drop:
-            for key, count in counts.items():
-                if key in previous and count < previous[key] * MAX_DROP:
-                    raise IpSnapshotError(
-                        f"{key}: {count} rows against {previous[key]} previously published"
-                    )
-        source_columns = sql.SQL(",").join(map(sql.Identifier, SOURCE_COLUMNS))
-        placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(",").join(
-            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
+            refuse_large_drop(counts, previous, IpSnapshotError)
+        publish_sources(
+            conn,
+            sources_table,
+            sql.Identifier(schema, "ip_source_snapshots"),
+            snapshot["sources"],
+            published_at,
+            SOURCE_COLUMNS,
         )
-        for source in snapshot["sources"]:
-            values = tuple(
-                published_at if c == "published_at" else source[c] for c in SOURCE_COLUMNS
-            )
-            conn.execute(
-                sql.SQL(
-                    "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
-                ).format(sources_table, source_columns, placeholders, updates),
-                values,
-            )
-            conn.execute(
-                sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                    sql.Identifier(schema, "ip_source_snapshots"), source_columns, placeholders
-                ),
-                values,
-            )
-        conn.execute(
-            sql.SQL(
-                "CREATE TEMP TABLE ip_rights_staging (LIKE {} EXCLUDING ALL) ON COMMIT DROP"
-            ).format(rights_table)
-        )
-        conn.execute("ALTER TABLE ip_rights_staging DROP COLUMN first_seen_at")
-        conn.execute(
-            sql.SQL(
-                "CREATE TEMP TABLE ip_owners_staging (LIKE {} EXCLUDING ALL) ON COMMIT DROP"
-            ).format(owners_table)
-        )
-        right_columns = sql.SQL(",").join(map(sql.Identifier, RIGHT_COLUMNS))
-        owner_columns = sql.SQL(",").join(map(sql.Identifier, OWNER_COLUMNS))
-        with conn.cursor() as cursor:
-            with cursor.copy(
-                sql.SQL("COPY ip_rights_staging ({}) FROM STDIN").format(right_columns)
-            ) as copy:
-                for right in snapshot["rights"]:
-                    copy.write_row(
-                        tuple(
-                            json.dumps(right[c], ensure_ascii=False) if c == "classes" else right[c]
-                            for c in RIGHT_COLUMNS
-                        )
-                    )
-            with cursor.copy(
-                sql.SQL("COPY ip_owners_staging ({}) FROM STDIN").format(owner_columns)
-            ) as copy:
-                for right in snapshot["rights"]:
-                    for owner in right["owners"]:
-                        copy.write_row(
-                            tuple(
-                                right["id"] if c == "right_id" else owner[c] for c in OWNER_COLUMNS
-                            )
-                        )
-        staged = dict(
-            conn.execute("SELECT source_key, count(*) FROM ip_rights_staging GROUP BY 1").fetchall()
-        )
-        if staged != counts:
-            raise IpSnapshotError("Staged rows differ from the validated snapshot")
-        # Upsert keeps first_seen_at; rights gone from the register are removed (owners cascade).
-        update_columns = sql.SQL(",").join(
-            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in RIGHT_COLUMNS[1:]
-        )
-        conn.execute(
-            sql.SQL(
-                "INSERT INTO {t} ({c}) SELECT {c} FROM ip_rights_staging ON CONFLICT (id) DO UPDATE SET {u}"
-            ).format(t=rights_table, c=right_columns, u=update_columns)
-        )
-        conn.execute(
-            sql.SQL(
-                "DELETE FROM {} WHERE source_key=ANY(%s) AND id NOT IN (SELECT id FROM ip_rights_staging)"
-            ).format(rights_table),
-            (keys,),
-        )
-        conn.execute(
-            sql.SQL("DELETE FROM {} WHERE right_id IN (SELECT id FROM ip_rights_staging)").format(
-                owners_table
-            )
-        )
-        conn.execute(
-            sql.SQL("INSERT INTO {t} ({c}) SELECT {c} FROM ip_owners_staging").format(
-                t=owners_table, c=owner_columns
-            )
-        )
+        _stage_rights(conn, rights_table, owners_table, snapshot["rights"], counts)
+        _replace_rights(conn, rights_table, keys)
+        _replace_owners(conn, owners_table)
         conn.execute("DROP TABLE ip_rights_staging")
         conn.execute("DROP TABLE ip_owners_staging")
         conn.execute(sql.SQL("ANALYZE {}").format(rights_table))
@@ -382,10 +362,70 @@ def _item(row):
     }
 
 
+def _source_view(row):
+    return {
+        "key": row["source_key"],
+        "kind": row["kind"],
+        "title": row["title"],
+        "publisher": row["publisher"],
+        "dataset_url": row["dataset_url"],
+        "resource_url": row["resource_url"],
+        "licence_id": row["licence_id"],
+        "source_modified_at": _iso(row["source_modified_at"]),
+        "acquired_at": _iso(row["acquired_at"]),
+        "published_at": _iso(row["published_at"]),
+        "row_count": row["row_count"],
+    }
+
+
+def _counts_by_kind(conn, registration_number):
+    """{kind: {"active", "pending", "ended", "total"}} over every right linked to the company."""
+    counts = {kind: {"active": 0, "pending": 0, "ended": 0, "total": 0} for kind in FEEDS}
+    for row in conn.execute(
+        text(
+            """SELECT r.kind, r.status_group, count(DISTINCT r.id) n FROM ip_owners o
+            JOIN ip_rights r ON r.id=o.right_id WHERE o.company_number=:reg GROUP BY 1, 2"""
+        ),
+        {"reg": registration_number},
+    ):
+        counts[row.kind][row.status_group] = row.n
+        counts[row.kind]["total"] += row.n
+    return counts
+
+
+def _rights_page(conn, registration_number, kind, status_group, limit, offset):
+    """One page of the company's rights; ``kind`` and ``status_group`` filter when given."""
+    filters = ""
+    params = {"reg": registration_number, "limit": limit, "offset": offset}
+    if kind:
+        filters += " AND r.kind=:kind"
+        params["kind"] = kind
+    if status_group:
+        filters += " AND r.status_group=:status_group"
+        params["status_group"] = status_group
+    rows = conn.execute(
+        text(
+            # Start from the company's owner rows (indexed), not from every right.
+            f"""SELECT r.*, o.owner_name, o.match_method
+            FROM (SELECT DISTINCT ON (right_id) right_id, owner_name, match_method FROM ip_owners
+                WHERE company_number=:reg ORDER BY right_id, position) o
+            JOIN ip_rights r ON r.id=o.right_id
+            WHERE true{filters}
+            ORDER BY {GROUP_ORDER}, r.registered_on DESC NULLS LAST, r.applied_on DESC NULLS LAST, r.id
+            LIMIT :limit OFFSET :offset"""
+        ),
+        params,
+    ).mappings()
+    return [_item(row) for row in rows]
+
+
 def company_rights(registration_number, kind=None, status_group=None, limit=30, offset=0):
     """Trademarks and designs linked to this exact company, active first, with per-kind counts."""
     require_publication()
     limit = max(1, min(limit, MAX_LIMIT))
+    # Unknown filter values are ignored rather than refused.
+    kind = kind if kind in FEEDS else None
+    status_group = status_group if status_group in GROUPS else None
     result = {
         "available": False,
         "registration_number": registration_number,
@@ -400,61 +440,21 @@ def company_rights(registration_number, kind=None, status_group=None, limit=30, 
     with engine().connect() as conn:
         if not tables_available(conn):
             return result
-        params = {"reg": registration_number}
-        counts = {k: {"active": 0, "pending": 0, "ended": 0, "total": 0} for k in FEEDS}
-        for row in conn.execute(
-            text(
-                """SELECT r.kind, r.status_group, count(DISTINCT r.id) n FROM ip_owners o
-                JOIN ip_rights r ON r.id=o.right_id WHERE o.company_number=:reg GROUP BY 1, 2"""
-            ),
-            params,
-        ):
-            counts[row.kind][row.status_group] = row.n
-            counts[row.kind]["total"] += row.n
-        filters = ""
-        if kind in FEEDS:
-            filters += " AND r.kind=:kind"
-            params["kind"] = kind
-        if status_group in GROUPS:
-            filters += " AND r.status_group=:status_group"
-            params["status_group"] = status_group
-        field = status_group if status_group in GROUPS else "total"
-        selected = sum(c[field] for k, c in counts.items() if kind not in FEEDS or k == kind)
-        rows = conn.execute(
-            text(
-                # Start from the company's owner rows (indexed), not from every right.
-                f"""SELECT r.*, o.owner_name, o.match_method
-                FROM (SELECT DISTINCT ON (right_id) right_id, owner_name, match_method FROM ip_owners
-                    WHERE company_number=:reg ORDER BY right_id, position) o
-                JOIN ip_rights r ON r.id=o.right_id
-                WHERE true{filters}
-                ORDER BY {GROUP_ORDER}, r.registered_on DESC NULLS LAST, r.applied_on DESC NULLS LAST, r.id
-                LIMIT :limit OFFSET :offset"""
-            ),
-            {**params, "limit": limit, "offset": offset},
-        ).mappings()
-        items = [_item(row) for row in rows]
+        counts = _counts_by_kind(conn, registration_number)
+        items = _rights_page(conn, registration_number, kind, status_group, limit, offset)
         sources = [
-            {
-                "key": s["source_key"],
-                "kind": s["kind"],
-                "title": s["title"],
-                "publisher": s["publisher"],
-                "dataset_url": s["dataset_url"],
-                "resource_url": s["resource_url"],
-                "licence_id": s["licence_id"],
-                "source_modified_at": _iso(s["source_modified_at"]),
-                "acquired_at": _iso(s["acquired_at"]),
-                "published_at": _iso(s["published_at"]),
-                "row_count": s["row_count"],
-            }
-            for s in conn.execute(text("SELECT * FROM ip_sources ORDER BY source_key")).mappings()
+            _source_view(row)
+            for row in conn.execute(text("SELECT * FROM ip_sources ORDER BY source_key")).mappings()
         ]
     return {
         **result,
         "available": True,
         "counts": counts,
-        "total": selected,
+        "total": sum(
+            by_group[status_group or "total"]
+            for counted_kind, by_group in counts.items()
+            if kind is None or counted_kind == kind
+        ),
         "items": items,
         "sources": sources,
     }

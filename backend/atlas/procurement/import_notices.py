@@ -2,7 +2,7 @@
 
     python -m atlas.procurement.import_notices [--from-year 2018] [--iub-days 730]
 
-Every EIS resource is resolved through the data.gov.lv catalogue (VDAA, CC0-1.0)
+Every EIS resource is resolved through the data.gov.lv catalogue (IUB, CC0-1.0)
 and every IUB daily notice file through ``open.iub.gov.lv`` after checking the
 IUB catalogue entry (CC0-1.0). Only the columns and notice fields the
 import reads are cached under the ignored ``.runtime/procurement-notices/``
@@ -50,7 +50,8 @@ EIS_DATASETS = {
         "EIS piedāvājumu atvēršana",
     ),
 }
-EIS_PUBLISHER = "vdaa"
+# The EIS datasets moved from VDAA to IUB in December 2026; names and licence stayed the same.
+EIS_PUBLISHER = "iub"
 IUB_PACKAGE = "publisko-iepirkumu-pazinojumi"
 IUB_PUBLISHER = "iub"
 IUB_BASE = "https://open.iub.gov.lv/data/notice"
@@ -315,7 +316,7 @@ def collect(now, from_year, iub_first, refresh_days, root=ROOT):
         if modified:
             # CKAN resource timestamps are naive UTC.
             modified = datetime.fromisoformat(modified).replace(tzinfo=UTC)
-        return {"key": key, "title": title, "publisher": "VDAA (EIS)",
+        return {"key": key, "title": title, "publisher": "IUB (EIS)",
                 "dataset_url": f"https://data.gov.lv/dati/dataset/{package['name']}", "licence": package["license_id"],
                 "files": listed, "source_modified_at": modified, "acquired_at": acquired, "rows": rows}  # fmt: skip
 

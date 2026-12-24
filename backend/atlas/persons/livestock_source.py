@@ -13,7 +13,7 @@ from openpyxl import load_workbook
 
 from ..core.crawler import USER_AGENT
 from .presentation import name_key
-from .professional_importer import profile_record
+from .professional_importer import PublishedName, profile_record
 
 PACKAGE = "lopkopiba-sertificeto-personu-sarakstss"
 CATALOG = "https://data.gov.lv/dati/api/3/action/package_show?id=" + PACKAGE
@@ -150,8 +150,7 @@ def parse_workbook(body, resource, acquired_at):
                 ref,
                 "livestock_specialist",
                 certificate,
-                name,
-                [name_key(name)],
+                PublishedName(name, [name_key(name)]),
                 provenance,
                 status=status,
             )

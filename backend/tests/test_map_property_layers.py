@@ -5,6 +5,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from atlas.maps.realestate import energy_certificates, property_source
 from atlas.maps.realestate import layers as layer
 
 
@@ -14,14 +15,15 @@ def client(monkeypatch):
     monkeypatch.setattr(layer, "_snapshot_result", lambda *a: None)
     app = FastAPI()
     app.include_router(layer.router)
+    app.include_router(energy_certificates.router)
     return TestClient(app)
 
 
 def record(**extra):
     return {
         "_id": 1,
-        layer._LNG: 24.12,
-        layer._LAT: 56.95,
+        property_source._LNG: 24.12,
+        property_source._LAT: 56.95,
         "Buves_nosaukums": "Test ēka",
         "Buvniecibas_lietas_numurs": "BIS-1-1",
         **extra,
@@ -32,7 +34,7 @@ def record(**extra):
     "bbox", ["nan,56.9,24.2,57", "24,57,24.1,56.9", "1,2,3", "24;DROP TABLE,56,24.1,56.1"]
 )
 def test_invalid_bbox_never_fetch(client, monkeypatch, bbox):
-    monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("unexpected fetch"))
+    monkeypatch.setattr(layer, "fetch_features", lambda *a: pytest.fail("unexpected fetch"))
     assert (
         client.get("/api/v1/map/property-layers/newBuildings", params={"bbox": bbox}).status_code
         == 400
@@ -41,7 +43,9 @@ def test_invalid_bbox_never_fetch(client, monkeypatch, bbox):
 
 def test_allowed_fields_coordinates_and_truncation(client, monkeypatch):
     monkeypatch.setattr(
-        layer, "_fetch", lambda *a: [record(ownerName="private", phone="private"), record(_id=2)]
+        layer,
+        "fetch_features",
+        lambda *a: [record(ownerName="private", phone="private"), record(_id=2)],
     )
     reply = client.get(
         "/api/v1/map/property-layers/newBuildings",
@@ -62,12 +66,14 @@ def test_allowed_fields_coordinates_and_truncation(client, monkeypatch):
 
 def test_missing_invalid_outside_coordinates_are_not_invented():
     rows = [
-        record(**{layer._LNG: None}),
-        record(**{layer._LNG: True}),
-        record(**{layer._LAT: float("nan")}),
-        record(**{layer._LNG: 25}),
+        record(**{property_source._LNG: None}),
+        record(**{property_source._LNG: True}),
+        record(**{property_source._LAT: float("nan")}),
+        record(**{property_source._LNG: 25}),
     ]
-    assert layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500)["features"] == []
+    assert (
+        property_source.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500)["features"] == []
+    )
 
 
 def test_success_cached_failure_not_cached(client, monkeypatch):
@@ -79,7 +85,7 @@ def test_success_cached_failure_not_cached(client, monkeypatch):
             raise TimeoutError
         return [record()]
 
-    monkeypatch.setattr(layer, "_fetch", fetch)
+    monkeypatch.setattr(layer, "fetch_features", fetch)
     params = {"bbox": "24.1,56.94,24.14,56.97"}
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 502
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 200
@@ -88,7 +94,7 @@ def test_success_cached_failure_not_cached(client, monkeypatch):
 
 
 def test_offshore_no_fetch(client, monkeypatch):
-    monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("unexpected fetch"))
+    monkeypatch.setattr(layer, "fetch_features", lambda *a: pytest.fail("unexpected fetch"))
     assert (
         client.get(
             "/api/v1/map/property-layers/newBuildings", params={"bbox": "10,40,10.1,40.1"}
@@ -105,17 +111,17 @@ def test_fetch_byte_bound_and_source_failure(monkeypatch):
         def open(self, *args, **kwargs):
             return BytesIO(self.payload)
 
-    monkeypatch.setattr(layer, "HTTP", Reply(b"x" * (layer._MAX_BYTES + 1)))
+    monkeypatch.setattr(property_source, "HTTP", Reply(b"x" * (property_source._MAX_BYTES + 1)))
     with pytest.raises(ValueError):
-        layer._fetch((24.1, 56.94, 24.14, 56.97), 500)
-    monkeypatch.setattr(layer, "HTTP", Reply(json.dumps({"success": False}).encode()))
+        property_source.fetch_features((24.1, 56.94, 24.14, 56.97), 500)
+    monkeypatch.setattr(property_source, "HTTP", Reply(json.dumps({"success": False}).encode()))
     with pytest.raises(ValueError):
-        layer._fetch((24.1, 56.94, 24.14, 56.97), 500)
+        property_source.fetch_features((24.1, 56.94, 24.14, 56.97), 500)
 
 
 def test_fixed_source_query_and_limit():
-    query = layer._query((24.1, 56.94, 24.14, 56.97), 10)
-    assert f'FROM "{layer._RESOURCE}"' in query
+    query = property_source.feature_query((24.1, 56.94, 24.14, 56.97), 10)
+    assert f'FROM "{property_source._CASES_RESOURCE}"' in query
     assert query.endswith('ORDER BY "_id" LIMIT 11')
     assert "BETWEEN 24.10000000 AND 24.14000000" in query
 
@@ -124,20 +130,20 @@ def test_fixed_source_query_and_limit():
     "kind, expected", [("reconstruction", "Pārbūve"), ("demolition", "Nojaukšana")]
 )
 def test_object_categories_use_exact_official_classification(client, monkeypatch, kind, expected):
-    query = layer._query((24.1, 56.94, 24.14, 56.97), 10, kind)
-    assert f'FROM "{layer._OBJECT_RESOURCE}"' in query
+    query = property_source.feature_query((24.1, 56.94, 24.14, 56.97), 10, kind)
+    assert f'FROM "{property_source._OBJECTS_RESOURCE}"' in query
     assert f""""Buvniecibas_veids" = '{expected}' """ in query
     assert '"Buves_objekta_adreses_teksts" AS "Buves_adreses_teksts"' in query
-    monkeypatch.setattr(layer, "_fetch", lambda *a: [record()])
+    monkeypatch.setattr(layer, "fetch_features", lambda *a: [record()])
     body = client.get(
         f"/api/v1/map/property-layers/{kind}", params={"bbox": "24.1,56.94,24.14,56.97"}
     ).json()
     assert body["features"][0]["properties"]["constructionType"] == expected
-    assert body["source"]["url"] == layer._OBJECT_SOURCE
+    assert body["source"]["url"] == property_source._OBJECTS_SOURCE
 
 
 def test_unknown_layer_rejected(client, monkeypatch):
-    monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("unexpected fetch"))
+    monkeypatch.setattr(layer, "fetch_features", lambda *a: pytest.fail("unexpected fetch"))
     assert (
         client.get(
             "/api/v1/map/property-layers/arbitrary", params={"bbox": "24.1,56.94,24.14,56.97"}
@@ -148,7 +154,7 @@ def test_unknown_layer_rejected(client, monkeypatch):
 
 @pytest.mark.parametrize("kind", ["apartmentTransactions", "landTransactions", "houseTransactions"])
 def test_transaction_joins_and_numeric_coordinates(kind):
-    query = layer._query((24.1, 56.94, 24.14, 56.97), 10, kind)
+    query = property_source.feature_query((24.1, 56.94, 24.14, 56.97), 10, kind)
     assert 'CASE WHEN c."DdE"::text' in query
     assert 'THEN c."DdE"::numeric END BETWEEN 24.10000000 AND 24.14000000' in query
     assert 'ON c."DeaId" = d."DeaId"' in query
@@ -177,7 +183,9 @@ def test_transactions_source_coordinates_total_amount_scope_no_person_fields():
             "CuprPersType": "private",
         }
     ]
-    result = layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")
+    result = property_source.feature_collection(
+        rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions"
+    )
     props = result["features"][0]["properties"]
     assert props["id"] == "123-3"
     assert props["transactionAmount"] == "100"
@@ -193,9 +201,9 @@ def test_transaction_invalid_coordinates_skipped():
         {"DdE": "nan", "DdN": "56.95"},
         {"DdE": "25", "DdN": "56.95"},
     ]
-    assert not layer.feature_collection(rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions")[
-        "features"
-    ]
+    assert not property_source.feature_collection(
+        rows, (24.1, 56.94, 24.14, 56.97), 500, "landTransactions"
+    )["features"]
 
 
 def energy_csv(rows):
@@ -206,7 +214,7 @@ def energy_csv(rows):
     writer = csv.DictWriter(
         output,
         fieldnames=[
-            *layer._ENERGY_FIELDS,
+            *energy_certificates._FIELDS,
             "Objektu_identificejosie_kadastra_apzimejumi",
             "Neatkarigais_eksperts",
         ],
@@ -232,7 +240,7 @@ def energy_record(**extra):
 
 
 def test_energy_exact_building_identity_no_parcel_or_room_or_people():
-    index = layer._parse_energy_csv(
+    index = energy_certificates._parse_certificates(
         energy_csv(
             [
                 energy_record(
@@ -249,7 +257,7 @@ def test_energy_exact_building_identity_no_parcel_or_room_or_people():
 
 
 def test_energy_assessments_not_conflated_and_latest_first():
-    index = layer._parse_energy_csv(
+    index = energy_certificates._parse_certificates(
         energy_csv(
             [
                 energy_record(Izdosanas_datums="2022-01-01"),
@@ -269,27 +277,36 @@ def test_energy_expired_overrides_stale_source_status():
 
     today = date(2026, 10, 1)
     assert (
-        layer._energy_validity({"expiresAt": "2020-01-01", "sourceStatus": "Ir spēkā"}, today)
+        energy_certificates._validity(
+            {"expiresAt": "2020-01-01", "sourceStatus": "Ir spēkā"}, today
+        )
         == "expired"
     )
     assert (
-        layer._energy_validity({"expiresAt": "2030-01-01", "sourceStatus": "Zaudējis spēku"}, today)
+        energy_certificates._validity(
+            {"expiresAt": "2030-01-01", "sourceStatus": "Zaudējis spēku"}, today
+        )
         == "notCurrent"
     )
     assert (
-        layer._energy_validity({"expiresAt": "2030-01-01", "sourceStatus": "Ir spēkā"}, today)
+        energy_certificates._validity(
+            {"expiresAt": "2030-01-01", "sourceStatus": "Ir spēkā"}, today
+        )
         == "current"
     )
-    assert layer._energy_validity({"expiresAt": "", "sourceStatus": "Ir spēkā"}, today) == "unknown"
+    assert (
+        energy_certificates._validity({"expiresAt": "", "sourceStatus": "Ir spēkā"}, today)
+        == "unknown"
+    )
 
 
 def test_energy_route_rejects_partial_id_and_limits_results(client, monkeypatch):
-    index = layer._parse_energy_csv(
+    index = energy_certificates._parse_certificates(
         energy_csv([energy_record(Dokumenta_numurs=f"BIS/{i}") for i in range(8)])
     )
     monkeypatch.setattr(
-        layer,
-        "_energy_index",
+        energy_certificates,
+        "_certificate_index",
         lambda: {"buildings": index, "fetchedAt": "now", "sourceModifiedAt": "yesterday"},
     )
     assert client.get("/api/v1/map/property-layers/building-energy/01000852143").status_code == 400
@@ -303,7 +320,7 @@ def test_energy_source_error_not_empty_success(client, monkeypatch):
     def fail():
         raise TimeoutError
 
-    monkeypatch.setattr(layer, "_energy_index", fail)
+    monkeypatch.setattr(energy_certificates, "_certificate_index", fail)
     assert (
         client.get("/api/v1/map/property-layers/building-energy/01000852143001").status_code == 502
     )
@@ -313,18 +330,18 @@ def test_energy_schema_and_row_limits(monkeypatch):
     from io import StringIO
 
     with pytest.raises(ValueError):
-        layer._parse_energy_csv(StringIO("wrong,columns\nx,y"))
-    monkeypatch.setattr(layer, "_ENERGY_MAX_ROWS", 1)
+        energy_certificates._parse_certificates(StringIO("wrong,columns\nx,y"))
+    monkeypatch.setattr(energy_certificates, "_MAX_ROWS", 1)
     with pytest.raises(ValueError):
-        layer._parse_energy_csv(energy_csv([energy_record(), energy_record()]))
+        energy_certificates._parse_certificates(energy_csv([energy_record(), energy_record()]))
 
 
 def test_energy_metadata_rejects_offsite_url(monkeypatch):
     data = {
         "success": True,
         "result": {
-            "id": layer._ENERGY_RESOURCE,
-            "package_id": layer._ENERGY_PACKAGE,
+            "id": energy_certificates._RESOURCE,
+            "package_id": energy_certificates._PACKAGE,
             "url": "https://attacker.example/data.csv",
         },
     }
@@ -333,9 +350,9 @@ def test_energy_metadata_rejects_offsite_url(monkeypatch):
         def open(self, *args, **kwargs):
             return BytesIO(json.dumps(data).encode())
 
-    monkeypatch.setattr(layer, "HTTP", Reply())
+    monkeypatch.setattr(energy_certificates, "HTTP", Reply())
     with pytest.raises(ValueError):
-        layer._energy_download_url()
+        energy_certificates._download_url()
 
 
 @pytest.mark.parametrize(
@@ -356,8 +373,10 @@ def test_national_overview_exact_counts_and_bounded_payload(client, monkeypatch,
         calls.append(query)
         return [{"x": 96, "y": 379, "count": 1201}, {"x": 97, "y": 380, "count": 77}]
 
-    monkeypatch.setattr(layer, "fetch_sql", fetch)
-    monkeypatch.setattr(layer, "_fetch", lambda *a: pytest.fail("detail query for national view"))
+    monkeypatch.setattr(property_source, "fetch_sql", fetch)
+    monkeypatch.setattr(
+        layer, "fetch_features", lambda *a: pytest.fail("detail query for national view")
+    )
     body = client.get(
         f"/api/v1/map/property-layers/{kind}", params={"bbox": "19,54,30,60", "zoom": 6}
     ).json()
@@ -379,8 +398,8 @@ def test_national_overview_exact_counts_and_bounded_payload(client, monkeypatch,
 
 
 def test_overview_uses_exact_transaction_identity_and_category():
-    for kind in layer._TRANSACTIONS:
-        query = layer._overview_query(kind, (0.25, 0.15))
+    for kind in property_source.TRANSACTIONS:
+        query = property_source.overview_query(kind, (0.25, 0.15))
         assert 'SELECT DISTINCT c."_id"' in query
         assert 'ON c."DeaId" = d."DeaId"' in query
         assert "DeaAmount" not in query
@@ -394,7 +413,9 @@ def test_overview_uses_exact_transaction_identity_and_category():
 
 def test_wide_bounds_auto_overview_and_resolutions_cached_separately(client, monkeypatch):
     queries = []
-    monkeypatch.setattr(layer, "fetch_sql", lambda query, *a, **kw: queries.append(query) or [])
+    monkeypatch.setattr(
+        property_source, "fetch_sql", lambda query, *a, **kw: queries.append(query) or []
+    )
     for zoom in (6, 7, 8, 11, 14):
         result = client.get(
             "/api/v1/map/property-layers/newBuildings",
@@ -417,7 +438,7 @@ def test_wide_bounds_auto_overview_and_resolutions_cached_separately(client, mon
 )
 def test_overview_never_silently_accepts_bad_aggregates(rows):
     with pytest.raises(ValueError):
-        layer._overview_collection(rows, "newBuildings", (0.25, 0.15))
+        property_source.overview_collection(rows, "newBuildings", (0.25, 0.15))
 
 
 def test_failed_overview_retries_and_releases_singleflight(client, monkeypatch):
@@ -429,7 +450,7 @@ def test_failed_overview_retries_and_releases_singleflight(client, monkeypatch):
             raise TimeoutError
         return []
 
-    monkeypatch.setattr(layer, "fetch_sql", fetch)
+    monkeypatch.setattr(property_source, "fetch_sql", fetch)
     params = {"bbox": "20.9,55.6,28.3,58.15", "zoom": 6}
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 502
     assert client.get("/api/v1/map/property-layers/newBuildings", params=params).status_code == 200

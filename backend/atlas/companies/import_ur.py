@@ -22,10 +22,12 @@ from ..procurement.contract_history import PROCUREMENT_CONTEXT_INDEX
 from ..procurement.documents import SEARCH_INDEXES as PROCUREMENT_SEARCH_INDEXES
 
 # Only source-shaped tables. Legacy synthesized specialty tables are excluded.
+# ``stockholders`` and ``stockholders_joint_owners`` are left out on purpose: after a Constitutional
+# Court ruling in autumn 2026 the register no longer publishes who holds shares in joint-stock
+# companies, so an old copy must not be republished either.
 COMPANY_KEYS = {
     "officers": "at_legal_entity_registration_number",
     "members": "at_legal_entity_registration_number",
-    "stockholders": "at_legal_entity_registration_number",
     "beneficial_owners": "legal_entity_registration_number",
     "register_name_history": "regcode",
     "equity_capitals": "legal_entity_registration_number",
@@ -58,7 +60,6 @@ SOURCE_URLS = {
     "financial_statements": "https://data.gov.lv/dati/dataset/gada-parskati",
     "officers": "https://data.gov.lv/dati/dataset/officers",
     "members": "https://data.gov.lv/dati/dataset/members",
-    "stockholders": "https://data.gov.lv/dati/dataset/8a66567b-3583-4aa0-841b-eb13f025cd78",
     "beneficial_owners": "https://data.gov.lv/dati/dataset/patiesie-labuma-guveji",
 }
 
@@ -75,14 +76,12 @@ PUBLISHED_TABLES = ("companies", "financial_reports", "source_records", "snapsho
 REGISTER_RECORD_TABLES = (
     *COMPANY_KEYS,
     "members_joint_owners",
-    "stockholders_joint_owners",
     "reorganizations",
 )
 # A snapshot that would empty one of these previously filled tables is refused without --allow-large-drop.
 ESSENTIAL_TABLES = (
     "officers",
     "members",
-    "stockholders",
     "beneficial_owners",
     "equity_capitals",
     "register_name_history",

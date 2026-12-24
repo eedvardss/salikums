@@ -65,75 +65,77 @@ def ownership_percentages(records):
     }
 
 
+# All member rows are needed to validate the ownership denominator, never just the
+# queried person's holdings. The request's company page bounds this read.
+_ENRICHMENT_TABLES = [
+    "members",
+    "members_joint_owners",
+    "stockholders",
+    "equity_capitals",
+    "register_name_history",
+    "reorganizations",
+]
+
+
+def _former_names(rows):
+    """Distinct (date the name ended, name) pairs, most recent first."""
+    return sorted(
+        {(clean(r.get("date_to")) or "", clean(r["name"])) for r in rows if clean(r.get("name"))},
+        reverse=True,
+    )
+
+
+def _reorganizations(registration_number, rows):
+    """Distinct mergers and divisions naming this company on either side, newest first."""
+    events = {}
+    for row in rows:
+        before = clean(row.get("source_entity_regcode"))
+        after = clean(row.get("final_entity_regcode"))
+        if not before or not after or registration_number not in (before, after):
+            continue
+        registered_on = clean(row.get("registered"))
+        events[(before, after, registered_on, clean(row.get("reorganization_type")))] = {
+            "source_company_number": before,
+            "target_company_number": after,
+            "registered_on": registered_on,
+            "type": clean(row.get("reorganization_type_text")),
+        }
+    return sorted(
+        events.values(),
+        key=lambda r: (
+            r["registered_on"] or "",
+            r["source_company_number"],
+            r["target_company_number"],
+        ),
+        reverse=True,
+    )
+
+
+def _enrichment_view(registration_number, records):
+    names = _former_names(records["register_name_history"])
+    reorganizations = _reorganizations(registration_number, records["reorganizations"])
+    return {
+        "ownership": ownership_percentages(records),
+        "history": {
+            "former_names": [{"name": name, "until": until or None} for until, name in names[:10]],
+            "former_name_count": len(names),
+            "reorganizations": reorganizations[:10],
+            "reorganization_count": len(reorganizations),
+        },
+    }
+
+
 def company_enrichment(conn, company_numbers):
+    """{company number: ownership percentages by member and name/reorganisation history}."""
     if not company_numbers:
         return {}
-    records = defaultdict(lambda: defaultdict(list))
-    # All member rows are needed to validate the denominator, never just the
-    # queried person's holdings. The request's company page bounds this read.
-    tables = [
-        "members",
-        "members_joint_owners",
-        "stockholders",
-        "equity_capitals",
-        "register_name_history",
-        "reorganizations",
-    ]
     rows = conn.execute(
         text("""SELECT company_number,table_name,data FROM source_records
         WHERE company_number=ANY(:companies) AND table_name=ANY(:tables)
         ORDER BY company_number,table_name,source_id"""),
-        {"companies": company_numbers, "tables": tables},
+        {"companies": company_numbers, "tables": _ENRICHMENT_TABLES},
     ).mappings()
+    records = defaultdict(lambda: defaultdict(list))
     for row in rows:
         records[row["company_number"]][row["table_name"]].append(row["data"])
-    output = {}
-    for reg in company_numbers:
-        data = records[reg]
-        names = sorted(
-            {
-                (clean(r.get("date_to")) or "", clean(r.get("name")) or "")
-                for r in data["register_name_history"]
-                if clean(r.get("name"))
-            },
-            reverse=True,
-        )
-        events = {}
-        for row in data["reorganizations"]:
-            before, after = (
-                clean(row.get("source_entity_regcode")),
-                clean(row.get("final_entity_regcode")),
-            )
-            if reg not in (before, after) or not before or not after:
-                continue
-            key = (
-                before,
-                after,
-                clean(row.get("registered")),
-                clean(row.get("reorganization_type")),
-            )
-            events[key] = {
-                "source_company_number": before,
-                "target_company_number": after,
-                "registered_on": clean(row.get("registered")),
-                "type": clean(row.get("reorganization_type_text")),
-            }
-        events = sorted(
-            events.values(),
-            key=lambda r: (
-                r["registered_on"] or "",
-                r["source_company_number"],
-                r["target_company_number"],
-            ),
-            reverse=True,
-        )
-        output[reg] = {
-            "ownership": ownership_percentages(data),
-            "history": {
-                "former_names": [{"name": n, "until": d or None} for d, n in names[:10]],
-                "former_name_count": len(names),
-                "reorganizations": events[:10],
-                "reorganization_count": len(events),
-            },
-        }
-    return output
+    return {number: _enrichment_view(number, records[number]) for number in company_numbers}

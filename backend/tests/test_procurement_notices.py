@@ -10,9 +10,10 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from atlas.core.publication import PublicationUnavailable
-from atlas.procurement import activity, notices
+from atlas.procurement import activity, notices, open_tenders
 from atlas.procurement import import_notices as importer
 from atlas.procurement.api import router
+from atlas.procurement.open_tenders import TenderFilters
 
 NOW = datetime(2026, 10, 9, 18, 0, tzinfo=UTC)
 BUYER = "40003900007"
@@ -283,10 +284,10 @@ def test_iub_offer_counts_keep_one_row_per_lot_and_skip_eis_dynamic_systems():
 
 
 def test_impossible_deadline_days_are_rejected_before_the_database():
-    with patch.object(activity, "engine") as database:
+    with patch.object(open_tenders, "engine") as database:
         for day in ("2026-02-30", "2026-19-01", "2026-12-00"):
             with pytest.raises(ValueError):
-                activity.tenders(day=day)
+                open_tenders.search(TenderFilters(day=day))
         database.assert_not_called()
 
 
@@ -329,13 +330,13 @@ def test_formula_wrapped_values_of_older_eis_files_are_unwrapped():
 
 
 def test_catalogue_licence_and_publisher_are_checked_before_downloads():
-    package = {"license_id": "CC-BY-4.0", "organization": {"name": "vdaa"}, "resources": []}
+    package = {"license_id": "CC-BY-4.0", "organization": {"name": "iub"}, "resources": []}
     body = json.dumps({"result": package}).encode()
     with (
         patch.object(importer, "read_source", return_value=body),
         pytest.raises(ValueError, match="Licence or publisher"),
     ):
-        importer.catalogue_package("izsludinato-iepirkumu-datu-grupa", "vdaa")
+        importer.catalogue_package("izsludinato-iepirkumu-datu-grupa", "iub")
     with pytest.raises(ValueError):
         importer._check_url("https://example.com/data.csv", "data.gov.lv")
     with pytest.raises(ValueError):
@@ -343,10 +344,10 @@ def test_catalogue_licence_and_publisher_are_checked_before_downloads():
 
 
 def test_api_validates_filters_before_database_and_publication_gate_applies():
-    with patch.object(activity, "engine") as database:
+    with patch.object(open_tenders, "engine") as database:
         for kwargs in [{"cpv": "4"}, {"cpv": "45x"}, {"buyer": "400"}]:
             with pytest.raises(ValueError):
-                activity.tenders(**kwargs)
+                open_tenders.search(TenderFilters(**kwargs))
         database.assert_not_called()
     env = {"ATLAS_PUBLIC_MODE": "true", "ATLAS_PUBLIC_LAUNCH_APPROVED": "false"}
     with patch.dict(os.environ, env), patch.object(activity, "engine") as database:
@@ -356,11 +357,11 @@ def test_api_validates_filters_before_database_and_publication_gate_applies():
     app = FastAPI()
     app.include_router(router)
     client = TestClient(app)
-    with patch.object(activity, "tenders", return_value={"items": []}) as search:
+    with patch.object(open_tenders, "search", return_value={"items": []}) as search:
         assert client.get("/api/v1/procurement/tenders?limit=0").status_code == 422
         assert client.get("/api/v1/procurement/tenders?cpv=4").status_code == 200
-        search.assert_called_with("", "4", "", 20, 0, due="", day="", value="")
-    with patch.object(activity, "tenders", side_effect=ValueError("bad")):
+        search.assert_called_with(TenderFilters(cpv="4"), 20, 0)
+    with patch.object(open_tenders, "search", side_effect=ValueError("bad")):
         assert client.get("/api/v1/procurement/tenders?cpv=4").status_code == 422
     with patch.object(activity, "company_activity", return_value={"available": False}) as company:
         assert client.get("/api/v1/companies/400/procurement-activity").status_code == 422
@@ -379,7 +380,7 @@ def test_tender_presentation_reports_riga_date_time_and_countdown():
         "value_kind": None, "value": None, "value_min": None, "value_max": None, "currency": None,
         "eis_url": None, "iub_url": None,
     }  # fmt: skip
-    item = activity.present_tender(row, date(2026, 10, 9))
+    item = open_tenders.present_tender(row, date(2026, 10, 9))
     assert (item["deadline_date"], item["deadline_time"], item["days_left"]) == (
         "2026-10-12",
         "09:00",
@@ -393,24 +394,28 @@ def test_tender_presentation_reports_riga_date_time_and_countdown():
     os.getenv("ATLAS_INTEGRATION") != "1", reason="requires imported EIS/IUB procurement notices"
 )
 def test_live_open_tenders_and_company_activity():
-    result = activity.tenders(limit=20)
-    assert result["available"] and result["total"] > 100
+    result = open_tenders.search(limit=20)
+    # How many are open swings with the season and the age of the snapshot.
+    assert result["available"] and result["total"] > 0
     assert all(item["days_left"] >= 0 for item in result["items"])
     deadlines = [item["deadline_at"] for item in result["items"]]
     assert deadlines == sorted(deadlines)
-    construction = activity.tenders(cpv="45", limit=5)
+    construction = open_tenders.search(TenderFilters(cpv="45"), limit=5)
     assert all(
         (item["cpv"] and item["cpv"]["code"].startswith("45")) or any(c["code"].startswith("45") for c in item["cpv_additional"])
         for item in construction["items"]
     )  # fmt: skip
     assert sum(result["due_counts"].values()) == result["total"]
-    tomorrow = activity.tenders(due="1", limit=5)
+    tomorrow = open_tenders.search(TenderFilters(due="1"), limit=5)
     assert tomorrow["total"] == result["due_counts"]["1"]
     assert all(item["days_left"] <= 1 for item in tomorrow["items"])
     first_day = result["days"][0]
-    assert activity.tenders(day=first_day["date"], limit=1)["total"] == first_day["total"]
+    assert (
+        open_tenders.search(TenderFilters(day=first_day["date"]), limit=1)["total"]
+        == first_day["total"]
+    )
     with pytest.raises(ValueError):
-        activity.tenders(due="soon")
+        open_tenders.search(TenderFilters(due="soon"))
     # A register company that buys through procurements, picked at run time.
     from sqlalchemy import text
 

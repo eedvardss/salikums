@@ -4,7 +4,7 @@ import subprocess
 import pytest
 
 from atlas.webpresence import pipeline as p
-from atlas.webpresence.enrichment import Page
+from atlas.webpresence.page_evidence import Page
 
 C = {"name": "Example Latvia", "registration_number": "40000000001"}
 
@@ -104,7 +104,7 @@ def test_cross_process_host_spacing(tmp_path, monkeypatch):
     sleeps = []
     monkeypatch.setattr(p.time, "time", lambda: 100.0)
     monkeypatch.setattr(p.time, "sleep", lambda duration: sleeps.append(duration))
-    monkeypatch.setattr(p.base.SafeFetcher, "raw", lambda *a, **k: (200, "text/html", b"", a[1]))
+    monkeypatch.setattr(p.SafeFetcher, "raw", lambda *a, **k: (200, "text/html", b"", a[1]))
     p.CoordinatedFetcher(tmp_path).raw("https://example.lv/")
     p.CoordinatedFetcher(tmp_path).raw("https://www.example.lv/contact")
     assert sleeps == [0, 1.0]
@@ -216,7 +216,7 @@ def test_only_definitive_dns_failure_cached(tmp_path, monkeypatch):
         calls.append(1)
         raise p.socket.gaierror(p.socket.EAI_NONAME, "not found")
 
-    monkeypatch.setattr(p.base.SafeFetcher, "raw", fail)
+    monkeypatch.setattr(p.SafeFetcher, "raw", fail)
     for _ in range(2):
         with pytest.raises(p.socket.gaierror):
             p.CoordinatedFetcher(tmp_path).raw("https://absent.lv/")
@@ -230,7 +230,7 @@ def test_shared_response_cache_reuses_fetched_page(tmp_path, monkeypatch):
         calls.append(url)
         return 200, "text/html", b"<p>Company</p>", url
 
-    monkeypatch.setattr(p.base.SafeFetcher, "raw", raw)
+    monkeypatch.setattr(p.SafeFetcher, "raw", raw)
     first = p.CoordinatedFetcher(tmp_path).raw("https://example.lv/")
     assert p.CoordinatedFetcher(tmp_path).raw("https://example.lv/") == first
     assert len(calls) == 1
@@ -243,7 +243,7 @@ def test_redirect_and_block_are_not_response_cached(tmp_path, monkeypatch):
         calls.append(url)
         return 403, "text/html", b"blocked", url
 
-    monkeypatch.setattr(p.base.SafeFetcher, "raw", raw)
+    monkeypatch.setattr(p.SafeFetcher, "raw", raw)
     monkeypatch.setattr(p.time, "sleep", lambda _: None)
     for _ in range(2):
         p.CoordinatedFetcher(tmp_path).raw("https://example.lv/")

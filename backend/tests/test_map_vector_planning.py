@@ -10,7 +10,7 @@ from shapely.geometry import Polygon, mapping
 
 from atlas.maps.vector import import_planning as importer
 from atlas.maps.vector import planning
-from atlas.maps.vector.store import publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
 
 
 def feature(index=1, kind="riskZones", degenerate=False):

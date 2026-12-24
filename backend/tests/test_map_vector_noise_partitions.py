@@ -10,7 +10,8 @@ from fastapi.testclient import TestClient
 from shapely.geometry import box
 
 from atlas.maps.vector import noise_partitions as partitions
-from atlas.maps.vector.store import VectorStore, publish_snapshot
+from atlas.maps.vector.snapshot import publish_snapshot
+from atlas.maps.vector.store import VectorStore
 
 
 @pytest.fixture

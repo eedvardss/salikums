@@ -15,13 +15,8 @@ from sqlalchemy import text
 from ..core.db import engine
 from ..core.domain import public_name_sql
 from ..core.publication import require_publication
-from .activity import (
-    RIGA,
-    TENDER_SELECT,
-    present_tender,
-    source_list,
-    tables_available,
-)
+from .notice_sources import source_list, tables_available
+from .open_tenders import RIGA, TENDER_SELECT, present_tender
 
 MAX_LIMIT = 50
 MATCH_NOTE = (
@@ -112,6 +107,31 @@ def _labels(conn, prefixes):
     return {prefix: by_code.get(code) for prefix, code in padded.items()}
 
 
+def _matching_tenders(conn, categories, classes, now):
+    """(tender, match) for every open tender in the company's fields, the strongest match first."""
+    rows = conn.execute(
+        text(f"{TENDER_SELECT} WHERE t.deadline_at > :now ORDER BY t.deadline_at, t.id"),
+        {"now": now},
+    ).mappings()
+    found = []
+    for row in rows:
+        match = best_match(tender_codes(row), categories, classes)
+        if match:
+            found.append((row, match))
+    found.sort(key=lambda pair: (-pair[1]["weight"], pair[0]["deadline_at"]))
+    return found
+
+
+def _match_view(match, labels):
+    return {
+        "level": LEVELS[match["level"]],
+        "code": match["code"],
+        "label": labels.get(match["code"]),
+        "procurements": match["procurements"],
+        "won": match["won"],
+    }
+
+
 def matches(registration_number, limit=20, *, now=None):
     require_publication()
     limit = max(1, min(int(limit), MAX_LIMIT))
@@ -124,43 +144,23 @@ def matches(registration_number, limit=20, *, now=None):
         categories, classes = profile(conn, registration_number)
         if not classes:
             return {"available": True, "items": [], "total": 0, "profile": [], "note": MATCH_NOTE}
-        rows = conn.execute(
-            text(f"{TENDER_SELECT} WHERE t.deadline_at > :now ORDER BY t.deadline_at, t.id"),
-            {"now": now},
-        ).mappings()
-        found = []
-        for row in rows:
-            match = best_match(tender_codes(row), categories, classes)
-            if match:
-                found.append((row, match))
-        found.sort(key=lambda pair: (-pair[1]["weight"], pair[0]["deadline_at"]))
+        found = _matching_tenders(conn, categories, classes, now)
+        shown = found[:limit]
         top_classes = sorted(classes.items(), key=lambda item: -item[1]["procurements"])[:8]
-        labels = _labels(
-            conn, {m["code"] for _, m in found[:limit]} | {code for code, _ in top_classes}
-        )
-        today = now.astimezone(RIGA).date()
-        items = [
-            {
-                **present_tender(row, today),
-                "match": {
-                    "level": LEVELS[m["level"]],
-                    "code": m["code"],
-                    "label": labels.get(m["code"]),
-                    "procurements": m["procurements"],
-                    "won": m["won"],
-                },
-            }
-            for row, m in found[:limit]
-        ]
+        labels = _labels(conn, {m["code"] for _, m in shown} | {code for code, _ in top_classes})
         sources = source_list(conn)
         name = conn.execute(
             text(f"SELECT {public_name_sql()} FROM companies WHERE registration_number = :reg"),
             {"reg": registration_number},
         ).scalar_one_or_none()
+    today = now.astimezone(RIGA).date()
     return {
         "available": True,
         "company": {"registration_number": registration_number, "name": name},
-        "items": items,
+        "items": [
+            {**present_tender(row, today), "match": _match_view(match, labels)}
+            for row, match in shown
+        ],
         "total": len(found),
         "profile": [
             {

@@ -140,29 +140,41 @@ def profile(registration_number, *, today=None):
     return result
 
 
-def _profile(registration_number, today):
-    since = today.year - YEARS + 1
-    with engine().connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        conn.execute(text("SET LOCAL statement_timeout='8s'"))
-        rows = _contracts(conn.execute(text(_CONTRACTS), {"reg": registration_number}).mappings())
-        if not rows:
-            return {"available": False}
-        recent = [r for r in rows if r["signed"].year >= since and _eur(r)]
-        totals, counts, shared = _split(recent)
-        totals = {number: float(amount) for number, amount in totals.items()}
-        numbers = [n for n in totals if n]
-        names = dict(
-            conn.execute(
-                text(f"SELECT registration_number, {public_name_sql()} FROM companies "
-                     "WHERE registration_number = ANY(:numbers)"),
-                {"numbers": numbers},
-            ).all()
-        ) if numbers else {}  # fmt: skip
-        named = sorted((n for n in totals if n in names), key=lambda n: -totals[n])
-        others = [n for n in totals if n not in names]
-        all_amount = sum(totals.values()) + float(shared["amount"])
-        suppliers = [
+def _public_names(conn, numbers):
+    if not numbers:
+        return {}
+    return dict(
+        conn.execute(
+            text(
+                f"SELECT registration_number, {public_name_sql()} FROM companies "
+                "WHERE registration_number = ANY(:numbers)"
+            ),
+            {"numbers": numbers},
+        ).all()
+    )
+
+
+def _bought_categories(conn, registration_number, since):
+    rows = conn.execute(
+        text("""SELECT left(a.cpv_code, 4) AS code, min(l.label) AS label, count(*) AS awards
+            FROM procurement_awards a
+            LEFT JOIN procurement_cpv_labels l ON left(l.code, 8) = rpad(left(a.cpv_code, 4), 8, '0')
+            WHERE a.buyer_number = :reg AND a.year >= :since AND a.cpv_code IS NOT NULL
+            GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 6"""),
+        {"reg": registration_number, "since": since},
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def _supplier_views(recent, names):
+    """The recent contracts' totals: the largest named suppliers, and the rest only as sums."""
+    totals, counts, shared = _split(recent)
+    totals = {number: float(amount) for number, amount in totals.items()}
+    named = sorted((n for n in totals if n in names), key=lambda n: -totals[n])
+    others = [n for n in totals if n not in names]
+    all_amount = sum(totals.values()) + float(shared["amount"])
+    return {
+        "suppliers": [
             {
                 "registration_number": number,
                 "name": names[number],
@@ -171,23 +183,7 @@ def _profile(registration_number, today):
                 "share": round(totals[number] / all_amount, 3) if all_amount else None,
             }
             for number in named[:8]
-        ]
-        categories = [
-            dict(row)
-            for row in conn.execute(
-                text("""SELECT left(a.cpv_code, 4) AS code, min(l.label) AS label, count(*) AS awards
-                    FROM procurement_awards a
-                    LEFT JOIN procurement_cpv_labels l ON left(l.code, 8) = rpad(left(a.cpv_code, 4), 8, '0')
-                    WHERE a.buyer_number = :reg AND a.year >= :since AND a.cpv_code IS NOT NULL
-                    GROUP BY 1 ORDER BY 3 DESC, 1 LIMIT 6"""),
-                {"reg": registration_number, "since": since},
-            ).mappings()
-        ]
-    return {
-        "available": True,
-        "years": _years(rows, today.year - 5),
-        "since": since,
-        "suppliers": suppliers,
+        ],
         "supplier_count": len(
             set(totals) | {n for r in recent if len(r["suppliers"]) > 1 for n in r["suppliers"]}
         ),
@@ -200,6 +196,25 @@ def _profile(registration_number, today):
         "shared_contracts": {**shared, "amount": round(float(shared["amount"]), 2)},
         "recent_amount": round(all_amount, 2),
         "recent_contracts": len(recent),
+    }
+
+
+def _profile(registration_number, today):
+    since = today.year - YEARS + 1
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET LOCAL statement_timeout='8s'"))
+        rows = _contracts(conn.execute(text(_CONTRACTS), {"reg": registration_number}).mappings())
+        if not rows:
+            return {"available": False}
+        recent = [r for r in rows if r["signed"].year >= since and _eur(r)]
+        names = _public_names(conn, [number for number in _split(recent)[0] if number])
+        categories = _bought_categories(conn, registration_number, since)
+    return {
+        "available": True,
+        "years": _years(rows, today.year - 5),
+        "since": since,
+        **_supplier_views(recent, names),
         "categories": categories,
         "note": NOTE,
     }

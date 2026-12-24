@@ -13,7 +13,7 @@ from sqlalchemy import text
 from ..core.db import engine
 from ..core.domain import public_name_sql
 from ..core.publication import require_publication
-from .activity import source_list
+from .notice_sources import source_list
 
 SOURCE_KEYS = ("eis_catalogue_orders", "eis_catalogue_deliveries")
 TOP = 10

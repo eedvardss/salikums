@@ -63,24 +63,23 @@ def parts(label):
     return (match.group(1), match.group(2), places) if match else (first, "", places)
 
 
+def _house_number_rank(house_words, tokens, numbers):
+    """0 for the exact house number, then korpuss, letter suffix, other match and none."""
+    if not numbers:
+        return 0
+    wanted = numbers[0]
+    if house_words and house_words[0] == wanted:
+        # "5" is exact; "5 k-1" is exact only when the korpuss was typed.
+        return 0 if all(word in tokens for word in house_words) else 1
+    if house_words and re.fullmatch(re.escape(wanted) + r"[^\W\d_]+", house_words[0]):
+        return 2
+    return 3 if wanted in house_words else 4
+
+
 def rank(label, tokens, prior):
     street, house, places = parts(label)
-    street_words, place_words, house_words = (
-        words(street),
-        words(" ".join(places)),
-        words(house),
-    )
+    street_words, place_words = words(street), words(" ".join(places))
     numbers = [token for token in tokens if any(c.isdigit() for c in token)]
-    number = 0
-    if numbers:
-        wanted = numbers[0]
-        if house_words and house_words[0] == wanted:
-            # "5" is exact; "5 k-1" is exact only when the korpuss was typed.
-            number = 0 if all(word in tokens for word in house_words) else 1
-        elif house_words and re.fullmatch(re.escape(wanted) + r"[^\W\d_]+", house_words[0]):
-            number = 2
-        else:
-            number = 3 if wanted in house_words else 4
     street_hits = place_hits = exact = 0
     for token in tokens:
         if token in numbers:
@@ -90,7 +89,13 @@ def rank(label, tokens, prior):
         elif any(word.startswith(token) for word in place_words):
             place_hits += 1
         exact += token in street_words or token in place_words
-    return (number, -(street_hits + place_hits), -place_hits, -exact, prior)
+    return (
+        _house_number_rank(words(house), tokens, numbers),
+        -(street_hits + place_hits),
+        -place_hits,
+        -exact,
+        prior,
+    )
 
 
 def fallback_prior(label):
@@ -105,77 +110,90 @@ def _natural(value):
     ]
 
 
-def build(destination=INDEX):
-    with open_snapshot() as (snapshot, metadata):
-        rows = []
-        for (raw,) in snapshot.execute(
-            "SELECT data FROM addresses WHERE resource=?", (BUILDING_RESOURCE,)
-        ):
-            row = json.loads(raw)
-            if (
-                row.get("STATUSS") != "EKS"
-                or row.get("DAT_BEIG")
-                or str(row.get("TIPS_CD")) != "108"
-                or not re.fullmatch(r"\d{9}", str(row.get("KODS")))
-                or not str(row.get("STD") or "").strip()
-            ):
-                continue
-            rows.append(row)
-    sizes = Counter((parts(row["STD"])[2] or [""])[0] for row in rows)
+def _is_active_building(row):
+    return (
+        row.get("STATUSS") == "EKS"
+        and not row.get("DAT_BEIG")
+        and str(row.get("TIPS_CD")) == "108"
+        and re.fullmatch(r"\d{9}", str(row.get("KODS"))) is not None
+        and str(row.get("STD") or "").strip() != ""
+    )
 
-    def prior(row):
-        street, house, places = parts(row["STD"])
-        place = (places or [""])[0]
+
+def _by_prior_likelihood(rows):
+    """Rīga first, then larger places by address count, then natural street and house order."""
+
+    def place(row):
+        return (parts(row["STD"])[2] or [""])[0]
+
+    addresses_in = Counter(place(row) for row in rows)
+
+    def order(row):
+        street, house, _places = parts(row["STD"])
         return (
-            place != "Rīga",
-            -sizes[place],
-            search_text(place),
+            place(row) != "Rīga",
+            -addresses_in[place(row)],
+            search_text(place(row)),
             _natural(street),
             _natural(house),
             row["KODS"],
         )
 
-    rows.sort(key=prior)
+    return sorted(rows, key=order)
+
+
+def _write_index(path, rows, info):
+    """The row order becomes the entry ID, which breaks ties between equally good matches."""
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript("""
+            CREATE TABLE entries(id INTEGER PRIMARY KEY, code TEXT NOT NULL, label TEXT NOT NULL,
+                                 modified TEXT, lat TEXT, lng TEXT);
+            CREATE VIRTUAL TABLE terms USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2');
+            CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        """)
+        db.executemany(
+            "INSERT INTO entries VALUES (?,?,?,?,?,?)",
+            (
+                (
+                    i,
+                    row["KODS"],
+                    row["STD"].strip(),
+                    row.get("DAT_MOD"),
+                    row.get("DD_N"),
+                    row.get("DD_E"),
+                )
+                for i, row in enumerate(rows, 1)
+            ),
+        )
+        db.executemany(
+            "INSERT INTO terms(rowid,text) VALUES (?,?)",
+            ((i, " ".join(words(row["STD"]))) for i, row in enumerate(rows, 1)),
+        )
+        db.execute("INSERT INTO terms(terms) VALUES ('optimize')")
+        db.execute("INSERT INTO metadata VALUES (?,?)", ("index", json.dumps(info)))
+        db.commit()
+
+
+def build(destination=INDEX):
+    with open_snapshot() as (snapshot, metadata):
+        records = snapshot.execute(
+            "SELECT data FROM addresses WHERE resource=?", (BUILDING_RESOURCE,)
+        )
+        rows = [row for (raw,) in records if _is_active_building(row := json.loads(raw))]
+    rows = _by_prior_likelihood(rows)
+    info = {
+        "schema_version": SCHEMA_VERSION,
+        "built_at": datetime.now(UTC).isoformat(),
+        "snapshot_imported_at": metadata.get("imported_at"),
+        "entries": len(rows),
+    }
     destination = Path(destination)
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, name = tempfile.mkstemp(prefix="index-", suffix=".sqlite.tmp", dir=destination.parent)
     os.close(fd)
     staging = Path(name)
     try:
-        with closing(sqlite3.connect(staging)) as db:
-            db.executescript("""
-                CREATE TABLE entries(id INTEGER PRIMARY KEY, code TEXT NOT NULL, label TEXT NOT NULL,
-                                     modified TEXT, lat TEXT, lng TEXT);
-                CREATE VIRTUAL TABLE terms USING fts5(text, content='', tokenize='unicode61 remove_diacritics 2');
-                CREATE TABLE metadata(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-            """)
-            db.executemany(
-                "INSERT INTO entries VALUES (?,?,?,?,?,?)",
-                (
-                    (
-                        i,
-                        row["KODS"],
-                        row["STD"].strip(),
-                        row.get("DAT_MOD"),
-                        row.get("DD_N"),
-                        row.get("DD_E"),
-                    )
-                    for i, row in enumerate(rows, 1)
-                ),
-            )
-            db.executemany(
-                "INSERT INTO terms(rowid,text) VALUES (?,?)",
-                ((i, " ".join(words(row["STD"]))) for i, row in enumerate(rows, 1)),
-            )
-            db.execute("INSERT INTO terms(terms) VALUES ('optimize')")
-            info = {
-                "schema_version": SCHEMA_VERSION,
-                "built_at": datetime.now(UTC).isoformat(),
-                "snapshot_imported_at": metadata.get("imported_at"),
-                "entries": len(rows),
-            }
-            db.execute("INSERT INTO metadata VALUES (?,?)", ("index", json.dumps(info)))
-            db.commit()
+        _write_index(staging, rows, info)
         os.chmod(staging, 0o644)
         staging.replace(destination)
         return info

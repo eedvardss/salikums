@@ -15,7 +15,7 @@ from sqlalchemy import text
 from ..core.db import engine
 from ..core.domain import public_name_sql
 from ..core.publication import require_publication
-from .projects import ready
+from .published_projects import ready
 
 CACHE_SECONDS = 600
 _CACHE = {}
@@ -29,11 +29,9 @@ NOTE = (
     "programmas projekti."
 )
 
-_NUM = "nullif(data->>'{key}', '')::numeric"
 
-
-def _num(key):
-    return _NUM.format(key=key)
+def _number_sql(key):
+    return f"nullif(data->>'{key}', '')::numeric"
 
 
 def overview():
@@ -46,99 +44,113 @@ def overview():
     return result
 
 
+def _program_totals(conn):
+    rows = conn.execute(
+        text(f"""SELECT program, count(*) AS projects,
+                coalesce(sum({_number_sql("eu_funding")}), 0) AS eu_funding,
+                coalesce(sum({_number_sql("total_cost")}), 0) AS total_cost,
+                coalesce(sum({_number_sql("payments_total")}), 0) AS payments,
+                count(*) FILTER (WHERE {_number_sql("payments_total")} IS NOT NULL) AS with_payments,
+                count(*) FILTER (WHERE data->>'status' = 'Pabeigts') AS finished
+            FROM funding_projects GROUP BY program"""),
+    ).mappings()
+    return [dict(row) for row in rows]
+
+
+def _funds_by_program(conn):
+    """Each programme's funds, largest EU funding first."""
+    rows = conn.execute(
+        text(f"""SELECT program, coalesce(nullif(data->>'fund', ''), '—') AS fund, count(*) AS projects,
+                coalesce(sum({_number_sql("eu_funding")}), 0) AS eu_funding
+            FROM funding_projects GROUP BY 1, 2 ORDER BY 1, 4 DESC"""),
+    ).mappings()
+    funds = {}
+    for row in rows:
+        funds.setdefault(row["program"], []).append(
+            {
+                "fund": row["fund"],
+                "projects": row["projects"],
+                "eu_funding": round(float(row["eu_funding"]), 2),
+            }
+        )
+    return funds
+
+
+def _agreement_years(conn):
+    """Projects and EU funding per agreement year, split by programme."""
+    rows = conn.execute(
+        text(f"""SELECT extract(year FROM (data->>'agreement_signed_on')::date)::int AS year, program,
+                count(*) AS projects, coalesce(sum({_number_sql("eu_funding")}), 0) AS eu_funding
+            FROM funding_projects WHERE data->>'agreement_signed_on' ~ '^[0-9]{{4}}-'
+            GROUP BY 1, 2 ORDER BY 1, 2"""),
+    ).mappings()
+    years = {}
+    for row in rows:
+        year = years.setdefault(
+            row["year"], {"year": row["year"], "projects": 0, "eu_funding": 0.0, "programs": {}}
+        )
+        year["projects"] += row["projects"]
+        year["eu_funding"] += float(row["eu_funding"])
+        year["programs"][row["program"]] = round(float(row["eu_funding"]), 2)
+    return [
+        {**year, "eu_funding": round(year["eu_funding"], 2)} for _, year in sorted(years.items())
+    ]
+
+
+def _largest_recipients(conn, total_eu):
+    rows = conn.execute(
+        text(f"""SELECT p.data->'recipient'->>'registration_number' AS registration_number,
+                {public_name_sql("c")} AS name, count(*) AS projects,
+                coalesce(sum(nullif(p.data->>'eu_funding', '')::numeric), 0) AS eu_funding
+            FROM funding_projects p
+            JOIN companies c ON c.registration_number = p.data->'recipient'->>'registration_number'
+            GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 12"""),
+    ).mappings()
+    return [
+        {
+            **row,
+            "eu_funding": round(float(row["eu_funding"]), 2),
+            "share": round(float(row["eu_funding"]) / total_eu, 3) if total_eu else None,
+        }
+        for row in rows
+    ]
+
+
+def _program_view(row, funds):
+    return {
+        "program": row["program"],
+        "label": PROGRAMS.get(row["program"], row["program"]),
+        "projects": row["projects"],
+        "finished": row["finished"],
+        "eu_funding": round(float(row["eu_funding"]), 2),
+        "total_cost": round(float(row["total_cost"]), 2),
+        "payments": round(float(row["payments"]), 2),
+        "with_payments": row["with_payments"],
+        "funds": funds.get(row["program"], []),
+    }
+
+
+def _program_position(program):
+    """Known programmes in PROGRAMS order, any other after them."""
+    return list(PROGRAMS).index(program) if program in PROGRAMS else len(PROGRAMS)
+
+
 def _overview():
     with engine().connect() as conn:
         conn.execute(text("SET TRANSACTION READ ONLY"))
         conn.execute(text("SET LOCAL statement_timeout='10s'"))
         ready(conn)
-        programs = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT program, count(*) AS projects,
-                        coalesce(sum({_num("eu_funding")}), 0) AS eu_funding,
-                        coalesce(sum({_num("total_cost")}), 0) AS total_cost,
-                        coalesce(sum({_num("payments_total")}), 0) AS payments,
-                        count(*) FILTER (WHERE {_num("payments_total")} IS NOT NULL) AS with_payments,
-                        count(*) FILTER (WHERE data->>'status' = 'Pabeigts') AS finished
-                    FROM funding_projects GROUP BY program"""),
-            ).mappings()
-        ]
-        funds = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT program, coalesce(nullif(data->>'fund', ''), '—') AS fund, count(*) AS projects,
-                        coalesce(sum({_num("eu_funding")}), 0) AS eu_funding
-                    FROM funding_projects GROUP BY 1, 2 ORDER BY 1, 4 DESC"""),
-            ).mappings()
-        ]
-        years = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT extract(year FROM (data->>'agreement_signed_on')::date)::int AS year, program,
-                        count(*) AS projects, coalesce(sum({_num("eu_funding")}), 0) AS eu_funding
-                    FROM funding_projects WHERE data->>'agreement_signed_on' ~ '^[0-9]{{4}}-'
-                    GROUP BY 1, 2 ORDER BY 1, 2"""),
-            ).mappings()
-        ]
-        recipients = [
-            dict(row)
-            for row in conn.execute(
-                text(f"""SELECT p.data->'recipient'->>'registration_number' AS registration_number,
-                        {public_name_sql("c")} AS name, count(*) AS projects,
-                        coalesce(sum(nullif(p.data->>'eu_funding', '')::numeric), 0) AS eu_funding
-                    FROM funding_projects p
-                    JOIN companies c ON c.registration_number = p.data->'recipient'->>'registration_number'
-                    GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 12"""),
-            ).mappings()
-        ]
-    total_eu = sum(float(p["eu_funding"]) for p in programs)
-    by_program = {key: [] for key in PROGRAMS}
-    for fund in funds:
-        by_program.setdefault(fund["program"], []).append(
-            {
-                "fund": fund["fund"],
-                "projects": fund["projects"],
-                "eu_funding": round(float(fund["eu_funding"]), 2),
-            }
-        )
-    year_rows = {}
-    for row in years:
-        entry = year_rows.setdefault(
-            row["year"], {"year": row["year"], "projects": 0, "eu_funding": 0.0, "programs": {}}
-        )
-        entry["projects"] += row["projects"]
-        entry["eu_funding"] += float(row["eu_funding"])
-        entry["programs"][row["program"]] = round(float(row["eu_funding"]), 2)
+        programs = _program_totals(conn)
+        total_eu = sum(float(p["eu_funding"]) for p in programs)
+        funds = _funds_by_program(conn)
+        years = _agreement_years(conn)
+        recipients = _largest_recipients(conn, total_eu)
+    programs.sort(key=lambda p: _program_position(p["program"]))
     return {
         "available": True,
-        "programs": [
-            {
-                "program": p["program"],
-                "label": PROGRAMS.get(p["program"], p["program"]),
-                "projects": p["projects"],
-                "finished": p["finished"],
-                "eu_funding": round(float(p["eu_funding"]), 2),
-                "total_cost": round(float(p["total_cost"]), 2),
-                "payments": round(float(p["payments"]), 2),
-                "with_payments": p["with_payments"],
-                "funds": by_program.get(p["program"], []),
-            }
-            for p in sorted(
-                programs,
-                key=lambda p: list(PROGRAMS).index(p["program"]) if p["program"] in PROGRAMS else 9,
-            )
-        ],
-        "years": [
-            {**v, "eu_funding": round(v["eu_funding"], 2)} for _, v in sorted(year_rows.items())
-        ],
-        "recipients": [
-            {
-                **r,
-                "eu_funding": round(float(r["eu_funding"]), 2),
-                "share": round(float(r["eu_funding"]) / total_eu, 3) if total_eu else None,
-            }
-            for r in recipients
-        ],
+        "programs": [_program_view(row, funds) for row in programs],
+        "years": years,
+        "recipients": recipients,
         "eu_funding": round(total_eu, 2),
         "note": NOTE,
     }

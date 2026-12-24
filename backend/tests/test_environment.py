@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 from openpyxl import Workbook
 
 from atlas.api import app
-from atlas.registers import env_emissions, environment, environment_match, vvd_permits
+from atlas.registers import (
+    env_emissions,
+    environment,
+    environment_match,
+    vvd_permit_parsing,
+    vvd_permits,
+)
 from atlas.registers.environment import (
     EnvironmentSnapshotError,
     publish_group,
@@ -93,7 +99,7 @@ def test_permit_is_one_parent_with_child_activities_and_converted_coordinates():
             "Piesarnojoso_darbibas_kategorija": "C kategorija",
         },
     )
-    parents, items, counts = vvd_permits.parse_family("ab", body)
+    parents, items, counts = vvd_permit_parsing.parse_family("ab", body)
     assert len(parents) == 1 and len(items) == 2 and counts == {}
     permit = parents[0]
     assert permit["id"] == "vvd:ab:RI16IB0021" and permit["office_code"] == "RI"
@@ -122,7 +128,7 @@ def test_operators_without_a_legal_entity_number_are_dropped_not_stored():
         },
         {**AB, "Atlaujas_numurs": "RI16IB0023", "Operatora_registracijas_numurs": "01019012345"},
     )
-    parents, _, counts = vvd_permits.parse_family("ab", body)
+    parents, _, counts = vvd_permit_parsing.parse_family("ab", body)
     assert [p["record_number"] for p in parents] == ["RI16IB0021"]
     assert counts["dropped_without_legal_entity_number"] == 2
     assert "PRIVĀTS" not in json.dumps(parents, default=str)
@@ -130,9 +136,20 @@ def test_operators_without_a_legal_entity_number_are_dropped_not_stored():
 
 def test_coordinates_outside_latvia_are_not_published():
     body = table("ab", {**AB, "LKS92_x_koordinata": "99.99", "LKS92_y_koordinata": "12.34"})
-    parents, _, counts = vvd_permits.parse_family("ab", body)
+    parents, _, counts = vvd_permit_parsing.parse_family("ab", body)
     assert parents[0]["latitude"] is None and parents[0]["lks_x"] is None
     assert counts["coordinates_outside_latvia"] == 1
+
+
+def test_a_register_in_the_new_coordinate_system_lands_on_the_same_place():
+    old_body = table("ab", AB)
+    (old,), _, _ = vvd_permit_parsing.parse_family("ab", old_body)
+    # LKS-2020 differs from LKS-92 by centimetres, so the same site keeps its place on the map.
+    (new,), _, _ = vvd_permit_parsing.parse_family("ab", old_body.replace(b"LKS92_", b"LKS2020_"))
+    assert new["latitude"] == pytest.approx(old["latitude"], abs=2e-6)
+    assert new["longitude"] == pytest.approx(old["longitude"], abs=2e-6)
+    with pytest.raises(ValueError, match="coordinate columns changed"):
+        vvd_permit_parsing.parse_family("ab", old_body.replace(b"LKS92_", b"LKS2050_"))
 
 
 def test_repeated_permit_numbers_get_distinct_stable_ids():
@@ -141,7 +158,7 @@ def test_repeated_permit_numbers_get_distinct_stable_ids():
         "Operatora_registracijas_numurs": "40003900024",
         "Operatora_nosaukums/vards_uzvards": 'SIA "Cits"',
     }
-    parents, _, _ = vvd_permits.parse_family("ab", table("ab", AB, other))
+    parents, _, _ = vvd_permit_parsing.parse_family("ab", table("ab", AB, other))
     assert sorted(p["id"] for p in parents) == [
         "vvd:ab:RI16IB0021|40003900008",
         "vvd:ab:RI16IB0021|40003900024",
@@ -150,11 +167,11 @@ def test_repeated_permit_numbers_get_distinct_stable_ids():
 
 def test_unexpected_status_and_schema_changes_fail_closed():
     with pytest.raises(ValueError, match="status"):
-        vvd_permits.parse_family("ab", table("ab", {**AB, "Statuss": "Jauns statuss"}))
+        vvd_permit_parsing.parse_family("ab", table("ab", {**AB, "Statuss": "Jauns statuss"}))
     with pytest.raises(ValueError, match="schema changed"):
-        vvd_permits.parse_family("ab", b"Atlaujas_numurs,Statuss\nX,Izsniegta\n")
+        vvd_permit_parsing.parse_family("ab", b"Atlaujas_numurs,Statuss\nX,Izsniegta\n")
     with pytest.raises(ValueError, match="Empty"):
-        vvd_permits.parse_family("ab", table("ab"))
+        vvd_permit_parsing.parse_family("ab", table("ab"))
 
 
 def test_c_registration_joins_combustion_plants_by_number_and_operator():
@@ -178,7 +195,7 @@ def test_c_registration_joins_combustion_plants_by_number_and_operator():
         "Darbiba_uzsakta": "2007-05-21",
     }
     orphan = {**plant, "C_registracijas_numurs": "ZZ", "Kurinama_veids": "Malka"}
-    parents, items, counts = vvd_permits.parse_family(
+    parents, items, counts = vvd_permit_parsing.parse_family(
         "c", table("c", row), table("plants", plant, orphan)
     )
     assert parents[0]["status"] == "registered" and parents[0]["category"] == "C kategorija"
@@ -218,7 +235,9 @@ def test_municipal_mineral_numbers_repeat_across_issuers_and_extra_sites_are_chi
         "Atradnes_objekta_nosaukums": "Liepnieki II",
         "Derigo_izraktenu_veids": "Smilts-grants",
     }
-    parents, items, _ = vvd_permits.parse_family("minerals", table("minerals", base, twin, other))
+    parents, items, _ = vvd_permit_parsing.parse_family(
+        "minerals", table("minerals", base, twin, other)
+    )
     assert len(parents) == 2 and len({p["id"] for p in parents}) == 2
     quarry = next(p for p in parents if p["operator_identifier"] == "50003900003")
     assert quarry["issuer"] == "Ventspils novada pašvaldība" and quarry["valid_until"] == date(
@@ -234,7 +253,7 @@ def test_municipal_mineral_numbers_repeat_across_issuers_and_extra_sites_are_chi
 def test_ghg_workbook_rows_split_operator_and_read_decimal_or_dms_coordinates():
     book = Workbook()
     sheet = book.active
-    sheet.append(list(vvd_permits.GHG_COLUMNS))
+    sheet.append(list(vvd_permit_parsing.GHG_COLUMNS))
     base = [
         'Akciju sabiedrība "Testa siers" 50003900002',
         "DA21SG0001",
@@ -250,7 +269,7 @@ def test_ghg_workbook_rows_split_operator_and_read_decimal_or_dms_coordinates():
     sheet.append([*base[:1], "DA20SG0005", *base[2:6], "56.490692", "25.895398", "0031010"])
     out = io.BytesIO()
     book.save(out)
-    parents, _, _ = vvd_permits.parse_family("ghg", out.getvalue())
+    parents, _, _ = vvd_permit_parsing.parse_family("ghg", out.getvalue())
     first, second = parents
     assert (
         first["operator_identifier"] == "50003900002"
@@ -375,7 +394,7 @@ def valid_bodies():
         ),
     }
     book = Workbook()
-    book.active.append(list(vvd_permits.GHG_COLUMNS))
+    book.active.append(list(vvd_permit_parsing.GHG_COLUMNS))
     book.active.append(
         [
             "SIA G 40003900002",

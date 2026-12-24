@@ -22,7 +22,8 @@ from shapely.ops import transform, unary_union
 from ...core.paths import RUNTIME
 from ..cache import READ_ONLY, ByteLRU, write_atomic
 from ..tiles import LATVIA_LNGLAT, checked_tile_bounds
-from .store import TileDelivery, gzip_tile, tile_response
+from .store import gzip_tile, tile_response
+from .tile_delivery import TileDelivery
 
 router = APIRouter(prefix="/api/v1/map/cadastre/vector", tags=["map"])
 DB_PATH = Path(os.environ.get("ATLAS_CADASTRE_VECTOR_DB", RUNTIME / "cadastre.sqlite"))

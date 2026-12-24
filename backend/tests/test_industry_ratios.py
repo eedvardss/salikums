@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from atlas import api
+from atlas.companies import api as companies_api
 from atlas.companies import competitors
 from atlas.companies import industry_ratios as module
 
@@ -221,7 +222,7 @@ def client(monkeypatch):
     "query", ["year=2024&scope=group", "year=1800", "scope=class", "year=2024&similar=maybe"]
 )
 def test_endpoint_validates_parameters(monkeypatch, client, query):
-    monkeypatch.setattr(api, "load_industry_ratios", lambda *args: pytest.fail("loaded"))
+    monkeypatch.setattr(companies_api, "load_industry_ratios", lambda *args: pytest.fail("loaded"))
     assert client.get(f"/api/v1/companies/40003900012/industry-ratios?{query}").status_code == 422
     assert client.get("/api/v1/companies/invalid/industry-ratios?year=2024").status_code == 422
 
@@ -229,13 +230,13 @@ def test_endpoint_validates_parameters(monkeypatch, client, query):
 def test_endpoint_forwards_parameters_and_maps_unknown_company(monkeypatch, client):
     seen = []
     monkeypatch.setattr(
-        api, "load_industry_ratios", lambda *args: seen.append(args) or {"metrics": []}
+        companies_api, "load_industry_ratios", lambda *args: seen.append(args) or {"metrics": []}
     )
     response = client.get(
         "/api/v1/companies/40003900012/industry-ratios?year=2024&scope=division&similar=1"
     )
     assert response.status_code == 200 and seen == [("40003900012", 2024, "division", True)]
-    monkeypatch.setattr(api, "load_industry_ratios", lambda *args: None)
+    monkeypatch.setattr(companies_api, "load_industry_ratios", lambda *args: None)
     assert client.get("/api/v1/companies/40003900012/industry-ratios?year=2024").status_code == 404
 
 

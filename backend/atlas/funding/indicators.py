@@ -21,7 +21,8 @@ from sqlalchemy import text
 from ..core.crawler import USER_AGENT
 from ..core.db import engine, psycopg_url
 from ..core.domain import clean
-from .projects import PROGRAMS, project_key, public_amount, ready
+from .projects import PROGRAMS, project_key, public_amount
+from .published_projects import ready
 
 RESOURCES = {
     "1420": "4a008b7d-de8b-4d87-890f-9c0189842591",

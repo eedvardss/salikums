@@ -2,8 +2,11 @@
 
 from sqlalchemy import text
 
+from ..core.db import engine
 from ..core.domain import clean, person_node_id
+from ..core.publication import person_publication_enabled, require_publication
 from ..persons.presentation import display_name, person_reference
+from .profile import CompanyNotFound
 
 MAX_DEPTH = 4
 MAX_NODES = 120
@@ -170,3 +173,26 @@ def expand_network(root, neighbors, depth, max_nodes=MAX_NODES, max_edges=MAX_ED
         "can_expand": can_expand,
         "truncated": truncated,
     }
+
+
+def get_relationships(registration_number, depth=1):
+    require_publication()
+    persons = person_publication_enabled()
+    with engine().connect() as conn:
+        name = conn.execute(
+            text("SELECT name FROM companies WHERE registration_number=:reg"),
+            {"reg": registration_number},
+        ).scalar_one_or_none()
+        if name is None:
+            raise CompanyNotFound(registration_number)
+        root = {
+            "id": f"company:{registration_number}",
+            "label": name,
+            "type": "company",
+            "registration_number": registration_number,
+            "person_ref": None,
+        }
+        # The first note describes person matching, which company-only mode omits.
+        return expand_network(
+            root, GraphSource(conn, persons).neighbors, depth, notes=NOTES if persons else NOTES[1:]
+        )

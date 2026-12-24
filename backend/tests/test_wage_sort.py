@@ -103,14 +103,15 @@ def test_salary_sort_route_preserves_pagination_and_filters(monkeypatch):
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "false")
     seen = []
     monkeypatch.setattr(
-        discovery, "discover", lambda **filters: seen.append(filters) or {"items": []}
+        discovery, "discover", lambda filters, **page: seen.append((filters, page)) or {"items": []}
     )
     response = TestClient(app).get(
         "/api/v1/discovery?sort=wage&year=2024&industry=6110&limit=10&offset=20"
     )
     assert response.status_code == 200
-    assert seen[0]["industry"] == "6110" and seen[0]["year"] == 2024
-    assert seen[0]["sort"] == "wage" and seen[0]["limit"] == 10 and seen[0]["offset"] == 20
+    filters, page = seen[0]
+    assert filters.industry == "6110" and filters.year == 2024
+    assert filters.sort == "wage" and page["limit"] == 10 and page["offset"] == 20
 
 
 @pytest.mark.skipif(
@@ -121,8 +122,10 @@ def test_salary_order_matches_displayed_values_across_pages_and_all_results():
 
     from atlas.core.db import engine
 
-    first = discovery.discover(year=2025, sort="wage", limit=25)
-    second = discovery.discover(year=2025, sort="wage", limit=25, offset=25)
+    first = discovery.discover(discovery.DiscoveryFilters(year=2025, sort="wage"), limit=25)
+    second = discovery.discover(
+        discovery.DiscoveryFilters(year=2025, sort="wage"), limit=25, offset=25
+    )
     rows = first["items"] + second["items"]
     values = [r["wage_estimate"]["estimated_monthly_gross_eur"] for r in rows]
     assert values == sorted(values, reverse=True)
@@ -138,7 +141,9 @@ def test_salary_order_matches_displayed_values_across_pages_and_all_results():
             .all()
         )
     assert [r["registration_number"] for r in rows] == expected
-    filtered = discovery.discover(year=2024, industry="6110", sort="wage", limit=50)
+    filtered = discovery.discover(
+        discovery.DiscoveryFilters(year=2024, industry="6110", sort="wage"), limit=50
+    )
     # Missing estimates must follow all available values, including published zero.
     last = float("inf")
     for row in filtered["items"]:

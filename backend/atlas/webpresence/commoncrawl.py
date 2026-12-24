@@ -19,8 +19,10 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from warcio.archiveiterator import ArchiveIterator
 from warcio.exceptions import ArchiveLoadFailed
 
+from ..core.crawler import USER_AGENT
 from . import enrichment as base
 from . import pipeline
+from .page_evidence import Page, host_key, permitted_candidate
 
 DATA = "https://data.commoncrawl.org/"
 MAX_RECORD = 8_000_000
@@ -37,7 +39,6 @@ class _NoRedirect(HTTPRedirectHandler):
 
 _ARCHIVE = build_opener(_NoRedirect)
 
-
 MAX_THROTTLED = 10  # one-minute cooldowns per file before the refusal is raised
 
 
@@ -50,7 +51,7 @@ def _range_headers(path, offset, length):
     """Request headers for a validated archive path and optional bounded byte range."""
     if not re.fullmatch(r"[a-zA-Z0-9/_.=-]+", path) or ".." in path:
         raise ValueError("invalid_archive_path")
-    headers = {"User-Agent": base.USER_AGENT}
+    headers = {"User-Agent": USER_AGENT}
     if offset is not None:
         if offset < 0 or not 0 < length <= 16_000_000:
             raise ValueError("invalid_range")
@@ -187,13 +188,13 @@ def select_records(directory, crawl, out):
                     row.get("status") != "200"
                     or row.get("mime") != "text/html"
                     or rank(url) > 2
-                    or not base.permitted_candidate(url)
+                    or not permitted_candidate(url)
                 ):
                     continue
                 if int(row["length"]) > MAX_RECORD:
                     continue
                 row["timestamp"] = stamp
-                host = base.host_key(url)
+                host = host_key(url)
                 entries = selected.setdefault(host, {})
                 # Keep latest capture for a URL, five useful pages per host.
                 if url not in entries or stamp > entries[url]["timestamp"]:
@@ -238,7 +239,7 @@ def archive_page(data, expected_url):
             html = body.decode(charset.group(1) if charset else "utf-8", "replace")
         except LookupError:
             html = body.decode("utf-8", "replace")
-        return base.Page(html, expected_url)
+        return Page(html, expected_url)
     raise ValueError("no_response_record")
 
 

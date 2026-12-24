@@ -5,6 +5,7 @@ Neither project budgets nor contracts are treated as company income.
 """
 
 import hashlib
+import json
 import math
 from collections import defaultdict
 from datetime import date
@@ -89,8 +90,6 @@ def contract_identity(company, source_id, data):
         )
     ]
     if all(fields):
-        import json
-
         return json.dumps([company, *fields], ensure_ascii=False, separators=(",", ":"))
     return f"{company}:source-occurrence:{source_id}"
 
@@ -128,62 +127,77 @@ def report_projection(report):
     return result
 
 
+def _metric_change(key, label, before, after, currency):
+    valid = all(
+        isinstance(value, (int, float)) and math.isfinite(value) for value in (before, after)
+    )
+    delta = after - before if valid else None
+    return {
+        "key": key,
+        "label": label,
+        "before": before,
+        "after": after,
+        "delta": delta,
+        # A negative/zero base does not yield an ordinary percentage growth.
+        "change_percent": delta / before * 100 if valid and before > 0 else None,
+        "unit": "cilvēki" if key == "employees" else currency,
+    }
+
+
+def _nearest_reports(reports, boundary):
+    """(gap in days, start of the later report, before, after) around a date, or None."""
+    before = [r for r in reports if date.fromisoformat(r["period_end"]) < boundary]
+    after = [r for r in reports if date.fromisoformat(r["period_start"]) >= boundary]
+    if not before or not after:
+        return None
+    left = max(before, key=lambda r: (r["period_end"], r["id"]))
+    right = min(after, key=lambda r: (r["period_start"], r["id"]))
+    gap = (boundary - date.fromisoformat(left["period_end"])).days + (
+        date.fromisoformat(right["period_start"]) - boundary
+    ).days
+    return gap, right["period_start"], left, right
+
+
 def comparable_pair(reports, split_on, report_type="UGP", currency="EUR"):
     """Nearest full periods entirely before/after a date, on identical basis."""
     boundary = date.fromisoformat(split_on)
-    groups = defaultdict(list)
+    reports_by_basis = defaultdict(list)
     for report in reports:
         basis = annual_basis(report)
         if basis and basis[:2] == (report_type, currency):
-            groups[basis].append(report)
-    pairs = []
-    for rows in groups.values():
-        before = [r for r in rows if date.fromisoformat(r["period_end"]) < boundary]
-        after = [r for r in rows if date.fromisoformat(r["period_start"]) >= boundary]
-        if not before or not after:
-            continue
-        left = max(before, key=lambda r: (r["period_end"], r["id"]))
-        right = min(after, key=lambda r: (r["period_start"], r["id"]))
-        gap = (boundary - date.fromisoformat(left["period_end"])).days + (
-            date.fromisoformat(right["period_start"]) - boundary
-        ).days
-        pairs.append((gap, right["period_start"], left, right))
+            reports_by_basis[basis].append(report)
+    pairs = [
+        pair
+        for same_basis in reports_by_basis.values()
+        if (pair := _nearest_reports(same_basis, boundary))
+    ]
     if not pairs:
         return None
     _, _, left, right = min(pairs, key=lambda p: (p[0], p[1], p[2]["id"], p[3]["id"]))
-    metrics = []
-    for key, label in METRICS:
-        a, b = left[key], right[key]
-        valid = all(isinstance(value, (int, float)) and math.isfinite(value) for value in (a, b))
-        delta = b - a if valid else None
-        # A negative/zero base does not yield an ordinary percentage growth.
-        percent = delta / a * 100 if valid and a > 0 else None
-        metrics.append(
-            {
-                "key": key,
-                "label": label,
-                "before": a,
-                "after": b,
-                "delta": delta,
-                "change_percent": percent,
-                "unit": "cilvēki" if key == "employees" else currency,
-            }
-        )
     return {
         "before": report_projection(left),
         "after": report_projection(right),
-        "metrics": metrics,
+        "metrics": [
+            _metric_change(key, label, left[key], right[key], currency) for key, label in METRICS
+        ],
         "source_url": REPORT_SOURCE,
         "years_apart": int(right["year"]) - int(left["year"]),
     }
 
 
-def choose_comparison(
-    reports, events, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"
-):
-    if event_id and reference_year is not None:
-        raise HTTPException(422, "Izvēlies avota notikumu vai atskaites gadu.")
-    full_years = sorted(
+def _latest_comparable_event(reports, events, report_type, currency):
+    """(event, comparison): the latest event with usable reports on both sides, else the latest event."""
+    newest_first = sorted(events, key=lambda e: (e["date"], e["id"]), reverse=True)
+    for event in newest_first:
+        pair = comparable_pair(reports, event["date"], report_type, currency)
+        if pair:
+            return event, pair
+    return (newest_first[0] if newest_first else None), None
+
+
+def _full_years(reports, report_type, currency):
+    """Years with a full annual report of this type and currency, newest first."""
+    return sorted(
         {
             int(r["year"])
             for r in reports
@@ -191,6 +205,13 @@ def choose_comparison(
         },
         reverse=True,
     )
+
+
+def choose_comparison(
+    reports, events, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"
+):
+    if event_id and reference_year is not None:
+        raise HTTPException(422, "Izvēlies avota notikumu vai atskaites gadu.")
     selected = None
     mode = "source_event"
     if reference_year is not None:
@@ -204,16 +225,7 @@ def choose_comparison(
         split_on = selected["date"]
         pair = comparable_pair(reports, split_on, report_type, currency)
     else:
-        # Prefer the latest real event that has usable reports on both sides.
-        ordered = sorted(events, key=lambda e: (e["date"], e["id"]), reverse=True)
-        for event in ordered:
-            pair = comparable_pair(reports, event["date"], report_type, currency)
-            if pair:
-                selected = event
-                break
-        else:
-            selected = ordered[0] if ordered else None
-            pair = None
+        selected, pair = _latest_comparable_event(reports, events, report_type, currency)
         split_on = selected["date"] if selected else None
         if selected is None:
             mode = "awaiting_reference_year"
@@ -223,7 +235,7 @@ def choose_comparison(
         "reference_year": reference_year,
         "split_on": split_on,
         "comparison": pair,
-        "reference_years": full_years,
+        "reference_years": _full_years(reports, report_type, currency),
         "report_type": report_type,
         "currency": currency,
         "note": COMPARISON_NOTE,
@@ -237,116 +249,122 @@ def choose_comparison(
     }
 
 
-def load(
-    registration_number, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"
-):
-    with engine().connect() as conn:
-        conn.execute(text("SET TRANSACTION READ ONLY"))
-        conn.execute(text("SET LOCAL statement_timeout = '8s'"))
-        company = (
-            conn.execute(
-                text(
-                    "SELECT registration_number, name FROM companies WHERE registration_number=:reg"
-                ),
-                {"reg": registration_number},
-            )
-            .mappings()
-            .first()
-        )
-        if company is None:
-            raise HTTPException(404, "Uzņēmums nav atrasts.")
-        snapshot = conn.execute(
-            text("SELECT observed_at FROM snapshots WHERE id=1")
-        ).scalar_one_or_none()
-        reports = [
-            financial_view(r)
-            for r in latest_reports(
-                [
-                    dict(r)
-                    for r in conn.execute(
-                        text(
-                            """SELECT metadata,income,balance,cash_flow FROM financial_reports
-                            WHERE company_number=:reg"""
-                        ),
-                        {"reg": registration_number},
-                    ).mappings()
-                ]
-            )
-        ]
-        events = []
-        rows = []
-        if conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
-            rows = (
-                conn.execute(
-                    text("""
+def _require_company(conn, registration_number):
+    company = conn.execute(
+        text("SELECT registration_number, name FROM companies WHERE registration_number=:reg"),
+        {"reg": registration_number},
+    ).first()
+    if company is None:
+        raise HTTPException(404, "Uzņēmums nav atrasts.")
+
+
+def _company_reports(conn, registration_number):
+    rows = conn.execute(
+        text("""SELECT metadata,income,balance,cash_flow FROM financial_reports
+            WHERE company_number=:reg"""),
+        {"reg": registration_number},
+    ).mappings()
+    return [financial_view(r) for r in latest_reports([dict(r) for r in rows])]
+
+
+def _project_events(conn, registration_number):
+    """(events, truncated) from the EU projects the company received or partnered in."""
+    if not conn.execute(text("SELECT to_regclass('funding_participants')")).scalar():
+        return [], False
+    rows = (
+        conn.execute(
+            text("""
                 SELECT p.id,p.data,array_agg(DISTINCT f.role ORDER BY f.role) AS roles
                 FROM funding_participants f JOIN funding_projects p ON p.id=f.project_id
                 WHERE f.company_number=:reg AND f.role IN ('recipient','partner')
                 GROUP BY p.id,p.data ORDER BY p.data->>'start' DESC NULLS LAST,p.id LIMIT :limit
             """),
-                    {"reg": registration_number, "limit": MAX_EVENT_ROWS + 1},
-                )
-                .mappings()
-                .all()
-            )
-            for row in rows[:MAX_EVENT_ROWS]:
-                project = row["data"]
-                for kind, key in (
-                    ("project_start", "start"),
-                    ("project_agreement", "agreement_signed_on"),
-                ):
-                    event = event_record(
-                        kind,
-                        row["id"],
-                        project["name"],
-                        project.get(key),
-                        project["source_url"],
-                        project["snapshot_at"],
-                        project_id=row["id"],
-                        roles=row["roles"],
-                    )
-                    if event:
-                        events.append(event)
-        documents = (
-            conn.execute(
-                text(f"""
+            {"reg": registration_number, "limit": MAX_EVENT_ROWS + 1},
+        )
+        .mappings()
+        .all()
+    )
+    events = [
+        event_record(
+            kind,
+            row["id"],
+            row["data"]["name"],
+            row["data"].get(date_field),
+            row["data"]["source_url"],
+            row["data"]["snapshot_at"],
+            project_id=row["id"],
+            roles=row["roles"],
+        )
+        for row in rows[:MAX_EVENT_ROWS]
+        for kind, date_field in (
+            ("project_start", "start"),
+            ("project_agreement", "agreement_signed_on"),
+        )
+    ]
+    return [event for event in events if event], len(rows) > MAX_EVENT_ROWS
+
+
+def _contract_event(registration_number, row, snapshot_at):
+    contract = row["data"]
+    source_url = official_url(
+        contract.get("Hipersaite_EIS_kura_pieejams_zinojums"), {"eis.gov.lv", "www.eis.gov.lv"}
+    )
+    return event_record(
+        "contract_document_signed",
+        contract_identity(registration_number, row["source_id"], contract),
+        contract.get("Iepirkuma_nosaukums"),
+        contract.get("Liguma_dok_noslegsanas_datums"),
+        source_url or PROCUREMENT_SOURCE,
+        snapshot_at,
+        roles=("buyer" if contract.get("role") == "Pasūtītājs" else "supplier",),
+    )
+
+
+def _contract_events(conn, registration_number, snapshot_at):
+    """(events, truncated) from the EIS contract documents the company signed as buyer or supplier."""
+    rows = (
+        conn.execute(
+            text(f"""
             SELECT source_id,data FROM source_records WHERE company_number=:reg AND table_name='eis_contracts'
             AND ((data->>'role'='Pasūtītājs' AND trim(data->>'Pasutitaja_registracijas_numurs')=:reg)
                  OR (data->>'role'='Piegādātājs' AND trim(data->>'Uzvaretaja_registracijas_numurs')=:reg))
             AND nullif(trim(data->>'Liguma_dok_noslegsanas_datums'),'') IS NOT NULL
             ORDER BY {SIGNED_ORDER} DESC NULLS LAST, source_id DESC LIMIT :limit
         """),
-                {"reg": registration_number, "limit": MAX_EVENT_ROWS + 1},
-            )
-            .mappings()
-            .all()
+            {"reg": registration_number, "limit": MAX_EVENT_ROWS + 1},
         )
-        for row in documents[:MAX_EVENT_ROWS]:
-            data = row["data"]
-            source = (
-                official_url(
-                    data.get("Hipersaite_EIS_kura_pieejams_zinojums"),
-                    {"eis.gov.lv", "www.eis.gov.lv"},
-                )
-                or PROCUREMENT_SOURCE
-            )
-            identity = contract_identity(registration_number, row["source_id"], data)
-            event = event_record(
-                "contract_document_signed",
-                identity,
-                data.get("Iepirkuma_nosaukums"),
-                data.get("Liguma_dok_noslegsanas_datums"),
-                source,
-                snapshot,
-                roles=("buyer" if data.get("role") == "Pasūtītājs" else "supplier",),
-            )
-            if event:
-                events.append(event)
-    events = sorted(
-        {event["id"]: event for event in events}.values(),
-        key=lambda e: (e["date"], e["id"]),
-        reverse=True,
+        .mappings()
+        .all()
     )
+    events = [
+        _contract_event(registration_number, row, snapshot_at) for row in rows[:MAX_EVENT_ROWS]
+    ]
+    return [event for event in events if event], len(rows) > MAX_EVENT_ROWS
+
+
+def _event_menu(events, selected):
+    """The newest events for the selector; an older selected event stays listed, first."""
+    menu = events[:EVENT_MENU_LIMIT]
+    if selected and all(event["id"] != selected["id"] for event in menu):
+        return [selected, *menu[: EVENT_MENU_LIMIT - 1]]
+    return menu
+
+
+def load(
+    registration_number, *, event_id="", reference_year=None, report_type="UGP", currency="EUR"
+):
+    with engine().connect() as conn:
+        conn.execute(text("SET TRANSACTION READ ONLY"))
+        conn.execute(text("SET LOCAL statement_timeout = '8s'"))
+        _require_company(conn, registration_number)
+        snapshot = conn.execute(
+            text("SELECT observed_at FROM snapshots WHERE id=1")
+        ).scalar_one_or_none()
+        reports = _company_reports(conn, registration_number)
+        project_events, projects_truncated = _project_events(conn, registration_number)
+        contract_events, contracts_truncated = _contract_events(conn, registration_number, snapshot)
+    distinct_events = {event["id"]: event for event in [*project_events, *contract_events]}
+    events = sorted(distinct_events.values(), key=lambda e: (e["date"], e["id"]), reverse=True)
     result = choose_comparison(
         reports,
         events,
@@ -355,14 +373,11 @@ def load(
         report_type=report_type,
         currency=currency,
     )
-    menu = events[:EVENT_MENU_LIMIT]
-    if result["event"] and all(e["id"] != result["event"]["id"] for e in menu):
-        menu = [result["event"], *menu[: EVENT_MENU_LIMIT - 1]]
-    candidates_truncated = len(documents) > MAX_EVENT_ROWS or len(rows) > MAX_EVENT_ROWS
+    candidates_truncated = projects_truncated or contracts_truncated
     return {
         **result,
         "company_number": registration_number,
-        "events": menu,
+        "events": _event_menu(events, result["event"]),
         "event_menu_limit": EVENT_MENU_LIMIT,
         "events_truncated": len(events) > EVENT_MENU_LIMIT or candidates_truncated,
         "candidate_limit_reached": candidates_truncated,

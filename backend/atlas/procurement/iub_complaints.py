@@ -136,6 +136,48 @@ def decisions(complaint):
     return sorted(result, key=lambda d: d["date"] or "")
 
 
+def _unknown(complaints, field, known):
+    """Source codes this importer has no label for."""
+    return sorted({str(c.get(field)) for _, c in complaints.values()} - set(known))
+
+
+def _complaint_facts(identifier, seen_on, complaint, numbers):
+    """One fact for each linked party; ``numbers`` maps the roles to registration numbers."""
+    names = {
+        "buyer": clean(complaint.get("organizationName")),
+        "complainant": clean(complaint.get("name")),
+    }
+    status, kind = clean(complaint.get("status")), clean(complaint.get("type"))
+    meeting = complaint_date(complaint.get("meetingDate"))
+    common = {
+        "procurement_id": clean(complaint.get("procurementIdentifier")),
+        "type": TYPES.get(kind, kind),
+        "meeting_on": meeting.isoformat() if meeting else None,
+        "decisions": decisions(complaint),
+        "file_date": seen_on.isoformat(),
+    }
+    for role, other in (("buyer", "complainant"), ("complainant", "buyer")):
+        if not numbers[role]:
+            continue
+        # The buyer page names a complainant only when it was linked as a company.
+        named = other == "buyer" or numbers["complainant"]
+        details = {
+            **common,
+            "counterpart_role": ROLES[other],
+            "counterpart_name": names[other] if named else None,
+            "counterpart_number": numbers[other],
+        }
+        yield {
+            'id': f'{REGISTER}:complaints:{identifier}:{role}', 'source_key': f'{REGISTER}:complaints',
+            'register': REGISTER, 'family': 'complaints', 'record_number': f'{identifier}:{role}',
+            'company_number': numbers[role], 'subject_name': names[role], 'role': role,
+            'event_on': complaint_date(complaint.get('complaintDate')), 'start_on': None, 'end_on': None,
+            'status': status, 'status_label': STATUSES.get(status, status),
+            'title': clean(complaint.get('procurementName')), 'amount': None, 'currency': None,
+            'url': None, 'details': {k: v for k, v in details.items() if v not in (None, '', [])},
+        }  # fmt: skip
+
+
 def build_facts(complaints, resolve):
     """Facts for every linked party; ``resolve`` maps names to registration numbers.
 
@@ -145,66 +187,29 @@ def build_facts(complaints, resolve):
     complainants = {clean(c.get("name")) for _, c in complaints.values()} - {None}
     buyer_numbers = resolve(sorted(buyers), False)
     complainant_numbers = resolve(sorted(complainants), True)
-    source_key = f"{REGISTER}:complaints"
-    facts = []
     diagnostics = {
         "complaints": len(complaints),
         "buyers": len(buyers),
         "buyers_linked": len(buyer_numbers),
         "complainants": len(complainants),
         "complainants_linked": len(complainant_numbers),
-        "unknown_statuses": sorted(
-            {str(c.get("status")) for _, c in complaints.values()} - set(STATUSES)
-        ),
-        "unknown_types": sorted(
-            {str(c.get("type")) for _, c in complaints.values()} - set(TYPES) - {"None"}
-        ),
+        "unknown_statuses": _unknown(complaints, "status", STATUSES),
+        "unknown_types": _unknown(complaints, "type", (*TYPES, "None")),
     }
+    facts = []
     for identifier, (seen_on, complaint) in sorted(complaints.items()):
-        buyer, complainant = clean(complaint.get("organizationName")), clean(complaint.get("name"))
-        parties = {
-            "buyer": buyer_numbers.get(buyer),
-            "complainant": complainant_numbers.get(complainant),
+        numbers = {
+            "buyer": buyer_numbers.get(clean(complaint.get("organizationName"))),
+            "complainant": complainant_numbers.get(clean(complaint.get("name"))),
         }
-        status = clean(complaint.get("status"))
-        kind = clean(complaint.get("type"))
-        meeting = complaint_date(complaint.get("meetingDate"))
-        common = {
-            "procurement_id": clean(complaint.get("procurementIdentifier")),
-            "type": TYPES.get(kind, kind),
-            "meeting_on": meeting.isoformat() if meeting else None,
-            "decisions": decisions(complaint),
-            "file_date": seen_on.isoformat(),
-        }
-        for role, number in parties.items():
-            if not number:
-                continue
-            other = "complainant" if role == "buyer" else "buyer"
-            other_name = complainant if other == "complainant" else buyer
-            # The buyer page names a complainant only when it was linked as a company.
-            if other == "complainant" and not parties["complainant"]:
-                other_name = None
-            details = {
-                **common,
-                "counterpart_role": ROLES[other],
-                "counterpart_name": other_name,
-                "counterpart_number": parties[other],
-            }
-            facts.append({
-                'id': f'{source_key}:{identifier}:{role}', 'source_key': source_key, 'register': REGISTER,
-                'family': 'complaints', 'record_number': f'{identifier}:{role}', 'company_number': number,
-                'subject_name': buyer if role == 'buyer' else complainant, 'role': role,
-                'event_on': complaint_date(complaint.get('complaintDate')), 'start_on': None, 'end_on': None,
-                'status': status, 'status_label': STATUSES.get(status, status),
-                'title': clean(complaint.get('procurementName')), 'amount': None, 'currency': None,
-                'url': None, 'details': {k: v for k, v in details.items() if v not in (None, '', [])},
-            })  # fmt: skip
+        facts += _complaint_facts(identifier, seen_on, complaint, numbers)
     return facts, diagnostics
 
 
-def screening_resolver(conn):
-    """Unique exact-name resolution, the same rules as batch screening."""
-    from ..sanctions.screening import parse_entry, resolve_names
+def exact_name_resolver(conn):
+    """Company numbers for names that match exactly one register entry."""
+    from ..companies.name_resolver import resolve_names
+    from ..companies.written_names import parse_entry
 
     def resolve(names, require_form):
         entries = []
@@ -238,11 +243,22 @@ def fetch_snapshot(
     modified = datetime(newest.year, newest.month, newest.day, tzinfo=UTC) if newest else None
     digest, path = open_data.archive_raw(raw_root / "complaints", body, modified, ".json")
     facts, diagnostics = build_facts(latest_complaints(files), resolve)
+    file = open_data.SourceFile(
+        result,
+        {**resource, "last_modified": None},
+        PUBLISHER,
+        acquired_at or datetime.now(UTC),
+        digest,
+        len(body),
+    )
     source = open_data.source_entry(
-        f'{REGISTER}:complaints', REGISTER, 'complaints', 'list', result, {**resource, 'last_modified': None},
-        publisher=PUBLISHER, acquired=acquired_at or datetime.now(UTC), digest=digest, size=len(body),
-        rows=len(facts), labels={'family': 'IUB sūdzības', 'files': len(files)},
-    )  # fmt: skip
+        file,
+        REGISTER,
+        "complaints",
+        "list",
+        rows=len(facts),
+        labels={"family": "IUB sūdzības", "files": len(files)},
+    )
     source["source_modified_at"] = modified
     return {
         "sources": [source],

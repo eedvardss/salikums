@@ -185,12 +185,14 @@ def test_export_counts_and_streams_with_the_list_selection(monkeypatch):
         source_row(registration_number=f"4000300000{i}", name=f"Uzņēmums {i}") for i in range(3)
     ]
     conn = fake_database(monkeypatch, rows, len(rows))
-    discovery.discover(**FILTERS, sort="employees", limit=25)
+    discovery.discover(discovery.DiscoveryFilters(**FILTERS, sort="employees"), limit=25)
     list_count, list_rows = conn.statements[-2:]
     conn.statements.clear()
     conn.closed = False
 
-    total, filename, chunks, close = discovery_export.export(**FILTERS, sort="employees")
+    total, filename, chunks, close = discovery_export.export(
+        discovery.DiscoveryFilters(**FILTERS, sort="employees")
+    )
     timeout, _projection, count, _source_date = conn.statements
     assert "statement_timeout" in timeout[0]
     assert count[:2] == list_count[:2]
@@ -219,7 +221,7 @@ def test_export_counts_and_streams_with_the_list_selection(monkeypatch):
 def test_export_refuses_a_selection_above_the_cap_without_truncating(monkeypatch):
     conn = fake_database(monkeypatch, [], discovery_export.EXPORT_LIMIT + 1)
     with pytest.raises(HTTPException) as refused:
-        discovery_export.export(year=2025)
+        discovery_export.export(discovery.DiscoveryFilters(year=2025))
     assert refused.value.status_code == 422 and "50 000" in refused.value.detail
     assert conn.closed
 
@@ -227,7 +229,9 @@ def test_export_refuses_a_selection_above_the_cap_without_truncating(monkeypatch
 def test_reversed_range_is_rejected_before_database_access(monkeypatch):
     monkeypatch.setattr(discovery_export, "engine", lambda: pytest.fail("database opened"))
     with pytest.raises(HTTPException) as rejected:
-        discovery_export.export(year=2025, turnover_min=10, turnover_max=1)
+        discovery_export.export(
+            discovery.DiscoveryFilters(year=2025, turnover_min=10, turnover_max=1)
+        )
     assert rejected.value.status_code == 422
 
 
@@ -235,7 +239,7 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
     seen, closed = [], []
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "false")
 
-    def export(**filters):
+    def export(filters):
         seen.append(filters)
         return (
             2,
@@ -260,10 +264,8 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
     )
     assert response.content.startswith(b"\xef\xbb\xbfa\r\n1")
     assert seen == [
-        vars(
-            api.DiscoveryFilters(
-                industry="62", year=2025, status="all", sort="wage", profitable_3y=True
-            )
+        discovery.DiscoveryFilters(
+            industry="62", year=2025, status="all", sort="wage", profitable_3y=True
         )
     ]
     assert closed == [1]
@@ -282,7 +284,7 @@ def test_csv_endpoint_forwards_the_list_parameters_and_streams(monkeypatch):
 )
 def test_csv_endpoint_validates_like_the_list(monkeypatch, query):
     monkeypatch.setenv("ATLAS_PUBLIC_MODE", "false")
-    monkeypatch.setattr(discovery_export, "export", lambda **filters: pytest.fail("export called"))
+    monkeypatch.setattr(discovery_export, "export", lambda filters: pytest.fail("export called"))
     assert TestClient(api.app).get("/api/v1/discovery.csv?" + query).status_code == 422
 
 

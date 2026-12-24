@@ -13,6 +13,7 @@ import threading
 import time
 import uuid
 from contextlib import closing, contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from ...core.paths import RUNTIME
@@ -234,73 +235,110 @@ def _prepare_cells(db):
         )
 
 
-def _regional_rows(db, bounds, limit, names):
-    if "viewport_cells_v1" not in names:
-        return None
-    west, south, east, north = bounds
-    cw, cs, ce, cn = _COUNTRY
+@dataclass(frozen=True)
+class _Grid:
+    """Equal cells counted from the south-west corner."""
+
+    west: float
+    south: float
+    cell_width: float
+    cell_height: float
+    cells_per_side: int
+
+    @classmethod
+    def over(cls, bounds, cells_per_side):
+        west, south, east, north = bounds
+        return cls(
+            west,
+            south,
+            (east - west) / cells_per_side,
+            (north - south) / cells_per_side,
+            cells_per_side,
+        )
+
+    def cell_range(self, bounds):
+        """Inclusive (x0, x1, y0, y1) of the cells that meet ``bounds``."""
+        west, south, east, north = bounds
+
+        def index(offset, size):
+            return max(0, min(self.cells_per_side - 1, math.floor(offset / size)))
+
+        return (
+            index(west - self.west, self.cell_width),
+            index(east - self.west, self.cell_width),
+            index(south - self.south, self.cell_height),
+            index(north - self.south, self.cell_height),
+        )
+
+    def cell_bounds(self, x, y):
+        return (
+            self.west + x * self.cell_width,
+            self.south + y * self.cell_height,
+            self.west + (x + 1) * self.cell_width,
+            self.south + (y + 1) * self.cell_height,
+        )
+
+    def clip(self, x, y, bounds):
+        """The part of a cell inside ``bounds``."""
+        left, bottom, right, top = self.cell_bounds(x, y)
+        west, south, east, north = bounds
+        return max(west, left), max(south, bottom), min(east, right), min(north, top)
+
+
+def _finest_level(bounds, limit):
+    """The finest prepared level whose cells over ``bounds`` still fit ``limit``."""
     for level in range(10, -1, -1):
-        n = 2**level
-        dx = (ce - cw) / n
-        dy = (cn - cs) / n
-        x0 = max(0, min(n - 1, math.floor((west - cw) / dx)))
-        x1 = max(0, min(n - 1, math.floor((east - cw) / dx)))
-        y0 = max(0, min(n - 1, math.floor((south - cs) / dy)))
-        y1 = max(0, min(n - 1, math.floor((north - cs) / dy)))
+        grid = _Grid.over(_COUNTRY, 2**level)
+        x0, x1, y0, y1 = grid.cell_range(bounds)
         if (x1 - x0 + 1) * (y1 - y0 + 1) <= limit:
             break
-    # At street scales the finest prepared cells are still too coarse. Keep
-    # adaptive raw-coordinate detail rather than freezing nearby points together.
-    if level == 10 and (east - west < 4 * dx or north - south < 4 * dy):
-        return None
-    cells = db.execute(
-        "SELECT x,y,count,sumlng,sumlat,id,minlng,maxlng,minlat,maxlat FROM viewport_cells_v1 "
-        "WHERE level=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY x,y",
-        (level, x0, x1, y0, y1),
-    ).fetchall()
-    clipped = (
+    return level, grid
+
+
+def _clipped_cell(db, grid, x, y, bounds):
+    """Exact count, centroid, first ID and extent of a cell's objects inside ``bounds``."""
+    left, bottom, right, top = grid.clip(x, y, bounds)
+    last = grid.cells_per_side - 1
+    # Exact coordinates and original grid identity remove both float32 RTree
+    # padding and double counting on inclusive cell boundaries.
+    return db.execute(
         "SELECT count(*),avg(f.lng),avg(f.lat),min(f.id),min(f.lng),max(f.lng),min(f.lat),max(f.lat) "
         "FROM locations l CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id WHERE "
         + _WITHIN
-        + " AND min(?,CAST((f.lng-?)/? AS INT))=? AND min(?,CAST((f.lat-?)/? AS INT))=?"
-    )
-    rows = []
-    for x, y, count, sumlng, sumlat, fid, minlng, maxlng, minlat, maxlat in cells:
+        + " AND min(?,CAST((f.lng-?)/? AS INT))=? AND min(?,CAST((f.lat-?)/? AS INT))=?",
+        (
+            *(left, right, bottom, top) * 2,
+            *(last, grid.west, grid.cell_width, x),
+            *(last, grid.south, grid.cell_height, y),
+        ),
+    ).fetchone()
+
+
+def _regional_cells(db, bounds, limit, names):
+    """(cells, grid) from the nested prepared resolutions, or None where they do not apply."""
+    if "viewport_cells_v1" not in names:
+        return None
+    west, south, east, north = bounds
+    level, grid = _finest_level(bounds, limit)
+    # At street scales the finest prepared cells are still too coarse. Keep
+    # adaptive raw-coordinate detail rather than freezing nearby points together.
+    if level == 10 and (east - west < 4 * grid.cell_width or north - south < 4 * grid.cell_height):
+        return None
+    prepared = db.execute(
+        "SELECT x,y,count,sumlng,sumlat,id,minlng,maxlng,minlat,maxlat FROM viewport_cells_v1 "
+        "WHERE level=? AND x BETWEEN ? AND ? AND y BETWEEN ? AND ? ORDER BY x,y",
+        (level, *grid.cell_range(bounds)),
+    ).fetchall()
+    cells = []
+    for x, y, count, sumlng, sumlat, fid, minlng, maxlng, minlat, maxlat in prepared:
         if minlng >= west and maxlng <= east and minlat >= south and maxlat <= north:
-            rows.append(
-                (x, y, count, sumlng / count, sumlat / count, fid, minlng, maxlng, minlat, maxlat)
-            )
-            continue
-        if maxlng < west or minlng > east or maxlat < south or minlat > north:
-            continue
-        left, right = max(west, cw + x * dx), min(east, cw + (x + 1) * dx)
-        bottom, top = max(south, cs + y * dy), min(north, cs + (y + 1) * dy)
-        # Exact coordinates and original grid identity remove both float32 RTree
-        # padding and double counting on inclusive cell boundaries.
-        row = db.execute(
-            clipped,
-            (
-                left,
-                right,
-                bottom,
-                top,
-                left,
-                right,
-                bottom,
-                top,
-                n - 1,
-                cw,
-                dx,
-                x,
-                n - 1,
-                cs,
-                dy,
-                y,
-            ),
-        ).fetchone()
-        if row[0]:
-            rows.append((x, y, *row))
-    return rows, (cw, cs, ce, cn), dx, dy
+            centroid = sumlng / count, sumlat / count
+            cells.append((x, y, count, *centroid, fid, minlng, maxlng, minlat, maxlat))
+        elif maxlng >= west and minlng <= east and maxlat >= south and minlat <= north:
+            clipped = _clipped_cell(db, grid, x, y, bounds)
+            if clipped[0]:
+                cells.append((x, y, *clipped))
+    return cells, grid
 
 
 def _with_zoom(pair, zoom):
@@ -339,10 +377,35 @@ def _detail(db, ids):
     }
 
 
-def _aggregates(db, rows, bounds):
+def _aggregate_feature(cell, grid, bounds):
+    x, y, count, lng, lat, _id, minlng, maxlng, minlat, maxlat = cell
     west, south, east, north = bounds
-    cw, cs, dx, dy = rows["origin"]
-    singles = [row[5] for row in rows["cells"] if row[2] == 1]
+    left, bottom, right, top = grid.clip(x, y, bounds)
+    return {
+        "type": "Feature",
+        "id": f"aggregate:{x}:{y}",
+        "geometry": {
+            "type": "Point",
+            "coordinates": [max(west, min(east, lng)), max(south, min(north, lat))],
+        },
+        "properties": {
+            "cluster": True,
+            "aggregate": True,
+            "count": count,
+            "point_count": count,
+            "title": f"{count} objekti",
+            "coincident": minlng == maxlng and minlat == maxlat,
+            "cellWest": left,
+            "cellSouth": bottom,
+            "cellEast": right,
+            "cellNorth": top,
+        },
+    }
+
+
+def _aggregates(db, cells, grid, bounds):
+    """One point per cell; a cell with a single object shows that object itself."""
+    singles = [cell[5] for cell in cells if cell[2] == 1]
     single_features = (
         {
             row[0]: json.loads(row[1])
@@ -356,96 +419,87 @@ def _aggregates(db, rows, bounds):
         if singles
         else {}
     )
-    features = []
-    for x, y, count, lng, lat, fid, minlng, maxlng, minlat, maxlat in rows["cells"]:
-        if count == 1:
-            features.append(single_features[fid])
-            continue
-        features.append(
-            {
-                "type": "Feature",
-                "id": f"aggregate:{x}:{y}",
-                "geometry": {
-                    "type": "Point",
-                    "coordinates": [max(west, min(east, lng)), max(south, min(north, lat))],
-                },
-                "properties": {
-                    "cluster": True,
-                    "aggregate": True,
-                    "count": count,
-                    "point_count": count,
-                    "title": f"{count} objekti",
-                    "coincident": minlng == maxlng and minlat == maxlat,
-                    "cellWest": max(west, cw + x * dx),
-                    "cellSouth": max(south, cs + y * dy),
-                    "cellEast": min(east, cw + (x + 1) * dx),
-                    "cellNorth": min(north, cs + (y + 1) * dy),
-                },
-            }
-        )
+    features = [
+        single_features[cell[5]] if cell[2] == 1 else _aggregate_feature(cell, grid, bounds)
+        for cell in cells
+    ]
     return {
         "features": features,
-        "total": sum(row[2] for row in rows["cells"]),
+        "total": sum(cell[2] for cell in cells),
         "aggregates": any(f["properties"].get("aggregate") for f in features),
         "mode": "adaptive",
         "detailComplete": False,
     }
 
 
-def _represent(db, bounds, limit):
-    """Exact detail when it fits ``limit``, otherwise bounded viewport cells."""
+def _features_within(bounds, names):
+    """FROM/WHERE clause and parameters selecting the objects inside ``bounds``."""
     west, south, east, north = bounds
-    names = _names(db)
     params = (west, east, south, north, west, east, south, north)
-    base = " FROM locations l CROSS JOIN features f ON f.id=l.id WHERE " + _WITHIN
     # A covering coordinate index avoids loading large payloads just to count.
-    if "feature_map_sort" in names:
-        base = (
-            " FROM locations l CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id WHERE "
-            + _WITHIN
+    if "feature_map_sort" not in names:
+        return " FROM locations l CROSS JOIN features f ON f.id=l.id WHERE " + _WITHIN, params
+    if (east - west) * (north - south) > 4:
+        return (
+            " FROM features f INDEXED BY feature_map_sort WHERE f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?",
+            (west, east, south, north),
         )
-        if (east - west) * (north - south) > 4:
-            base = " FROM features f INDEXED BY feature_map_sort WHERE f.lng BETWEEN ? AND ? AND f.lat BETWEEN ? AND ?"
-            params = (west, east, south, north)
-    country_rows = None
+    return (
+        " FROM locations l CROSS JOIN features f INDEXED BY feature_map_sort ON f.id=l.id WHERE "
+        + _WITHIN,
+        params,
+    )
+
+
+def _country_cells(db, bounds, limit, names):
+    """(cells, grid) prepared for views containing the whole country, or None."""
+    west, south, east, north = bounds
     covers_country = (
         west <= _COUNTRY[0]
         and south <= _COUNTRY[1]
         and east >= _COUNTRY[2]
         and north >= _COUNTRY[3]
     )
-    if limit >= 484 and covers_country and "viewport_country" in names:
-        country_rows = db.execute("SELECT * FROM viewport_country ORDER BY x,y").fetchall()
-    prepared = _regional_rows(db, bounds, limit, names) if country_rows is None else None
-    if prepared is not None:
-        country_rows = prepared[0]
-    if country_rows and sum(row[2] for row in country_rows) > limit:
-        identities = [None] * (limit + 1)
+    if limit < 484 or not covers_country or "viewport_country" not in names:
+        return None
+    cells = db.execute("SELECT * FROM viewport_country ORDER BY x,y").fetchall()
+    return cells, _Grid.over(_COUNTRY, math.isqrt(limit))
+
+
+def _viewport_cells(db, bounds, limit, names):
+    """(cells, grid) grouped from the raw coordinates inside ``bounds``."""
+    grid = _Grid.over(bounds, max(1, math.isqrt(limit)))
+    clause, params = _features_within(bounds, names)
+    if "feature_source_identity" in names:
+        count = "count(*)"
     else:
-        identities = db.execute("SELECT f.id" + base + " LIMIT ?", (*params, limit + 1)).fetchall()
-    if len(identities) <= limit:
-        return _detail(db, [row[0] for row in identities])
-    side = max(1, math.isqrt(limit))
-    cw, cs, ce, cn = _COUNTRY if country_rows is not None else bounds
-    dx, dy = (ce - cw) / side, (cn - cs) / side
-    if prepared is not None:
-        _, (cw, cs, ce, cn), dx, dy = prepared
-    if country_rows is None:
-        unique = "feature_source_identity" in names
-        count = "count(*)" if unique else "count(DISTINCT json_extract(f.payload,'$.id'))"
-        if not unique:
-            base = base.replace(" INDEXED BY feature_map_sort", "")
-        query = (
-            "SELECT min(?,CAST((f.lng-?)/? AS INT)) AS gx,min(?,CAST((f.lat-?)/? AS INT)) AS gy,"
-            + count
-            + ",avg(f.lng),avg(f.lat),min(f.id),min(f.lng),max(f.lng),min(f.lat),max(f.lat)"
-            + base
-            + " GROUP BY gx,gy ORDER BY gx,gy"
-        )
-        country_rows = db.execute(
-            query, (side - 1, west, dx, side - 1, south, dy, *params)
-        ).fetchall()
-    return _aggregates(db, {"cells": country_rows, "origin": (cw, cs, dx, dy)}, bounds)
+        count = "count(DISTINCT json_extract(f.payload,'$.id'))"
+        clause = clause.replace(" INDEXED BY feature_map_sort", "")
+    last = grid.cells_per_side - 1
+    cells = db.execute(
+        "SELECT min(?,CAST((f.lng-?)/? AS INT)) AS gx,min(?,CAST((f.lat-?)/? AS INT)) AS gy,"
+        + count
+        + ",avg(f.lng),avg(f.lat),min(f.id),min(f.lng),max(f.lng),min(f.lat),max(f.lat)"
+        + clause
+        + " GROUP BY gx,gy ORDER BY gx,gy",
+        (last, grid.west, grid.cell_width, last, grid.south, grid.cell_height, *params),
+    ).fetchall()
+    return cells, grid
+
+
+def _represent(db, bounds, limit):
+    """Exact detail when it fits ``limit``, otherwise bounded viewport cells."""
+    names = _names(db)
+    prepared = _country_cells(db, bounds, limit, names)
+    if prepared is None:
+        prepared = _regional_cells(db, bounds, limit, names)
+    if prepared is None or sum(cell[2] for cell in prepared[0]) <= limit:
+        clause, params = _features_within(bounds, names)
+        ids = db.execute("SELECT f.id" + clause + " LIMIT ?", (*params, limit + 1)).fetchall()
+        if len(ids) <= limit:
+            return _detail(db, [row[0] for row in ids])
+    cells, grid = prepared or _viewport_cells(db, bounds, limit, names)
+    return _aggregates(db, cells, grid, bounds)
 
 
 def read_complete(kind, bounds, limit=500, zoom=14):
@@ -514,7 +568,7 @@ if __name__ == "__main__":
     import argparse
     from concurrent.futures import ThreadPoolExecutor
 
-    from .layers import build_property_snapshot
+    from .property_source import build_property_snapshot
 
     parser = argparse.ArgumentParser(
         description="Prepare durable official map point indexes before serving traffic."

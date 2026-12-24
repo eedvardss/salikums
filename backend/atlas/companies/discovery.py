@@ -3,17 +3,20 @@
 import copy
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 import psycopg
-from fastapi import HTTPException
+from fastapi import HTTPException, Query
 from sqlalchemy import text
 
 from ..core.db import engine, psycopg_url
 from ..core.domain import contains_pattern, search_text
+from ..core.query_params import SearchText
 from ..webpresence.publication import lookup as web_lookup
 from . import filings, wage_index
 from .discovery_signals import (
     REGISTER_FLAGS,
+    SIGNALS,
     growth_predicates,
     register_flag_predicate,
 )
@@ -194,38 +197,86 @@ def options():
         }
 
 
-def check_ranges(filters):
-    for metric in ("turnover", "employees"):
-        lower, upper = filters.get(f"{metric}_min"), filters.get(f"{metric}_max")
-        if lower is not None and upper is not None and lower > upper:
-            raise HTTPException(422, "Diapazona sākums pārsniedz beigas.")
+Amount = Annotated[float | None, Query(ge=0, le=1e15, allow_inf_nan=False)]
+Headcount = Annotated[float | None, Query(ge=0, le=1e8, allow_inf_nan=False)]
 
 
-def _text_conditions(status, q, location, industry, params):
+@dataclass(frozen=True, kw_only=True)
+class DiscoveryFilters:
+    """The company list's filters and order; the annotations are the REST query contract."""
+
+    q: SearchText = ""
+    location: Annotated[str, Query(max_length=120)] = ""
+    industry: Annotated[str, Query(pattern=r"^[0-9.]{0,6}$")] = ""
+    year: Annotated[int | None, Query(ge=1900, le=2200)] = None
+    turnover_min: Amount = None
+    turnover_max: Amount = None
+    employees_min: Headcount = None
+    employees_max: Headcount = None
+    status: Literal["active", "inactive", "all"] = "active"
+    sort: Literal["turnover", "employees", "wage", "name"] = "turnover"
+    profitable_3y: bool = False
+    turnover_growing: bool = False
+    employees_growing: bool = False
+    margin_falling: bool = False
+    flag: Literal[
+        "",
+        "min_wage",
+        "ptac_blacklist",
+        "ptac_decision",
+        "public_benefit",
+        "interest_representative",
+        "excise",
+        "open_vacancies",
+    ] = ""
+
+    @property
+    def signals(self):
+        return {name: getattr(self, name) for name in SIGNALS}
+
+    def check_ranges(self):
+        for lower, upper in (
+            (self.turnover_min, self.turnover_max),
+            (self.employees_min, self.employees_max),
+        ):
+            if lower is not None and upper is not None and lower > upper:
+                raise HTTPException(422, "Diapazona sākums pārsniedz beigas.")
+
+
+def _text_conditions(filters, params):
     """Status, name/number, address and industry-prefix conditions; their values go into ``params``."""
     conditions = []
-    if status != "all":
+    if filters.status != "all":
         conditions.append("c.status=:status")
-        params["status"] = status
-    if q.strip():
+        params["status"] = filters.status
+    if query := filters.q.strip():
         conditions.append("(c.search_name LIKE :q ESCAPE '\\' OR c.registration_number=:reg)")
-        params.update(q=contains_pattern(q.strip()), reg=q.strip())
-    if location.strip():
+        params.update(q=contains_pattern(query), reg=query)
+    if location := filters.location.strip():
         conditions.append("c.search_address LIKE :location ESCAPE '\\'")
-        params["location"] = contains_pattern(location.strip())
-    if industry:
+        params["location"] = contains_pattern(location)
+    if filters.industry:
         conditions.append(f"{INDUSTRY_CODE_SQL} LIKE :industry")
-        params["industry"] = industry.replace(".", "") + "%"
+        params["industry"] = filters.industry.replace(".", "") + "%"
     return conditions
 
 
-def _range_conditions(ranges, params):
-    """Turnover/employee bounds that are set, as conditions on the selected year's financials."""
+# Range filter -> its condition on the selected year's financials.
+_RANGE_CONDITIONS = {
+    "turnover_min": "f.turnover >= :turnover_min",
+    "turnover_max": "f.turnover <= :turnover_max",
+    "employees_min": "f.employees >= :employees_min",
+    "employees_max": "f.employees <= :employees_max",
+}
+
+
+def _range_conditions(filters, params):
     conditions = []
-    for key, value, op in ranges:
+    for name, condition in _RANGE_CONDITIONS.items():
+        value = getattr(filters, name)
         if value is not None:
-            conditions.append(f"f.{key.split('_')[0]} {op} :{key}")
-            params[key] = value
+            conditions.append(condition)
+            params[name] = value
     return conditions
 
 
@@ -288,64 +339,38 @@ class Selection:
         return fetch()
 
 
-def build_selection(
-    conn,
-    *,
-    q="",
-    location="",
-    industry="",
-    year=None,
-    turnover_min=None,
-    turnover_max=None,
-    employees_min=None,
-    employees_max=None,
-    status="active",
-    sort="turnover",
-    profitable_3y=False,
-    turnover_growing=False,
-    employees_growing=False,
-    margin_falling=False,
-    flag="",
-):
+def build_selection(conn, filters):
     """Compile the list and export filters once, before applying pagination."""
-    if year is None:
-        year = default_year(conn)
-    params = {"year": year}
-    conditions = _text_conditions(status, q, location, industry, params)
-    conditions += _range_conditions(
-        [
-            ("turnover_min", turnover_min, ">="),
-            ("turnover_max", turnover_max, "<="),
-            ("employees_min", employees_min, ">="),
-            ("employees_max", employees_max, "<="),
-        ],
-        params,
-    )
-    signals = {
-        "profitable_3y": profitable_3y,
-        "turnover_growing": turnover_growing,
-        "employees_growing": employees_growing,
-        "margin_falling": margin_falling,
-    }
-    source = filings.source(conn) if profitable_3y or margin_falling else filings.TABLE
+    year = default_year(conn) if filters.year is None else filters.year
+    signals = filters.signals
+    needs_profit = filters.profitable_3y or filters.margin_falling
+    source = filings.source(conn) if needs_profit else filings.TABLE
     growth_joins, growth_conditions = growth_predicates(**signals, source=source)
-    conditions.extend(growth_conditions)
-    conditions += _flag_conditions(flag)
-    where = " AND ".join(f"({condition})" for condition in conditions) or "TRUE"
+    params = {"year": year}
+    conditions = [
+        *_text_conditions(filters, params),
+        *_range_conditions(filters, params),
+        *growth_conditions,
+        *_flag_conditions(filters.flag),
+    ]
     kind = "JOIN" if growth_conditions else "LEFT JOIN"
-    join = (
-        f"""FROM discovery_companies c
-        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year"""
-        + growth_joins
+    return Selection(
+        join=f"""FROM discovery_companies c
+        {kind} {source} f ON f.company_number=c.registration_number AND f.year=:year{growth_joins}""",
+        where=" AND ".join(f"({condition})" for condition in conditions) or "TRUE",
+        params=params,
+        year=year,
+        sort=filters.sort,
+        signals=signals,
+        flag=filters.flag,
     )
-    return Selection(join, where, params, year, sort, signals, flag)
 
 
-def discover(*, limit=25, offset=0, **filters):
-    check_ranges(filters)
+def discover(filters=DiscoveryFilters(), *, limit=25, offset=0):
+    filters.check_ranges()
     with engine().connect() as conn:
         at = ready(conn)
-        selection = build_selection(conn, **filters)
+        selection = build_selection(conn, filters)
         year = selection.year
         total = selection.count(conn)
         rows = selection.page(conn, limit, offset)

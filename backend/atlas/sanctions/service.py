@@ -187,7 +187,7 @@ def company_sanctions(registration_number):
             {"reg": registration_number},
         ).first()
         if exists is None:
-            from ..services import CompanyNotFound
+            from ..companies.profile import CompanyNotFound
 
             raise CompanyNotFound(registration_number)
         screened = screen_companies(conn, [registration_number])

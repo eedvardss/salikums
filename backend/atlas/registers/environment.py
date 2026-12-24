@@ -27,16 +27,21 @@ from urllib.parse import urlparse
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from psycopg import sql
-from psycopg.types.json import Jsonb
 from sqlalchemy import text
 
 from ..core.crawler import USER_AGENT
 from ..core.db import engine
 from ..core.publication import require_publication
-from .licences import SOURCE_COLUMNS, SOURCE_DEFINITION
+from .licences import (
+    SOURCE_DEFINITION,
+    column_list,
+    create_tables,
+    previous_row_counts,
+    publish_sources,
+    refuse_large_drop,
+)
 
 LOCK = 621931
-MAX_DROP = 0.5  # Refuse a refresh that loses over half of a source's rows.
 
 PERMIT_COLUMNS = (
     'id', 'source_key', 'family', 'kind', 'record_number', 'category', 'status', 'status_label', 'issued_on',
@@ -125,20 +130,13 @@ class EnvironmentSnapshotError(ValueError):
 
 
 def ensure_schema(conn, schema="public"):
-    for table, definition in TABLE_DEFINITIONS.items():
-        # Foreign keys must point into the same schema, not whatever the search path finds first.
-        definition = definition.replace("{schema}", sql.Identifier(schema).as_string(conn))
-        conn.execute(
-            sql.SQL("CREATE TABLE IF NOT EXISTS {} ({})").format(
-                sql.Identifier(schema, table), sql.SQL(definition)
-            )
-        )
-    for name, table, expression in INDEXES:
-        conn.execute(
-            sql.SQL("CREATE INDEX IF NOT EXISTS {} ON {} {}").format(
-                sql.Identifier(name), sql.Identifier(schema, table), sql.SQL(expression)
-            )
-        )
+    # Foreign keys must point into the same schema, not whatever the search path finds first.
+    quoted_schema = sql.Identifier(schema).as_string(conn)
+    definitions = {
+        table: definition.replace("{schema}", quoted_schema)
+        for table, definition in TABLE_DEFINITIONS.items()
+    }
+    create_tables(conn, schema, definitions, INDEXES)
 
 
 def _check_sources(group, sources, keys):
@@ -211,88 +209,52 @@ def group_register(source_key):
     return source_key.partition(":")[0]
 
 
+def _load_table(conn, table, columns, rows):
+    with conn.cursor().copy(
+        sql.SQL("COPY {} ({}) FROM STDIN").format(table, column_list(columns))
+    ) as copy:
+        for row in rows:
+            copy.write_row(
+                tuple(
+                    json.dumps(row[c], ensure_ascii=False) if c in JSON_COLUMNS else row.get(c)
+                    for c in columns
+                )
+            )
+    conn.execute(sql.SQL("ANALYZE {}").format(table))
+
+
 def publish_group(conn, group, snapshot, *, allow_drop=False, schema="public"):
     """Replace one group's published rows atomically; return counts."""
     parent_table, parent_columns, child_table, child_columns, parents_key, children_key = GROUPS[
         group
     ]
-    counts = validate_snapshot(group, snapshot)
+    keys = list(validate_snapshot(group, snapshot))
+    row_counts = {source["source_key"]: source["row_count"] for source in snapshot["sources"]}
     published_at = datetime.now(UTC)
-    keys = list(counts)
+    sources_table = sql.Identifier(schema, "env_sources")
+    parents = sql.Identifier(schema, parent_table)
+    children = sql.Identifier(schema, child_table)
     with conn.transaction():
         conn.execute("SELECT pg_advisory_xact_lock(%s)", (LOCK,))
         ensure_schema(conn, schema)
-        sources_table = sql.Identifier(schema, "env_sources")
-        previous = dict(
-            conn.execute(
-                sql.SQL("SELECT source_key,row_count FROM {} WHERE source_key=ANY(%s)").format(
-                    sources_table
-                ),
-                (keys,),
-            ).fetchall()
-        )
+        previous = previous_row_counts(conn, sources_table, keys)
         if not allow_drop:
-            for source in snapshot["sources"]:
-                key, count = source["source_key"], source["row_count"]
-                if key in previous and count < previous[key] * MAX_DROP:
-                    raise EnvironmentSnapshotError(
-                        f"{key}: {count} rows against {previous[key]} previously published"
-                    )
-        source_columns = sql.SQL(",").join(map(sql.Identifier, SOURCE_COLUMNS))
-        placeholders = sql.SQL(",").join(sql.Placeholder() * len(SOURCE_COLUMNS))
-        updates = sql.SQL(",").join(
-            sql.SQL("{0}=EXCLUDED.{0}").format(sql.Identifier(c)) for c in SOURCE_COLUMNS[1:]
+            refuse_large_drop(row_counts, previous, EnvironmentSnapshotError)
+        publish_sources(
+            conn,
+            sources_table,
+            sql.Identifier(schema, "env_source_snapshots"),
+            snapshot["sources"],
+            published_at,
         )
-        for source in snapshot["sources"]:
-            values = tuple(
-                published_at
-                if c == "published_at"
-                else Jsonb(source[c])
-                if c == "labels"
-                else source[c]
-                for c in SOURCE_COLUMNS
-            )
-            conn.execute(
-                sql.SQL(
-                    "INSERT INTO {} ({}) VALUES ({}) ON CONFLICT (source_key) DO UPDATE SET {}"
-                ).format(sources_table, source_columns, placeholders, updates),
-                values,
-            )
-            conn.execute(
-                sql.SQL("INSERT INTO {} ({}) VALUES ({})").format(
-                    sql.Identifier(schema, "env_source_snapshots"), source_columns, placeholders
-                ),
-                values,
-            )
         # Children cascade from their parents.
-        conn.execute(
-            sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(
-                sql.Identifier(schema, parent_table)
-            ),
-            (keys,),
-        )
-        for table, columns, rows in (
-            (parent_table, parent_columns, snapshot[parents_key]),
-            (child_table, child_columns, snapshot[children_key]),
-        ):
-            names = sql.SQL(",").join(map(sql.Identifier, columns))
-            with conn.cursor().copy(
-                sql.SQL("COPY {} ({}) FROM STDIN").format(sql.Identifier(schema, table), names)
-            ) as copy:
-                for row in rows:
-                    copy.write_row(
-                        tuple(
-                            json.dumps(row[c], ensure_ascii=False)
-                            if c in JSON_COLUMNS
-                            else row.get(c)
-                            for c in columns
-                        )
-                    )
-            conn.execute(sql.SQL("ANALYZE {}").format(sql.Identifier(schema, table)))
+        conn.execute(sql.SQL("DELETE FROM {} WHERE source_key=ANY(%s)").format(parents), (keys,))
+        _load_table(conn, parents, parent_columns, snapshot[parents_key])
+        _load_table(conn, children, child_columns, snapshot[children_key])
     return {
         "group": group,
         "published_at": published_at.isoformat(),
-        "rows": {s["source_key"]: s["row_count"] for s in snapshot["sources"]},
+        "rows": row_counts,
         "previous_rows": previous,
         "child_rows": len(snapshot[children_key]),
     }
@@ -430,6 +392,57 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def _permit_items(conn, permit_ids):
+    """Child rows (activities, plants, waste classes, sites) by permit ID."""
+    children = {}
+    for item in conn.execute(
+        text(
+            """SELECT permit_id, item_key, kind, code, label, category, details FROM env_permit_items
+            WHERE permit_id = ANY(:ids) ORDER BY permit_id, kind, code NULLS LAST, label"""
+        ),
+        {"ids": permit_ids},
+    ).mappings():
+        children.setdefault(item["permit_id"], []).append(
+            {k: item[k] for k in ("kind", "code", "label", "category", "details")}
+        )
+    return children
+
+
+def _company_permits(conn, registration_number):
+    """The company's permits, current ones first; ``total`` also counts those past the list limit."""
+    rows = conn.execute(
+        text(
+            f"""SELECT {', '.join(_PERMIT_FIELDS)}, {_CURRENT} AS is_current, count(*) OVER () AS total
+            FROM env_permits WHERE operator_identifier=:reg
+            ORDER BY is_current DESC, COALESCE(issued_on, valid_from) DESC NULLS LAST, id LIMIT {MAX_PERMITS}"""
+        ),
+        {"reg": registration_number, "current": list(CURRENT)},
+    ).mappings().all()  # fmt: skip
+    permits = [dict(row) for row in rows]
+    children = _permit_items(conn, [p["id"] for p in permits]) if permits else {}
+    total = current = 0
+    for permit in permits:
+        total = permit.pop("total")
+        if permit.pop("is_current"):
+            current += 1
+        for key in _DATES:
+            permit[key] = _iso(permit[key])
+        permit["items"] = children.get(permit["id"], [])
+        permit["source"] = permit.pop("source_key")
+    return {"total": total, "current": current, "items": permits}
+
+
+def _cited_sources(conn, permits, installations):
+    """Only the sources whose records the profile shows."""
+    keys = {p["source"] for p in permits} | {i["source"] for i in installations}
+    keys |= {s for i in installations for s in i["sources"]}
+    rows = conn.execute(
+        text("SELECT * FROM env_sources WHERE source_key = ANY(:keys) ORDER BY source_key"),
+        {"keys": sorted(keys)},
+    ).mappings()
+    return [_source_view(row) for row in rows]
+
+
 def company_environment(registration_number):
     require_publication()
     empty = {
@@ -443,51 +456,13 @@ def company_environment(registration_number):
     with engine().connect() as conn:
         if not tables_available(conn):
             return empty
-        params = {"reg": registration_number, "current": list(CURRENT)}
-        rows = conn.execute(
-            text(
-                f"""SELECT {', '.join(_PERMIT_FIELDS)}, {_CURRENT} AS is_current, count(*) OVER () AS total
-                FROM env_permits WHERE operator_identifier=:reg
-                ORDER BY is_current DESC, COALESCE(issued_on, valid_from) DESC NULLS LAST, id LIMIT {MAX_PERMITS}"""
-            ),
-            params,
-        ).mappings().all()  # fmt: skip
-        permits = [dict(row) for row in rows]
-        children = {}
-        if permits:
-            for item in conn.execute(
-                text(
-                    """SELECT permit_id, item_key, kind, code, label, category, details FROM env_permit_items
-                    WHERE permit_id = ANY(:ids) ORDER BY permit_id, kind, code NULLS LAST, label"""
-                ),
-                {"ids": [p["id"] for p in permits]},
-            ).mappings():
-                children.setdefault(item["permit_id"], []).append(
-                    {k: item[k] for k in ("kind", "code", "label", "category", "details")}
-                )
-        for permit in permits:
-            for key in _DATES:
-                permit[key] = _iso(permit[key])
-            permit["items"] = children.get(permit["id"], [])
-            permit["source"] = permit.pop("source_key")
+        permits = _company_permits(conn, registration_number)
         installations = _installations(conn, registration_number)
-        keys = {p["source"] for p in permits} | {i["source"] for i in installations}
-        keys |= {s for i in installations for s in i["sources"]}
-        sources = [
-            _source_view(row)
-            for row in conn.execute(
-                text("SELECT * FROM env_sources WHERE source_key = ANY(:keys) ORDER BY source_key"),
-                {"keys": sorted(keys)},
-            ).mappings()
-        ]
-    total = permits[0].pop("total") if permits else 0
-    for permit in permits[1:]:
-        permit.pop("total")
-    current = sum(1 for p in permits if p.pop("is_current"))
+        sources = _cited_sources(conn, permits["items"], installations)
     return {
         **empty,
         "available": True,
-        "permits": {"total": total, "current": current, "items": permits},
+        "permits": permits,
         "installations": installations,
         "sources": sources,
     }
