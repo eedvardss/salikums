@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Prepare a fresh Debian 13 server for Salikums. Run as root; safe to run again.
-#   ./install.sh atlas.example.com
+#   ./install.sh atlas.example.com                          the original design
+#   ./install.sh atlas.example.com darbgalds.example.com    both designs
+# The addresses named are the ones that run: a rerun can add, change or drop the second one.
 set -euo pipefail
-SITE_ADDRESS="${1:?Usage: install.sh <domain that already points at this server>}"
+SITE_ADDRESS="${1:?Usage: install.sh <domain> [<domain for Darbgalds>], both already pointing at this server}"
+DARBGALDS_ADDRESS="${2:-}"
 REPOSITORY="${REPOSITORY:-https://github.com/eedvardss/salikums.git}"
 APP=/srv/salikums
 SETTINGS=/etc/salikums
@@ -66,7 +69,7 @@ fetch_code() {
 
 create_database() {
   cat > /etc/postgresql/17/main/conf.d/salikums.conf <<'CONF'
-# Sized for a 16 GB server that also runs the website and the imports.
+# Sized for a 16 GB server that also runs the websites and the imports.
 shared_buffers = 4GB
 effective_cache_size = 10GB
 work_mem = 32MB
@@ -87,7 +90,7 @@ SQL
   chgrp salikums "$SETTINGS/salikums.env"
 }
 
-protect_site_with_password() {
+protect_sites_with_password() {
   if [[ ! -f "$SETTINGS/caddy.env" ]]; then
     local password
     password="$(openssl rand -hex 12)"
@@ -98,10 +101,18 @@ ENV
     )
     echo "Website login (shown once, store it now): salikums / $password"
   fi
-  sed -i '/^SITE_ADDRESS=/d' "$SETTINGS/caddy.env"
-  echo "SITE_ADDRESS=$SITE_ADDRESS" >> "$SETTINGS/caddy.env"
   install -d /etc/systemd/system/caddy.service.d
   printf '[Service]\nEnvironmentFile=%s/caddy.env\n' "$SETTINGS" > /etc/systemd/system/caddy.service.d/salikums.conf
+}
+
+set_addresses() {
+  sed -i '/_ADDRESS=/d' "$SETTINGS/caddy.env"
+  printf 'SITE_ADDRESS=%s\nDARBGALDS_ADDRESS=%s\n' "$SITE_ADDRESS" "$DARBGALDS_ADDRESS" >> "$SETTINGS/caddy.env"
+  sed -i '/^[A-Z]*_SITE_URL=/d' "$SETTINGS/salikums.env"
+  if [[ -n "$DARBGALDS_ADDRESS" ]]; then
+    printf 'ORIGINAL_SITE_URL=https://%s\nDARBGALDS_SITE_URL=https://%s\n' "$SITE_ADDRESS" "$DARBGALDS_ADDRESS" \
+      >> "$SETTINGS/salikums.env"
+  fi
 }
 
 main() {
@@ -112,7 +123,8 @@ main() {
   create_user_and_folders
   fetch_code
   create_database
-  protect_site_with_password
+  protect_sites_with_password
+  set_addresses
   "$APP/deploy/update.sh"
   echo 'Installed. Next, on the Mac: deploy/copy-data.sh <server>'
 }

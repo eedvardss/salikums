@@ -1,5 +1,8 @@
-# HTTPS and the password in front of the whole site. Values come from /etc/salikums/caddy.env.
-{$SITE_ADDRESS} {
+# HTTPS and the password in front of both websites. Values come from /etc/salikums/caddy.env.
+# DARBGALDS_ADDRESS is empty on a server with one website: then @darbgalds matches nothing.
+{$SITE_ADDRESS} {$DARBGALDS_ADDRESS} {
+	@darbgalds host {$DARBGALDS_ADDRESS}
+
 	basic_auth {
 		{$SITE_USER} {$SITE_PASSWORD_HASH}
 	}
@@ -10,6 +13,7 @@
 		Referrer-Policy same-origin
 		-Server
 	}
-	# The website forwards /api/v1 to the API itself, so only this one port is reachable.
+	# The websites forward /api/v1 to the API themselves, so only these two ports are reachable.
+	reverse_proxy @darbgalds 127.0.0.1:3001
 	reverse_proxy 127.0.0.1:3000
 }
