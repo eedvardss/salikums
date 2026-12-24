@@ -1,0 +1,15 @@
+# HTTPS and the password in front of the whole site. Values come from /etc/salikums/caddy.env.
+{$SITE_ADDRESS} {
+	basic_auth {
+		{$SITE_USER} {$SITE_PASSWORD_HASH}
+	}
+	header {
+		X-Robots-Tag "noindex, nofollow"
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		-Server
+	}
+	# The website forwards /api/v1 to the API itself, so only this one port is reachable.
+	reverse_proxy 127.0.0.1:3000
+}

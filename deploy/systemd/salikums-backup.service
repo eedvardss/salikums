@@ -1,0 +1,16 @@
+[Unit]
+Description=Back up the Salikums database
+After=postgresql.service
+
+[Service]
+Type=oneshot
+User=salikums
+EnvironmentFile=/etc/salikums/salikums.env
+Environment=BACKUP_DIR=/var/backups/salikums
+ExecStart=/srv/salikums/scripts/backup-db.sh
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/backups/salikums

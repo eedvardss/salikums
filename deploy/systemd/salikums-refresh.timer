@@ -1,0 +1,9 @@
+[Unit]
+Description=Check every hour whether a Salikums data source is due
+
+[Timer]
+OnCalendar=*-*-* *:15:00
+Persistent=yes
+
+[Install]
+WantedBy=timers.target

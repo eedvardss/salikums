@@ -1,0 +1,19 @@
+[Unit]
+Description=Salikums website
+After=salikums-api.service
+
+[Service]
+User=salikums
+WorkingDirectory=/srv/salikums/apps/web
+EnvironmentFile=/etc/salikums/salikums.env
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3000
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/salikums/apps/web/.next
+
+[Install]
+WantedBy=multi-user.target

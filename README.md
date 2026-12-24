@@ -59,7 +59,7 @@ Map layers and other sources are optional; each has its own importer. Runtime da
 
 Sources include Uzņēmumu reģistrs, VID, EIS / IUB, CFLA, PTAC, PVD, ZVA, SPRK, VVD, Patentu valde, sanctions lists, VZD, TAPIS, LĢIA, LVĢMC, DAP, VMD, LAD, GEO RĪGA, Rīgas satiksme and CSP. Each importer checks publisher, licence and schema and replaces the previous snapshot only when all pass.
 
-`python -m atlas.refresh` (from `backend/`) runs them in dependency order with time limits, logs, shrink checks and optional alerts; nothing runs on a schedule until a source is approved. See the [refresh runbook](docs/refresh.md) and [data sources](docs/data-and-imports.md).
+`python -m atlas.refresh` (from `backend/`) runs them in dependency order with time limits, logs, shrink checks and optional alerts; nothing runs on a schedule until a source is approved. See the [refresh runbook](docs/refresh.md), [running it on a server](docs/deployment.md) and [data sources](docs/data-and-imports.md).
 
 ## Layout
 
@@ -70,6 +70,7 @@ backend/atlas/   FastAPI API, MCP server, refresh tool; packages per domain
                  sanctions, addresses, webpresence, maps, core)
 backend/tests/   pytest (ATLAS_INTEGRATION=1 for database tests)
 scripts/         database, dev server and maintenance scripts
+deploy/          server installation, updates, data copy and restore
 docs/            architecture, API contract, data sources, runbooks
 ```
 
