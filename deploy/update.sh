@@ -20,6 +20,8 @@ set -a
 set +a
 
 as_app npm --prefix "$APP" run build --workspace apps/web
+# systemd reports Caddy as started even when it then stops over a mistake in its settings.
+caddy validate --envfile /etc/salikums/caddy.env --adapter caddyfile --config "$APP/deploy/Caddyfile"
 install -m 644 "$APP"/deploy/systemd/* /etc/systemd/system/
 install -m 644 "$APP/deploy/Caddyfile" /etc/caddy/Caddyfile
 systemctl daemon-reload
