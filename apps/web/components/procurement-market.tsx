@@ -2,13 +2,9 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { number } from "@shared/lib/format";
-import type {
-  MarketOptions,
-  ProcurementMarketData,
-} from "@shared/lib/procurement-market";
-import { useFetched } from "@design/company-tab-ui";
+import type { ProcurementMarketData } from "@shared/lib/procurement-market";
+import { useProcurementMarket } from "@shared/components/procurement/use-procurement-market";
 import ProcurementHeader from "./procurement-header";
 import { MarketFigures, MarketSummary } from "./procurement-market-figures";
 import {
@@ -18,45 +14,21 @@ import {
   sectionStyles as s,
 } from "./section-ui";
 
-/** Construction, shown until another area is chosen. */
-const defaultCpv = "45";
-const cpvFromUrl = (value: string | null) =>
-  value && /^[0-9]{2,5}$/.test(value) ? value : defaultCpv;
-
 /** One CPV market from IUB result notices: value per year, competition, main suppliers and buyers. */
 export default function ProcurementMarket() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const cpv = cpvFromUrl(params.get("cpv"));
-  const division = cpv.slice(0, 2);
-  const openArea = (code: string) =>
-    router.push(`/procurement/market?cpv=${code}`, { scroll: false });
-  const options = useFetched<MarketOptions>(
-    "/api/v1/procurement/market/options",
-    "Jomu sarakstu neizdevās ielādēt.",
-  );
-  const { data, error, retry } = useFetched<ProcurementMarketData>(
-    `/api/v1/procurement/market?cpv=${cpv}`,
-    "Tirgus pārskatu neizdevās ielādēt.",
-  );
-  const market = data && data.cpv === cpv ? data : null;
-  const divisions = [...(options.data?.divisions || [])].sort(
-    (a, b) => b.parts - a.parts,
-  );
+  const {
+    division,
+    divisionChoice,
+    widerAreas,
+    openArea,
+    market,
+    error,
+    retry,
+  } = useProcurementMarket();
 
   const rail = (
     <>
-      <Facet
-        title="CPV joma"
-        value={division}
-        onChange={openArea}
-        options={divisions.map(({ code, label, parts }) => ({
-          value: code,
-          label: label || `CPV ${code}`,
-          title: `CPV ${code}${label ? ` · ${label}` : ""}`,
-          count: parts,
-        }))}
-      />
+      <Facet {...divisionChoice} />
       <RailLinks>
         <Link href={`/procurement/tenders?cpv=${division}`}>
           Atvērtie konkursi šajā jomā{" "}
@@ -85,7 +57,7 @@ export default function ProcurementMarket() {
         )}
         {market && (
           <>
-            <WiderAreas cpv={cpv} onOpen={openArea} />
+            <WiderAreas codes={widerAreas} onOpen={openArea} />
             <h2 className={`${s.summary} ${s.summaryWide}`}>
               {market.label || `CPV ${market.cpv}`}{" "}
               <span>· CPV {market.cpv}</span>
@@ -104,17 +76,13 @@ export default function ProcurementMarket() {
   );
 }
 
-/** The CPV levels above this one: 45233 → 45, 452, 4523. */
 function WiderAreas({
-  cpv,
+  codes,
   onOpen,
 }: {
-  cpv: string;
+  codes: string[];
   onOpen: (code: string) => void;
 }) {
-  const codes = [2, 3, 4, 5]
-    .filter((length) => length < cpv.length)
-    .map((length) => cpv.slice(0, length));
   if (!codes.length) return null;
   return (
     <nav className={s.trail} aria-label="CPV līmeņi">

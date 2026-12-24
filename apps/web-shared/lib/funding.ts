@@ -102,3 +102,18 @@ export function unlinkedParticipants(
   );
   return { items, total, hidden: total - items.length };
 }
+
+/** Whose part in the project the search was about, and which part it was. */
+export function matchedRoles(
+  results: Pick<FundingResults, "matched_company" | "matched_source_entity">,
+  project: Pick<FundingProject, "roles">,
+) {
+  if (!project.roles?.length) return null;
+  const { matched_company: company, matched_source_entity: entity } = results;
+  const name = company?.name ?? (entity && sourceEntityName(entity));
+  return name ? { name, roles: roleLabels(project.roles) } : null;
+}
+
+/** Where companies apply for funding themselves; this site lists only granted projects. */
+export const fundingCallsUrl =
+  "https://www.cfla.gov.lv/lv/2021-2027-programmas";

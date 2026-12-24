@@ -6,17 +6,21 @@ import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollResults from "./scroll-results";
 import { money, number, plural } from "@shared/lib/format";
 import {
-  fundingRoles,
-  fundingPrograms,
-  roleLabels,
-  sourceEntityName,
+  fundingCallsUrl,
+  matchedRoles,
   type FundingResults,
 } from "@shared/lib/funding";
-import { useFetched } from "@design/company-tab-ui";
+import {
+  type FundingOverviewData,
+  programmeChoices,
+} from "@shared/lib/funding-overview";
+import ProjectsDataText from "@shared/components/projects/projects-data-text";
+import { useFundingOverview } from "@shared/components/projects/use-funding-overview";
+import { useProjectResults } from "@shared/components/projects/use-project-results";
 import ledger from "./ledger.module.css";
 import SourceEntity from "@shared/components/source-entity";
 import ProjectsHeader from "./projects-header";
-import FundingOverview, { type FundingOverviewData } from "./funding-overview";
+import FundingOverview from "./funding-overview";
 import {
   Facet,
   RailLinks,
@@ -24,12 +28,6 @@ import {
   SectionLayout,
   sectionStyles as s,
 } from "./section-ui";
-import {
-  queryOffset,
-  usePagedResults,
-} from "@shared/components/use-paged-results";
-
-const MAX_OFFSET = 10000;
 
 /** /projects: the EU funding overview and the searchable list of projects. */
 export default function FundingSearch() {
@@ -38,26 +36,17 @@ export default function FundingSearch() {
   const query = params.toString();
   const [q, setQ] = useState(params.get("q") || "");
   useEffect(() => setQ(new URLSearchParams(query).get("q") || ""), [query]);
-  const offset = queryOffset(query, MAX_OFFSET);
   const {
     data,
+    offset,
     busy: loading,
     error,
     stale,
     hasMore,
     capped,
     loadMore,
-  } = usePagedResults<FundingResults>({
-    endpoint: "/api/v1/funding",
-    query,
-    startOffset: offset,
-    maxOffset: MAX_OFFSET,
-    errorMessage: "Finansējuma dati šobrīd nav pieejami.",
-  });
-  const overview = useFetched<FundingOverviewData>(
-    "/api/v1/funding/overview",
-    "Projektu pārskatu neizdevās ielādēt.",
-  ).data;
+  } = useProjectResults(query);
+  const overview = useFundingOverview().data;
   function update(key: "q" | "program", value: string) {
     const next = new URLSearchParams(query);
     if (value) next.set(key, value);
@@ -192,37 +181,19 @@ function FundingRail({
         title="Programma"
         value={program}
         onChange={onProgramChange}
-        options={fundingPrograms.map(({ value, label }) => ({
-          value,
-          label:
-            value === "all" || value === "af" ? label : `ES fondi ${label}`,
-          count: projectCount(overview, value),
-        }))}
+        options={programmeChoices(overview)}
       />
       <RailLinks>
         <Link href="/projects/opportunities">
           Plānotie iepirkumi <ArrowRight size={13} aria-hidden="true" />
         </Link>
-        <a
-          href="https://www.cfla.gov.lv/lv/2021-2027-programmas"
-          target="_blank"
-          rel="noreferrer"
-        >
+        <a href={fundingCallsUrl} target="_blank" rel="noreferrer">
           Finansējuma konkursi CFLA{" "}
           <ArrowUpRight size={13} aria-hidden="true" />
         </a>
       </RailLinks>
     </>
   );
-}
-
-/** Projects in a programme, or in all; null while unknown. */
-function projectCount(overview: FundingOverviewData | null, program: string) {
-  if (!overview) return null;
-  const { programs } = overview;
-  if (program === "all")
-    return programs.reduce((sum, { projects }) => sum + projects, 0);
-  return programs.find((item) => item.program === program)?.projects ?? null;
 }
 
 function FundingList({ data }: { data: FundingResults }) {
@@ -245,17 +216,7 @@ function FundingList({ data }: { data: FundingResults }) {
               ) : project.recipient_source ? (
                 <SourceEntity entity={project.recipient_source} />
               ) : null}
-              {data.matched_company && project.roles?.length ? (
-                <span className={ledger.area}>
-                  {data.matched_company.name} ·{" "}
-                  {project.roles.map((role) => fundingRoles[role]).join(" · ")}
-                </span>
-              ) : data.matched_source_entity && project.roles?.length ? (
-                <span className={ledger.area}>
-                  {sourceEntityName(data.matched_source_entity)} ·{" "}
-                  {roleLabels(project.roles)}
-                </span>
-              ) : null}
+              <MatchedRole found={matchedRoles(data, project)} />
               <span className={ledger.quiet}>{project.program_label}</span>
               {project.status && (
                 <span className={ledger.quiet}>{project.status}</span>
@@ -272,6 +233,16 @@ function FundingList({ data }: { data: FundingResults }) {
   );
 }
 
+/** The searched company's part in the project. */
+function MatchedRole({ found }: { found: ReturnType<typeof matchedRoles> }) {
+  if (!found) return null;
+  return (
+    <span className={ledger.area}>
+      {found.name} · {found.roles}
+    </span>
+  );
+}
+
 function FundingDataNote({
   unlinkedAvailable,
 }: {
@@ -281,22 +252,7 @@ function FundingDataNote({
   return (
     <details className={s.sources}>
       <summary>Par datiem</summary>
-      <p>
-        Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
-        projektu kopija aptver ES fondus 2014–2020, 2021–2027 un Atveseļošanas
-        fondu.{" "}
-        {unlinkedAvailable
-          ? "Šeit redzami projekti ar vismaz vienu saņēmēju, partneri vai izpildītāju, ko avots identificē ar organizācijas reģistrācijas numuru. Uzņēmumi sasaistīti ar mūsu uzņēmumu reģistra kopiju tikai pēc šī numura; iestādes un citas organizācijas bez UR ieraksta parādītas kā publicētas, bez uzņēmuma profila saites."
-          : "Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai izpildītāju."}
-      </p>
-      <p>
-        Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un maksājumi
-        ir atšķirīgi rādītāji. Datu un avotu datumi pieejami katrā projektā.
-      </p>
-      <p>
-        Šis ir piešķirtā finansējuma katalogs; tas neuzrāda atvērtus
-        pieteikšanās konkursus.
-      </p>
+      <ProjectsDataText unlinkedAvailable={unlinkedAvailable} />
     </details>
   );
 }
