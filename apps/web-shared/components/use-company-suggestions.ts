@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Company } from "@shared/lib/types";
+import type { Company } from "../lib/types";
 
 /** Debounced company name/number lookup for pickers; idle below 2 characters. */
 export function useCompanySuggestions(

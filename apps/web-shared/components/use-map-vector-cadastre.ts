@@ -2,11 +2,11 @@
 import { useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap, VectorTileSource } from "maplibre-gl";
 import { fetchManifest, useSourceRetry } from "./use-map-source-retry";
-import { trackCadastreHover } from "@shared/lib/map-cadastre-hover";
+import { trackCadastreHover } from "../lib/map-cadastre-hover";
 import {
   installVectorCadastre,
   showCadastre,
-} from "@shared/lib/map-cadastre-layers";
+} from "../lib/map-cadastre-layers";
 
 /** Official vector cadastre with hover outlines, or the raster fallback. */
 export function useVectorCadastre(

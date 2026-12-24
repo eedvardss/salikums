@@ -8,7 +8,7 @@ import {
   visibleRealityScenes,
   type RealityScene,
   type RealityStatus,
-} from "@shared/lib/map-reality";
+} from "../lib/map-reality";
 
 type Bounds = [number, number, number, number];
 
@@ -44,7 +44,7 @@ export function useMapReality(map: MapLibreMap | null, enabled: boolean) {
           setStatus(map!.getZoom() < MIN_REALITY_ZOOM ? "zoom" : "outside");
           return;
         }
-        const module = await import("@shared/lib/map-reality-renderer");
+        const module = await import("../lib/map-reality-renderer");
         if (!controller.signal.aborted)
           dispose = module.attachReality(
             map!,

@@ -3,7 +3,7 @@ import { Briefcase } from "lucide-react";
 import { MapInfoItem } from "./map-info";
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import type { PropertyFeature } from "@shared/lib/map-property-context";
+import type { PropertyFeature } from "../lib/map-property-context";
 import styles from "@design/map-property-values.module.css";
 import {
   Disclosure,

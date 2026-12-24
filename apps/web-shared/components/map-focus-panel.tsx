@@ -1,6 +1,6 @@
 "use client";
-import type { PropertyFeature } from "@shared/lib/map-property-context";
-import type { LayerData } from "@shared/lib/map-layer-data";
+import type { PropertyFeature } from "../lib/map-property-context";
+import type { LayerData } from "../lib/map-layer-data";
 import { MapObjectPanel, MapPlacePanel } from "./map-object-panel";
 import MapSelectionPanel from "@design/map-selection-panel";
 import type { useMapInspection } from "./use-map-inspection";

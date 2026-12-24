@@ -6,22 +6,22 @@ import {
   MAP_LAYERS,
   MAP_LAYER_KINDS,
   POINT_LAYER_KINDS,
-} from "@shared/lib/map-catalog";
-import { communityLayerIds } from "@shared/lib/map-community";
-import type { Overlays } from "@shared/lib/map-layer-data";
-import { parcelLayerIds } from "@shared/lib/map-parcel-lockers";
+} from "../lib/map-catalog";
+import { communityLayerIds } from "../lib/map-community";
+import type { Overlays } from "../lib/map-layer-data";
+import { parcelLayerIds } from "../lib/map-parcel-lockers";
 import {
   installVectorLayers,
   vectorLayerIds,
   vectorLayers,
   VECTOR_MANIFESTS,
   type VectorLayer,
-} from "@shared/lib/map-vector-overlays";
+} from "../lib/map-vector-overlays";
 import {
   installVectorSummaries,
   summaryLayers,
   type VectorSummaryLayer,
-} from "@shared/lib/map-vector-summaries";
+} from "../lib/map-vector-summaries";
 
 const VECTOR_KINDS = new Set(VECTOR_MANIFESTS.flatMap((entry) => entry.kinds));
 

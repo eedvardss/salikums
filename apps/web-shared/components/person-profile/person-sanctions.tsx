@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { date } from "@shared/lib/format";
-import { detail, type PersonSanctions as Result } from "@shared/lib/sanctions";
+import { date } from "../../lib/format";
+import { detail, type PersonSanctions as Result } from "../../lib/sanctions";
 import styles from "@design/person-profile/person-sanctions.module.css";
 
 /**

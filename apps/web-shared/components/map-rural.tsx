@@ -5,8 +5,8 @@ import {
   MELIORATION_LEGEND,
   RELIEF_LATVIA,
   type RuralKind,
-} from "@shared/lib/map-rural";
-import { formatDate } from "@shared/lib/map-format";
+} from "../lib/map-rural";
+import { formatDate } from "../lib/map-format";
 import styles from "@design/map-item-detail.module.css";
 
 type ReliefMetadata = {

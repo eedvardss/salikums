@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { ArrowLeftRight } from "lucide-react";
-import type { DealTarget } from "@shared/lib/map-property-deals";
+import type { DealTarget } from "../lib/map-property-deals";
 import {
   MarketSales,
   MarketSources,

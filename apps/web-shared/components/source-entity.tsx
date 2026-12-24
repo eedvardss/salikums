@@ -2,7 +2,7 @@ import {
   sourceEntityName,
   unlinkedExplanation,
   type FundingSourceEntity,
-} from "@shared/lib/funding";
+} from "../lib/funding";
 import styles from "@design/source-entity.module.css";
 
 /**

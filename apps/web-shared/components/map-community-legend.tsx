@@ -4,8 +4,8 @@ import {
   POPULATION_COLORS,
   type CommunityKind,
   type CommunityMetadata,
-} from "@shared/lib/map-community";
-import { formatDate } from "@shared/lib/map-format";
+} from "../lib/map-community";
+import { formatDate } from "../lib/map-format";
 
 const format = new Intl.NumberFormat("lv-LV");
 

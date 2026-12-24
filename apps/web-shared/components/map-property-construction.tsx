@@ -1,7 +1,7 @@
 "use client";
 import { HardHat } from "lucide-react";
 import { useEffect, useState } from "react";
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import { bisSafeUrl, type ConstructionCases } from "../lib/procurement-extras";
 import { MapInfoItem } from "./map-info";
 import { Disclosure, PropertySection, SourceLine, ui } from "./map-property-ui";

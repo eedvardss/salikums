@@ -11,9 +11,9 @@ import {
   premisesLabel,
   type CadastralDetails,
   type useCadastralDetails,
-} from "@shared/lib/map-cadastral-details";
-import type { CadastralFacts } from "@shared/lib/map-cadastral-profile";
-import { formatDate } from "@shared/lib/map-format";
+} from "../lib/map-cadastral-details";
+import type { CadastralFacts } from "../lib/map-cadastral-profile";
+import { formatDate } from "../lib/map-format";
 import {
   Disclosure,
   PropertySection,

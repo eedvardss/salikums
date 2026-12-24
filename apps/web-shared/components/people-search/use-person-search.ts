@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import type { DataPage, ProfessionalSummary } from "@shared/lib/professional";
-import type { PersonSearchItem } from "@shared/lib/types";
+import type { DataPage, ProfessionalSummary } from "../../lib/professional";
+import type { PersonSearchItem } from "../../lib/types";
 
 export type DirectoryPerson = PersonSearchItem & {
   professional_match_count: number;

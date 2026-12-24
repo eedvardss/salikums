@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Check, ChevronDown, X } from "lucide-react";
 import { LocationSymbol } from "./location-picker";
 import { foldText, useOptionHighlight } from "./use-option-highlight";
-import { number } from "@shared/lib/format";
-import { type Municipality, municipalityLabel } from "@shared/lib/rankings";
+import { number } from "../lib/format";
+import { type Municipality, municipalityLabel } from "../lib/rankings";
 
 const everywhere = "Visa Latvija";
 

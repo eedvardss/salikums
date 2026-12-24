@@ -9,9 +9,9 @@ import { useMapReality } from "./use-map-reality";
 import { usePointLayers } from "./use-map-point-layers";
 import { useVectorCadastre } from "./use-map-vector-cadastre";
 import { useVectorOverlays } from "./use-map-vector-overlays";
-import { MAP_LAYERS } from "@shared/lib/map-catalog";
-import { RELIEF_KIND } from "@shared/lib/map-georiga-3d";
-import type { LayerData } from "@shared/lib/map-layer-data";
+import { MAP_LAYERS } from "../lib/map-catalog";
+import { RELIEF_KIND } from "../lib/map-georiga-3d";
+import type { LayerData } from "../lib/map-layer-data";
 
 /** Swap the internet speed tiles between all speeds and slow-only focus. */
 function useInternetSpeedFocus(map: MapLibreMap | null, slow: boolean) {

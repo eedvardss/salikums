@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from "react";
 import { Check, ChevronDown, MapPin, X } from "lucide-react";
-import symbols from "@shared/lib/location-symbols.json";
+import symbols from "../lib/location-symbols.json";
 import { foldText, useOptionHighlight } from "./use-option-highlight";
 
 type PlaceSymbol = { label: string; symbol: string; public_use: boolean };

@@ -1,21 +1,15 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { useCadastralDetails } from "@shared/lib/map-cadastral-details";
-import { useCadastralProfile } from "@shared/lib/map-cadastral-profile";
+import { useCadastralDetails } from "../lib/map-cadastral-details";
+import { useCadastralProfile } from "../lib/map-cadastral-profile";
 import {
   fetchPropertyContext,
   fetchPropertyFacts,
   type PropertyContext,
   type PropertyFeature,
-} from "@shared/lib/map-property-context";
-import {
-  buildFindings,
-  CADASTRE_SOURCE,
-} from "@shared/lib/map-property-findings";
-import {
-  usePlaceChecks,
-  usePropertyRisks,
-} from "@shared/lib/use-property-checks";
+} from "../lib/map-property-context";
+import { buildFindings, CADASTRE_SOURCE } from "../lib/map-property-findings";
+import { usePlaceChecks, usePropertyRisks } from "../lib/use-property-checks";
 
 type Point = { lng: number; lat: number };
 

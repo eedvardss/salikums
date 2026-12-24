@@ -6,7 +6,7 @@ import {
   waterArrearsLabel,
   waterArrearsSummary,
   type WaterArrearsMetadata,
-} from "@shared/lib/map-water-arrears";
+} from "../lib/map-water-arrears";
 
 const METADATA_URL = "/api/v1/map/utilities/water-arrears";
 let pending: Promise<WaterArrearsMetadata> | null = null;

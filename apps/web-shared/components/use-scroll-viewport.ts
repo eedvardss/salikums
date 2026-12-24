@@ -3,7 +3,7 @@
  * resize. Re-measures when the layout or zoom changes the scrollable extent.
  */
 import { useLayoutEffect, useState, type RefObject } from "react";
-import type { Viewport } from "@shared/lib/network-camera";
+import type { Viewport } from "../lib/network-camera";
 
 export function useScrollViewport(
   canvasRef: RefObject<HTMLElement | null>,

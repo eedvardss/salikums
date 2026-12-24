@@ -11,8 +11,8 @@ import {
   lod1PopupBody,
   lod2PopupBody,
 } from "./map-building-model-popup";
-import { firstLabelLayerId } from "@shared/lib/map-basemap";
-import type { Lod2Renderer } from "@shared/lib/map-buildings-renderer";
+import { firstLabelLayerId } from "../lib/map-basemap";
+import type { Lod2Renderer } from "../lib/map-buildings-renderer";
 import {
   buildingsStatus,
   GEORIGA_ATTRIBUTION,
@@ -24,8 +24,8 @@ import {
   type Buildings3dStatus,
   type Georiga3dManifest,
   type Lod2Building,
-} from "@shared/lib/map-georiga-3d";
-import { paddedViewBounds } from "@shared/lib/map-reality";
+} from "../lib/map-georiga-3d";
+import { paddedViewBounds } from "../lib/map-reality";
 
 type Bounds = [number, number, number, number];
 type GeorigaModel = Exclude<BuildingModel, "auto">;
@@ -111,7 +111,7 @@ function attachGeorigaModel(
 
   async function attachLod2(tileset: string) {
     try {
-      const module = await import("@shared/lib/map-buildings-renderer");
+      const module = await import("../lib/map-buildings-renderer");
       if (disposed) return;
       renderer = module.attachLod2(
         map,

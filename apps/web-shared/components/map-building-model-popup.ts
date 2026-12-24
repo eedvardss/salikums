@@ -1,14 +1,14 @@
 import type { Map as MapLibreMap } from "maplibre-gl";
 import * as maplibregl from "maplibre-gl";
 import styles from "@design/map-buildings-3d.module.css";
-import { date } from "@shared/lib/format";
+import { date } from "../lib/format";
 import {
   GEORIGA_PAGES,
   lod1Facts,
   lod2Facts,
   type Fact,
   type Lod2Building,
-} from "@shared/lib/map-georiga-3d";
+} from "../lib/map-georiga-3d";
 
 const HEIGHT = "Augstums";
 

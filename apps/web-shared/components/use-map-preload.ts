@@ -1,19 +1,15 @@
 "use client";
 import { useEffect, useRef } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { MAP_LAYERS, MAP_LAYER_KINDS } from "@shared/lib/map-catalog";
-import {
-  PHOTO_TILE_URL,
-  photoLevel,
-  photoTileSize,
-} from "@shared/lib/map-imagery";
+import { MAP_LAYERS, MAP_LAYER_KINDS } from "../lib/map-catalog";
+import { PHOTO_TILE_URL, photoLevel, photoTileSize } from "../lib/map-imagery";
 import {
   nextDetailTiles,
   preloadDetailTiles,
   viewportTiles,
   visibleVectorSources,
-} from "@shared/lib/map-preload";
-import { paddedViewBounds } from "@shared/lib/map-reality";
+} from "../lib/map-preload";
+import { paddedViewBounds } from "../lib/map-reality";
 
 const saveData = () =>
   !!(navigator as Navigator & { connection?: { saveData?: boolean } })

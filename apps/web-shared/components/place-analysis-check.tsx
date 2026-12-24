@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronRight } from "lucide-react";
-import type { Check } from "@shared/lib/place-signals";
+import type { Check } from "../lib/place-signals";
 import { MapInfoItem } from "./map-info";
 
 const WIDE_FACT_LENGTH = 70;

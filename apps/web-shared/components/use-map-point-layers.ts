@@ -2,33 +2,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import { useSourceRetry } from "./use-map-source-retry";
-import { MAP_LAYERS, POINT_LAYER_KINDS } from "@shared/lib/map-catalog";
-import {
-  isCommunityLayer,
-  type CommunityMetadata,
-} from "@shared/lib/map-community";
-import type { Overlays } from "@shared/lib/map-layer-data";
-import { loadMapViewports } from "@shared/lib/map-loading";
-import {
-  isMobilityLayer,
-  type MobilityMetadata,
-} from "@shared/lib/map-mobility";
-import {
-  isParcelLayer,
-  type ParcelMetadata,
-} from "@shared/lib/map-parcel-lockers";
-import type { measureMapReadiness } from "@shared/lib/map-performance";
-import { pointLayerSummary } from "@shared/lib/map-point-presentation";
+import { MAP_LAYERS, POINT_LAYER_KINDS } from "../lib/map-catalog";
+import { isCommunityLayer, type CommunityMetadata } from "../lib/map-community";
+import type { Overlays } from "../lib/map-layer-data";
+import { loadMapViewports } from "../lib/map-loading";
+import { isMobilityLayer, type MobilityMetadata } from "../lib/map-mobility";
+import { isParcelLayer, type ParcelMetadata } from "../lib/map-parcel-lockers";
+import type { measureMapReadiness } from "../lib/map-performance";
+import { pointLayerSummary } from "../lib/map-point-presentation";
 import {
   createMapSnapshotCache,
   createSnapshotPublisher,
-} from "@shared/lib/map-snapshots";
+} from "../lib/map-snapshots";
 import {
   findMapViewport,
   planPropertyViewport,
   rememberMapViewport,
   type MapViewportCache,
-} from "@shared/lib/map-viewport";
+} from "../lib/map-viewport";
 
 type PointData = GeoJSON.FeatureCollection & {
   limited?: boolean;

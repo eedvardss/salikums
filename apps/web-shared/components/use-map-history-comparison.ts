@@ -6,12 +6,12 @@ import {
   coversPoint,
   isLocalMap,
   type HistoricMap,
-} from "@shared/lib/map-history-catalog";
+} from "../lib/map-history-catalog";
 import {
   createHistoryComparison,
   LOADING_MAPS,
   type HistoryCamera,
-} from "@shared/lib/map-history-comparison";
+} from "../lib/map-history-comparison";
 
 /** Owns the two synchronized maps of the time machine and their shared camera. */
 export function useMapHistoryComparison(

@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { shortAddress, showHoverPoint } from "@shared/lib/map-hover-point";
+import { shortAddress, showHoverPoint } from "../lib/map-hover-point";
 import { MapInfoItem } from "./map-info";
 import {
   parseMarketContext,
@@ -8,7 +8,7 @@ import {
   type MarketKind,
 } from "../lib/map-market";
 import { Disclosure, SourceLine, ui } from "./map-property-ui";
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import styles from "@design/map-property-deals.module.css";
 
 const money = new Intl.NumberFormat("lv-LV", {

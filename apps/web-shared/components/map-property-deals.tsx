@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { MapInfoItem } from "./map-info";
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import Select from "./select";
 import {
   objectCore,

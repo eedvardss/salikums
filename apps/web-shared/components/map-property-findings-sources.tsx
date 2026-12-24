@@ -1,12 +1,12 @@
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import {
   lowerFirst,
   type Finding,
   type FindingSource,
   type Findings,
-} from "@shared/lib/map-property-findings";
-import type { PropertyRisks } from "@shared/lib/map-property-risks";
-import type { Check } from "@shared/lib/place-signals";
+} from "../lib/map-property-findings";
+import type { PropertyRisks } from "../lib/map-property-risks";
+import type { Check } from "../lib/place-signals";
 import { MapInfoItem } from "./map-info";
 import { ui } from "./map-property-ui";
 

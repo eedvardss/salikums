@@ -2,8 +2,8 @@ import {
   MOBILITY_LAYERS,
   isMobilityLayer,
   type MobilityMetadata,
-} from "@shared/lib/map-mobility";
-import { formatDate } from "@shared/lib/map-format";
+} from "../lib/map-mobility";
+import { formatDate } from "../lib/map-format";
 
 export default function MapMobilityInfo({
   kind,

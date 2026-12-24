@@ -1,11 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { number, plural } from "@shared/lib/format";
-import {
-  recentViewLabel,
-  type RecentCompany,
-} from "@shared/lib/recent-companies";
+import { number, plural } from "../lib/format";
+import { recentViewLabel, type RecentCompany } from "../lib/recent-companies";
 import {
   clearRecentCompanies,
   setRecentCompaniesEnabled,

@@ -3,7 +3,7 @@ import type {
   Municipality,
   RankingMetric,
   RankingResult,
-} from "@shared/lib/rankings";
+} from "../../lib/rankings";
 import type { IndustryOption } from "../industry-picker";
 
 export type RankingOptions = {

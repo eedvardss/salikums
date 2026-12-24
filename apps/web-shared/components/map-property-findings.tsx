@@ -23,9 +23,9 @@ import {
   type Finding,
   type Findings,
   type QuietEntry,
-} from "@shared/lib/map-property-findings";
-import type { PropertyRisks } from "@shared/lib/map-property-risks";
-import type { Check } from "@shared/lib/place-signals";
+} from "../lib/map-property-findings";
+import type { PropertyRisks } from "../lib/map-property-risks";
+import type { Check } from "../lib/place-signals";
 import FindingsSources, {
   dateText,
   SourceText,

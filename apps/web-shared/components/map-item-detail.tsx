@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { ItemDetail } from "@shared/lib/map-overlays";
-import { number } from "@shared/lib/format";
-import { formatDate } from "@shared/lib/map-format";
+import type { ItemDetail } from "../lib/map-overlays";
+import { number } from "../lib/format";
+import { formatDate } from "../lib/map-format";
 import styles from "@design/map-item-detail.module.css";
 
 type Load<T> = { data?: T; status: "loading" | "ready" | "missing" | "error" };

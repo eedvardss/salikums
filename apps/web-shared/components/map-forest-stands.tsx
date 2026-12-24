@@ -2,14 +2,14 @@
 import { Trees } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MapInfoItem } from "./map-info";
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import {
   fellingText,
   parseForestParcel,
   standLabel,
   type ForestParcel,
   type ForestStand,
-} from "@shared/lib/map-forest-stands";
+} from "../lib/map-forest-stands";
 import styles from "@design/map-forest-stands.module.css";
 import { Disclosure, PropertySection, SourceLine, ui } from "./map-property-ui";
 

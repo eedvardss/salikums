@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { FundingDetail } from "@shared/lib/funding";
+import type { FundingDetail } from "../../lib/funding";
 
 export type RecordsTab = "payments" | "contracts";
 type PageRequest = { projectId: string; tab: RecordsTab; offset: number };

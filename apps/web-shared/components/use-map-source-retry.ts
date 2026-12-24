@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { createMapRetry } from "@shared/lib/map-retry";
+import { createMapRetry } from "../lib/map-retry";
 
 const MANIFEST_TIMEOUT_MS = 5000;
 

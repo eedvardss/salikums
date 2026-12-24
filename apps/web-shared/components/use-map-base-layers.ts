@@ -1,12 +1,9 @@
 "use client";
 import { useEffect, useState } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import type { BuildingModel } from "@shared/lib/map-georiga-3d";
-import {
-  loadGeoriga3d,
-  RELIEF_CONTOUR_LAYERS,
-} from "@shared/lib/map-georiga-3d";
-import { coverageFilter } from "@shared/lib/map-reality";
+import type { BuildingModel } from "../lib/map-georiga-3d";
+import { loadGeoriga3d, RELIEF_CONTOUR_LAYERS } from "../lib/map-georiga-3d";
+import { coverageFilter } from "../lib/map-reality";
 
 type Bounds = [number, number, number, number];
 

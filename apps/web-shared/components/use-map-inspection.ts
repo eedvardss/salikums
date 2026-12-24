@@ -1,16 +1,16 @@
 "use client";
 import { useRef, useState } from "react";
 import type { MapGeoJSONFeature, MapMouseEvent } from "maplibre-gl";
-import { inspectMapLayer, MAP_LAYERS } from "@shared/lib/map-catalog";
+import { inspectMapLayer, MAP_LAYERS } from "../lib/map-catalog";
 import {
   forestStandInspection,
   pointInspections,
   summaryAnchor,
   type LayerInspections,
-} from "@shared/lib/map-click";
-import { settleMapSources } from "@shared/lib/map-loading";
-import type { OverlayInspection } from "@shared/lib/map-overlays";
-import { vectorLayerIds } from "@shared/lib/map-vector-overlays";
+} from "../lib/map-click";
+import { settleMapSources } from "../lib/map-loading";
+import type { OverlayInspection } from "../lib/map-overlays";
+import { vectorLayerIds } from "../lib/map-vector-overlays";
 
 const INSPECT_TIMEOUT_MS = 12000;
 

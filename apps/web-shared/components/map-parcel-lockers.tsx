@@ -1,11 +1,11 @@
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import {
   PARCEL_CARRIERS,
   parcelLegend,
   parcelSummary,
   type ParcelCarrier,
   type ParcelMetadata,
-} from "@shared/lib/map-parcel-lockers";
+} from "../lib/map-parcel-lockers";
 
 const format = new Intl.NumberFormat("lv-LV");
 

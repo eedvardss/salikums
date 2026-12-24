@@ -1,12 +1,12 @@
 "use client";
 import { Coins } from "lucide-react";
 import { MapInfoItem } from "./map-info";
-import { formatDate } from "@shared/lib/map-format";
+import { formatDate } from "../lib/map-format";
 import {
   TAX_REASONS,
   type CadastralDetails,
-} from "@shared/lib/map-cadastral-details";
-import type { CadastralProfile } from "@shared/lib/map-cadastral-profile";
+} from "../lib/map-cadastral-details";
+import type { CadastralProfile } from "../lib/map-cadastral-profile";
 import {
   Disclosure,
   PropertySection,

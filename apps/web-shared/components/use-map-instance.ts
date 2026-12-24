@@ -8,13 +8,13 @@ import {
 } from "react";
 import type * as maplibregl from "maplibre-gl";
 import type { MapMouseEvent } from "maplibre-gl";
-import { MAP_LAYERS } from "@shared/lib/map-catalog";
-import { installMapControls } from "@shared/lib/map-controls";
-import { measureMapReadiness } from "@shared/lib/map-performance";
-import { createTileRetry, recreateSource } from "@shared/lib/map-retry";
-import { createExplorerMap, installBaseLayers } from "@shared/lib/map-setup";
-import { sourceErrorNotice } from "@shared/lib/map-source-errors";
-import type { MapUrlState } from "@shared/lib/map-url-state";
+import { MAP_LAYERS } from "../lib/map-catalog";
+import { installMapControls } from "../lib/map-controls";
+import { measureMapReadiness } from "../lib/map-performance";
+import { createTileRetry, recreateSource } from "../lib/map-retry";
+import { createExplorerMap, installBaseLayers } from "../lib/map-setup";
+import { sourceErrorNotice } from "../lib/map-source-errors";
+import type { MapUrlState } from "../lib/map-url-state";
 
 /**
  * The explorer's MapLibre map, in two steps. `useMapInstance` holds the map

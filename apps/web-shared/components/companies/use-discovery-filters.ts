@@ -6,7 +6,7 @@ import {
   panelFields,
   parseDiscoveryQuery,
   type DiscoveryField,
-} from "@shared/lib/discovery";
+} from "../../lib/discovery";
 
 const typingDelayMs = 350;
 

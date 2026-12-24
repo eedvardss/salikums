@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { HistoricMap } from "@shared/lib/map-history-catalog";
+import type { HistoricMap } from "../lib/map-history-catalog";
 
 export default function HistoryTimeline({
   maps,

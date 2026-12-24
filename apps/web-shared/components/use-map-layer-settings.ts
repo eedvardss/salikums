@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
-import type { Overlays } from "@shared/lib/map-layer-data";
-import type { MapUrlState } from "@shared/lib/map-url-state";
+import type { Overlays } from "../lib/map-layer-data";
+import type { MapUrlState } from "../lib/map-url-state";
 
 /**
  * The layer switches the layer panel edits (base map, cadastre, 3D buildings

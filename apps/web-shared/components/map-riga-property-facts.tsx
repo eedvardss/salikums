@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import {
   fetchRigaPropertyFacts,
   type RigaPropertyFacts,
-} from "@shared/lib/map-georiga";
-import { formatDate } from "@shared/lib/map-format";
+} from "../lib/map-georiga";
+import { formatDate } from "../lib/map-format";
 import { MapInfoItem } from "./map-info";
 import {
   Disclosure,

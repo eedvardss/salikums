@@ -8,7 +8,7 @@ import {
   recentCompaniesOffKey,
   serializeRecentCompanies,
   type RecentCompany,
-} from "@shared/lib/recent-companies";
+} from "../lib/recent-companies";
 
 export type RecentCompaniesState = {
   /** False when the browser blocks localStorage (some private modes). */

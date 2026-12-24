@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { ArrowUpRight } from "lucide-react";
-import type { OverlayInspection } from "@shared/lib/map-overlays";
+import type { OverlayInspection } from "../lib/map-overlays";
 import MapItemDetail from "./map-item-detail";
 
 export default function MapTransitResults({
