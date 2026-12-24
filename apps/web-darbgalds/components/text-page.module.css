@@ -1,0 +1,47 @@
+.text {
+  max-width: calc(72ch + 2 * var(--gutter));
+  padding: 24px var(--gutter) 48px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.lead {
+  color: var(--secondary);
+}
+.text section {
+  padding-top: 28px;
+  scroll-margin-top: var(--sticky-top);
+}
+.text h2 {
+  margin-bottom: 8px;
+  font-size: var(--text-l);
+}
+.text p {
+  overflow-wrap: anywhere;
+}
+.text p + p {
+  margin-top: 12px;
+}
+.text section a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.text section a:hover {
+  text-decoration-color: currentColor;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 12px;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+@media (max-width: 800px) {
+  .links a {
+    min-height: 40px;
+  }
+}

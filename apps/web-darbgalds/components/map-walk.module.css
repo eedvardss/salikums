@@ -1,0 +1,120 @@
+.origin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--secondary);
+}
+.origin button {
+  color: var(--ink);
+}
+.origin button[aria-pressed="true"] {
+  box-shadow: var(--chosen-line);
+  font-weight: 600;
+}
+.body {
+  display: grid;
+  gap: 16px;
+}
+.categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.categories button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+}
+.categories button:hover:not([aria-pressed="true"]) {
+  background: var(--soft);
+}
+.categories button[aria-pressed="true"] {
+  box-shadow: var(--chosen-line);
+  font-weight: 600;
+}
+.categories i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.categories b {
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.results {
+  margin: 0 calc(-1 * var(--gutter));
+  border-bottom: 1px solid var(--line);
+}
+.results button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 48px;
+  padding: 7px var(--gutter);
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.results button:hover:not([aria-pressed="true"]) {
+  background: var(--soft);
+}
+.results button[aria-pressed="true"] {
+  --secondary: var(--on-mark-secondary);
+  background: var(--mark);
+  color: var(--on-mark);
+}
+.results button:focus-visible {
+  outline-offset: -2px;
+}
+.results span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.results strong {
+  display: block;
+  font-weight: 400;
+}
+.results small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.results b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sourceLink {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+/* Phones fold the list to one line so the route on the map can be seen. */
+.listToggle,
+.compactSummary {
+  display: none;
+}
+@media (max-width: 800px) {
+  .listToggle {
+    display: inline-flex;
+  }
+  .categories button {
+    min-height: 40px;
+  }
+  .compact > :not(header, .compactSummary) {
+    display: none;
+  }
+  .compact > .compactSummary {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .compactSummary span {
+    white-space: nowrap;
+  }
+}

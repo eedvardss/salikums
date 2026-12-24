@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CATALOGUE = "https://gerboni.kulturaskarte.lv"
 SUPPLEMENT_FILE = ROOT / "scripts/location-symbol-sources.json"
 ASSETS = ROOT / "apps/web/public/location-symbols"
-MANIFEST = ROOT / "apps/web/lib/location-symbols.json"
+MANIFEST = ROOT / "apps/web-shared/lib/location-symbols.json"
 
 
 def fetch(url):

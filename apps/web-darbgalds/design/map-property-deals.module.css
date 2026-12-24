@@ -1,0 +1,54 @@
+/* Sales: what and price first, date and price per square metre under them. */
+.filter {
+  margin: 8px 0;
+}
+.deals {
+  margin: 0 calc(-1 * var(--gutter));
+}
+.deals > li {
+  border-top: 1px solid var(--line);
+}
+.deal {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 9px var(--gutter);
+  list-style: none;
+}
+.deal::-webkit-details-marker {
+  display: none;
+}
+.deal:hover {
+  background: var(--soft);
+}
+.deal:focus-visible {
+  outline-offset: -2px;
+}
+.what {
+  overflow-wrap: anywhere;
+}
+.core,
+.meta,
+.unit {
+  color: var(--secondary);
+}
+.meta,
+.unit {
+  font-size: var(--text-s);
+}
+.amount,
+.unit {
+  text-align: right;
+  white-space: nowrap;
+}
+.amount {
+  font-weight: 600;
+}
+.amount,
+.meta,
+.unit {
+  font-variant-numeric: tabular-nums;
+}
+.more {
+  padding: 4px var(--gutter) 16px;
+}

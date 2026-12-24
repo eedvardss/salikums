@@ -1,0 +1,42 @@
+.list > li {
+  padding: 12px var(--row-inset, 0);
+  border-bottom: 1px solid var(--line);
+}
+.line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
+.line h3 {
+  min-width: 0;
+  font-size: var(--text-base);
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.line h3 a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.aside {
+  flex-shrink: 0;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.details {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.line h3 a {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 800px) {
+  .line {
+    flex-wrap: wrap;
+  }
+  .aside {
+    text-align: left;
+  }
+}

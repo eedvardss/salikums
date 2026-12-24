@@ -1,0 +1,293 @@
+/* The right pane: a tool's panel, or what was searched or clicked. */
+.map-panel-close {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -11px;
+}
+.map-panel-close:hover {
+  background: var(--soft);
+}
+.map-caption {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.map-source-link {
+  padding: 0;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.map-source-link:hover {
+  color: var(--ink);
+}
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.map-detail-panel > :is(.map-actions, .map-caption, p),
+.map-tool-panel > :not(header),
+.map-sources-panel > :not(header) {
+  margin: 16px var(--gutter);
+}
+.map-detail-panel > .map-actions + .map-caption {
+  margin-top: -8px;
+}
+:is(.map-detail-panel, .map-tool-panel, .map-sources-panel) > header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--paper);
+}
+
+/* Measuring */
+.map-measure-result {
+  display: block;
+  font-size: var(--text-2xl);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sources */
+.map-sources-panel p {
+  color: var(--secondary);
+}
+.map-sources-panel a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.map-sources-panel > a {
+  display: block;
+}
+
+/* The land or the building under the pin */
+.map-property-switch {
+  display: grid;
+  gap: 12px;
+  padding: 16px var(--gutter) 0;
+}
+.map-property-switch:empty {
+  display: none;
+}
+.map-property-switch > [role="group"] > button {
+  flex: 1;
+  justify-content: center;
+}
+.map-property-switch .atlas-select-trigger {
+  width: 100%;
+}
+
+/* Companies at the address */
+.map-address-companies {
+  border-top: 1px solid var(--line);
+}
+.map-address-companies > summary,
+.map-records > summary {
+  padding: 12px var(--gutter);
+  font-weight: 600;
+}
+.map-company-list {
+  --results-height: 320px;
+}
+.map-company-list a {
+  display: block;
+  padding: 9px var(--gutter);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.map-company-list a:hover {
+  background: var(--soft);
+}
+.map-company-list a:focus-visible {
+  outline-offset: -2px;
+}
+.map-company-list small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+
+/* Records of the switched-on layers at the click */
+.map-records {
+  border-top: 1px solid var(--line);
+}
+header + .map-records {
+  border-top: 0;
+}
+.map-records > :not(summary, .map-object-section) {
+  padding: 12px var(--gutter);
+}
+.map-object-section {
+  display: grid;
+  gap: 12px;
+  padding: 16px var(--gutter);
+}
+.map-object-section + .map-object-section {
+  border-top: 1px solid var(--line);
+}
+.map-object-section h3 {
+  font-size: var(--text-base);
+}
+.map-planning-record h4 {
+  font-size: var(--text-base);
+  overflow-wrap: anywhere;
+}
+.map-object-facts {
+  display: grid;
+  grid-template-columns: minmax(96px, 0.8fr) minmax(0, 1.2fr);
+  gap: 6px 16px;
+  margin: 8px 0;
+}
+.map-object-facts dt {
+  color: var(--secondary);
+}
+.map-object-facts dd {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.map-transit-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px;
+  gap: 2px 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.map-transit-result span {
+  grid-column: 1;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+.map-transit-result svg {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  color: var(--quiet);
+}
+a.map-transit-result:hover strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.map-transit-results summary {
+  padding: 10px 0;
+}
+
+/* What the registers say about a point without a cadastral object */
+.place {
+  padding: 16px var(--gutter);
+}
+.place h3 {
+  margin: 20px 0 4px;
+  font-size: var(--text-base);
+}
+.place-keys > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 0 12px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.place-keys :is(dt, small),
+.place-facts dt,
+.place-note {
+  color: var(--secondary);
+}
+.place-keys :is(dd, small) {
+  grid-column: 2;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.place-keys :is(small),
+.place-note {
+  font-size: var(--text-s);
+}
+.place-progress {
+  padding: 12px 0;
+  color: var(--secondary);
+}
+.place-progress i {
+  display: block;
+  height: 3px;
+  margin-bottom: 8px;
+  background: var(--ink);
+  transition: width 300ms;
+}
+.place-more > summary {
+  padding: 12px 0;
+  font-weight: 600;
+}
+.place-check {
+  border-top: 1px solid var(--line);
+}
+.place-check > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 0;
+  list-style: none;
+}
+.place-check > summary::-webkit-details-marker {
+  display: none;
+}
+.place-check > summary:hover {
+  background: var(--soft);
+}
+.place-check > summary > svg {
+  color: var(--quiet);
+}
+.place-check[data-signal="attention"] > summary > svg:first-child {
+  color: var(--warning);
+}
+.place-check[open] > summary > svg:last-child {
+  transform: rotate(90deg);
+}
+.place-check-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.place-check-text strong {
+  display: block;
+  font-weight: 400;
+}
+.place-check-text small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.place-check-body {
+  padding: 0 0 12px 28px;
+}
+.place-facts > div {
+  display: grid;
+  grid-template-columns: minmax(80px, 0.75fr) minmax(0, 1.4fr);
+  gap: 2px 12px;
+  padding: 4px 0;
+}
+.place-facts dd {
+  overflow-wrap: anywhere;
+}
+.place-facts > .place-fact-wide {
+  grid-template-columns: 1fr;
+}
+.place-item {
+  padding-top: 8px;
+  font-weight: 600;
+}
+.place-facts .place-item {
+  color: var(--ink);
+}
+:is(.place-document-link, .place-note a) {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}

@@ -7,8 +7,8 @@ import {
   PRICE_KINDS,
   type PriceData,
   type PriceKind,
-} from "@/lib/map-prices";
-import { MapInfoItem } from "./map-info";
+} from "@shared/lib/map-prices";
+import { MapInfoItem } from "@shared/components/map-info";
 import styles from "./map-prices.module.css";
 
 function PriceScale({ breaks }: { breaks: number[] }) {

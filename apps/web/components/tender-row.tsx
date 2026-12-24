@@ -1,13 +1,13 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
+import { date, number, plural } from "@shared/lib/format";
 import {
   countdown,
   cpvText,
   tenderValue,
   type OpenTender,
-} from "@/lib/procurement";
+} from "@shared/lib/procurement";
 import styles from "./ledger.module.css";
 
 /** One open tender as a ledger row: deadline · title, buyer, area · published value. */

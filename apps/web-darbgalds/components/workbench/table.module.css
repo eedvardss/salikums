@@ -1,0 +1,159 @@
+/* The site's list tables: one row height, figures aligned right, names never wrapped into figures. */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table caption {
+  padding: 20px var(--row-inset) 8px;
+  font-weight: 600;
+  text-align: left;
+}
+.table :is(th, td) {
+  height: 40px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  line-height: 20px;
+  text-align: left;
+}
+.table tr > :first-child {
+  padding-left: var(--row-inset);
+}
+.table tr > :last-child {
+  padding-right: var(--row-inset);
+}
+.table thead th {
+  position: sticky;
+  /* A list that scrolls on its own keeps them at its own top. */
+  top: var(--table-top, var(--sticky-top));
+  z-index: 2;
+  background: var(--paper);
+  color: var(--secondary);
+  font-size: var(--text-s);
+  vertical-align: bottom;
+}
+.table tbody th {
+  font-weight: 600;
+}
+.table tbody th a {
+  overflow-wrap: anywhere;
+}
+/* A line or two of context under the name. */
+.table tbody th small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+  line-height: 18px;
+}
+.table .number {
+  width: 1px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+.table .number small {
+  display: block;
+  line-height: 18px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.table .negative {
+  color: var(--red);
+}
+.table .quiet {
+  color: var(--secondary);
+}
+.table .action {
+  width: 1px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+.table .action a {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-right: -9px;
+  color: var(--secondary);
+}
+.table .action a:hover {
+  color: var(--ink);
+}
+/* One line beside the name; the preview spells it out. */
+.table td.wide {
+  overflow: hidden;
+  width: 45%;
+  max-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.table tbody th a {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 800px) {
+  .table :is(th, td) {
+    height: 44px;
+  }
+  .table :is(th, td):not(:first-child) {
+    padding-left: 8px;
+  }
+  .table :is(th, td):not(:last-child) {
+    padding-right: 8px;
+  }
+  .table tbody th small {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+  .table .wide {
+    display: none;
+  }
+}
+
+/* On phones a wide table turns into rows: the name on top, each figure under its label. */
+@media (max-width: 800px) {
+  .stacked,
+  .stacked tbody {
+    display: block;
+  }
+  /* Rows of large sums: two figures side by side instead of three. */
+  .largeSums {
+    --stack-columns: 1fr 1fr;
+  }
+  .stacked thead {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  .stacked tbody tr {
+    display: grid;
+    grid-template-columns: var(--stack-columns, 1.35fr 0.7fr 1.15fr);
+    gap: 8px 12px;
+    padding: 14px var(--row-inset);
+    border-bottom: 1px solid var(--line);
+  }
+  .stacked.stacked tbody tr > :is(th, td) {
+    width: auto;
+    height: auto;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+  .stacked tbody th {
+    grid-column: 1 / -1;
+  }
+  .stacked td[data-label]::before {
+    display: block;
+    color: var(--secondary);
+    font-size: var(--text-s);
+    content: attr(data-label);
+  }
+  .stacked .phoneHidden {
+    display: none;
+  }
+}

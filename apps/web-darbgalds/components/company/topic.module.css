@@ -1,0 +1,12 @@
+/* A topic's records bring their own title bar and blocks, set to the pane's gutter. */
+.topic {
+  --row-inset: 0px;
+  padding: 0 var(--gutter) 40px;
+}
+.topic[hidden] {
+  display: none;
+}
+.loading {
+  padding: 24px 0;
+  color: var(--secondary);
+}

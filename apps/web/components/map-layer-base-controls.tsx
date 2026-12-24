@@ -1,16 +1,16 @@
 "use client";
 import { useState } from "react";
 import MapHoverSurface from "./map-hover-surface";
-import { MapInfoItem } from "./map-info";
+import { MapInfoItem } from "@shared/components/map-info";
 import MapLayerIcon from "./map-layer-icon";
-import styles from "./map-buildings-3d.module.css";
+import styles from "@design/map-buildings-3d.module.css";
 import {
   GEORIGA_PAGES,
   type BuildingModel,
   type Buildings3dStatus,
-} from "@/lib/map-georiga-3d";
-import { PHOTO_MAP } from "@/lib/map-imagery";
-import type { RealityStatus } from "@/lib/map-reality";
+} from "@shared/lib/map-georiga-3d";
+import { PHOTO_MAP } from "@shared/lib/map-imagery";
+import type { RealityStatus } from "@shared/lib/map-reality";
 
 type GeorigaModel = Exclude<BuildingModel, "auto">;
 

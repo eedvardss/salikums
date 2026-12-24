@@ -1,6 +1,9 @@
 import Link from "next/link";
-import { date } from "@/lib/format";
-import { getLegalDocument, type LegalDocumentKey } from "@/lib/legal-content";
+import { date } from "@shared/lib/format";
+import {
+  getLegalDocument,
+  type LegalDocumentKey,
+} from "@shared/lib/legal-content";
 
 const routes = [
   ["privacy", "/privacy", "Privātums"],

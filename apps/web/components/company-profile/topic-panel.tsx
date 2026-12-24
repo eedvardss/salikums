@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import dynamic from "next/dynamic";
-import type { Financial, Profile } from "@/lib/types";
-import { quarterSection } from "@/lib/supplemental";
-import { registrySections } from "@/lib/company-topics";
-import People from "@/components/people";
+import type { Financial, Profile } from "@shared/lib/types";
+import { quarterSection } from "@shared/lib/supplemental";
+import { registrySections } from "@shared/lib/company-topics";
+import People from "@shared/components/people";
 import RegistryView from "@/components/registry-view";
 import { Taxes } from "@/components/supplemental-sections";
 import { ReportTable } from "./report-table";
@@ -20,7 +20,7 @@ const CompanyAddress = dynamic(() => import("@/components/company-address"));
 const CompanyLicences = dynamic(() => import("@/components/company-licences"));
 const CompanyIpRights = dynamic(() => import("@/components/company-ip-rights"));
 const CompanyRuralSupport = dynamic(
-  () => import("@/components/company-rural-support"),
+  () => import("@shared/components/company-rural-support"),
 );
 const CompanyEnvironment = dynamic(
   () => import("@/components/company-environment"),
@@ -34,7 +34,7 @@ const CompanySanctions = dynamic(
   () => import("@/components/company-sanctions"),
 );
 const CompanyProcurement = dynamic(
-  () => import("@/components/company-procurement"),
+  () => import("@shared/components/company-procurement"),
 );
 const CompanyConstruction = dynamic(
   () => import("@/components/company-construction"),

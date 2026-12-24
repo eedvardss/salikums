@@ -1,0 +1,36 @@
+.dialog {
+  width: 560px;
+}
+.facts {
+  margin: 0;
+  padding: 0 20px;
+}
+/* The whole row copies its value; the hint shows on hover, focus and after copying. */
+.fact {
+  position: relative;
+  display: grid;
+  grid-template-columns: 160px minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.fact dt {
+  color: var(--secondary);
+}
+.fact dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+}
+@media (max-width: 560px) {
+  .fact {
+    grid-template-columns: 112px minmax(0, 1fr);
+  }
+}

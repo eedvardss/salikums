@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Gauge } from "lucide-react";
-import { MapInfoItem } from "./map-info";
+import { MapInfoItem } from "@shared/components/map-info";
 import styles from "./map-internet-control.module.css";
 
 const bands = [

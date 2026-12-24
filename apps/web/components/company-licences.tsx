@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { number, plural } from "@/lib/format";
+import { number, plural } from "@shared/lib/format";
 import {
   displayNumber,
   familySummary,
@@ -14,7 +14,7 @@ import {
   type CompanyLicences as Result,
   type Licence,
   type LicenceSource,
-} from "@/lib/licences";
+} from "@shared/lib/licences";
 import {
   AboutData,
   Block,
@@ -27,7 +27,7 @@ import {
   TabTitle,
   tab,
   useFetched,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 
 const failure = "Licenču datus neizdevās ielādēt.";
 /** Rows of one source shown at first, and added by each "Rādīt vēl". */

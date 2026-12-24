@@ -2,12 +2,12 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import ScrollResults from "./scroll-results";
-import { useMoreRows } from "./use-more-rows";
+import { useMoreRows } from "@shared/components/use-more-rows";
 import {
   professionalKinds,
   type ProfessionalMatch,
   type DataPage,
-} from "@/lib/professional";
+} from "@shared/lib/professional";
 
 export default function ProfessionalMatches({
   reference,

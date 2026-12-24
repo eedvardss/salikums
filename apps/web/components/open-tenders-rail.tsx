@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { onDay } from "@/lib/days";
+import { onDay } from "@shared/lib/days";
 import {
   tenderDueLabels,
   type TenderDue,
   type TenderResults,
-} from "@/lib/procurement";
+} from "@shared/lib/procurement";
 import {
   dueWindows,
   noTenderFilters,
   tenderValueLabels,
   type TenderFilters,
   type TenderValueFilter,
-} from "@/lib/tender-filters";
+} from "@shared/lib/tender-filters";
 import { Facet, RailContext, RailLinks, RailSearch } from "./section-ui";
 
 type RailProps = {

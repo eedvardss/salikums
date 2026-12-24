@@ -1,10 +1,10 @@
-import { date, number } from "@/lib/format";
+import { date, number } from "@shared/lib/format";
 import {
   minimumEmployees,
   wageNetRuleLines,
   type WageNetRules,
   type WagePoint,
-} from "@/lib/wages";
+} from "@shared/lib/wages";
 
 const MAX_RULE_YEARS = 4;
 

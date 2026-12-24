@@ -1,0 +1,71 @@
+.reports {
+  margin-top: 40px;
+}
+/* A second title bar under the reports' table, edge to edge like the first. */
+.title {
+  margin-inline: calc(-1 * var(--gutter));
+  border-top: 1px solid var(--line);
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin: 8px 0 20px;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  min-height: 44px;
+  margin-bottom: -1px;
+  padding: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--secondary);
+}
+.tabs button:hover {
+  color: var(--ink);
+}
+.tabs button[aria-selected="true"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+.groups {
+  columns: 340px 2;
+  column-gap: 40px;
+}
+.groups section {
+  margin-bottom: 24px;
+  break-inside: avoid;
+}
+.groups h3 {
+  padding-bottom: 8px;
+  font-size: var(--text-base);
+}
+.groups dl {
+  margin: 0;
+}
+.groups dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+}
+.groups dt {
+  min-width: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.groups dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.groups [data-negative] {
+  color: var(--red);
+}
+.total :is(dt, dd) {
+  font-weight: 600;
+}
+.total dt {
+  color: var(--ink);
+}

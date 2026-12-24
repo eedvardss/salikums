@@ -1,9 +1,9 @@
 import { ArrowUpRight, Info } from "lucide-react";
-import { date } from "@/lib/format";
+import { date } from "@shared/lib/format";
 import type {
   ProfessionalOverview,
   ProfessionalSource,
-} from "@/lib/professional";
+} from "@shared/lib/professional";
 
 /** A record's dataset page on the open-data portal, without the single file. */
 export const registerPage = (record: ProfessionalSource) =>

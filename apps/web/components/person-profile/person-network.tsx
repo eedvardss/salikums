@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, Building2, UserRound } from "lucide-react";
-import type { PersonOverview } from "@/lib/types";
-import { number } from "@/lib/format";
-import { companyShortName } from "@/lib/company-title";
+import type { PersonOverview } from "@shared/lib/types";
+import { number } from "@shared/lib/format";
+import { companyShortName } from "@shared/lib/company-title";
 
 const MAX_COMPANIES = 8;
 const ROW_HEIGHT = 64;

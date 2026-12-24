@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import FundingProject from "@/components/funding-project";
-import { fetchApi } from "@/lib/api";
+import { fetchApi } from "@shared/lib/api";
 export const metadata = {
   title: "Finansējuma projekts",
   robots: { index: false, follow: true },

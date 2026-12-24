@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
 import SiteSearch from "@/components/site-search";
-import { PublicationProvider } from "@/components/publication-context";
-import { personsPublished } from "@/lib/publication";
+import { PublicationProvider } from "@shared/components/publication-context";
+import { personsPublished } from "@shared/lib/publication";
 // Base styles, split by area; the order is the cascade order.
 import "./styles/base.css";
 import "./styles/search.css";

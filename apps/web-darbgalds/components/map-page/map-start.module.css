@@ -1,0 +1,37 @@
+.hint {
+  padding: 16px var(--gutter) 24px;
+  color: var(--secondary);
+}
+.heading {
+  padding: 0 var(--gutter) 8px;
+  font-size: var(--text-base);
+}
+.tools li {
+  border-top: 1px solid var(--line);
+}
+.tools li:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.tools button {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px var(--gutter);
+  text-align: left;
+}
+.tools button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.tools button:focus-visible {
+  outline-offset: -2px;
+}
+.tools svg {
+  color: var(--secondary);
+}
+.tools small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}

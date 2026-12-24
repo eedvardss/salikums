@@ -1,0 +1,118 @@
+/*
+ * "Kā aprēķināts": the result on top, the inputs as hairline rows and a quiet
+ * foot. Its rows adapt to the panel, which sits in wide and narrow panes.
+ */
+.panel {
+  container-type: inline-size;
+  display: grid;
+  gap: 12px;
+  margin: 0 var(--row-inset, 0) 16px;
+  padding: 16px;
+  background: var(--soft);
+}
+.result {
+  display: grid;
+  gap: 2px;
+}
+.formula {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.value {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.inputs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  margin: 0;
+  border-bottom: 1px solid var(--line);
+}
+/* Rows share the list's columns, so periods and amounts line up down the panel. */
+.inputs > div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+  gap: 2px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.inputs dt {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inputs dt small {
+  margin-left: 8px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.inputs dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.period {
+  color: var(--secondary);
+  text-align: right;
+}
+.amount {
+  text-align: right;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+}
+.chips ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.chips li {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chips :is(li span, .chipsLabel, .chipsNote) {
+  color: var(--secondary);
+}
+.foot {
+  display: grid;
+  gap: 4px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.foot p {
+  max-width: 80ch;
+}
+.panel a {
+  display: inline-block;
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.panel a:hover {
+  text-decoration-color: currentColor;
+}
+@container (max-width: 480px) {
+  .inputs {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .inputs .period {
+    grid-column: 1;
+    grid-row: 2;
+    text-align: left;
+  }
+  .inputs .amount {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+}

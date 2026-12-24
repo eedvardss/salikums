@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { personsPublished } from "@/lib/publication";
+import { personsPublished } from "@shared/lib/publication";
 
 /** Company-only mode: person pages do not exist (a layout answers before streaming starts). */
 export default function PersonLayout({

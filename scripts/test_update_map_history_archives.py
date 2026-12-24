@@ -39,7 +39,7 @@ from update_map_history_archives import (
     wgs84_bounds,
 )
 
-# PROJ fixture shared with apps/web/tests/map-history.test.mjs.
+# PROJ fixture shared with apps/web-shared/tests/map-history.test.mjs.
 RIGA = (507173.6299817345, 314275.29161192104)
 
 

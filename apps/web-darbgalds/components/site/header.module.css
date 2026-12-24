@@ -1,0 +1,84 @@
+.header {
+  --focus: var(--on-bar);
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 32px;
+  flex: none;
+  height: var(--bar-height);
+  padding: 0 16px;
+  background: var(--bar);
+  color: var(--on-bar);
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.links {
+  display: flex;
+  gap: 4px 28px;
+  margin-right: auto;
+  font-size: var(--text-base);
+}
+.links a,
+.menu a {
+  padding: 6px 0;
+  text-underline-offset: 6px;
+}
+.links a:hover,
+.header a[aria-current] {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+}
+.menu {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .header {
+    position: relative;
+    gap: 14px;
+  }
+  .links {
+    display: none;
+  }
+  .brand {
+    min-height: 40px;
+    margin-right: auto;
+  }
+  .menu {
+    display: block;
+    font-size: var(--text-base);
+  }
+  .menu summary {
+    color: inherit;
+    padding: 10px 0;
+    cursor: pointer;
+    list-style: none;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .menu nav {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    left: 0;
+    display: grid;
+    padding: 8px var(--gutter) 16px;
+    background: var(--bar);
+    box-shadow: var(--shadow-card);
+    font-size: var(--text-l);
+  }
+  .menu nav a {
+    padding: 10px 0;
+  }
+}

@@ -1,0 +1,391 @@
+/* Buttons, links, fields, menus and list states shared by every page. */
+.text-action,
+.text-button,
+.source-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.text-action:hover,
+.text-button:hover,
+.source-link:hover {
+  text-decoration-color: currentColor;
+}
+.text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0;
+}
+.text-button {
+  padding: 0;
+}
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.button:hover {
+  background: var(--soft);
+}
+.button:disabled {
+  color: var(--quiet);
+}
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.button.primary:hover {
+  background: var(--accent-hover);
+}
+
+/* Fields: a label over a white box with one hairline. */
+.field,
+.industry-picker {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.field > :is(label, legend, span:first-child),
+.industry-picker > label {
+  float: none;
+  padding: 0;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.field > legend {
+  margin-bottom: 6px;
+}
+.field input,
+.field textarea,
+.industry-input input {
+  width: 100%;
+  min-width: 0;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+.field textarea {
+  height: auto;
+  padding-block: 8px;
+  resize: vertical;
+}
+:is(.field, .industry-input) :is(input, textarea):focus-visible {
+  outline-offset: -1px;
+}
+:is(.field, .industry-input) ::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+:is(.field, .industry-input) input:disabled {
+  background: var(--soft);
+}
+.field-range {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  color: var(--quiet);
+}
+
+/* One choice from a menu. */
+.atlas-select-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  text-align: left;
+}
+.atlas-select-trigger:hover,
+.atlas-select-trigger[data-state="open"] {
+  background: var(--soft);
+}
+.atlas-select-trigger[data-disabled] {
+  color: var(--quiet);
+  cursor: not-allowed;
+}
+.atlas-select-prefix {
+  flex-shrink: 0;
+  color: var(--secondary);
+}
+.atlas-select-value {
+  display: grid;
+  overflow: hidden;
+  min-width: 0;
+}
+.atlas-select-current,
+.atlas-select-measure {
+  grid-area: 1 / 1;
+  white-space: nowrap;
+}
+.atlas-select-current {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.atlas-select-measure {
+  visibility: hidden;
+  height: 0;
+}
+.atlas-select-chevron {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--quiet);
+}
+.field .atlas-select-trigger {
+  width: 100%;
+}
+.atlas-select-menu,
+.industry-menu {
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+}
+.atlas-select-menu {
+  z-index: 100;
+  min-width: var(--radix-select-trigger-width);
+  max-width: min(520px, calc(100vw - 24px));
+  max-height: min(360px, var(--radix-select-content-available-height));
+  font-family: var(--font);
+}
+.atlas-select-viewport {
+  position: relative;
+}
+.atlas-select-highlight {
+  position: absolute;
+  inset: 0 0 auto;
+  background: var(--wash);
+  pointer-events: none;
+}
+.atlas-select-option,
+.industry-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 7px 12px;
+  outline: none;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  cursor: default;
+  user-select: none;
+}
+.atlas-select-option[data-disabled] {
+  color: var(--quiet);
+  pointer-events: none;
+}
+.atlas-select-option[data-state="checked"],
+.industry-option[aria-selected="true"] {
+  font-weight: 600;
+}
+.industry-option[data-highlighted] {
+  background: var(--wash);
+}
+.atlas-select-check {
+  display: flex;
+  min-width: 14px;
+  margin-left: auto;
+}
+.atlas-select-check > span {
+  display: flex;
+}
+.atlas-select-scroll {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  color: var(--quiet);
+}
+
+/* A field that suggests industries or places while typing. */
+.industry-input {
+  position: relative;
+}
+.industry-input input {
+  padding-right: 34px;
+  text-overflow: ellipsis;
+}
+.industry-input > svg,
+.industry-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 100%;
+  padding: 0 10px;
+  color: var(--quiet);
+}
+.industry-input > svg {
+  pointer-events: none;
+}
+.industry-clear {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.industry-picker {
+  position: relative;
+}
+.industry-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 30;
+  overflow-y: auto;
+  width: max(100%, 320px);
+  max-height: 320px;
+}
+.industry-option > span {
+  flex: 1;
+  min-width: 0;
+}
+.industry-option small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.industry-option[aria-selected="true"] small {
+  color: inherit;
+}
+.location-symbol {
+  display: flex;
+  flex: 0 0 22px;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  color: var(--quiet);
+}
+.location-symbol img {
+  width: 20px;
+  height: 24px;
+  object-fit: contain;
+}
+.industry-empty {
+  padding: 12px;
+  color: var(--secondary);
+}
+
+/* A list that loads as its end comes near; bounded unless it flows with the page. */
+.scroll-results:not(.scroll-flow) {
+  --table-top: 0;
+  overflow: auto;
+  max-height: var(--results-height, 640px);
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.scroll-results-error {
+  padding: 16px var(--row-inset, 0);
+  color: var(--secondary);
+}
+.scroll-results-end {
+  min-height: 1px;
+}
+.scroll-results-end:has([role="status"]) {
+  padding: 16px var(--row-inset, 0);
+  color: var(--secondary);
+}
+
+/* Quiet lines: nothing here, still loading, or how to read what is shown. */
+.empty-inline,
+.loading-inline {
+  color: var(--secondary);
+}
+.empty-inline,
+.loading-inline {
+  padding: 16px 0;
+}
+.spin {
+  animation: spin 900ms linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* "Par datiem": how the figures are made, folded. */
+.data-note {
+  padding: 8px var(--row-inset, 0);
+  color: var(--secondary);
+}
+
+@media (max-width: 800px) {
+  .button,
+  .text-action,
+  .atlas-select-trigger,
+  .atlas-select-option,
+  .industry-option,
+  .field input,
+  .industry-input input {
+    min-height: 44px;
+  }
+  .text-button,
+  .data-note summary {
+    padding-block: 11px;
+  }
+  /* iOS zooms into fields set smaller than this. */
+  :is(.field, .industry-input) :is(input, textarea) {
+    font-size: 16px;
+  }
+  .industry-menu {
+    width: 100%;
+  }
+}
+
+/* Dialogs: a white sheet with its title and close button on one line. */
+.dialog {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100dvh - 48px);
+  padding: 0;
+  border: 0;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--shadow-overlay);
+}
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+body:has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 56px;
+  padding: 8px 8px 8px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-title h2 {
+  font-size: var(--text-l);
+}
+.dialog-title button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+}

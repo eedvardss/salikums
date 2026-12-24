@@ -1,0 +1,234 @@
+/* The layer list and what its colours and markers mean. */
+.map-layer-panel > header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--canvas);
+}
+.map-layer-panel > header button:disabled {
+  color: var(--quiet);
+  text-decoration: none;
+}
+.map-layer-panel label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px var(--gutter);
+  line-height: 20px;
+  cursor: pointer;
+}
+.map-layer-panel label:hover {
+  background: var(--line);
+}
+.map-layer-panel label > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.map-layer-panel :is(input[type="checkbox"], input[type="radio"]) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+}
+.map-layer-panel label small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.map-layer-panel fieldset {
+  margin: 0;
+  padding: 0 0 8px 26px;
+  border: 0;
+}
+.map-layer-panel fieldset legend {
+  padding: 4px var(--gutter);
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.map-layer-panel fieldset label {
+  align-items: baseline;
+}
+.map-layer-panel fieldset input {
+  translate: 0 2px;
+}
+.map-layer-panel > .map-layer-body:first-of-type {
+  padding: 16px var(--gutter) 8px;
+}
+.map-layer-panel > .map-layer-body [role="group"] > button {
+  flex: 1;
+  justify-content: center;
+}
+.map-layer-panel > .map-caption.map-layer-body {
+  padding: 0 var(--gutter) 8px;
+}
+.map-layer-search {
+  padding: 12px var(--gutter) 16px;
+}
+.map-layer-error,
+.map-layer-none {
+  padding: 12px var(--gutter);
+}
+.map-layer-error {
+  color: var(--red);
+}
+.map-layer-area {
+  padding: 24px var(--gutter) 8px;
+  border-top: 1px solid var(--line);
+  color: var(--secondary);
+  font-size: var(--text-s);
+  letter-spacing: 0;
+}
+
+/* Under a switched-on layer: its state, legend and choices. */
+.map-layer-option
+  > :is(
+    .map-caption,
+    .map-layer-body,
+    ul,
+    .map-noise-options,
+    .map-community-legend,
+    .map-mobility-legend,
+    .map-parcel-legend,
+    .map-tariff-legend,
+    .map-water-arrears-legend
+  ) {
+  display: grid;
+  gap: 8px;
+  padding: 2px var(--gutter) 12px 42px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.map-layer-option small {
+  font-size: inherit;
+}
+.map-layer-option .map-source-link {
+  justify-self: start;
+  min-height: 24px;
+}
+.map-layer-option .atlas-select-trigger {
+  width: 100%;
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+.map-layer-option [role="group"] > button {
+  color: var(--ink);
+}
+.map-energy-scale,
+.map-population-scale {
+  display: flex;
+  gap: 2px;
+}
+.map-energy-scale span {
+  flex: 1;
+  padding: 3px 0;
+  color: var(--on-accent);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.map-population-scale span {
+  flex: 1;
+  font-size: var(--text-xs);
+  text-align: center;
+}
+.map-population-scale i {
+  display: block;
+  height: 8px;
+  margin-bottom: 4px;
+}
+:is(.map-community-lines, .map-mobility-legend > div, .map-parcel-legend ul),
+.map-water-arrears-legend ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+}
+.map-community-lines span,
+.map-mobility-legend span,
+.map-parcel-legend li,
+.map-water-arrears-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+/* The line colours are the ones drawn on the map. */
+.map-community-lines i {
+  width: 18px;
+  border-top: 3px solid #186952;
+}
+.map-community-lines i.planned {
+  border-top: 3px dashed #978652;
+}
+.map-community-lines i.unknown {
+  border-top: 3px dotted #8e9089;
+}
+.map-mobility-legend i {
+  width: 14px;
+  height: 3px;
+}
+.map-tariff-scale {
+  height: 8px;
+  background: linear-gradient(
+    to right,
+    #458971 0% 20%,
+    #90a665 20% 40%,
+    #ceb262 40% 60%,
+    #c58254 60% 80%,
+    #a45550 80%
+  );
+}
+.map-tariff-scale + div {
+  display: flex;
+  justify-content: space-between;
+}
+.map-parcel-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--line);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line-strong);
+  font-size: var(--text-xs);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+.map-parcel-dot.shape {
+  background: var(--secondary);
+}
+.map-parcel-dot.ring {
+  border-width: 3px;
+  background: var(--paper);
+  box-shadow: none;
+}
+.map-parcel-dot.shape.ring {
+  border-color: var(--secondary);
+}
+.map-parcel-dot.group {
+  width: 20px;
+  height: 20px;
+  background: #38504a;
+  color: var(--on-accent);
+}
+.map-parcel-excluded ul {
+  padding-left: 16px;
+  list-style: disc;
+}
+.map-water-arrears-legend i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #2f6f8f;
+}
+.map-layer-legend img {
+  max-width: 100%;
+  height: auto;
+}
+@media (max-width: 800px) {
+  .map-layer-panel label {
+    min-height: 44px;
+  }
+}

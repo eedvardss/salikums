@@ -1,6 +1,6 @@
 import LegalDocument from "@/components/legal-document";
 import CorrectionRequest from "@/components/correction-request";
-import { getLegalOperator } from "@/lib/legal-content";
+import { getLegalOperator } from "@shared/lib/legal-content";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Datu labošana" };
 export default async function Page({

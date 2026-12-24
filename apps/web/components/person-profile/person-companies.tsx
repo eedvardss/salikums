@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import type { PersonOverview } from "@/lib/types";
-import { date } from "@/lib/format";
-import { roleDate, roleDateTitle, roleDetails, roleLabel } from "../people";
+import type { PersonOverview } from "@shared/lib/types";
+import { date } from "@shared/lib/format";
+import {
+  roleDate,
+  roleDateTitle,
+  roleDetails,
+  roleLabel,
+} from "@shared/components/people";
 
 type Association = PersonOverview["associations"][number];
 

@@ -1,16 +1,16 @@
 "use client";
 import { useMemo, useState } from "react";
 import { X } from "lucide-react";
-import { plural } from "@/lib/format";
+import { plural } from "@shared/lib/format";
 import {
   HISTORIC_MAPS,
   coversPoint,
   groupByPeriod,
   scaleLabel,
   type HistoricMap,
-} from "@/lib/map-history-catalog";
+} from "@shared/lib/map-history-catalog";
 import type { HistorySide } from "./map-history-controls";
-import Select from "./select";
+import Select from "@shared/components/select";
 
 const ALL_KINDS = "Visas";
 const KIND_OPTIONS = [

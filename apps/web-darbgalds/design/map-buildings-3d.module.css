@@ -1,0 +1,41 @@
+.popup {
+  padding-right: 16px;
+  display: grid;
+  gap: 6px;
+  font-family: inherit;
+  min-width: 0;
+}
+.popup > span {
+  font-size: var(--text-s);
+  color: var(--secondary);
+}
+.popup strong {
+  font-size: var(--text-xl);
+  line-height: 1.2;
+  color: var(--ink);
+}
+.popup dl {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+  margin: 2px 0;
+  font-size: var(--text-s);
+}
+.popup dt {
+  color: var(--secondary);
+}
+.popup dd {
+  margin: 0;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.popup small {
+  font-size: var(--text-s);
+  line-height: 1.4;
+  color: var(--secondary);
+}
+.popup a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

@@ -1,0 +1,64 @@
+/* The Altman Z″ score on the model's three zones, then its calculation. */
+.score {
+  font-weight: 600;
+}
+.scale {
+  padding: 12px 0 4px;
+}
+.track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  height: 6px;
+}
+.track [data-zone="distress"] {
+  background: color-mix(in srgb, var(--red) 55%, var(--paper));
+}
+.track [data-zone="grey"] {
+  background: var(--line-strong);
+}
+.track [data-zone="safe"] {
+  background: color-mix(in srgb, var(--positive) 55%, var(--paper));
+}
+/* The marker sits at the score, kept within the ends of the scale. */
+.track i {
+  position: absolute;
+  top: -4px;
+  width: 3px;
+  height: 14px;
+  margin-left: -1.5px;
+  outline: 2px solid var(--paper);
+  background: var(--ink);
+}
+.limits {
+  display: flex;
+  gap: 2px;
+  padding-top: 6px;
+  color: var(--secondary);
+  font-size: var(--text-xs);
+}
+.limits span {
+  min-width: 0;
+}
+.how > summary {
+  width: fit-content;
+  padding: 6px 0;
+  color: var(--secondary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.how > summary:hover {
+  color: var(--ink);
+}
+.how > div {
+  margin: 4px 0 0;
+}
+.term {
+  display: grid;
+  gap: 4px;
+}
+.term strong {
+  color: var(--ink);
+}

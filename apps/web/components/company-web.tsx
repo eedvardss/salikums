@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import { Building2, Globe, Phone } from "lucide-react";
-import type { WebPresence } from "@/lib/types";
+import type { WebPresence } from "@shared/lib/types";
 import styles from "./company-web.module.css";
 
 export function CompanyIcon({ presence }: { presence?: WebPresence | null }) {

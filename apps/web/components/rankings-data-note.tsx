@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
-import { date } from "@/lib/format";
-import type { RankingResult } from "@/lib/rankings";
-import type { RankingOptions } from "./use-company-rankings";
+import { date } from "@shared/lib/format";
+import type { RankingResult } from "@shared/lib/rankings";
+import type { RankingOptions } from "@shared/components/rankings/use-company-rankings";
 
 /** "Par datiem": how ranks, figures, industries and municipalities are decided. */
 export default function RankingsDataNote({

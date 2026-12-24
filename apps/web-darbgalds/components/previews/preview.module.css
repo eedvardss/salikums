@@ -1,0 +1,54 @@
+.preview {
+  display: grid;
+  gap: 20px;
+  transition: opacity 160ms ease;
+}
+.preview[aria-busy] {
+  opacity: 0.55;
+}
+.preview h2 {
+  font-size: var(--text-xl);
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.preview h2 + .note {
+  margin-top: -12px;
+}
+.note {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.note p + p {
+  margin-top: 2px;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 40px;
+}
+.actions a:not(.open) {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.actions .open {
+  padding: 0 18px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.actions .open:hover {
+  background: var(--accent-hover);
+}
+@media (prefers-reduced-motion: reduce) {
+  .preview {
+    transition: none;
+  }
+}

@@ -1,7 +1,7 @@
 "use client";
 import { BookOpen, Info, X } from "lucide-react";
-import type { HistoricMap } from "@/lib/map-history-catalog";
-import Select from "./select";
+import type { HistoricMap } from "@shared/lib/map-history-catalog";
+import Select from "@shared/components/select";
 
 export type HistorySide = "left" | "right";
 /** At most one of the two reference panels is open below the controls. */

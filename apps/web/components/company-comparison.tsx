@@ -3,8 +3,8 @@ import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowLeftRight, LoaderCircle } from "lucide-react";
-import type { Profile } from "@/lib/types";
-import { comparisonKinds, comparisonUrl } from "@/lib/comparison";
+import type { Profile } from "@shared/lib/types";
+import { comparisonKinds, comparisonUrl } from "@shared/lib/comparison";
 import {
   CompanyFacts,
   ComparisonSources,

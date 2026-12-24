@@ -2,18 +2,18 @@
 
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number } from "@/lib/format";
+import { date, money, number } from "@shared/lib/format";
 import {
   roleLabels,
   unlinkedExplanation,
   unlinkedParticipants,
   type FundingDetail,
-} from "@/lib/funding";
-import { companiesWithRoles, type MoneyTrail } from "@/lib/public-money";
+} from "@shared/lib/funding";
+import { companiesWithRoles, type MoneyTrail } from "@shared/lib/public-money";
 import ScrollResults from "./scroll-results";
-import SourceEntity from "./source-entity";
+import SourceEntity from "@shared/components/source-entity";
 import styles from "./public-money.module.css";
-import { useGrowingList } from "./use-growing-list";
+import { useGrowingList } from "@shared/components/use-growing-list";
 
 /** Who takes part in a project and which money is published about it. */
 export default function PublicMoneyTrail({

@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowDown, ChevronDown, MapPin } from "lucide-react";
-import type { Profile } from "@/lib/types";
-import { statusLabel } from "@/lib/format";
-import { splitCompanyTitle } from "@/lib/company-title";
-import { onPlainClick } from "@/lib/plain-click";
+import type { Profile } from "@shared/lib/types";
+import { statusLabel } from "@shared/lib/format";
+import { splitCompanyTitle } from "@shared/lib/company-title";
+import { onPlainClick } from "@shared/lib/plain-click";
 import CopyButton from "@/components/copy-button";
 import { CompanyContacts, CompanyLogo } from "./company-web";
 import styles from "./company-hero.module.css";

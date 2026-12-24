@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
+import { date, number, plural } from "@shared/lib/format";
 import {
   categoryLabels,
   eventFacts,
@@ -20,9 +20,9 @@ import {
   type ChronologyCategory,
   type ChronologyEvent,
   type ChronologyPage,
-} from "@/lib/chronology";
-import { usePagedResults } from "./use-paged-results";
-import { AboutData, More, Status, TabTitle, tab } from "./company-tab-ui";
+} from "@shared/lib/chronology";
+import { usePagedResults } from "@shared/components/use-paged-results";
+import { AboutData, More, Status, TabTitle, tab } from "@design/company-tab-ui";
 import styles from "./chronology.module.css";
 
 const coverageNote =

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import type { Profile } from "@/lib/types";
+import type { Profile } from "@shared/lib/types";
 import CompanyComparison from "@/components/company-comparison";
-import { fetchApi } from "@/lib/api";
+import { fetchApi } from "@shared/lib/api";
 export const metadata: Metadata = {
   title: "Uzņēmumu salīdzinājums",
   robots: { index: false, follow: true },

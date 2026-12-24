@@ -4,7 +4,11 @@ import { MapPin } from "lucide-react";
 import type { Map as MapLibreMap } from "maplibre-gl";
 import { MapGeorigaNoiseControl } from "./map-georiga-legend";
 import MapHoverSurface from "./map-hover-surface";
-import { MapInfoFooter, MapInfoItem, MapInfoProvider } from "./map-info";
+import {
+  MapInfoFooter,
+  MapInfoItem,
+  MapInfoProvider,
+} from "@shared/components/map-info";
 import MapInternetControl from "./map-internet-control";
 import {
   BaseMapSource,
@@ -15,16 +19,16 @@ import {
 import MapLayerIcon from "./map-layer-icon";
 import MapLayerOption from "./map-layer-option";
 import MapNoiseControl from "./map-noise-control";
-import type { useMapLayerSettings } from "./use-map-layer-settings";
-import type { Buildings3dStatus } from "@/lib/map-georiga-3d";
-import type { LayerData } from "@/lib/map-layer-data";
+import type { useMapLayerSettings } from "@shared/components/use-map-layer-settings";
+import type { Buildings3dStatus } from "@shared/lib/map-georiga-3d";
+import type { LayerData } from "@shared/lib/map-layer-data";
 import {
   GEORIGA_NOISE_ENTRY,
   INTERNET_ENTRY,
   RIGA_NOISE_ENTRY,
   searchLayers,
-} from "@/lib/map-layer-search";
-import type { RealityStatus } from "@/lib/map-reality";
+} from "@shared/lib/map-layer-search";
+import type { RealityStatus } from "@shared/lib/map-reality";
 
 type LayerSettings = ReturnType<typeof useMapLayerSettings>;
 

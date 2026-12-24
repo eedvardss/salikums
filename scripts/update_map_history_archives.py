@@ -1,4 +1,4 @@
-"""Regenerate the time machine's LNB map catalogue (apps/web/lib/map-history-archives.json).
+"""Regenerate the time machine's LNB map catalogue (apps/web-shared/lib/map-history-archives.json).
 
 Reads every object in the Latvian National Library map catalogue and keeps the
 georeferenced maps that the time machine may show:
@@ -23,7 +23,7 @@ a simplified footprint for sheet series whose bounding box has gaps.
 Each run fetches ~65 catalogue pages, one scan description per scanned sheet and
 one or more GetMap requests per map, with at most --concurrency (default 3, max 4)
 requests at a time and a pause after each. The output is formatted with the web
-app's Prettier when apps/web/node_modules is present.
+app's Prettier when node_modules is present.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / "apps/web/lib/map-history-archives.json"
+OUTPUT = ROOT / "apps/web-shared/lib/map-history-archives.json"
 CATALOGUE = "https://kartes.lndb.lv/app/api/dom/digitalobject/"
 PAGE = 100
 USER_AGENT = "company-atlas map-history catalogue builder"
@@ -822,7 +822,7 @@ def print_entries(entries: list[dict]) -> None:
 
 def write_output(entries: list[dict], output: Path) -> None:
     output.write_text(json.dumps(entries, ensure_ascii=False, indent=2) + "\n")
-    prettier = ROOT / "apps/web/node_modules/.bin/prettier"
+    prettier = ROOT / "node_modules/.bin/prettier"
     if prettier.exists():  # Match the repository's formatting when the web deps are installed.
         subprocess.run([str(prettier), "--write", str(output)], check=False, capture_output=True)
     print(f"\nWrote {output.relative_to(ROOT) if output.is_relative_to(ROOT) else output}")

@@ -41,7 +41,7 @@ NATIVE_ZOOM = {"fieldBlocks": 14, "declaredFields": 14}
 # Kinds whose point information is the ArcGIS ``text/xml`` FeatureInfoResponse.
 XML_INFO = frozenset({"fieldBlocks", "declaredFields"})
 
-# Colours here are repeated in apps/web/lib/map-rural.ts (the legend).
+# Colours here are repeated in apps/web-shared/lib/map-rural.ts (the legend).
 DRAIN_AREA, WATER_LIGHT, WATER, WATER_DARK = "#2f8f6b", "#6aa6d6", "#1b6fb5", "#0b3f7a"
 
 

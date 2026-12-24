@@ -3,10 +3,10 @@ import {
   type IndustryCompany,
   type IndustryComparison,
   type IndustrySort,
-} from "@/lib/industry-comparison";
-import { number } from "@/lib/format";
-import { comparisonUrl } from "@/lib/comparison";
-import type { IndustryQuery } from "./use-industry-comparison";
+} from "@shared/lib/industry-comparison";
+import { number } from "@shared/lib/format";
+import { comparisonUrl } from "@shared/lib/comparison";
+import type { IndustryQuery } from "@shared/components/competitor-comparison/use-industry-comparison";
 
 const columns: { key: IndustrySort; label: string }[] = [
   { key: "turnover", label: "Apgrozījums, EUR" },

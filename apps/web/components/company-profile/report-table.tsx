@@ -1,9 +1,9 @@
 import { Download } from "lucide-react";
-import type { Financial } from "@/lib/types";
-import { money, number } from "@/lib/format";
-import { periodCaption } from "@/lib/financial";
+import type { Financial } from "@shared/lib/types";
+import { money, number } from "@shared/lib/format";
+import { periodCaption } from "@shared/lib/financial";
 import ScrollResults from "@/components/scroll-results";
-import { useShownRows } from "../use-shown-rows";
+import { useShownRows } from "@shared/components/use-shown-rows";
 
 /** "Gada pārskati": the key figures of every report of one type, with a CSV download. */
 export function ReportTable({

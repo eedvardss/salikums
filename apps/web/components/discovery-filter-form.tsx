@@ -1,12 +1,12 @@
 "use client";
 import { useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { panelFields } from "@/lib/discovery";
-import IndustryPicker from "./industry-picker";
-import LocationPicker from "./location-picker";
-import Select from "./select";
-import type { DiscoveryFilterState } from "./use-discovery-filters";
-import type { DiscoveryOptions } from "./use-discovery-options";
+import { panelFields } from "@shared/lib/discovery";
+import IndustryPicker from "@shared/components/industry-picker";
+import LocationPicker from "@shared/components/location-picker";
+import Select from "@shared/components/select";
+import type { DiscoveryFilterState } from "@shared/components/companies/use-discovery-filters";
+import type { DiscoveryOptions } from "@shared/components/companies/use-discovery-options";
 
 const statusOptions = [
   { value: "active", label: "Aktīvie" },

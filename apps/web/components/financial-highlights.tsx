@@ -8,22 +8,22 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import type { Financial } from "@/lib/types";
+import type { Financial } from "@shared/lib/types";
 import {
   financialHighlights,
   periodLabel,
   signedNumber,
   HIGHLIGHT_VERSION,
   type Highlight,
-} from "@/lib/financial-highlights";
-import { statementName } from "@/lib/financial";
+} from "@shared/lib/financial-highlights";
+import { statementName } from "@shared/lib/financial";
 import {
   factLine,
   factSourceCaption,
   type RegisterHighlight,
-} from "@/lib/register-facts";
-import { date, reportLabel } from "@/lib/format";
-import { onPlainClick } from "@/lib/plain-click";
+} from "@shared/lib/register-facts";
+import { date, reportLabel } from "@shared/lib/format";
+import { onPlainClick } from "@shared/lib/plain-click";
 import styles from "./financial-highlights.module.css";
 import {
   CalcFoot,
@@ -31,7 +31,7 @@ import {
   CalcPanel,
   CalcResult,
   calc,
-} from "./calc-panel";
+} from "@shared/components/calc-panel";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";
 

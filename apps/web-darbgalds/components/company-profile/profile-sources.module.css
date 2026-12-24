@@ -1,0 +1,16 @@
+.sources {
+  margin-bottom: 8px;
+}
+.sources > summary {
+  width: fit-content;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.sources > summary:hover {
+  text-decoration-color: currentColor;
+}
+.sources[open] > summary {
+  margin-bottom: 8px;
+}

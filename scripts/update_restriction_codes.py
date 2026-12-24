@@ -46,7 +46,7 @@ def main():
         "licence": "CC BY 4.0",
         "codes": dict(sorted(codes.items())),
     }
-    target = Path(__file__).resolve().parents[1] / "apps/web/lib/restriction-codes.json"
+    target = Path(__file__).resolve().parents[1] / "apps/web-shared/lib/restriction-codes.json"
     target.write_text(json.dumps(output, ensure_ascii=False, indent=2) + "\n")
     print(f"Saved {len(codes)} official restriction descriptions")
 

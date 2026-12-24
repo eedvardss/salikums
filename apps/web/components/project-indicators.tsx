@@ -1,11 +1,11 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { date, number } from "@/lib/format";
-import type { IndicatorPage } from "@/lib/public-money";
+import { date, number } from "@shared/lib/format";
+import type { IndicatorPage } from "@shared/lib/public-money";
 import ScrollResults from "./scroll-results";
 import styles from "./public-money.module.css";
-import { useGrowingList } from "./use-growing-list";
+import { useGrowingList } from "@shared/components/use-growing-list";
 
 export default function ProjectIndicators({ project }: { project: string }) {
   const { data, loading, error, loadMore, hasMore, capped } = useGrowingList({

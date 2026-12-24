@@ -2,12 +2,16 @@
 
 import { useState } from "react";
 import { ArrowUpRight, Info } from "lucide-react";
-import type { Profile } from "@/lib/types";
-import { date, money, number } from "@/lib/format";
-import { groupedSources, quarterlyTaxes, safeUrl } from "@/lib/supplemental";
-import Select from "./select";
+import type { Profile } from "@shared/lib/types";
+import { date, money, number } from "@shared/lib/format";
+import {
+  groupedSources,
+  quarterlyTaxes,
+  safeUrl,
+} from "@shared/lib/supplemental";
+import Select from "@shared/components/select";
 import ScrollResults from "./scroll-results";
-import { useShownRows } from "./use-shown-rows";
+import { useShownRows } from "@shared/components/use-shown-rows";
 
 type Section = Profile["sections"][number];
 function External({

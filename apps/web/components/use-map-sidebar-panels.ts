@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { panelOpenAfterToggle } from "@/lib/map-sidebar-view";
+import { panelOpenAfterToggle } from "@shared/lib/map-sidebar-view";
 import type { useMapMeasure } from "./use-map-measure";
 import type { useMapTimeMachine } from "./use-map-time-machine";
 import type { useMapWalk } from "./use-map-walk";

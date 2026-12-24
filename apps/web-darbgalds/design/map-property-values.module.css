@@ -1,0 +1,38 @@
+/* Companies at the property, one link per row across the pane. */
+.companyList {
+  margin: 0 calc(-1 * var(--gutter));
+}
+.companyList a {
+  display: block;
+  padding: 9px var(--gutter);
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.companyList a:hover {
+  background: var(--soft);
+}
+.companyList a:focus-visible {
+  outline-offset: -2px;
+}
+.companyList strong {
+  display: block;
+  font-weight: 400;
+}
+.companyList small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--secondary);
+}
+.pagination button {
+  min-height: 40px;
+  color: var(--ink);
+}
+.pagination button:disabled {
+  color: var(--quiet);
+}

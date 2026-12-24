@@ -1,0 +1,29 @@
+/* The register's own sanctions links: one compact line per company role. */
+.sanctions {
+  padding: 16px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.sanctions > h2 {
+  color: var(--red);
+  font-size: var(--text-base);
+}
+.list > li {
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.list > li > a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.meta {
+  display: block;
+  color: var(--secondary);
+}
+.meta a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.note {
+  max-width: 88ch;
+  color: var(--secondary);
+}

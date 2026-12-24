@@ -1,0 +1,330 @@
+/* The time machine covers the map; its controls sit in the right pane. */
+.tm-preview {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  background: var(--canvas);
+}
+.tm-map {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+.tm-canvas,
+.tm-old-clip {
+  position: absolute;
+  inset: 0;
+}
+.tm-old-clip {
+  z-index: 1;
+}
+.tm-map .maplibregl-canvas:focus {
+  outline: none;
+}
+.tm-divider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  width: 2px;
+  background: var(--ink);
+  transform: translateX(-1px);
+  pointer-events: none;
+}
+.tm-divider button {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  background: var(--paper);
+  box-shadow: var(--shadow-control);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: ew-resize;
+  touch-action: none;
+}
+.tm-single :is(.tm-divider, .tm-map-label-right) {
+  display: none;
+}
+.tm-map-label,
+.tm-same,
+.tm-status,
+.tm-error {
+  position: absolute;
+  z-index: 3;
+  padding: 6px 12px;
+  background: var(--paper);
+  box-shadow: var(--shadow-control);
+}
+.tm-map-label {
+  top: 12px;
+  max-width: calc(50% - 40px);
+  pointer-events: none;
+}
+.tm-map-label-left {
+  left: 12px;
+}
+.tm-map-label-right {
+  right: 12px;
+}
+.tm-same {
+  top: 60px;
+  left: 50%;
+  width: max-content;
+  max-width: 90%;
+  transform: translateX(-50%);
+}
+.tm-status,
+.tm-error {
+  bottom: 48px;
+  left: 12px;
+  max-width: calc(100% - 80px);
+}
+.tm-error {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--red);
+}
+.tm-error button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.tm-zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 48px;
+  z-index: 3;
+  background: var(--paper);
+  box-shadow: var(--shadow-control);
+}
+.tm-zoom button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+}
+.tm-zoom button + button {
+  border-top: 1px solid var(--line);
+}
+.tm-zoom button:disabled {
+  color: var(--quiet);
+}
+.tm-zoom button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.tm-map .maplibregl-ctrl-bottom-right {
+  display: none;
+}
+.tm-bottom {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+  min-height: 32px;
+  padding: 4px 12px;
+  background: var(--paper);
+  color: var(--secondary);
+  font-size: var(--text-xs);
+}
+.tm-bottom > span {
+  margin-right: auto;
+}
+.tm-bottom a:hover {
+  text-decoration: underline;
+}
+.tm-gap-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-gap-legend::before {
+  content: "";
+  width: 18px;
+  height: 14px;
+  border: 1px solid var(--line-strong);
+  background: repeating-linear-gradient(
+    135deg,
+    var(--canvas) 0 5px,
+    var(--line-strong) 5px 6px
+  );
+}
+
+/* Years in order under the map; the shown one is marked. */
+.tm-timeline {
+  display: flex;
+  height: 48px;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+}
+.tm-timeline-track {
+  display: flex;
+  flex: 1;
+  overflow-x: auto;
+  min-width: 0;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.tm-timeline-year {
+  flex: none;
+  min-width: 64px;
+  padding: 0 14px;
+  border-right: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tm-timeline-year:hover:not([aria-pressed="true"]) {
+  background: var(--soft);
+}
+.tm-timeline-year[aria-pressed="true"] {
+  box-shadow: var(--chosen-line);
+  font-weight: 600;
+}
+.tm-timeline-arrow {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+}
+.tm-timeline-arrow:first-child {
+  border-right: 1px solid var(--line);
+}
+.tm-timeline-arrow:disabled {
+  color: var(--line-strong);
+}
+.tm-timeline button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* In the right pane */
+.tm-controls,
+.tm-catalog,
+.tm-sources {
+  display: grid;
+  gap: 16px;
+  padding: 16px var(--gutter);
+}
+.tm-catalog,
+.tm-sources {
+  border-top: 1px solid var(--line);
+}
+.tm-controls > [role="group"] > button,
+.tm-catalog > [role="group"] > button {
+  flex: 1;
+  justify-content: center;
+}
+.tm-references {
+  display: flex;
+  gap: 4px 20px;
+}
+:is(.tm-catalog, .tm-sources) h3 {
+  font-size: var(--text-base);
+}
+.tm-catalog-heading,
+.tm-filters {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tm-filters label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+}
+.tm-catalog-list {
+  margin: 0 calc(-1 * var(--gutter));
+}
+.tm-catalog-list > p {
+  padding: 0 var(--gutter);
+  color: var(--secondary);
+}
+.tm-period h4 {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px var(--gutter) 6px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  letter-spacing: 0;
+}
+.tm-period h4 span {
+  font-weight: 400;
+}
+.tm-period button {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+  padding: 9px var(--gutter);
+  border-top: 1px solid var(--line);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.tm-period button:hover:not([aria-pressed="true"]) {
+  background: var(--soft);
+}
+.tm-period button[aria-pressed="true"] {
+  --secondary: var(--on-mark-secondary);
+  background: var(--mark);
+  color: var(--on-mark);
+}
+.tm-period button:focus-visible {
+  outline-offset: -2px;
+}
+.tm-row-date {
+  font-variant-numeric: tabular-nums;
+}
+.tm-period strong {
+  display: block;
+  font-weight: 400;
+}
+.tm-period small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.tm-catalog-foot {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.tm-sources :is(p, section) {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.tm-sources b {
+  color: var(--ink);
+}
+.tm-sources section {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.tm-sources a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.tm-sources details p {
+  margin: 8px 0;
+}
+@media (max-width: 800px) {
+  .tm-map-label {
+    font-size: var(--text-s);
+  }
+  .tm-bottom > span:not(.tm-gap-legend) {
+    display: none;
+  }
+}

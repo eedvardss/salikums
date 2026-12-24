@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import PersonSearch from "@/components/person-search";
-import { personsPublished } from "@/lib/publication";
+import { personsPublished } from "@shared/lib/publication";
 
 export const metadata: Metadata = {
   title: "Personu meklēšana",

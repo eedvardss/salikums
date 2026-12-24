@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
+import { date, number, plural } from "@shared/lib/format";
 import {
   complaintRole,
   factLine,
@@ -15,7 +15,7 @@ import {
   type FactFamily,
   type FactSource,
   type RegisterFact,
-} from "@/lib/register-facts";
+} from "@shared/lib/register-facts";
 import styles from "./company-records.module.css";
 
 const failure = "Lēmumu un statusu datus neizdevās ielādēt.";

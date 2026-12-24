@@ -1,11 +1,11 @@
-import { number } from "@/lib/format";
+import { number } from "@shared/lib/format";
 import {
   wageChangeText,
   wagePeriod,
   wageUnavailable,
   wageUnavailableLabel,
   type WagePoint,
-} from "@/lib/wages";
+} from "@shared/lib/wages";
 
 /** Every period behind the chart, newest first. */
 export function WageHistory({ rows }: { rows: WagePoint[] }) {

@@ -1,7 +1,7 @@
 import { ChevronDown, CircleAlert } from "lucide-react";
-import type { Signal } from "@/lib/signals";
-import { number } from "@/lib/format";
-import { onPlainClick } from "@/lib/plain-click";
+import type { Signal } from "@shared/lib/signals";
+import { number } from "@shared/lib/format";
+import { onPlainClick } from "@shared/lib/plain-click";
 import highlights from "../financial-highlights.module.css";
 import styles from "../risk-indicator.module.css";
 

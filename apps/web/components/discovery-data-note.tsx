@@ -1,7 +1,7 @@
 import { ChevronDown } from "lucide-react";
-import { date, number } from "@/lib/format";
-import { DEFAULT_EXPORT_LIMIT } from "@/lib/discovery-export";
-import type { DiscoveryOptions } from "./use-discovery-options";
+import { date, number } from "@shared/lib/format";
+import { DEFAULT_EXPORT_LIMIT } from "@shared/lib/discovery-export";
+import type { DiscoveryOptions } from "@shared/components/companies/use-discovery-options";
 
 /** "Par datiem": what the company list's figures, codes and CSV contain. */
 export default function DiscoveryDataNote({

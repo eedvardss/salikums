@@ -6,12 +6,12 @@ import {
   georigaNoiseSelection,
   selectGeorigaNoise,
   type GeorigaKind,
-} from "@/lib/map-georiga";
-import { formatDate } from "@/lib/map-format";
-import type { VectorLayer } from "@/lib/map-vector-overlays";
-import { MapInfoItem } from "./map-info";
+} from "@shared/lib/map-georiga";
+import { formatDate } from "@shared/lib/map-format";
+import type { VectorLayer } from "@shared/lib/map-vector-overlays";
+import { MapInfoItem } from "@shared/components/map-info";
 import MapLayerIcon from "./map-layer-icon";
-import Select from "./select";
+import Select from "@shared/components/select";
 import styles from "./map-georiga.module.css";
 
 const count = new Intl.NumberFormat("lv-LV");

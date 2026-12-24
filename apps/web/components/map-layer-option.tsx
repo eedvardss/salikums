@@ -1,32 +1,37 @@
 "use client";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import MapCommunityLegend, { MapCommunitySource } from "./map-community-legend";
+import MapCommunityLegend, {
+  MapCommunitySource,
+} from "@shared/components/map-community-legend";
 import { MapGeorigaLegend, MapGeorigaSource } from "./map-georiga-legend";
 import legendStyles from "./map-georiga.module.css";
-import { MapInfoItem } from "./map-info";
+import { MapInfoItem } from "@shared/components/map-info";
 import MapLayerIcon from "./map-layer-icon";
-import MapMobilityInfo from "./map-mobility-info";
-import { MapParcelLegend, MapParcelSource } from "./map-parcel-lockers";
-import { MapRuralLegend, MapRuralSource } from "./map-rural";
+import MapMobilityInfo from "@shared/components/map-mobility-info";
+import {
+  MapParcelLegend,
+  MapParcelSource,
+} from "@shared/components/map-parcel-lockers";
+import { MapRuralLegend, MapRuralSource } from "@shared/components/map-rural";
 import {
   MapWaterArrearsLegend,
   MapWaterArrearsName,
   MapWaterArrearsSource,
-} from "./map-water-arrears";
-import { MAP_LAYERS } from "@/lib/map-catalog";
-import { isCommunityLayer } from "@/lib/map-community";
-import { isGeorigaLayer } from "@/lib/map-georiga";
-import type { LayerData } from "@/lib/map-layer-data";
+} from "@shared/components/map-water-arrears";
+import { MAP_LAYERS } from "@shared/lib/map-catalog";
+import { isCommunityLayer } from "@shared/lib/map-community";
+import { isGeorigaLayer } from "@shared/lib/map-georiga";
+import type { LayerData } from "@shared/lib/map-layer-data";
 import {
   isMobilityLayer,
   mobilitySummary,
   TRANSIT_MODES,
   type MobilityMetadata,
-} from "@/lib/map-mobility";
-import { isParcelLayer } from "@/lib/map-parcel-lockers";
-import { PLANNING_PALETTES } from "@/lib/map-planning-colors";
-import { isRuralLayer } from "@/lib/map-rural";
-import { isWaterArrearsLayer } from "@/lib/map-water-arrears";
+} from "@shared/lib/map-mobility";
+import { isParcelLayer } from "@shared/lib/map-parcel-lockers";
+import { PLANNING_PALETTES } from "@shared/lib/map-planning-colors";
+import { isRuralLayer } from "@shared/lib/map-rural";
+import { isWaterArrearsLayer } from "@shared/lib/map-water-arrears";
 
 const FOREST_VECTOR_DESCRIPTION =
   "VMD Meža valsts reģistra inventarizētās zemes visā Latvijā, tostarp mežaudzes, izcirtumi un purvi. Inventarizācija neapliecina pašreizējo koku segumu vai ciršanas atļauju.";

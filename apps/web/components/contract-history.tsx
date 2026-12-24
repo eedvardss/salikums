@@ -6,10 +6,10 @@ import type {
   ContractEvent,
   ContractHistory,
   ProcurementCompany,
-} from "@/lib/procurement";
-import { date, money, number } from "@/lib/format";
+} from "@shared/lib/procurement";
+import { date, money, number } from "@shared/lib/format";
 import ScrollResults from "./scroll-results";
-import { useShownRows } from "./use-shown-rows";
+import { useShownRows } from "@shared/components/use-shown-rows";
 import styles from "./contract-history.module.css";
 
 function Company({ company }: { company: ProcurementCompany | null }) {

@@ -1,0 +1,33 @@
+.logo {
+  width: 44px;
+  height: 44px;
+  padding: 4px;
+  box-shadow: var(--shadow-control);
+  object-fit: contain;
+}
+.contacts {
+  display: grid;
+  justify-items: start;
+}
+.contacts a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+}
+.contacts a span {
+  overflow-wrap: anywhere;
+}
+.contacts svg {
+  color: var(--secondary);
+}
+.contacts a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .contacts a {
+    min-height: 40px;
+  }
+}

@@ -8,7 +8,7 @@ import {
   rankDescription,
   rankLabel,
   shareLabel,
-} from "@/lib/rankings";
+} from "@shared/lib/rankings";
 import styles from "./company-rankings.module.css";
 
 export default function RankingsTable({ result }: { result: RankingResult }) {

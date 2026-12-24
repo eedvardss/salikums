@@ -17,7 +17,7 @@ import {
   type TravelMode,
   type WalkPlace,
   type WalkResult,
-} from "@/lib/map-walk";
+} from "@shared/lib/map-walk";
 import MapWalkPanel from "./map-walk-panel";
 import MapWalkResults from "./map-walk-results";
 
@@ -149,7 +149,20 @@ export function useMapWalk(map: MapLibreMap | null) {
     const mobile = window.matchMedia("(max-width: 800px)").matches;
     setSelected(place);
     if (mobile) setCompact(true);
-    if (map) fitWalkRoute(map, place.route, mobile);
+    if (map)
+      fitWalkRoute(
+        map,
+        place.route,
+        // On a phone the route stays below the panel covering the top.
+        mobile
+          ? {
+              top: Math.min(320, map.getContainer().clientHeight / 2),
+              bottom: 48,
+              left: 24,
+              right: 24,
+            }
+          : undefined,
+      );
   }
 
   // While open, a map click picks a drawn place or moves the origin.

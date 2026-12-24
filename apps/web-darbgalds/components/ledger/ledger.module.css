@@ -1,0 +1,131 @@
+/* Dated records in day groups: when, what, how much. */
+.dayHead {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  background: var(--soft);
+  font-size: var(--text-base);
+}
+.dayHead span {
+  color: var(--secondary);
+  font-weight: 400;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(110px, auto);
+  gap: 4px 24px;
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.dated {
+  grid-template-columns: 52px minmax(0, 1fr) minmax(110px, auto);
+}
+.when,
+.value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.when small,
+.value small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.value {
+  font-weight: 600;
+  text-align: right;
+}
+.value[data-unknown] {
+  color: var(--secondary);
+  font-weight: 400;
+}
+.title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+a.title:hover,
+.meta a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  color: var(--secondary);
+}
+.meta > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.meta a {
+  color: var(--ink);
+}
+.warning {
+  color: var(--warning);
+}
+[data-marked] .warning {
+  color: inherit;
+  font-weight: 600;
+}
+.details summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--secondary);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.details summary:hover {
+  color: var(--ink);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  padding: 8px 0 4px;
+}
+.links a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+:is(a.title, .meta a, .links a) {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (min-width: 1180px) {
+  .title {
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+}
+@media (max-width: 800px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dated {
+    grid-template-columns: 48px minmax(0, 1fr);
+    column-gap: 12px;
+  }
+  .dated .value {
+    grid-column: 2;
+  }
+  .value {
+    text-align: left;
+  }
+  .value small {
+    display: inline;
+    margin-left: 8px;
+  }
+  .details summary {
+    padding: 11px 0;
+  }
+}

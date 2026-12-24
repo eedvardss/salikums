@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { MAP_LAYERS } from "@/lib/map-catalog";
-import { PHOTO_MAP } from "@/lib/map-imagery";
+import { MAP_LAYERS } from "@shared/lib/map-catalog";
+import { PHOTO_MAP } from "@shared/lib/map-imagery";
 
 const external = { target: "_blank", rel: "noreferrer" } as const;
 

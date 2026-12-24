@@ -1,0 +1,41 @@
+.group {
+  border-top: 1px solid var(--line);
+}
+.group button[aria-expanded] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 8px var(--gutter);
+  font-size: var(--text-base);
+  font-weight: 600;
+  text-align: left;
+}
+.group button[aria-expanded]:hover {
+  background: var(--line);
+}
+.group button[aria-expanded]:focus-visible {
+  outline-offset: -2px;
+}
+.group button[aria-expanded] > svg {
+  color: var(--quiet);
+  transition: transform 150ms;
+}
+.group button[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+.group h3 small {
+  margin-left: auto;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.layers {
+  padding-bottom: 8px;
+}
+@media (max-width: 800px) {
+  .group button[aria-expanded] {
+    min-height: 44px;
+  }
+}

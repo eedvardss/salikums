@@ -2,17 +2,17 @@
 
 import { useCallback } from "react";
 import { X } from "lucide-react";
-import { dayHeading, groupByDay, onDay } from "@/lib/days";
-import { date, number, plural } from "@/lib/format";
-import type { TenderResults } from "@/lib/procurement";
-import { eurShort } from "@/lib/procurement-extras";
+import { dayHeading, groupByDay, onDay } from "@shared/lib/days";
+import { date, number, plural } from "@shared/lib/format";
+import type { TenderResults } from "@shared/lib/procurement";
+import { eurShort } from "@shared/lib/procurement-extras";
 import {
   dueWindows,
   noTenderFilters,
   parseTenderFilters,
   serializeTenderFilters,
   type TenderFilters,
-} from "@/lib/tender-filters";
+} from "@shared/lib/tender-filters";
 import DeadlineChart from "./deadline-chart";
 import MatchedTenders from "./matched-tenders";
 import OpenTendersRail from "./open-tenders-rail";
@@ -20,8 +20,8 @@ import ProcurementHeader from "./procurement-header";
 import ScrollResults from "./scroll-results";
 import { DayGroup, SectionLayout, sectionStyles as s } from "./section-ui";
 import TenderRow from "./tender-row";
-import { usePagedResults } from "./use-paged-results";
-import { useUrlFilters } from "./use-url-filters";
+import { usePagedResults } from "@shared/components/use-paged-results";
+import { useUrlFilters } from "@shared/components/use-url-filters";
 
 const maximumOffset = 10_000;
 

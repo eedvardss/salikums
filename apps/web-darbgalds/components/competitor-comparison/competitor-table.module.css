@@ -1,0 +1,48 @@
+.table .rank,
+.table thead th:first-child {
+  width: 1px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+}
+.sort:hover {
+  color: var(--ink);
+}
+[aria-sort="ascending"] .sort,
+[aria-sort="descending"] .sort {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* This company at its place among the others. */
+.table [data-own] {
+  --secondary: var(--on-mark-secondary);
+  background: var(--mark);
+  color: var(--on-mark);
+}
+.table .gap td {
+  height: 32px;
+  color: var(--secondary);
+}
+.compare {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.compare:hover {
+  text-decoration-color: currentColor;
+}
+:is(.compare, .sort) {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 800px) {
+  .table .rank {
+    grid-column: 1 / -1;
+  }
+}

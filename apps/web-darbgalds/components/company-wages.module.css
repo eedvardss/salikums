@@ -1,0 +1,72 @@
+/* VID's wage estimate keeps its own periods beside the annual reports' figures. */
+.wages {
+  min-width: 0;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.toolbar strong {
+  color: var(--ink);
+}
+/* VID's own minimum-wage list is a published fact, not part of the estimate. */
+.minimum {
+  max-width: 80ch;
+  margin-bottom: 12px;
+}
+.disclosures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+  margin-top: 8px;
+}
+.details[open] {
+  width: 100%;
+}
+.details > summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: var(--secondary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.details > summary:hover,
+.details[open] > summary {
+  color: var(--ink);
+}
+.history {
+  --table-top: 0;
+  overflow: auto;
+  max-height: 320px;
+  overscroll-behavior: contain;
+}
+.method {
+  display: grid;
+  gap: 8px;
+  max-width: 80ch;
+  padding: 4px 0 16px;
+  color: var(--secondary);
+}
+.method ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.source a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}

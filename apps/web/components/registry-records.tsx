@@ -1,7 +1,7 @@
 "use client";
 
-import type { Profile } from "@/lib/types";
-import { date, money, number } from "@/lib/format";
+import type { Profile } from "@shared/lib/types";
+import { date, money, number } from "@shared/lib/format";
 import {
   numeric,
   recentRecords,
@@ -10,9 +10,9 @@ import {
   textValue,
   visibleFields,
   type Row,
-} from "@/lib/supplemental";
+} from "@shared/lib/supplemental";
 import ScrollResults from "./scroll-results";
-import { useShownRows } from "./use-shown-rows";
+import { useShownRows } from "@shared/components/use-shown-rows";
 
 type Field = ReturnType<typeof visibleFields>[number];
 function value(field: Field, row: Row) {

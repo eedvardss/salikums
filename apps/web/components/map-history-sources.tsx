@@ -1,10 +1,10 @@
-import { date as formatDate } from "@/lib/format";
+import { date as formatDate } from "@shared/lib/format";
 import {
   ARCHIVES_VERIFIED_AT,
   HISTORIC_MAPS,
   scaleLabel,
   type HistoricMap,
-} from "@/lib/map-history-catalog";
+} from "@shared/lib/map-history-catalog";
 
 const ARCHIVE_COUNT = HISTORIC_MAPS.filter(
   (map) => map.type === "archive",

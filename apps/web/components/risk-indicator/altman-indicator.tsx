@@ -10,11 +10,11 @@ import {
   zoneOf,
   type Altman,
   type AltmanTerm,
-} from "@/lib/risk-indicator";
-import { periodLabel, signedNumber } from "@/lib/financial-highlights";
-import { statementName } from "@/lib/financial";
-import { date, number, reportLabel } from "@/lib/format";
-import { onPlainClick } from "@/lib/plain-click";
+} from "@shared/lib/risk-indicator";
+import { periodLabel, signedNumber } from "@shared/lib/financial-highlights";
+import { statementName } from "@shared/lib/financial";
+import { date, number, reportLabel } from "@shared/lib/format";
+import { onPlainClick } from "@shared/lib/plain-click";
 import highlights from "../financial-highlights.module.css";
 import {
   CalcFoot,
@@ -22,7 +22,7 @@ import {
   CalcPanel,
   CalcResult,
   calc,
-} from "../calc-panel";
+} from "@shared/components/calc-panel";
 import styles from "../risk-indicator.module.css";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";

@@ -1,0 +1,98 @@
+/* What lies on the map: MapLibre's controls and popups, messages, pins. */
+.map-page .map-canvas {
+  position: absolute;
+  inset: 0;
+}
+.map-loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--canvas);
+  color: var(--secondary);
+}
+.map-notice {
+  position: absolute;
+  bottom: 48px;
+  left: 50%;
+  z-index: 4;
+  width: max-content;
+  max-width: min(420px, calc(100% - 32px));
+  padding: 12px 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-overlay);
+  transform: translateX(-50%);
+}
+.map-page .maplibregl-map {
+  font: inherit;
+}
+.map-page .maplibregl-ctrl-group {
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--shadow-control);
+}
+.map-page .maplibregl-ctrl-group button {
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
+}
+.map-page .maplibregl-ctrl-group button + button {
+  border-top-color: var(--line);
+}
+.map-page .maplibregl-ctrl-group button:focus-visible {
+  box-shadow: none;
+}
+.map-page :is(.maplibregl-ctrl-scale, .map-osm-credit) {
+  background: var(--paper);
+  color: var(--secondary);
+  font-size: var(--text-xs);
+}
+.map-page .maplibregl-ctrl-scale {
+  border-color: var(--line-strong);
+}
+.map-page .map-osm-credit {
+  padding: 1px 6px;
+}
+.map-page .maplibregl-ctrl-attrib {
+  font-size: var(--text-xs);
+}
+.map-page .maplibregl-ctrl-attrib.maplibregl-compact {
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--shadow-control);
+}
+/* The opened credits are a small scrollable card, never a banner across the map. */
+.map-page .maplibregl-ctrl-attrib.maplibregl-compact-show {
+  max-width: min(300px, calc(100vw - 48px));
+}
+.map-page .maplibregl-compact-show .maplibregl-ctrl-attrib-inner {
+  overflow-y: auto;
+  max-height: 160px;
+  line-height: 1.6;
+}
+.map-page .maplibregl-popup-content {
+  padding: 14px 16px;
+  border-radius: 0;
+  box-shadow: var(--shadow-overlay);
+}
+.map-page .maplibregl-popup-close-button {
+  width: 32px;
+  height: 32px;
+  font-size: var(--text-l);
+}
+/* The place of a hovered row: a light ring, quieter than the pin of the selection. */
+.map-hover-point {
+  width: 18px;
+  height: 18px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--ink);
+  box-shadow: var(--shadow-control);
+  pointer-events: none;
+}
+@media (max-width: 800px) {
+  .map-page .maplibregl-ctrl-group button {
+    width: 40px;
+    height: 40px;
+  }
+}

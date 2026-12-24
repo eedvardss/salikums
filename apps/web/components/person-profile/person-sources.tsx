@@ -1,6 +1,6 @@
 import { ArrowUpRight, Info } from "lucide-react";
-import type { PersonOverview } from "@/lib/types";
-import { date } from "@/lib/format";
+import type { PersonOverview } from "@shared/lib/types";
+import { date } from "@shared/lib/format";
 
 const sourceTitles: Record<string, string> = {
   officers: "Amatpersonas",

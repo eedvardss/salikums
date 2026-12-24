@@ -1,0 +1,12 @@
+.footer {
+  display: none;
+}
+/* The map fills the screen and keeps these links under its layers. */
+@media (max-width: 800px) {
+  :global(body:not(:has(.map-page))) .footer {
+    display: block;
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
+    background: var(--canvas);
+  }
+}

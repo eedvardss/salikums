@@ -4,8 +4,11 @@ import Link from "next/link";
 import { useRef } from "react";
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
 import ScrollResults from "./scroll-results";
-import { number, plural } from "@/lib/format";
-import { searchKinds, useUniversalSearch } from "./use-universal-search";
+import { number, plural } from "@shared/lib/format";
+import {
+  searchKinds,
+  useUniversalSearch,
+} from "@shared/components/use-universal-search";
 import styles from "./universal-search.module.css";
 
 export default function UniversalSearch() {

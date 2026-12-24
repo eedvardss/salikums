@@ -1,0 +1,25 @@
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+}
+.legend > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.legend i {
+  position: relative;
+  top: 1px;
+}
+.pointed {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-weight: 400;
+}
+.pointed b {
+  margin-left: auto;
+  padding-left: 16px;
+  font-weight: 600;
+}

@@ -1,0 +1,169 @@
+.frame {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--paper);
+}
+.tabs {
+  display: none;
+}
+.panes {
+  display: grid;
+  flex: 1;
+  scroll-margin-top: var(--sticky-top);
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+}
+.panes[data-side] {
+  grid-template-columns: var(--rail-width) minmax(0, 1fr) var(--side-width);
+}
+.rail {
+  border-right: 1px solid var(--line);
+  background: var(--canvas);
+}
+.railContent,
+.side[class] > .sideContent {
+  position: sticky;
+  top: var(--sticky-top);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.railContent {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  height: calc(100dvh - var(--sticky-top));
+  padding: 20px 0;
+}
+.siteLinks {
+  margin-top: auto;
+}
+.work {
+  --row-inset: var(--gutter);
+  min-width: 0;
+}
+.side {
+  min-width: 0;
+  border-left: 1px solid var(--line);
+}
+.sideContent {
+  max-height: calc(100dvh - var(--sticky-top));
+  padding: 24px;
+}
+
+/* The marked row; its secondary text needs more ink on yellow. */
+.panes [data-marked] {
+  --secondary: var(--on-mark-secondary);
+  --quiet: var(--on-mark-secondary);
+  background: var(--mark);
+  color: var(--on-mark);
+}
+.panes [data-row] a {
+  scroll-margin: 120px 0 48px;
+}
+
+@media (min-width: 801px) {
+  .panes[data-wide] {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  }
+  .panes[data-wide] > .side {
+    display: none;
+  }
+}
+@media (min-width: 801px) and (max-width: 1179px) {
+  .panes[data-side] {
+    grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  }
+  .panes[data-side="facts"] .side {
+    grid-column: 2;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .panes[data-side="facts"] .rail {
+    grid-row: span 2;
+  }
+  .panes[data-side="facts"] .sideContent {
+    position: static;
+    max-height: none;
+  }
+  .panes[data-side="preview"]:not([data-preview-on]) .side,
+  .panes[data-preview-on] .rail {
+    display: none;
+  }
+  .panes[data-preview-on] {
+    grid-template-columns: minmax(0, 1fr) var(--side-width);
+  }
+}
+/* Without a preview beside the list, a mark would mean nothing. */
+@media (max-width: 1179px) {
+  .panes:not([data-preview-on]) [data-marked]:not(:focus-within) {
+    --secondary: inherit;
+    --quiet: inherit;
+    background: none;
+    color: inherit;
+  }
+}
+@media (max-width: 800px) {
+  .tabs {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+    border-bottom: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .tabs button {
+    overflow: hidden;
+    height: 44px;
+    padding: 0 8px;
+    font-size: var(--text-base);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tabs button[aria-pressed="true"] {
+    background: var(--mark);
+    color: var(--on-mark);
+    font-weight: 600;
+  }
+  .panes,
+  .panes[data-side] {
+    display: block;
+  }
+  .rail,
+  .side {
+    border: 0;
+  }
+  .panes[data-pane="rail"] > :not(.rail),
+  .panes[data-pane="work"] > :not(.work),
+  .panes[data-pane="side"] > :not(.side) {
+    display: none;
+  }
+  .railContent,
+  .side[class] > .sideContent {
+    position: static;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+  }
+  .sideContent {
+    padding: 20px var(--gutter);
+  }
+  .siteLinks {
+    display: none;
+  }
+}
+/* The preview already spells the marked record out. */
+@media (min-width: 1180px) {
+  .panes[data-side="preview"] [data-inline-details] {
+    display: none;
+  }
+}
+@media (min-width: 801px) {
+  .panes[data-preview-on] [data-inline-details] {
+    display: none;
+  }
+}

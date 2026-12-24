@@ -3,8 +3,8 @@ import {
   comparisonConclusion,
   INSIGHT_VERSION,
   type InsightSubject,
-} from "@/lib/financial-insights";
-import { date, reportLabel, number, money } from "@/lib/format";
+} from "@shared/lib/financial-insights";
+import { date, reportLabel, number, money } from "@shared/lib/format";
 
 const sourceUrl = "https://data.gov.lv/dati/dataset/gada-parskatu-finansu-dati";
 export default function FinancialInsights({

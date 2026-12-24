@@ -1,7 +1,7 @@
 /** Far-zoomed-out cards: plain rectangles, coloured by kind, without text. */
-import type { OwnershipLayout } from "@/lib/network-layout";
-import { CARD_HEIGHT, CARD_WIDTH } from "@/lib/network-layout";
-import type { Box } from "@/lib/network-camera";
+import type { OwnershipLayout } from "@shared/lib/network-layout";
+import { CARD_HEIGHT, CARD_WIDTH } from "@shared/lib/network-layout";
+import type { Box } from "@shared/lib/network-camera";
 
 export default function NetworkOverview({
   layout,

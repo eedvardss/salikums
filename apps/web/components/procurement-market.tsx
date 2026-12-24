@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { number } from "@/lib/format";
+import { number } from "@shared/lib/format";
 import type {
   MarketOptions,
   ProcurementMarketData,
-} from "@/lib/procurement-market";
-import { useFetched } from "./company-tab-ui";
+} from "@shared/lib/procurement-market";
+import { useFetched } from "@design/company-tab-ui";
 import ProcurementHeader from "./procurement-header";
 import { MarketFigures, MarketSummary } from "./procurement-market-figures";
 import {

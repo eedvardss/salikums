@@ -1,0 +1,37 @@
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.name {
+  overflow-wrap: anywhere;
+}
+.name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.list small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.figure {
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+.bar {
+  grid-column: 1 / -1;
+  height: 3px;
+  margin-top: 4px;
+  background: var(--chart-4);
+}

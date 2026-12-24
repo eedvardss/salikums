@@ -1,8 +1,12 @@
 "use client";
 
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
-import { searchKinds } from "../use-universal-search";
-import { hitId, resultListId, type LandingSearch } from "./use-landing-search";
+import { searchKinds } from "@shared/components/use-universal-search";
+import {
+  hitId,
+  resultListId,
+  type LandingSearch,
+} from "@shared/components/search/use-landing-search";
 
 /** The homepage search field: a combobox over the results list. */
 export function SearchField({ search }: { search: LandingSearch }) {

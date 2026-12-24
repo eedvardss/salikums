@@ -6,13 +6,13 @@ import { ChevronRight } from "lucide-react";
 import {
   clearRecentCompanies,
   useRecentCompanies,
-} from "../use-recent-companies";
+} from "@shared/components/use-recent-companies";
 import LandingHeader from "./landing-header";
 import { RecentBody } from "./recent-body";
 import { ResultsBody } from "./results-body";
 import { SearchField } from "./search-field";
 import { Segmented } from "./segmented";
-import { useLandingSearch } from "./use-landing-search";
+import { useLandingSearch } from "@shared/components/search/use-landing-search";
 import { useResultsCard } from "./use-results-card";
 import "./landing.css";
 import styles from "./landing.module.css";

@@ -2,15 +2,15 @@
 
 import { useId, useState } from "react";
 import { Info } from "lucide-react";
-import Select from "./select";
-import type { Financial } from "@/lib/types";
-import { date, money, reportLabel } from "@/lib/format";
-import { coversCalendarYear } from "@/lib/financial";
+import Select from "@shared/components/select";
+import type { Financial } from "@shared/lib/types";
+import { date, money, reportLabel } from "@shared/lib/format";
+import { coversCalendarYear } from "@shared/lib/financial";
 import {
   statementGroups,
   statementScale,
   type StatementKind,
-} from "@/lib/financial-statements";
+} from "@shared/lib/financial-statements";
 
 const tabs: { key: StatementKind; title: string }[] = [
   { key: "balance", title: "Bilance" },

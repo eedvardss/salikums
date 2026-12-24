@@ -2,8 +2,8 @@
 import { useEffect } from "react";
 import * as maplibregl from "maplibre-gl";
 import type { GeoJSONSource } from "maplibre-gl";
-import { onHoverPoint, onHoverShape } from "@/lib/map-hover-point";
-import type { PropertyFeature } from "@/lib/map-property-context";
+import { onHoverPoint, onHoverShape } from "@shared/lib/map-hover-point";
+import type { PropertyFeature } from "@shared/lib/map-property-context";
 
 /**
  * What the map marks for the sidebar: the clicked place's pin, the place and

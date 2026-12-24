@@ -1,8 +1,8 @@
 "use client";
 import { useState } from "react";
-import type { Profile } from "@/lib/types";
-import { safeUrl, sourceLabels, visibleFields } from "@/lib/supplemental";
-import Select from "@/components/select";
+import type { Profile } from "@shared/lib/types";
+import { safeUrl, sourceLabels, visibleFields } from "@shared/lib/supplemental";
+import Select from "@shared/components/select";
 import RegistryRecords from "./registry-records";
 
 type Section = Profile["sections"][number];

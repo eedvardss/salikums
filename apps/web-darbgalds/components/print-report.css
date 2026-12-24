@@ -1,0 +1,209 @@
+/* Printed company report ("Drukāt / PDF"). The report is rendered into
+   document.body only while printing; on screen it is never shown, and in print
+   everything else (navigation, tabs, controls, footer) is removed. */
+.print-report-root {
+  display: none;
+}
+@page {
+  size: A4;
+  margin: 14mm 13mm 16mm;
+}
+@media print {
+  html.print-report-active body > :not(.print-report-root) {
+    display: none !important;
+  }
+  html.print-report-active,
+  html.print-report-active body {
+    background: var(--paper) !important;
+  }
+  html.print-report-active .print-report-root {
+    display: block;
+  }
+  .pr-report {
+    color: var(--ink);
+    font:
+      9.5pt/1.4 var(--font),
+      Arial,
+      sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    padding-bottom: 10mm;
+  }
+  .pr-report section {
+    margin-top: 11px;
+    break-inside: avoid-page;
+  }
+  .pr-report section.pr-sources {
+    break-inside: auto;
+  }
+  .pr-report h1 {
+    margin: 2px 0 4px;
+    font-size: 20pt;
+    line-height: 1.15;
+    letter-spacing: 0;
+  }
+  .pr-report h2 {
+    margin: 0 0 5px;
+    padding-bottom: 2px;
+    border-bottom: 1px solid var(--line);
+    font-size: 11pt;
+    break-after: avoid;
+  }
+  .pr-report h3 {
+    margin: 8px 0 3px;
+    font-size: 9.5pt;
+    break-after: avoid;
+  }
+  .pr-report p {
+    margin: 0 0 3px;
+  }
+  .pr-brand {
+    margin: 0;
+    font-size: 8.5pt;
+    color: var(--secondary);
+  }
+  .pr-lead {
+    margin: 0 0 1px;
+  }
+  .pr-meta,
+  .pr-note {
+    font-size: 8pt;
+    color: var(--secondary);
+  }
+  .pr-note {
+    display: block;
+  }
+  .pr-block {
+    margin-top: 6px;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
+    font-size: 8.5pt;
+  }
+  .pr-facts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 18px;
+    margin: 0;
+  }
+  .pr-facts div {
+    display: grid;
+    grid-template-columns: 34mm 1fr;
+    gap: 6px;
+    break-inside: avoid;
+  }
+  .pr-facts dt {
+    color: var(--secondary);
+  }
+  .pr-facts dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .pr-charts {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-bottom: 7px;
+  }
+  .pr-chart {
+    margin: 0;
+    break-inside: avoid;
+  }
+  .pr-chart figcaption {
+    display: flex;
+    flex-direction: column;
+    font-size: 8pt;
+    color: var(--secondary);
+  }
+  .pr-chart figcaption strong {
+    font-size: 9pt;
+    color: var(--ink);
+  }
+  .pr-chart svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .pr-bar {
+    fill: var(--chart-4);
+  }
+  .pr-selected {
+    fill: var(--chart-1);
+  }
+  .pr-negative {
+    fill: var(--red);
+  }
+  .pr-zero {
+    stroke: var(--line-strong);
+    stroke-width: 0.6;
+  }
+  .pr-years {
+    display: flex;
+    justify-content: space-between;
+    font-size: 7.5pt;
+    color: var(--secondary);
+  }
+  .pr-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+  }
+  .pr-table th,
+  .pr-table td {
+    padding: 2px 5px 2px 0;
+    border-bottom: 1px solid var(--line);
+    text-align: right;
+    white-space: nowrap;
+    font-weight: 400;
+  }
+  .pr-table th:first-child {
+    text-align: left;
+  }
+  .pr-table thead th {
+    color: var(--secondary);
+    font-size: 8pt;
+  }
+  .pr-table [data-selected="true"] th,
+  .pr-table [data-selected="true"] td {
+    font-weight: 600;
+  }
+  .pr-list,
+  .pr-people {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pr-list li,
+  .pr-people li {
+    padding: 2px 0;
+    border-bottom: 1px solid var(--line);
+    break-inside: avoid;
+  }
+  .pr-people li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 12px;
+  }
+  .pr-people span {
+    color: var(--secondary);
+  }
+  .pr-compact li {
+    padding: 1px 0;
+    font-size: 8pt;
+    color: var(--secondary);
+  }
+  .pr-compact li .pr-note {
+    display: inline;
+    margin-left: 6px;
+  }
+  .pr-footer {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: -9mm;
+    padding-top: 2px;
+    border-top: 1px solid var(--line);
+    font-size: 7.5pt;
+    color: var(--secondary);
+  }
+}

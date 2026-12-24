@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import MapHoverSurface from "./map-hover-surface";
-import type { MapSelection } from "@/lib/map-url-state";
+import type { MapSelection } from "@shared/lib/map-url-state";
 
 export type SearchKind = MapSelection["kind"];
 export type SearchItem = {

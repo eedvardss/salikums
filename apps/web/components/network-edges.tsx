@@ -2,11 +2,11 @@
  * The graph's link lines. Ownership links end in an arrow; person role links
  * do not. Links of the selected card are highlighted and the rest dimmed.
  */
-import type { Network } from "@/lib/types";
-import type { OwnershipLayout } from "@/lib/network-layout";
-import type { Box } from "@/lib/network-camera";
-import { involvesPerson } from "@/lib/network-graph";
-import { roleList } from "@/lib/network-labels";
+import type { Network } from "@shared/lib/types";
+import type { OwnershipLayout } from "@shared/lib/network-layout";
+import type { Box } from "@shared/lib/network-camera";
+import { involvesPerson } from "@shared/lib/network-graph";
+import { roleList } from "@shared/lib/network-labels";
 
 export default function NetworkEdges({
   layout,

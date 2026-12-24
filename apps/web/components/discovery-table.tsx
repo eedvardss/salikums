@@ -2,15 +2,15 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeftRight, ArrowRight } from "lucide-react";
-import { money, number } from "@/lib/format";
-import type { WebPresence } from "@/lib/types";
+import { money, number } from "@shared/lib/format";
+import type { WebPresence } from "@shared/lib/types";
 import {
   type WagePoint,
   wageChange,
   wagePeriod,
   wageUnavailable,
   wageValue,
-} from "@/lib/wages";
+} from "@shared/lib/wages";
 import styles from "./company-discovery-wages.module.css";
 import { CompanyIcon } from "./company-web";
 

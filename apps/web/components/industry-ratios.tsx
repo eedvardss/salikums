@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { date, number } from "@/lib/format";
+import { date, number } from "@shared/lib/format";
 import {
   GROUPS,
   cohortDescription,
   type IndustryRatios as Ratios,
-} from "@/lib/industry-ratios";
-import styles from "./industry-ratios.module.css";
-import { RatioRow } from "./industry-ratios/ratio-row";
+} from "@shared/lib/industry-ratios";
+import styles from "@design/industry-ratios.module.css";
+import { RatioRow } from "@shared/components/industry-ratios/ratio-row";
 
 /** The peers' ratios for one selection; data of another selection is never returned. */
 function useIndustryRatios(

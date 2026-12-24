@@ -1,10 +1,10 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import type { Financial, Profile } from "@/lib/types";
-import { altmanZ, type CapitalRow } from "@/lib/risk-indicator";
-import { companySignals } from "@/lib/signals";
-import { loadCompanySanctions } from "@/lib/company-sanctions-load";
-import { checkedLists, type CompanySanctions } from "@/lib/sanctions";
+import type { Financial, Profile } from "@shared/lib/types";
+import { altmanZ, type CapitalRow } from "@shared/lib/risk-indicator";
+import { companySignals } from "@shared/lib/signals";
+import { loadCompanySanctions } from "@shared/lib/company-sanctions-load";
+import { checkedLists, type CompanySanctions } from "@shared/lib/sanctions";
 import { AltmanIndicator } from "./risk-indicator/altman-indicator";
 import { SignalList } from "./risk-indicator/signal-list";
 

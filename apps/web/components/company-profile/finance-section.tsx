@@ -1,18 +1,21 @@
 import { useState } from "react";
-import type { Financial } from "@/lib/types";
-import type { Wages } from "@/lib/wages";
-import type { RegisterFact } from "@/lib/register-facts";
-import { number, reportLabel } from "@/lib/format";
-import { periodCaption } from "@/lib/financial";
-import { wageForYear } from "@/lib/wages";
-import Select from "@/components/select";
+import type { Financial } from "@shared/lib/types";
+import type { Wages } from "@shared/lib/wages";
+import type { RegisterFact } from "@shared/lib/register-facts";
+import { number, reportLabel } from "@shared/lib/format";
+import { periodCaption } from "@shared/lib/financial";
+import { wageForYear } from "@shared/lib/wages";
+import Select from "@shared/components/select";
 import SlidingSwitch from "@/components/sliding-switch";
 import IncomeSankey from "@/components/income-sankey";
 import CompanyWages from "@/components/company-wages";
 import { CompanyWageMetric } from "@/components/company-wages/wage-metric";
-import { metrics, type Metric } from "./finance-metrics";
+import {
+  metrics,
+  type Metric,
+} from "@shared/components/company-profile/finance-metrics";
 import { Trend } from "./finance-trend";
-import type { ReportSelection } from "./use-report-selection";
+import type { ReportSelection } from "@shared/components/company-profile/use-report-selection";
 
 /** Change against the previous comparable year: percent, or a head count for employees. */
 function Change({

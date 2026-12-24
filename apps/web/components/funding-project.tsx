@@ -1,12 +1,12 @@
 "use client";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { date } from "@/lib/format";
-import type { FundingDetail } from "@/lib/funding";
+import { date } from "@shared/lib/format";
+import type { FundingDetail } from "@shared/lib/funding";
 import ProjectIndicators from "./project-indicators";
 import ProjectRecords from "./project-records";
 import PublicMoneyTrail from "./public-money-trail";
-import { useProjectRecords } from "./use-project-records";
+import { useProjectRecords } from "@shared/components/projects/use-project-records";
 
 /** One EU-funded project: money trail, indicators, payments and contracts. */
 export default function FundingProject({

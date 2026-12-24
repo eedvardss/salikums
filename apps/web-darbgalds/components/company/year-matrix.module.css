@@ -1,0 +1,124 @@
+.box {
+  container-type: inline-size;
+}
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.matrix :is(th, td) {
+  height: 48px;
+  padding: 8px 8px 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+.matrix thead th {
+  height: 40px;
+  color: var(--secondary);
+}
+.matrix tr > :first-child {
+  padding-left: var(--row-inset, 0);
+  text-align: left;
+}
+.matrix tr > :last-child {
+  padding-right: var(--row-inset, 0);
+}
+.matrix small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+}
+.matrix [data-current] {
+  color: var(--ink);
+  font-weight: 600;
+}
+/* A year or a figure is chosen by its whole heading cell. */
+.matrix tr > .choice {
+  padding: 0;
+}
+.matrix button {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px 0 8px;
+  text-align: right;
+}
+.matrix thead button {
+  min-height: 40px;
+  padding: 0 8px;
+}
+.matrix thead .choice {
+  padding-left: 8px;
+}
+.matrix thead tr > :last-child button {
+  padding-right: var(--row-inset, 0);
+}
+.matrix tbody button {
+  padding-left: var(--row-inset, 0);
+  text-align: left;
+}
+.matrix button:hover {
+  background: var(--soft);
+}
+.matrix button[aria-pressed="true"] {
+  font-weight: 600;
+}
+.matrix thead button[aria-pressed="true"],
+.matrix button[aria-pressed="true"] > span {
+  text-decoration: var(--chosen-underline);
+  text-underline-offset: 5px;
+}
+.matrix .note {
+  display: block;
+}
+/* Its length is the share of the row's largest year. */
+.matrix td i {
+  display: block;
+  height: 3px;
+  margin: 5px 0 0 auto;
+  background: var(--chart-4);
+}
+.matrix td[data-current] i {
+  background: var(--chart-1);
+}
+.matrix td[data-negative] {
+  color: var(--red);
+}
+.matrix td[data-negative] i {
+  background: var(--red);
+}
+.change {
+  color: var(--secondary);
+}
+@container (max-width: 860px) {
+  .matrix :is(th, td) {
+    padding-inline: 6px;
+  }
+}
+@container (max-width: 720px) {
+  .matrix tr > :first-child {
+    white-space: normal;
+  }
+  .matrix [data-older] {
+    display: none;
+  }
+}
+@container (max-width: 440px) {
+  .matrix .change {
+    display: none;
+  }
+  /* The last column still shown. */
+  .matrix tr > :has(+ .change) {
+    padding-right: var(--row-inset, 0);
+  }
+  .matrix thead tr > .choice:has(+ .change) {
+    padding-right: 0;
+  }
+  .matrix thead .choice:has(+ .change) button {
+    padding-right: var(--row-inset, 0);
+  }
+  .matrix small {
+    display: block;
+  }
+}

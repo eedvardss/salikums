@@ -1,0 +1,25 @@
+.rank {
+  width: 1px;
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.share {
+  width: 120px;
+  font-variant-numeric: tabular-nums;
+}
+.share i {
+  display: block;
+  height: 3px;
+  margin-top: 4px;
+  background: currentColor;
+}
+@media (max-width: 800px) {
+  .share {
+    display: none;
+  }
+  /* The figure is the last column now. */
+  .rank ~ :nth-last-child(2) {
+    padding-right: var(--row-inset);
+  }
+}

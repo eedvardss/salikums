@@ -184,7 +184,7 @@ class LocationSymbolsTest(unittest.TestCase):
 
     def test_imported_assets_and_permission_metadata_stay_consistent(self):
         root = Path(__file__).resolve().parents[1]
-        manifest = json.loads((root / "apps/web/lib/location-symbols.json").read_text())
+        manifest = json.loads((root / "apps/web-shared/lib/location-symbols.json").read_text())
         sources = {source["file"]: source for source in manifest["sources"]}
         for filename, source in sources.items():
             with self.subTest(filename=filename):

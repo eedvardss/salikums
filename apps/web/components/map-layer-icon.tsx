@@ -63,7 +63,10 @@ import {
   PanelTop,
   type LucideIcon,
 } from "lucide-react";
-import { MAP_MARKER_ICONS, hasMapMarkerIcon } from "@/lib/map-marker-icons";
+import {
+  MAP_MARKER_ICONS,
+  hasMapMarkerIcon,
+} from "@shared/lib/map-marker-icons";
 
 const icons: Record<string, LucideIcon> = {
   cycling: Bike,

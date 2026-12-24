@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number } from "@/lib/format";
+import { date, money, number } from "@shared/lib/format";
 import {
   contractParties,
   type ProcurementCompany,
   type ProcurementOccurrence,
-} from "@/lib/procurement";
+} from "@shared/lib/procurement";
 import ledger from "./ledger.module.css";
 
 /** One published contract document: title, both parties, amount and details. */

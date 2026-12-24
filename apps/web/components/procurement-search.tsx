@@ -3,12 +3,12 @@
 import Link from "next/link";
 import { useCallback } from "react";
 import { ArrowRight } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
-import { dayHeading, groupByDay } from "@/lib/days";
+import { date, number, plural } from "@shared/lib/format";
+import { dayHeading, groupByDay } from "@shared/lib/days";
 import {
   mergeDocumentRows,
   type ProcurementOccurrence,
-} from "@/lib/procurement";
+} from "@shared/lib/procurement";
 import ContractRow from "./contract-row";
 import ProcurementHeader from "./procurement-header";
 import ScrollResults from "./scroll-results";
@@ -21,8 +21,11 @@ import {
   SectionLayout,
   sectionStyles as s,
 } from "./section-ui";
-import { queryOffset, usePagedResults } from "./use-paged-results";
-import { useUrlFilters } from "./use-url-filters";
+import {
+  queryOffset,
+  usePagedResults,
+} from "@shared/components/use-paged-results";
+import { useUrlFilters } from "@shared/components/use-url-filters";
 
 type ContractResults = {
   items: ProcurementOccurrence[];

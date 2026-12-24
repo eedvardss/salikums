@@ -13,10 +13,10 @@ Raw income, balance and cash-flow fields are retained, as are report types, peri
 ```bash
 (cd backend && .venv/bin/pytest)
 (cd backend && ATLAS_INTEGRATION=1 .venv/bin/pytest)
-(cd apps/web && npm run build)
+npm run build
 ```
 
-See [backend/README.md](../backend/README.md), [architecture](architecture.md) and [API contract](api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `apps/web/package-lock.json`.
+See [backend/README.md](../backend/README.md), [architecture](architecture.md) and [API contract](api-contract.md). Python dependencies are locked in `backend/requirements.lock.txt`; frontend dependencies in `package-lock.json`.
 
 ## MCP
 

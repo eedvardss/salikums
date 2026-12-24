@@ -1,5 +1,5 @@
-import { number } from "@/lib/format";
-import { factPeriod, type RegisterFact } from "@/lib/register-facts";
+import { number } from "@shared/lib/format";
+import { factPeriod, type RegisterFact } from "@shared/lib/register-facts";
 import {
   wageChange,
   wageChangeText,
@@ -9,7 +9,7 @@ import {
   wageUnavailableLabel,
   wageValue,
   type WagePoint,
-} from "@/lib/wages";
+} from "@shared/lib/wages";
 
 /** The dated VID minimum-wage list entry shown beside the wage estimate. */
 function minWageNote(fact: RegisterFact) {

@@ -1,8 +1,8 @@
 "use client";
 import { useMemo } from "react";
-import type { Financial } from "@/lib/types";
-import { money } from "@/lib/format";
-import { incomeSankey, type IncomeFlow } from "../lib/income-sankey";
+import type { Financial } from "@shared/lib/types";
+import { money } from "@shared/lib/format";
+import { incomeSankey, type IncomeFlow } from "@shared/lib/income-sankey";
 import {
   BAR_WIDTH,
   HUB,
@@ -15,7 +15,7 @@ import {
   labelLines,
   sankeyLayout,
   type PlacedFlow,
-} from "../lib/income-sankey-layout";
+} from "@shared/lib/income-sankey-layout";
 
 const colors = {
   income: "#477baa",

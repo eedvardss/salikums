@@ -1,7 +1,7 @@
 "use client";
 
-import { number, plural } from "@/lib/format";
-import { dayHeading, dayParts, dayRange, daysBetween } from "@/lib/days";
+import { number, plural } from "@shared/lib/format";
+import { dayHeading, dayParts, dayRange, daysBetween } from "@shared/lib/days";
 import styles from "./charts.module.css";
 
 const SPAN = 35;

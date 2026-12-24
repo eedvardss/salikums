@@ -1,8 +1,11 @@
 "use client";
 import { createPortal } from "react-dom";
 import { Printer } from "lucide-react";
-import { PrintReport, type PrintReportProps } from "./print-report/report";
-import { usePrinting } from "./print-report/use-printing";
+import {
+  PrintReport,
+  type PrintReportProps,
+} from "@shared/components/print-report/report";
+import { usePrinting } from "@shared/components/print-report/use-printing";
 import "./print-report.css";
 
 /**

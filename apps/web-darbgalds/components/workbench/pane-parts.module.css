@@ -1,0 +1,32 @@
+.note {
+  max-width: 90ch;
+  padding: 12px var(--gutter);
+  color: var(--secondary);
+}
+.note + .note {
+  padding-top: 0;
+}
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 32px var(--gutter);
+  color: var(--secondary);
+}
+.empty h2 {
+  color: var(--ink);
+  font-size: var(--text-l);
+}
+.empty p {
+  max-width: 60ch;
+}
+.empty > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.body {
+  --row-inset: 0px;
+  padding: 20px var(--gutter) 32px;
+}

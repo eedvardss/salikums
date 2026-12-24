@@ -3,17 +3,17 @@ import { useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { ArrowLeft, ChevronDown, Info } from "lucide-react";
-import type { PersonOverview } from "@/lib/types";
-import { number } from "@/lib/format";
-import { companyShortName } from "@/lib/company-title";
+import type { PersonOverview } from "@shared/lib/types";
+import { number } from "@shared/lib/format";
+import { companyShortName } from "@shared/lib/company-title";
 import { PersonCompanies } from "./person-profile/person-companies";
 import { PersonNetwork } from "./person-profile/person-network";
 import { PersonCandidates } from "./person-profile/person-candidates";
 import { PersonSources } from "./person-profile/person-sources";
 import ProfessionalMatches from "./professional-matches";
-import PersonSanctions from "./person-sanctions";
+import PersonSanctions from "@shared/components/person-profile/person-sanctions";
 import ScrollResults from "./scroll-results";
-import { useMoreRows } from "./use-more-rows";
+import { useMoreRows } from "@shared/components/use-more-rows";
 
 // Loaded with the first opening, like the company profile's detail tabs.
 const Chronology = dynamic(() => import("./chronology"));

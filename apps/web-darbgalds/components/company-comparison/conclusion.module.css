@@ -1,0 +1,39 @@
+.text {
+  display: grid;
+  gap: 6px;
+  max-width: 76ch;
+}
+.text h2 {
+  font-size: var(--text-l);
+}
+.text p {
+  color: var(--secondary);
+}
+.evidence summary {
+  width: fit-content;
+  min-height: 28px;
+  padding-top: 4px;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.evidence > div {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+.evidence > div > p:first-child {
+  color: var(--ink);
+}
+.evidence > p {
+  padding-top: 12px;
+}
+.evidence a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .evidence summary {
+    min-height: 40px;
+    padding-top: 10px;
+  }
+}

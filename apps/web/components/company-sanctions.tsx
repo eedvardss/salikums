@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { number, plural } from "@/lib/format";
+import { number, plural } from "@shared/lib/format";
 import {
   checkedLists,
   confirmed,
@@ -13,7 +13,7 @@ import {
   type CompanySanctions as Result,
   type SanctionsMatch,
   type SanctionsSource,
-} from "@/lib/sanctions";
+} from "@shared/lib/sanctions";
 import {
   AboutData,
   Block,
@@ -24,7 +24,7 @@ import {
   TabTitle,
   tab,
   useFetched,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import styles from "./company-sanctions.module.css";
 
 const failure = "Sankciju sarakstu pārbaudi neizdevās ielādēt.";

@@ -1,0 +1,103 @@
+/* The documents of one procurement along a line, latest first. */
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.event {
+  position: relative;
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) minmax(130px, auto);
+  gap: 4px 24px;
+  padding: 16px var(--gutter);
+  border-bottom: 1px solid var(--line);
+}
+.when {
+  position: relative;
+  padding-left: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.when::before {
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+  content: "";
+}
+.event:not(:last-child) .when::after {
+  position: absolute;
+  top: 15px;
+  bottom: -24px;
+  left: 3px;
+  width: 2px;
+  background: var(--line-strong);
+  content: "";
+}
+.when small,
+.amount small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.event h3 {
+  font-size: var(--text-base);
+}
+.event p {
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.amount strong {
+  font-weight: 600;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.links a,
+.details summary,
+.occurrences a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.details summary {
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--secondary);
+}
+.occurrences {
+  margin-top: 8px;
+}
+.occurrences li {
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.occurrences span {
+  display: block;
+  color: var(--secondary);
+}
+:is(.links, .occurrences) a {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 800px) {
+  .event {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .event:not(:last-child) .when::after {
+    display: none;
+  }
+  .amount {
+    text-align: left;
+  }
+  .details summary {
+    padding: 11px 0;
+  }
+}

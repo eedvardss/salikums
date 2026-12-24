@@ -1,0 +1,91 @@
+/* Copying: the icon turns into a tick (or a cross) in place, the label keeps its width. */
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  background: var(--paper);
+}
+.copy-button:hover {
+  background: var(--soft);
+}
+.copy-icon-only {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 24px;
+  color: var(--secondary);
+}
+.copy-icon-only:hover {
+  color: var(--ink);
+}
+.animated-copy:disabled {
+  color: var(--line-strong);
+}
+.copy-feedback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.copy-glyphs,
+.copy-labels {
+  display: grid;
+  text-align: left;
+}
+.copy-glyph,
+.copy-labels > span {
+  grid-area: 1 / 1;
+  opacity: 0;
+  white-space: nowrap;
+  transition: opacity 160ms ease;
+}
+.animated-copy[data-status="idle"] :is(.copy-glyph-idle, [data-phase="idle"]),
+.animated-copy[data-status="copied"]
+  :is(.copy-glyph-success, [data-phase="copied"]),
+.animated-copy[data-status="failed"]
+  :is(.copy-glyph-error, [data-phase="failed"]) {
+  opacity: 1;
+}
+.animated-copy[data-status="copied"] .copy-feedback {
+  color: var(--positive);
+}
+.animated-copy[data-status="failed"] .copy-feedback {
+  color: var(--red);
+}
+/* A whole row that copies its value. */
+.fact-copy-target {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+.fact-copy-hint {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  padding: 4px 8px;
+  transform: translateY(-50%);
+  background: var(--paper);
+  color: var(--secondary);
+  font-size: var(--text-s);
+  opacity: 0;
+}
+.fact-copy-target:is(:hover, :focus-visible, [data-status="copied"])
+  .fact-copy-hint,
+.fact-copy-target[data-status="failed"] .fact-copy-hint {
+  opacity: 1;
+}
+@media (max-width: 800px) {
+  .copy-icon-only {
+    width: 40px;
+    height: 32px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .copy-glyph,
+  .copy-labels > span {
+    transition: none;
+  }
+}

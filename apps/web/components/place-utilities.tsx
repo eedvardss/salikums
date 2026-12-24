@@ -1,5 +1,5 @@
 "use client";
-import { MapInfoItem } from "./map-info";
+import { MapInfoItem } from "@shared/components/map-info";
 
 import { useEffect, useState } from "react";
 import { ArrowUpRight, ChevronRight, Droplets, Flame } from "lucide-react";
@@ -10,7 +10,7 @@ import {
   WATER_ARREARS_CAVEAT,
   type HistoricalLine,
   type HistoricalWaterArrears,
-} from "@/lib/map-water-arrears";
+} from "@shared/lib/map-water-arrears";
 
 type Tariff = {
   stale?: boolean;

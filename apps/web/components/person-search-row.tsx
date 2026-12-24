@@ -1,8 +1,14 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { professionalIdLabel, professionalKinds } from "@/lib/professional";
-import type { DirectoryPerson, PersonSearchHit } from "./use-person-search";
+import {
+  professionalIdLabel,
+  professionalKinds,
+} from "@shared/lib/professional";
+import type {
+  DirectoryPerson,
+  PersonSearchHit,
+} from "@shared/components/people-search/use-person-search";
 
 const roleLabels = {
   officers: "Amatpersona",

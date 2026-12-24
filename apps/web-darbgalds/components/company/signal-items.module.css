@@ -1,0 +1,21 @@
+/* Each warning leads to the records behind it. */
+.signals {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.signals li {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  gap: 0 10px;
+}
+.signals svg {
+  margin-top: 2px;
+  color: var(--red);
+}
+.signals a {
+  font-weight: 600;
+}
+.signals small {
+  grid-column: 2;
+}

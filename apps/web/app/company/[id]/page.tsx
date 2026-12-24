@@ -2,10 +2,10 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import ProfileView from "@/components/profile";
-import type { Profile } from "@/lib/types";
-import { companyTopics } from "@/lib/company-topics";
-import { isNaturalPersonForm } from "@/lib/company-title";
-import { fetchApi } from "@/lib/api";
+import type { Profile } from "@shared/lib/types";
+import { companyTopics } from "@shared/lib/company-topics";
+import { isNaturalPersonForm } from "@shared/lib/company-title";
+import { fetchApi } from "@shared/lib/api";
 /** One backend request per page view: metadata and the page share it. */
 const getProfile = cache(async (id: string): Promise<Profile | null> => {
   const response = await fetchApi(`companies/${encodeURIComponent(id)}`);

@@ -1,0 +1,70 @@
+.side {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  gap: 0 8px;
+  padding: 8px 16px;
+}
+.side > :first-child {
+  margin-top: 4px;
+}
+.side a {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.side a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.side small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.side button,
+.swap {
+  min-height: 28px;
+  padding: 0;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.side button:hover,
+.swap:hover {
+  text-decoration-color: currentColor;
+}
+.side .empty {
+  min-height: 20px;
+}
+.side p {
+  grid-column: 2;
+  color: var(--red);
+}
+.side p button {
+  color: var(--ink);
+}
+.side[data-choosing] {
+  background: var(--paper);
+}
+.side[data-choosing] .empty {
+  font-weight: 600;
+  text-decoration: var(--chosen-underline);
+}
+.swap {
+  margin: 4px 16px 0 36px;
+}
+@media (max-width: 800px) {
+  .side button,
+  .side .empty,
+  .swap {
+    min-height: 40px;
+  }
+  .side:has(.empty) {
+    align-items: center;
+  }
+  .side:has(.empty) > :first-child {
+    margin-top: 0;
+  }
+}

@@ -1,0 +1,94 @@
+.block {
+  margin: 10px 0 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: var(--text-s);
+}
+.block h4 {
+  margin: 0 0 6px;
+  font-size: var(--text-m);
+  font-weight: 600;
+}
+.block p {
+  margin: 4px 0;
+}
+.note {
+  color: var(--secondary);
+  line-height: 1.45;
+}
+.departures {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.departures li {
+  display: grid;
+  grid-template-columns: 3.4em minmax(3.2em, auto) minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+}
+.departures b {
+  font-variant-numeric: tabular-nums;
+}
+.route {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.headsign {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.departures small {
+  color: var(--secondary);
+  white-space: nowrap;
+}
+
+.legend {
+  display: grid;
+  gap: 5px;
+  padding: 2px var(--gutter) 12px 42px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.rampLabels {
+  display: flex;
+  justify-content: space-between;
+}
+.swatches {
+  display: grid;
+  gap: 4px;
+}
+.swatches span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.swatches i {
+  flex: none;
+  width: 18px;
+  height: 0;
+  border-top: 2px solid;
+}
+.swatches i.area {
+  height: 9px;
+  border: 1px solid;
+}
+.shade {
+  height: 8px;
+  background: linear-gradient(90deg, #222830, var(--line-strong) 50%, #fffcf0);
+}
+.codes {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr);
+  gap: 2px 8px;
+  margin: 6px 0;
+}
+.codes dt {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.codes dd {
+  margin: 0;
+}

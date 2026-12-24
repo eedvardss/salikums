@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Landing from "@/components/landing";
 import UniversalSearch from "@/components/universal-search";
-import { personsPublished } from "@/lib/publication";
+import { personsPublished } from "@shared/lib/publication";
 
 export default async function Home({
   searchParams,

@@ -13,19 +13,19 @@ import {
   parseRankingQuery,
   rankingQuery,
   tieNote,
-} from "@/lib/rankings";
+} from "@shared/lib/rankings";
 import BrowseHeader from "./browse-header";
 import styles from "./company-rankings.module.css";
-import IndustryPicker from "./industry-picker";
-import MunicipalityPicker from "./municipality-picker";
+import IndustryPicker from "@shared/components/industry-picker";
+import MunicipalityPicker from "@shared/components/municipality-picker";
 import RankingsDataNote from "./rankings-data-note";
 import RankingsTable from "./rankings-table";
-import Select from "./select";
+import Select from "@shared/components/select";
 import {
   type RankingOptions,
   useRankingOptions,
   useRankingResult,
-} from "./use-company-rankings";
+} from "@shared/components/rankings/use-company-rankings";
 
 const statusOptions = [
   { value: "active", label: "Aktīvie" },

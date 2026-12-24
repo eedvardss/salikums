@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 import type { KeyboardEvent } from "react";
-import { searchKinds } from "../use-universal-search";
-import type { LandingSearch } from "./use-landing-search";
+import { searchKinds } from "@shared/components/use-universal-search";
+import type { LandingSearch } from "@shared/components/search/use-landing-search";
 
 /**
  * iOS-style segmented control: one sliding thumb behind equal-weight labels.

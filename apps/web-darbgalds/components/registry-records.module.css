@@ -1,0 +1,21 @@
+.history td {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.prose {
+  display: grid;
+  gap: 8px;
+  max-width: 80ch;
+}
+.entry {
+  max-width: 760px;
+}
+.entry + .entry {
+  margin-top: 24px;
+}
+.entry h3 {
+  padding-bottom: 8px;
+  font-size: var(--text-base);
+}

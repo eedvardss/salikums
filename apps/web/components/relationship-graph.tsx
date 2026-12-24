@@ -13,24 +13,24 @@ import NetworkEdges from "./network-edges";
 import NetworkFooter from "./network-footer";
 import NetworkOverview from "./network-overview";
 import NetworkToolbar from "./network-toolbar";
-import { useNetworkCamera } from "./use-network-camera";
-import { useNetworkLookups } from "./use-network-lookups";
-import { useNetworkView } from "./use-network-view";
-import { useScrollViewport } from "./use-scroll-viewport";
+import { useNetworkCamera } from "@shared/components/use-network-camera";
+import { useNetworkLookups } from "@shared/components/use-network-lookups";
+import { useNetworkView } from "@shared/components/use-network-view";
+import { useScrollViewport } from "@shared/components/use-scroll-viewport";
 import {
   CARD_HEIGHT,
   CARD_WIDTH,
   EXPANDED_CARD_MAX_HEIGHT,
   expandedCardHeight,
-} from "../lib/network-layout";
+} from "@shared/lib/network-layout";
 import {
   CARD_ZOOM,
   isOnScreen,
   SELECTED_MIN_ZOOM,
   type Box,
-} from "@/lib/network-camera";
-import { pathsTouching } from "@/lib/network-graph";
-import { NETWORK_LIMITS } from "@/lib/network-labels";
+} from "@shared/lib/network-camera";
+import { pathsTouching } from "@shared/lib/network-graph";
+import { NETWORK_LIMITS } from "@shared/lib/network-labels";
 
 export default function RelationshipGraph({ id }: { id: string }) {
   const [showPeople, setShowPeople] = useState(true);

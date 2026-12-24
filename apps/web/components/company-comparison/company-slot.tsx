@@ -2,9 +2,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight } from "lucide-react";
-import type { Profile } from "@/lib/types";
-import { statusLabel } from "@/lib/format";
-import { companyInsightName } from "@/lib/financial-insights";
+import type { Profile } from "@shared/lib/types";
+import { statusLabel } from "@shared/lib/format";
+import { companyInsightName } from "@shared/lib/financial-insights";
 import { CompanyPicker } from "./company-picker";
 
 /** One side of the comparison: the chosen company, or the picker to choose one. */

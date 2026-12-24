@@ -83,11 +83,9 @@ launch(
     8100,
     "http://127.0.0.1:8100/api/v1/health",
 )
-launch(
-    "web",
-    ["npm", "run", "dev", "--", "--hostname", "127.0.0.1", "--port", "3000"],
-    ROOT / "apps/web",
-    3000,
-    "http://127.0.0.1:3000",
-)
-print("Open http://127.0.0.1:3000 — logs are in .runtime/")
+# Each site links to the same page in the other one.
+os.environ.setdefault("ORIGINAL_SITE_URL", "http://127.0.0.1:3000")
+os.environ.setdefault("DARBGALDS_SITE_URL", "http://127.0.0.1:3001")
+for name, port in (("web", 3000), ("web-darbgalds", 3001)):
+    launch(name, ["npm", "run", "dev"], ROOT / "apps" / name, port, f"http://127.0.0.1:{port}")
+print("Open http://127.0.0.1:3000 (original) or :3001 (Darbgalds) — logs are in .runtime/")

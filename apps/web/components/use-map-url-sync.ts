@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, type RefObject } from "react";
 import type { Map as MapLibreMap } from "maplibre-gl";
-import { mapUrlQuery, type MapUrlState } from "@/lib/map-url-state";
+import { mapUrlQuery, type MapUrlState } from "@shared/lib/map-url-state";
 
 type Recorded = Omit<MapUrlState, "camera" | "hasCamera"> & {
   walk: { origin: [number, number] | null } | null;

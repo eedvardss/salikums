@@ -1,0 +1,74 @@
+/* "Sankcijas": a single line when nothing matches, else each match with its published detail. */
+.none {
+  padding: 20px 0;
+  font-weight: 600;
+}
+.matches {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.match {
+  min-width: 0;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.match:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+.head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+}
+.strength {
+  margin: 6px 0 8px;
+  color: var(--ink);
+  font-size: var(--text-m);
+  line-height: 1.5;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px 24px;
+  margin: 0;
+}
+.facts > div {
+  min-width: 0;
+}
+.facts dt {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  line-height: 1.4;
+}
+.facts dd {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-m);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.source {
+  margin: 8px 0 0;
+  font-size: var(--text-s);
+}
+.source a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--accent);
+}
+.source a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 560px) {
+  .head {
+    flex-direction: column;
+  }
+  .facts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -1,0 +1,47 @@
+.tools {
+  display: flex;
+}
+.tools button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 16px;
+  border-left: 1px solid var(--line);
+  white-space: nowrap;
+}
+.tools button:hover:not(:disabled, [aria-pressed="true"]) {
+  background: var(--soft);
+}
+.tools button:disabled {
+  color: var(--quiet);
+}
+.tools button[aria-pressed="true"] {
+  box-shadow: var(--chosen-line);
+  font-weight: 600;
+}
+.tools button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 1179px) {
+  .tools button {
+    padding: 0 12px;
+  }
+}
+@media (max-width: 800px) {
+  .tools {
+    border-top: 1px solid var(--line);
+  }
+  .tools button {
+    flex: 1 0 auto;
+    height: 44px;
+    padding: 0 6px;
+    font-size: var(--text-s);
+  }
+  .tools button:first-child {
+    border-left: 0;
+  }
+  .tools svg {
+    display: none;
+  }
+}

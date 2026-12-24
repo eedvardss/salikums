@@ -1,0 +1,28 @@
+/* Cookies page: keep the list or not, and clear it. */
+.settings {
+  margin-top: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-strong);
+}
+.settings label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 40px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.settings input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+.settingsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+  min-height: 36px;
+  color: var(--secondary);
+}

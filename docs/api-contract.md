@@ -153,7 +153,7 @@ Companies connected only through people or other roles appear outside the root
 ownership component. Shared-person details identify the actual linking records;
 these links never become ownership arrows. The full relationship list retains
 every loaded edge and its dates. All counts are bounded by the API response, with
-truncation displayed. Run layout regressions with `npm run test:network` in apps/web.
+truncation displayed. Run layout regressions with `npm test`.
 
 ## Discovery and funding
 

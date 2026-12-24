@@ -1,0 +1,16 @@
+.button[aria-disabled="true"] {
+  color: var(--quiet);
+  cursor: not-allowed;
+}
+.button[aria-busy="true"] {
+  cursor: progress;
+}
+.message:not(:empty) {
+  padding: 12px var(--gutter);
+  border-bottom: 1px solid var(--line);
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}
+.message[data-tone="error"] {
+  color: var(--red);
+}

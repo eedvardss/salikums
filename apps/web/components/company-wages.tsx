@@ -8,8 +8,8 @@ import {
   wagePeriod,
   wageUnavailable,
   type Wages,
-} from "@/lib/wages";
-import { factPeriod, type RegisterFact } from "@/lib/register-facts";
+} from "@shared/lib/wages";
+import { factPeriod, type RegisterFact } from "@shared/lib/register-facts";
 import { WageChart } from "./company-wages/wage-chart";
 import { WageHistory } from "./company-wages/wage-history";
 import { GrossWageMethod, NetWageMethod } from "./company-wages/wage-method";

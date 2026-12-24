@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { personsPublished } from "@/lib/publication";
+import { personsPublished } from "@shared/lib/publication";
 export default function PersonNotFound() {
   return (
     <main id="main" className="state-page">

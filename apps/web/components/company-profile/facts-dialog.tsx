@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
 import { X, ArrowUpRight } from "lucide-react";
-import { factsText, type CompanyFact } from "@/lib/company-facts";
+import { factsText, type CompanyFact } from "@shared/lib/company-facts";
 import CopyButton from "@/components/copy-button";
 import CopyableFact from "@/components/copyable-fact";
-import { animateDialogOpen } from "../dialog-motion";
+import { animateDialogOpen } from "@shared/components/dialog-motion";
 
 /**
  * "Rekvizīti": the register details in a modal that grows out of the button that

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { number } from "@/lib/format";
+import { number } from "@shared/lib/format";
 import {
   classLabel,
   groupCounts,
@@ -13,7 +13,7 @@ import {
   type CompanyIpRights as Result,
   type IpGroup,
   type IpRight,
-} from "@/lib/ip-rights";
+} from "@shared/lib/ip-rights";
 import {
   AboutData,
   Chip,
@@ -23,7 +23,7 @@ import {
   Status,
   TabTitle,
   tab,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import styles from "./company-ip-rights.module.css";
 
 const failure = "Preču zīmju datus neizdevās ielādēt.";

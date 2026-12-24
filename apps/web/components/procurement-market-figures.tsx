@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { number, plural } from "@/lib/format";
-import { percent } from "@/lib/procurement";
-import { eurShort } from "@/lib/procurement-extras";
+import { number, plural } from "@shared/lib/format";
+import { percent } from "@shared/lib/procurement";
+import { eurShort } from "@shared/lib/procurement-extras";
 import type {
   MarketParty,
   ProcurementMarketData,
-} from "@/lib/procurement-market";
+} from "@shared/lib/procurement-market";
 import charts from "./charts.module.css";
 import { sectionStyles as s } from "./section-ui";
 

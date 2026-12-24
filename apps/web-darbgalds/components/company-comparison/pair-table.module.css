@@ -1,0 +1,39 @@
+.pair {
+  table-layout: fixed;
+}
+.pair :is(th, td) {
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.pair tbody th {
+  font-weight: 400;
+}
+.pair thead th {
+  color: var(--ink);
+  font-weight: 600;
+}
+.pair thead span > i {
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.pair[data-figures] :is(td, thead th) {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+/* The measure drawn above. */
+.pair tr[data-current] > * {
+  font-weight: 600;
+}
+.pair tr[data-current] th {
+  text-decoration: var(--chosen-underline);
+  text-underline-offset: 5px;
+}
+@media (max-width: 800px) {
+  .pair tr > :first-child {
+    width: 28%;
+  }
+  /* Long Latvian words fit a third of the screen. */
+  .pair:not([data-figures]) :is(th, td) {
+    font-size: var(--text-s);
+  }
+}

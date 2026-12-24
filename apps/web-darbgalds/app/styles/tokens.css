@@ -1,0 +1,75 @@
+/* Every colour, size, corner and shadow of the site; nothing else sets them. */
+:root.site {
+  --font: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --heading-weight: 600;
+  --text-xs: 12px;
+  --text-s: 13px;
+  --text-m: 13px;
+  --text-base: 14px;
+  --text-l: 17px;
+  --text-xl: 21px;
+  --text-2xl: 28px;
+
+  --ink: #1b1d20;
+  --secondary: #50565c;
+  --quiet: #62686f;
+  --paper: #fff;
+  --canvas: #eceeef;
+  --soft: #f4f5f5;
+  --wash: #eceeef;
+  --line: #d3d7da;
+  --line-strong: #9da4aa;
+  --accent: #1b1d20;
+  --accent-hover: #3a3e43;
+  --on-accent: #fff;
+  --mark: #ffdf4d;
+  --on-mark: #1b1d20;
+  --on-mark-secondary: #4b4732;
+  /* Yellow is for the rail's current entry and the marked row. Any other choice
+     is bold with an ink line: under a tab or segment, or under the words. */
+  --chosen-line: inset 0 -3px 0 var(--ink);
+  --chosen-underline: underline 2px;
+  --bar: #1b1d20;
+  --on-bar: #f3f4f4;
+  --positive: #1d7a43;
+  --red: #b3261e;
+  --warning: #8a5a12;
+  --focus: var(--ink);
+
+  /* Charts: one series is graphite; more are told apart by hue and lightness. */
+  --chart-1: #1b1d20;
+  --chart-2: #2a78c0;
+  --chart-3: #c0651a;
+  --chart-4: #8a9299;
+  --chart-5: #5d8f6b;
+  --chart-grid: #e4e7e9;
+  --chart-label: #62686f;
+
+  --shadow-control: 0 0 0 1px var(--line-strong);
+  --shadow-card: 0 0 0 1px var(--line);
+  --shadow-overlay: 0 12px 40px #0000002e;
+  --backdrop: #1b1d2080;
+
+  --bar-height: 48px;
+  --gutter: 24px;
+  /* Where sticky headings stop: under the bar, or under the pane tabs on phones. */
+  --sticky-top: var(--bar-height);
+  /* On phones, tap room above and below a link that stands alone on a line.
+     Set as padding with an equal negative margin, so nothing moves. */
+  --tap-room: 0px;
+  --rail-width: 240px;
+  --side-width: clamp(340px, 27vw, 460px);
+  color-scheme: light;
+}
+@media (max-width: 1179px) {
+  :root.site {
+    --rail-width: 224px;
+  }
+}
+@media (max-width: 800px) {
+  :root.site {
+    --gutter: 16px;
+    --sticky-top: 44px;
+    --tap-room: 11px;
+  }
+}

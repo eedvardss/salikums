@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import ContractHistoryView from "@/components/contract-history";
-import { fetchApi } from "@/lib/api";
+import { fetchApi } from "@shared/lib/api";
 
 export const metadata = {
   title: "Iepirkuma dokumentu vēsture",

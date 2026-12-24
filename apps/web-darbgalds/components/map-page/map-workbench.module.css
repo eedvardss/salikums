@@ -1,0 +1,157 @@
+.page {
+  --gutter: 16px;
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) 32px / 296px minmax(0, 1fr) 380px;
+  height: calc(100dvh - var(--bar-height));
+  min-height: 480px;
+  background: var(--paper);
+}
+.page:is(:fullscreen, :global(.maplibregl-pseudo-fullscreen)) {
+  height: 100dvh;
+}
+.toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  min-width: 0;
+  border-bottom: 1px solid var(--line);
+}
+.stage {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+  min-height: 0;
+}
+.layers,
+.object {
+  overflow-y: auto;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-strong) transparent;
+}
+.layers {
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  background: var(--canvas);
+}
+.siteLinks {
+  margin-top: auto;
+  padding-block: 24px 16px;
+}
+.object {
+  border-left: 1px solid var(--line);
+}
+.status {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 0 16px;
+  background: var(--bar);
+  color: var(--on-bar);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.status span:last-child {
+  margin-left: auto;
+}
+
+.tabs {
+  display: none;
+}
+.tabs button {
+  overflow: hidden;
+  height: 44px;
+  padding: 0 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Middle widths: the layers and the picked object share the left column. */
+@media (min-width: 801px) and (max-width: 1179px) {
+  .page {
+    grid-template: 56px 44px minmax(0, 1fr) 32px / 340px minmax(0, 1fr);
+  }
+  .toolbar {
+    grid-row: 1;
+  }
+  .tabs {
+    grid-row: 2;
+    grid-column: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    border-right: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .tabs [data-tab="map"] {
+    display: none;
+  }
+  .stage {
+    grid-row: 2 / 4;
+    grid-column: 2;
+  }
+  .layers,
+  .object {
+    grid-row: 3;
+    grid-column: 1;
+    border-right: 1px solid var(--line);
+    border-left: 0;
+  }
+  .page[data-pane="object"] .layers,
+  .page:not([data-pane="object"]) .object {
+    display: none;
+  }
+  .tabs [data-tab="object"][aria-pressed="true"],
+  .page:not([data-pane="object"]) [data-tab="layers"] {
+    box-shadow: var(--chosen-line);
+    font-weight: 600;
+  }
+}
+
+/* Phones: the map stays on top while an object is read below it. */
+@media (max-width: 800px) {
+  .page {
+    grid-template: 44px auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .tabs [aria-pressed="true"] {
+    background: var(--mark);
+    color: var(--on-mark);
+    font-weight: 600;
+  }
+  .toolbar {
+    grid-row: 2;
+    display: block;
+  }
+  .stage {
+    grid-row: 3;
+    grid-column: 1;
+  }
+  .layers {
+    grid-row: 2 / 5;
+    grid-column: 1;
+    z-index: 5;
+    border: 0;
+  }
+  .object {
+    grid-row: 4;
+    max-height: 45dvh;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+  .page:not([data-pane="layers"]) .layers,
+  .page[data-pane="layers"] .toolbar,
+  .page:not([data-pane="object"]) .object,
+  .status {
+    display: none;
+  }
+}

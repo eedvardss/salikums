@@ -1,8 +1,8 @@
 "use client";
 
-import { number, plural } from "@/lib/format";
-import { matchReason, type TenderMatches } from "@/lib/procurement";
-import { useFetched } from "./company-tab-ui";
+import { number, plural } from "@shared/lib/format";
+import { matchReason, type TenderMatches } from "@shared/lib/procurement";
+import { useFetched } from "@design/company-tab-ui";
 import { sectionStyles as s } from "./section-ui";
 import TenderRow from "./tender-row";
 

@@ -2,9 +2,9 @@ import { cache } from "react";
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import PersonProfile from "@/components/person-profile";
-import type { PersonOverview } from "@/lib/types";
-import { fetchApi } from "@/lib/api";
-import { personsPublished } from "@/lib/publication";
+import type { PersonOverview } from "@shared/lib/types";
+import { fetchApi } from "@shared/lib/api";
+import { personsPublished } from "@shared/lib/publication";
 
 /** One backend request per page view: metadata and the page share it. */
 const getPerson = cache(

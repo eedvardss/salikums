@@ -1,7 +1,7 @@
 import { ArrowUpRight } from "lucide-react";
-import type { Profile } from "@/lib/types";
-import { date } from "@/lib/format";
-import { companyInsightName } from "@/lib/financial-insights";
+import type { Profile } from "@shared/lib/types";
+import { date } from "@shared/lib/format";
+import { companyInsightName } from "@shared/lib/financial-insights";
 
 const facts: [label: string, value: (profile: Profile) => string][] = [
   ["Reģistrēts", (p) => date(p.company.registered_on)],

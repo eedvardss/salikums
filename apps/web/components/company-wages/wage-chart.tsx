@@ -8,7 +8,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { number } from "@/lib/format";
+import { number } from "@shared/lib/format";
 import {
   wageChangeText,
   wageNetValue,
@@ -16,7 +16,7 @@ import {
   wageValue,
   type WageChartPoint,
   type WagePoint,
-} from "@/lib/wages";
+} from "@shared/lib/wages";
 
 const axisTick = { fontSize: 11, fill: "#78817c" };
 

@@ -1,0 +1,19 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 90px;
+  align-items: center;
+  gap: 32px;
+  height: 56px;
+  padding: 0 var(--row-inset, 0);
+  border-bottom: 1px solid var(--line);
+}
+.row span {
+  height: 12px;
+  background: var(--wash);
+}
+.row span:first-child {
+  width: 62%;
+}
+.row:nth-child(even) span:first-child {
+  width: 46%;
+}

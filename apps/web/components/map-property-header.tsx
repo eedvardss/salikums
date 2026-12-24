@@ -1,14 +1,14 @@
 "use client";
 import { useState } from "react";
 import { Check, Copy } from "lucide-react";
-import { formatDate } from "@/lib/map-format";
+import { formatDate } from "@shared/lib/map-format";
 import {
   ownerSummary,
   wearLabel,
   type CadastralDetails,
-} from "@/lib/map-cadastral-details";
-import type { CadastralFacts } from "@/lib/map-cadastral-profile";
-import { ui } from "./map-property-ui";
+} from "@shared/lib/map-cadastral-details";
+import type { CadastralFacts } from "@shared/lib/map-cadastral-profile";
+import { ui } from "@shared/components/map-property-ui";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 1 });
 

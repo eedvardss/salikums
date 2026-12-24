@@ -10,7 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
-import { date, number } from "@/lib/format";
+import { date, number } from "@shared/lib/format";
 import {
   hasTrend,
   linkLabel,
@@ -22,7 +22,7 @@ import {
   vacancyTitle,
   type CompanyVacancies as Result,
   type Vacancy,
-} from "@/lib/vacancies";
+} from "@shared/lib/vacancies";
 import {
   AboutData,
   Block,
@@ -34,7 +34,7 @@ import {
   tab,
   useFetched,
   useReveal,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import styles from "./company-vacancies.module.css";
 
 const failure = "Vakances neizdevās ielādēt.";

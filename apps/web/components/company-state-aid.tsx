@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number, plural } from "@/lib/format";
+import { date, money, number, plural } from "@shared/lib/format";
 import {
   aidFacts,
   institutionTitle,
@@ -11,7 +11,7 @@ import {
   yearBars,
   type AidItem,
   type StateAid,
-} from "@/lib/state-aid";
+} from "@shared/lib/state-aid";
 import {
   AboutData,
   Block,
@@ -24,7 +24,7 @@ import {
   tab,
   useFetched,
   useReveal,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import styles from "./company-state-aid.module.css";
 
 const failure = "Valsts atbalsta datus neizdevās ielādēt.";

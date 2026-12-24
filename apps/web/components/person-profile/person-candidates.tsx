@@ -1,9 +1,9 @@
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import type { PersonOverview } from "@/lib/types";
-import { number } from "@/lib/format";
+import type { PersonOverview } from "@shared/lib/types";
+import { number } from "@shared/lib/format";
 import ScrollResults from "../scroll-results";
-import { useMoreRows } from "../use-more-rows";
+import { useMoreRows } from "@shared/components/use-more-rows";
 
 /** People of the same name who could not be tied to this person's roles. */
 export function PersonCandidates({

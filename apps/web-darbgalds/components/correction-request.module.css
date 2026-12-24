@@ -1,0 +1,15 @@
+.request {
+  display: grid;
+  gap: 20px;
+  max-width: 620px;
+}
+.request > p,
+.actions > span {
+  color: var(--secondary);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}

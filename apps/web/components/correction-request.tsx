@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import Select from "@/components/select";
+import Select from "@shared/components/select";
 import CopyButton from "@/components/copy-button";
 
 export default function CorrectionRequest({

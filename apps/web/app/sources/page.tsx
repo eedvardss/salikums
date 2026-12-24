@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { DataSources } from "@/components/supplemental-sections";
-import type { Profile } from "@/lib/types";
-import { fetchApi } from "@/lib/api";
+import type { Profile } from "@shared/lib/types";
+import { fetchApi } from "@shared/lib/api";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Datu avoti un aktualitāte" };
 export default async function SourcesPage() {

@@ -6,8 +6,8 @@ import type {
   TravelMode,
   WalkPlace,
   WalkResult,
-} from "@/lib/map-walk";
-import { MapInfoFooter, MapInfoProvider } from "./map-info";
+} from "@shared/lib/map-walk";
+import { MapInfoFooter, MapInfoProvider } from "@shared/components/map-info";
 import { MapTravelControls } from "./map-travel-controls";
 import { totalPlaces, travelTime } from "./map-walk-results";
 import styles from "./map-walk.module.css";

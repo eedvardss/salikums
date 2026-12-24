@@ -1,5 +1,5 @@
-import Select from "@/components/select";
-import type { IndustryQuery } from "./use-industry-comparison";
+import Select from "@shared/components/select";
+import type { IndustryQuery } from "@shared/components/competitor-comparison/use-industry-comparison";
 
 /** How widely "the same industry" is read, and the report year compared. */
 export function IndustryFilters({

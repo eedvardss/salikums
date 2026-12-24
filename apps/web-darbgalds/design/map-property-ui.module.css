@@ -1,0 +1,321 @@
+/*
+ * One pattern for every section of a picked property: a heading, the key
+ * numbers, then full-width rows that open in place.
+ */
+.section {
+  min-width: 0;
+  padding: 20px var(--gutter);
+  border-top: 1px solid var(--line);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 8px;
+}
+.icon {
+  align-self: center;
+  width: 16px;
+  height: 16px;
+  margin-right: -4px;
+  color: var(--secondary);
+}
+.head h2 {
+  flex: 1;
+  font-size: var(--text-base);
+}
+.aside,
+.hint {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.aside {
+  text-align: right;
+}
+
+/* Key numbers */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 12px 16px;
+  margin-bottom: 12px;
+}
+.stats dt {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.stats dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 4px;
+}
+.stats strong,
+.grid .area dd {
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.stats dd > span {
+  color: var(--secondary);
+}
+
+/* Label and value */
+.rows > div {
+  display: grid;
+  grid-template-columns: minmax(40%, 1fr) minmax(0, auto);
+  gap: 0 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.rows > div:last-child {
+  border-bottom: 0;
+}
+.rows dt {
+  color: var(--secondary);
+}
+.rows dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.rows .strong dd {
+  font-weight: 600;
+}
+.rows .sub dt {
+  padding-left: 12px;
+}
+.rows .wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rows .wide dd {
+  text-align: left;
+}
+.rows small,
+.grid small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+.grid .area small {
+  display: inline;
+}
+
+/* A row that opens in place, as wide as the pane */
+.row {
+  margin: 0 calc(-1 * var(--gutter));
+  border-top: 1px solid var(--line);
+}
+.row > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px var(--gutter);
+  list-style: none;
+}
+.row > summary::-webkit-details-marker {
+  display: none;
+}
+.row > summary:hover {
+  background: var(--soft);
+}
+.row > summary:focus-visible {
+  outline-offset: -2px;
+}
+.row > summary > svg:first-child {
+  width: 16px;
+  height: 16px;
+  color: var(--quiet);
+}
+/* A real restriction */
+.row[data-severity="2"] > summary > svg:first-child {
+  color: var(--warning);
+}
+.row[data-severity="2"] > summary .text > span {
+  font-weight: 600;
+}
+.lead {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 16px;
+}
+.lead::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line-strong);
+}
+.text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.text small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.row .chevron {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--quiet);
+  transition: transform 150ms;
+}
+.row[open] > summary > .chevron {
+  transform: rotate(90deg);
+}
+.body {
+  padding: 4px var(--gutter) 16px 42px;
+}
+.body p {
+  margin: 8px 0;
+  color: var(--secondary);
+}
+.quiet > summary {
+  color: var(--secondary);
+}
+.quiet > .body {
+  padding-left: var(--gutter);
+}
+/* Rows within an opened row keep to its text. */
+.row .row {
+  margin-inline: 0;
+}
+.row .row > summary {
+  padding-inline: 0;
+}
+.row .row > .body {
+  padding-inline: 26px 0;
+}
+
+/* Small label over its value, inside an opened row */
+.detail {
+  display: grid;
+  gap: 10px;
+}
+.detail dt {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.detail dd {
+  overflow-wrap: anywhere;
+}
+:is(.detail, .sources, .note) a {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.chip {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.sublist > li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sublist > li:last-child {
+  border-bottom: 0;
+}
+.sublist b {
+  display: block;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.note,
+.status {
+  margin-top: 8px;
+  color: var(--secondary);
+}
+.more {
+  min-height: 32px;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.sources {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* The object's own facts */
+.header {
+  padding: 16px var(--gutter) 20px;
+}
+.idrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 8px;
+  margin-bottom: 8px;
+}
+.idrow > span {
+  color: var(--secondary);
+}
+.idrow > strong {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.copy {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--secondary);
+}
+.copy:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+.grid dt {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.grid dd {
+  overflow-wrap: anywhere;
+}
+.grid .full {
+  grid-column: 1 / -1;
+}
+.sub3 {
+  margin: 14px 0 4px;
+  font-weight: 600;
+}
+.body .sub3 {
+  color: var(--ink);
+}
+:is(.sources, .detail) a {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 800px) {
+  .copy {
+    width: 40px;
+    height: 40px;
+  }
+  .more {
+    min-height: 40px;
+  }
+}

@@ -5,10 +5,10 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollResults from "./scroll-results";
-import NetworkEntityLink from "./network-entity-link";
-import type { Network } from "@/lib/types";
-import { companyLabel, type OwnershipLayout } from "@/lib/network-layout";
-import { nodeTitle, uniqueRoleList } from "@/lib/network-labels";
+import NetworkEntityLink from "@shared/components/network-entity-link";
+import type { Network } from "@shared/lib/types";
+import { companyLabel, type OwnershipLayout } from "@shared/lib/network-layout";
+import { nodeTitle, uniqueRoleList } from "@shared/lib/network-labels";
 
 type Node = Network["nodes"][number];
 

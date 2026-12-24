@@ -1,0 +1,46 @@
+/* The registered address as the tab's headline fact. */
+.address {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-l);
+  line-height: 1.4;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.counts {
+  margin: 4px 0 0;
+  color: var(--secondary);
+  font-size: var(--text-m);
+  font-variant-numeric: tabular-nums;
+}
+.plain {
+  margin-bottom: 24px;
+}
+.end {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+.compare {
+  color: var(--accent);
+  font-size: var(--text-m);
+}
+.compare:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.compare {
+  margin-block: calc(-1 * var(--tap-room));
+  padding-block: var(--tap-room);
+}
+@media (max-width: 560px) {
+  .address {
+    font-size: var(--text-l);
+  }
+  .end {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+}

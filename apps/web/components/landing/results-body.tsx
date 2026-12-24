@@ -2,13 +2,17 @@
 
 import type { CSSProperties } from "react";
 import Link from "next/link";
-import { splitCompanyTitle } from "../../lib/company-title";
-import { number, plural } from "../../lib/format";
+import { splitCompanyTitle } from "@shared/lib/company-title";
+import { number, plural } from "@shared/lib/format";
 import ScrollResults from "../scroll-results";
-import type { SearchHit } from "../use-universal-search";
+import type { SearchHit } from "@shared/components/use-universal-search";
 import OverlayScrollFrame from "./overlay-scroll-frame";
 import SlidingHighlight from "./sliding-highlight";
-import { hitId, resultListId, type LandingSearch } from "./use-landing-search";
+import {
+  hitId,
+  resultListId,
+  type LandingSearch,
+} from "@shared/components/search/use-landing-search";
 
 const statusLabels: Record<string, string> = { inactive: "Neaktīvs" };
 

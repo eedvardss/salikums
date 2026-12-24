@@ -13,7 +13,7 @@ import {
   showPrices,
   type PriceData,
   type PriceKind,
-} from "@/lib/map-prices";
+} from "@shared/lib/map-prices";
 import MapPriceControl from "./map-price-control";
 import styles from "./map-prices.module.css";
 

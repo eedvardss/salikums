@@ -6,17 +6,17 @@ import {
   CHECKS,
   type PlaceAnalysis,
   type PlacePoint,
-} from "@/lib/place-analysis";
-import { summariseCompanies } from "@/lib/place-signals";
+} from "@shared/lib/place-analysis";
+import { summariseCompanies } from "@shared/lib/place-signals";
 import {
   arrangeChecks,
   companyKeyFacts,
   propertyKeyFacts,
   type CompanySummary,
-} from "@/lib/place-summary";
+} from "@shared/lib/place-summary";
 import MapHoverSurface from "./map-hover-surface";
-import { MapInfoItem } from "./map-info";
-import PlaceCheck from "./place-analysis-check";
+import { MapInfoItem } from "@shared/components/map-info";
+import PlaceCheck from "@shared/components/place-analysis-check";
 
 function useCompaniesAt(companyQuery: string | undefined) {
   const [companies, setCompanies] = useState<CompanySummary | null>(null);

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import ProfessionalProfile from "@/components/professional-profile";
-import type { ProfessionalOverview } from "@/lib/professional";
-import { fetchApi } from "@/lib/api";
+import type { ProfessionalOverview } from "@shared/lib/professional";
+import { fetchApi } from "@shared/lib/api";
 
 export const metadata: Metadata = {
   title: "Profesionālais pārskats",

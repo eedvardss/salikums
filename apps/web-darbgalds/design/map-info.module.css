@@ -1,0 +1,89 @@
+/* "Par datiem": every source of a panel, folded at its foot. */
+.footer {
+  border-top: 1px solid var(--line);
+}
+.footer > summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+  padding: 8px var(--gutter);
+  list-style: none;
+}
+.footer > summary::-webkit-details-marker {
+  display: none;
+}
+.footer > summary:hover {
+  background: var(--soft);
+}
+.footer > summary:focus-visible {
+  outline-offset: -2px;
+}
+.footer > summary > svg {
+  color: var(--quiet);
+}
+.label strong {
+  font-weight: 600;
+}
+.label small {
+  display: block;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.footer .chevron {
+  margin-left: auto;
+}
+.footer[open] .chevron {
+  transform: rotate(180deg);
+}
+.body {
+  display: grid;
+  gap: 24px;
+  padding: 8px var(--gutter) 24px;
+}
+.slot {
+  display: contents;
+}
+.topic {
+  min-width: 0;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  overflow-wrap: anywhere;
+}
+.topicHeader {
+  margin-bottom: 6px;
+}
+.topicHeader h3 {
+  color: var(--ink);
+  font-size: var(--text-base);
+}
+.content p {
+  margin: 6px 0;
+}
+.content :is(a, button) {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.content > :is(a, button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  min-height: 28px;
+  padding: 0;
+}
+.content img {
+  max-width: 100%;
+  height: auto;
+}
+.fallback {
+  margin-top: 12px;
+  font-size: var(--text-s);
+}
+@media (max-width: 800px) {
+  .content > :is(a, button) {
+    min-height: 40px;
+  }
+}

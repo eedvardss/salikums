@@ -1,0 +1,78 @@
+/* "Vide": one small bar chart per installation, height relative to its own maximum. */
+.installation {
+  min-width: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.installation:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.trend {
+  display: flex;
+  align-items: flex-end;
+  gap: 16px;
+  margin-top: 8px;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 52px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bars li {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  width: 20px;
+  height: 100%;
+}
+.bars i {
+  display: block;
+  width: 100%;
+  height: calc(36px * var(--h) / 100);
+  min-height: 1px;
+  background: var(--line-strong);
+}
+.bars b {
+  margin-top: 2px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 400;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.figure {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  font-size: var(--text-s);
+  line-height: 1.4;
+}
+.figure strong {
+  color: var(--ink);
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.figure span {
+  color: var(--secondary);
+}
+@media (max-width: 560px) {
+  .trend {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .bars {
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .bars li {
+    width: 18px;
+  }
+}

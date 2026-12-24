@@ -8,10 +8,13 @@ import {
   ResponsiveContainer,
   ReferenceLine,
 } from "recharts";
-import type { Financial } from "@/lib/types";
-import { compactNumber, date, money, number } from "@/lib/format";
-import { periodCaption } from "@/lib/financial";
-import { metricLabel, type Metric } from "./finance-metrics";
+import type { Financial } from "@shared/lib/types";
+import { compactNumber, date, money, number } from "@shared/lib/format";
+import { periodCaption } from "@shared/lib/financial";
+import {
+  metricLabel,
+  type Metric,
+} from "@shared/components/company-profile/finance-metrics";
 
 const compact = (n: number) => compactNumber(n, [1, 0, 0]);
 

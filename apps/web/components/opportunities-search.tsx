@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useCallback } from "react";
 import { ArrowRight, ArrowUpRight, ChevronDown } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
-import { dayHeading, groupByDay } from "@/lib/days";
-import type { ProcurementCompany } from "@/lib/procurement";
+import { date, number, plural } from "@shared/lib/format";
+import { dayHeading, groupByDay } from "@shared/lib/days";
+import type { ProcurementCompany } from "@shared/lib/procurement";
 import ledger from "./ledger.module.css";
 import ProjectsHeader from "./projects-header";
 import ScrollResults from "./scroll-results";
@@ -18,8 +18,8 @@ import {
   SectionLayout,
   sectionStyles as s,
 } from "./section-ui";
-import { usePagedResults } from "./use-paged-results";
-import { useUrlFilters } from "./use-url-filters";
+import { usePagedResults } from "@shared/components/use-paged-results";
+import { useUrlFilters } from "@shared/components/use-url-filters";
 
 type Plan = {
   id: string;

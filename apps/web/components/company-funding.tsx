@@ -1,13 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { money, number, date } from "@/lib/format";
+import { money, number, date } from "@shared/lib/format";
 import {
   fundingRoles,
   type FundingProject,
   type FundingResults,
-} from "@/lib/funding";
-import { usePagedResults } from "./use-paged-results";
+} from "@shared/lib/funding";
+import { usePagedResults } from "@shared/components/use-paged-results";
 import {
   AboutData,
   Empty,
@@ -16,7 +16,7 @@ import {
   Status,
   TabTitle,
   tab,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 
 const MAX_OFFSET = 10000;
 const roles = Object.keys(fundingRoles);

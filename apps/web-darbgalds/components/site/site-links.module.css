@@ -1,0 +1,23 @@
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  padding: 0 16px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+}
+.links a:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+@media (max-width: 800px) {
+  .links a {
+    min-height: 40px;
+  }
+}

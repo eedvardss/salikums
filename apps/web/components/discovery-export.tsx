@@ -9,7 +9,7 @@ import {
   exportPath,
   exportProgress,
   lineFeeds,
-} from "@/lib/discovery-export";
+} from "@shared/lib/discovery-export";
 import styles from "./discovery-export.module.css";
 
 type ExportState =

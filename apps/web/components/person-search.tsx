@@ -5,7 +5,10 @@ import { ArrowRight, Search, X, LoaderCircle, UserRound } from "lucide-react";
 import PersonSearchRow from "./person-search-row";
 import ScrollResults from "./scroll-results";
 import { useSearchExample } from "./search-example";
-import { minimumQueryLength, usePersonSearch } from "./use-person-search";
+import {
+  minimumQueryLength,
+  usePersonSearch,
+} from "@shared/components/people-search/use-person-search";
 
 const personExamples = ["Vārds Uzvārds", "Uzvārds Vārds"];
 

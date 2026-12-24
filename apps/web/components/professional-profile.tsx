@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { date } from "@/lib/format";
-import { useMoreRows } from "./use-more-rows";
+import { date } from "@shared/lib/format";
+import { useMoreRows } from "@shared/components/use-more-rows";
 import {
   professionalKinds,
   professionalIdLabel,
   type ProfessionalOverview,
-} from "@/lib/professional";
+} from "@shared/lib/professional";
 import {
   AffiliationsSection,
   CredentialsSection,

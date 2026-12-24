@@ -1,6 +1,6 @@
-import type { Financial, Profile } from "@/lib/types";
-import { date, money, number, reportLabel } from "@/lib/format";
-import { companyInsightName } from "@/lib/financial-insights";
+import type { Financial, Profile } from "@shared/lib/types";
+import { date, money, number, reportLabel } from "@shared/lib/format";
+import { companyInsightName } from "@shared/lib/financial-insights";
 
 const metrics: { key: keyof Financial; label: string; unit?: "people" }[] = [
   { key: "turnover", label: "Apgrozījums" },

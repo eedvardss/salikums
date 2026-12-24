@@ -3,7 +3,7 @@
  * and scaled by `zoom`; the extent around it gives the scrollbars that size.
  */
 import type { ReactNode, RefObject } from "react";
-import { useDragPan } from "./use-drag-pan";
+import { useDragPan } from "@shared/components/use-drag-pan";
 
 export default function NetworkCanvas({
   canvasRef,

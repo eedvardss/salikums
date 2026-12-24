@@ -1,0 +1,78 @@
+.sankey {
+  container-type: inline-size;
+}
+.scroll {
+  overflow-x: auto;
+}
+/* Fits its column down to 600px, where the text is still readable; below that it scrolls. */
+.scroll svg {
+  display: block;
+  width: 100%;
+  min-width: 600px;
+  height: auto;
+}
+.flow text {
+  font-size: var(--text-xs);
+}
+.flow .value {
+  font-size: var(--text-s);
+  font-weight: 600;
+}
+.flow:is(:hover, :focus) path {
+  fill-opacity: 0.5;
+}
+.hint {
+  display: none;
+  padding-top: 8px;
+  color: var(--secondary);
+}
+.notes {
+  margin-top: 12px;
+  color: var(--secondary);
+}
+.notes > summary {
+  width: fit-content;
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.notes p {
+  max-width: 76ch;
+  padding-top: 8px;
+}
+.tables {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 24px;
+  margin-top: 16px;
+}
+.tables table {
+  align-self: start;
+  width: 100%;
+  border-collapse: collapse;
+}
+.tables caption {
+  padding-bottom: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+}
+.tables :is(th, td) {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+}
+.tables td {
+  padding-left: 16px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+@container (max-width: 599px) {
+  .hint {
+    display: block;
+  }
+}

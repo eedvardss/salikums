@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { date, number, plural } from "@/lib/format";
+import { date, number, plural } from "@shared/lib/format";
 import {
   activityLines,
   allocationFor,
@@ -27,7 +27,7 @@ import {
   type EnvironmentSource,
   type Installation,
   type Permit,
-} from "@/lib/environment";
+} from "@shared/lib/environment";
 import {
   AboutData,
   Block,
@@ -41,7 +41,7 @@ import {
   tab,
   useFetched,
   useReveal,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import styles from "./company-environment.module.css";
 
 const failure = "Vides datus neizdevās ielādēt.";

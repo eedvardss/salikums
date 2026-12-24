@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { RecentCompany } from "@/lib/recent-companies";
+import type { RecentCompany } from "@shared/lib/recent-companies";
 import { useReveal } from "./use-reveal";
 
 /** Matches the results card's max height in landing.module.css. */

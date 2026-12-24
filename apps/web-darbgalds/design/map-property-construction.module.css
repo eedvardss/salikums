@@ -1,0 +1,30 @@
+.live {
+  font-weight: 600;
+}
+.case {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.stage,
+.date,
+.what small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+}
+.stage[data-active="true"] {
+  color: var(--ink);
+  font-weight: 600;
+}
+.date {
+  font-variant-numeric: tabular-nums;
+}
+.what {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.what small {
+  display: block;
+}

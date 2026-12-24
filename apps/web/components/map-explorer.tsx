@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import type { MapMouseEvent } from "maplibre-gl";
-import MapFocusPanel from "./map-focus-panel";
+import MapFocusPanel from "@shared/components/map-focus-panel";
 import MapHoverSurface from "./map-hover-surface";
-import { MapInfoProvider } from "./map-info";
+import { MapInfoProvider } from "@shared/components/map-info";
 import MapLayerPanel from "./map-layer-panel";
 import {
   MapSearchBox,
@@ -16,27 +16,33 @@ import {
 import MapSelectionContext from "./map-selection-context";
 import MapSourcesPanel from "./map-sources-panel";
 import MapTools from "./map-tools";
-import { useMapBaseLayers } from "./use-map-base-layers";
+import { useMapBaseLayers } from "@shared/components/use-map-base-layers";
 import { useMapHeaderOffset } from "./use-map-header-offset";
 import { useMapHighlights } from "./use-map-highlights";
-import { useMapInspection } from "./use-map-inspection";
-import { useMapInstance, useMapInstanceMount } from "./use-map-instance";
-import { useMapLayerSettings } from "./use-map-layer-settings";
-import { layerDataOf, useMapLayerSources } from "./use-map-layer-sources";
+import { useMapInspection } from "@shared/components/use-map-inspection";
+import {
+  useMapInstance,
+  useMapInstanceMount,
+} from "@shared/components/use-map-instance";
+import { useMapLayerSettings } from "@shared/components/use-map-layer-settings";
+import {
+  layerDataOf,
+  useMapLayerSources,
+} from "@shared/components/use-map-layer-sources";
 import { useMapMeasure } from "./use-map-measure";
 import { useMapPrices } from "./use-map-prices";
-import { useMapSelection } from "./use-map-selection";
+import { useMapSelection } from "@design/use-map-selection";
 import { useMapSidebarPanels } from "./use-map-sidebar-panels";
 import { useMapSidebarScroll } from "./use-map-sidebar-scroll";
 import { useMapTimeMachine } from "./use-map-time-machine";
 import { useMapUrlSync } from "./use-map-url-sync";
 import { useMapWalk } from "./use-map-walk";
-import { routeExplorerClick } from "@/lib/map-explorer-click";
-import { RELIEF_KIND } from "@/lib/map-georiga-3d";
-import type { PropertyFeature } from "@/lib/map-property-context";
-import { prefetchReality } from "@/lib/map-reality";
-import { sidebarView } from "@/lib/map-sidebar-view";
-import { readMapUrl } from "@/lib/map-url-state";
+import { routeExplorerClick } from "@shared/lib/map-explorer-click";
+import { RELIEF_KIND } from "@shared/lib/map-georiga-3d";
+import type { PropertyFeature } from "@shared/lib/map-property-context";
+import { prefetchReality } from "@shared/lib/map-reality";
+import { sidebarView } from "@shared/lib/map-sidebar-view";
+import { readMapUrl } from "@shared/lib/map-url-state";
 
 const MapTimeMachine = dynamic(() => import("./map-time-machine"), {
   ssr: false,

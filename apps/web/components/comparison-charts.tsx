@@ -10,16 +10,16 @@ import {
   Tooltip,
   ReferenceLine,
 } from "recharts";
-import type { Profile } from "@/lib/types";
+import type { Profile } from "@shared/lib/types";
 import {
   comparisonTimeline,
   comparisonChartValue,
   type ComparisonMetric,
-} from "@/lib/comparison";
-import { compactNumber, date, money, number } from "@/lib/format";
-import Select from "./select";
-import { companyInsightName } from "@/lib/financial-insights";
-import { coversCalendarYear } from "@/lib/financial";
+} from "@shared/lib/comparison";
+import { compactNumber, date, money, number } from "@shared/lib/format";
+import Select from "@shared/components/select";
+import { companyInsightName } from "@shared/lib/financial-insights";
+import { coversCalendarYear } from "@shared/lib/financial";
 
 const series = [
   { key: "left", color: "#1d6653" },

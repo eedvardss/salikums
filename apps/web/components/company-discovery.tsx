@@ -5,8 +5,8 @@ import { useSearchParams } from "next/navigation";
 import {
   maximumDiscoveryOffset,
   supportedDiscoveryQuery,
-} from "@/lib/discovery";
-import { number } from "@/lib/format";
+} from "@shared/lib/discovery";
+import { number } from "@shared/lib/format";
 import BrowseHeader from "./browse-header";
 import DiscoveryDataNote from "./discovery-data-note";
 import {
@@ -18,10 +18,13 @@ import exportStyles from "./discovery-export.module.css";
 import DiscoveryFilterForm from "./discovery-filter-form";
 import DiscoveryTable, { type DiscoveredCompany } from "./discovery-table";
 import ScrollResults from "./scroll-results";
-import Select from "./select";
-import { useDiscoveryFilters } from "./use-discovery-filters";
-import { useDiscoveryOptions } from "./use-discovery-options";
-import { queryOffset, usePagedResults } from "./use-paged-results";
+import Select from "@shared/components/select";
+import { useDiscoveryFilters } from "@shared/components/companies/use-discovery-filters";
+import { useDiscoveryOptions } from "@shared/components/companies/use-discovery-options";
+import {
+  queryOffset,
+  usePagedResults,
+} from "@shared/components/use-paged-results";
 
 type DiscoveryResults = {
   items: DiscoveredCompany[];

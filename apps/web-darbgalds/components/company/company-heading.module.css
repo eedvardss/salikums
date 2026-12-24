@@ -1,0 +1,18 @@
+.status {
+  color: var(--ink);
+  font-weight: 600;
+}
+.status[data-inactive] {
+  color: var(--red);
+}
+.number {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}

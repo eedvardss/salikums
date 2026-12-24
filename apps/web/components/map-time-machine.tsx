@@ -9,18 +9,18 @@ import HistoryControls, {
   type HistoryPanel,
   type HistorySide,
 } from "./map-history-controls";
-import HistoryDivider from "./map-history-divider";
+import HistoryDivider from "@shared/components/map-history-divider";
 import { HistoryAttribution, HistorySources } from "./map-history-sources";
-import HistoryTimeline from "./map-history-timeline";
-import { useMapHistoryComparison } from "./use-map-history-comparison";
+import HistoryTimeline from "@shared/components/map-history-timeline";
+import { useMapHistoryComparison } from "@shared/components/use-map-history-comparison";
 import {
   HISTORIC_MAPS,
   coversPoint,
   getHistoricMap,
   isLocalMap,
   mapsAt,
-} from "@/lib/map-history-catalog";
-import type { HistoryCamera } from "@/lib/map-history-comparison";
+} from "@shared/lib/map-history-catalog";
+import type { HistoryCamera } from "@shared/lib/map-history-comparison";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-styles/time-machine-viewer.css";
 import "./map-styles/time-machine-catalog.css";

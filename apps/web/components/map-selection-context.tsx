@@ -1,7 +1,7 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
-import type { MapSelection } from "@/lib/map-url-state";
-import type { AddressDetail } from "./use-map-selection";
+import type { MapSelection } from "@shared/lib/map-url-state";
+import type { AddressDetail } from "@design/use-map-selection";
 
 /** The selected company or address's name, as far as its details are loaded. */
 function selectionTitle(selection: MapSelection, detail: AddressDetail | null) {

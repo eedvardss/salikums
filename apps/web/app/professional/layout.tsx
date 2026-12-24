@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { personsPublished } from "@/lib/publication";
+import { personsPublished } from "@shared/lib/publication";
 
 /** Company-only mode: professional profiles are person pages and do not exist. */
 export default function ProfessionalLayout({

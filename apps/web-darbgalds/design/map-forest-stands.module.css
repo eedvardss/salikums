@@ -1,0 +1,96 @@
+/* Six species shares, told apart by the chart colours. */
+.shares {
+  display: flex;
+  gap: 1px;
+  height: 12px;
+}
+.shares i {
+  min-width: 2px;
+}
+.shares [data-tone="0"],
+.legend [data-tone="0"]::before {
+  background: var(--chart-5);
+}
+.shares [data-tone="1"],
+.legend [data-tone="1"]::before {
+  background: var(--chart-1);
+}
+.shares [data-tone="2"],
+.legend [data-tone="2"]::before {
+  background: var(--chart-3);
+}
+.shares [data-tone="3"],
+.legend [data-tone="3"]::before {
+  background: var(--chart-2);
+}
+.shares [data-tone="4"],
+.legend [data-tone="4"]::before {
+  background: var(--chart-4);
+}
+.shares [data-tone="5"],
+.legend [data-tone="5"]::before {
+  background: var(--line-strong);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 8px;
+  color: var(--secondary);
+}
+.legend li::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+}
+.ages {
+  display: grid;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.ages li {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 48px;
+  align-items: center;
+  gap: 8px;
+}
+.ages span,
+.note,
+.stand em {
+  color: var(--secondary);
+}
+.ages i {
+  height: 8px;
+  min-width: 1px;
+  background: var(--chart-5);
+}
+.ages b {
+  font-weight: 400;
+  text-align: right;
+}
+.ready,
+.note {
+  margin-top: 12px;
+}
+.all {
+  min-height: 40px;
+  padding: 0;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.stand {
+  display: grid;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.stand em {
+  font-style: normal;
+}
+.stand[data-felling="reached"] em:first-of-type {
+  color: var(--ink);
+  font-weight: 600;
+}

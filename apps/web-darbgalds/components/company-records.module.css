@@ -1,0 +1,53 @@
+/* Official entries in the source's own words. */
+.items > li {
+  max-width: 88ch;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.line,
+.text,
+.meta {
+  overflow-wrap: anywhere;
+}
+.line {
+  font-variant-numeric: tabular-nums;
+}
+.line strong {
+  font-weight: 600;
+}
+.text {
+  white-space: pre-line;
+}
+.meta,
+.muted,
+.source {
+  color: var(--secondary);
+}
+.source {
+  padding-top: 8px;
+  font-size: var(--text-s);
+}
+:is(.meta, .line, .source) a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.source svg {
+  margin-left: 2px;
+}
+.more > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.more > summary::-webkit-details-marker,
+.more[open] .closed,
+.more:not([open]) .opened {
+  display: none;
+}
+.toggle {
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}

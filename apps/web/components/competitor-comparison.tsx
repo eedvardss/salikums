@@ -1,14 +1,14 @@
 "use client";
 import { useState, type CSSProperties } from "react";
-import type { Company, Financial } from "@/lib/types";
-import { isCalendarYearEurReport } from "@/lib/financial";
-import { comparisonUrl } from "@/lib/comparison";
+import type { Company, Financial } from "@shared/lib/types";
+import { isCalendarYearEurReport } from "@shared/lib/financial";
+import { comparisonUrl } from "@shared/lib/comparison";
 import { IndustryFilters } from "./competitor-comparison/industry-filters";
 import ScrollResults from "./scroll-results";
-import { PeerSummary } from "./peer-benchmarks";
-import { ComparisonMethod } from "./competitor-comparison/comparison-method";
+import { PeerSummary } from "@shared/components/peer-benchmarks";
+import { ComparisonMethod } from "@shared/components/competitor-comparison/comparison-method";
 import { CompetitorTable } from "./competitor-comparison/competitor-table";
-import { useIndustryComparison } from "./competitor-comparison/use-industry-comparison";
+import { useIndustryComparison } from "@shared/components/competitor-comparison/use-industry-comparison";
 import IndustryRatios from "./industry-ratios";
 import layout from "./competitor-comparison.module.css";
 

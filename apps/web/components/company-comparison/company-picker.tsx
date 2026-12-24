@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { ArrowRight, LoaderCircle, Search } from "lucide-react";
-import { statusLabel } from "@/lib/format";
-import { useCompanySuggestions } from "../use-company-suggestions";
+import { statusLabel } from "@shared/lib/format";
+import { useCompanySuggestions } from "@shared/components/use-company-suggestions";
 
 /** Finds a company by name or number to put into a comparison column. */
 export function CompanyPicker({

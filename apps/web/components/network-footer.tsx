@@ -4,11 +4,11 @@
  */
 import { useState } from "react";
 import { Info } from "lucide-react";
-import NetworkEntityLink from "./network-entity-link";
-import type { Network } from "@/lib/types";
-import { date, position } from "@/lib/format";
-import type { Connection } from "@/lib/network-graph";
-import { NETWORK_LIMITS } from "@/lib/network-labels";
+import NetworkEntityLink from "@shared/components/network-entity-link";
+import type { Network } from "@shared/lib/types";
+import { date, position } from "@shared/lib/format";
+import type { Connection } from "@shared/lib/network-graph";
+import { NETWORK_LIMITS } from "@shared/lib/network-labels";
 
 export default function NetworkFooter({
   network,

@@ -1,12 +1,12 @@
 import { useState } from "react";
-import type { Financial, Profile } from "@/lib/types";
-import { reportLabel } from "@/lib/format";
-import { companyInsightName } from "@/lib/financial-insights";
-import Select from "../select";
+import type { Financial, Profile } from "@shared/lib/types";
+import { reportLabel } from "@shared/lib/format";
+import { companyInsightName } from "@shared/lib/financial-insights";
+import Select from "@shared/components/select";
 import ComparisonCharts from "../comparison-charts";
 import FinancialInsights from "../financial-insights";
 import { FinancialTable } from "./financial-table";
-import { useComparableReports } from "./use-comparable-reports";
+import { useComparableReports } from "@shared/components/company-comparison/use-comparable-reports";
 
 const insightSubject = (profile: Profile, report?: Financial) => ({
   name: companyInsightName(profile.company),

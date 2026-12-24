@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { date, number, plural, statusLabel } from "@/lib/format";
+import { date, number, plural, statusLabel } from "@shared/lib/format";
 import {
   AboutData,
   Block,
@@ -11,18 +11,21 @@ import {
   Status,
   TabTitle,
   tab,
-} from "./company-tab-ui";
+} from "@design/company-tab-ui";
 import ScrollResults from "./scroll-results";
 import {
   useAddressContext,
   type AddressContext,
-} from "./company-address/use-address-context";
+} from "@shared/components/company-address/use-address-context";
 import styles from "./company-address.module.css";
 
 // The map library loads only on the client, once the address has a point.
-const CompanyLocationMap = dynamic(() => import("./company-location-map"), {
-  ssr: false,
-});
+const CompanyLocationMap = dynamic(
+  () => import("@design/company-location-map"),
+  {
+    ssr: false,
+  },
+);
 
 /** The registered address on the map, and the other companies registered there. */
 export default function CompanyAddress({ company }: { company: string }) {

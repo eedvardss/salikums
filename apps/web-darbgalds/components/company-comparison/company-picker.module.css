@@ -1,0 +1,29 @@
+.choices button {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 24px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px var(--gutter);
+  border-top: 1px solid var(--line);
+  text-align: left;
+}
+.choices li:last-child button {
+  border-bottom: 1px solid var(--line);
+}
+.choices button:hover:not(:disabled) {
+  background: var(--soft);
+}
+.choices button:focus-visible {
+  outline-offset: -2px;
+}
+.choices strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.choices span {
+  color: var(--secondary);
+  font-variant-numeric: tabular-nums;
+}

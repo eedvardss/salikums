@@ -5,8 +5,8 @@ import {
   type TravelMode,
   type WalkPlace,
   type WalkResult,
-} from "@/lib/map-walk";
-import { MapInfoItem } from "./map-info";
+} from "@shared/lib/map-walk";
+import { MapInfoItem } from "@shared/components/map-info";
 import styles from "./map-walk.module.css";
 
 const SHOW_MORE_STEP = 20;

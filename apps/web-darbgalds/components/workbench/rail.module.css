@@ -1,0 +1,125 @@
+.group h2 {
+  padding: 0 16px 6px;
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 16px;
+  line-height: 20px;
+  text-align: left;
+}
+.item > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.item small {
+  color: var(--secondary);
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.item:hover {
+  background: var(--line);
+}
+.item:disabled {
+  background: none;
+  color: var(--quiet);
+}
+.item[aria-current="page"],
+.item[data-kind="entry"][aria-pressed="true"] {
+  background: var(--mark);
+  color: var(--on-mark);
+  font-weight: 600;
+}
+.item[aria-current="page"] small,
+.item[data-kind="entry"][aria-pressed="true"] small {
+  color: inherit;
+}
+/* A choice inside the open page; the unfiltered one only in bold. */
+.item[aria-pressed="true"],
+.item[aria-current="location"] {
+  font-weight: 600;
+}
+.item:is(
+    [aria-pressed="true"]:not([data-unfiltered], [data-kind="entry"]),
+    [aria-current="location"]
+  )
+  > span {
+  text-decoration: var(--chosen-underline);
+  text-underline-offset: 5px;
+}
+.more,
+.clear {
+  min-height: 32px;
+  padding: 6px 16px;
+  color: var(--secondary);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.more:hover,
+.clear:hover {
+  color: var(--ink);
+}
+.context {
+  padding: 0 16px 4px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.context a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--line-strong);
+  text-underline-offset: 3px;
+}
+.fields {
+  display: grid;
+  gap: 16px;
+  padding: 0 16px;
+}
+.actions {
+  display: grid;
+  justify-items: start;
+}
+.results {
+  display: none;
+}
+.actions:not(:has(.clear)) {
+  display: none;
+}
+@media (max-width: 800px) {
+  .item {
+    min-height: 44px;
+    padding-block: 12px;
+  }
+  .more,
+  .clear {
+    min-height: 44px;
+  }
+  .actions:is(*, :not(:has(.clear))) {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    padding: 8px 16px;
+    border-top: 1px solid var(--line);
+    background: var(--canvas);
+  }
+  .results {
+    display: block;
+    flex: 1;
+    min-height: 44px;
+    background: var(--accent);
+    color: var(--on-accent);
+    font-weight: 600;
+  }
+}

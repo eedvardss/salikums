@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
-import { date } from "@/lib/format";
-import type { ProfessionalOverview } from "@/lib/professional";
+import { date } from "@shared/lib/format";
+import type { ProfessionalOverview } from "@shared/lib/professional";
 import ScrollResults from "../scroll-results";
-import type { useMoreRows } from "../use-more-rows";
+import type { useMoreRows } from "@shared/components/use-more-rows";
 import { registerPage } from "./professional-sources";
 
 type Profile = ProfessionalOverview["profile"];

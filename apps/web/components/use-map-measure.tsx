@@ -10,7 +10,7 @@ import {
   formatMeasurement,
   measurementFeatures,
   type MeasureMode,
-} from "@/lib/map-measure";
+} from "@shared/lib/map-measure";
 
 type Position = [number, number];
 /** Clicking within this many pixels of the first vertex closes an area. */

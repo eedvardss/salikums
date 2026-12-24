@@ -1,8 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { date, number } from "@/lib/format";
-import { eur, sharePercent, type Construction } from "@/lib/procurement-extras";
+import { date, number } from "@shared/lib/format";
+import {
+  eur,
+  sharePercent,
+  type Construction,
+} from "@shared/lib/procurement-extras";
 import open from "./open-tenders.module.css";
 import styles from "./procurement-extras.module.css";
 

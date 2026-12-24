@@ -1,5 +1,5 @@
 import type { RefObject } from "react";
-import { tabKeyTarget } from "@/lib/tablist";
+import { tabKeyTarget } from "@shared/lib/tablist";
 
 /** The detail tab bar: one tab per topic, with arrow, Home and End keys between tabs. */
 export function TopicTabs({

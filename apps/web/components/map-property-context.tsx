@@ -4,35 +4,40 @@ import { House, LandPlot } from "lucide-react";
 import type {
   PropertyContext,
   PropertyFeature,
-} from "@/lib/map-property-context";
+} from "@shared/lib/map-property-context";
 import {
   buildingSummary,
   marketKind,
   singlePurposeCode,
-} from "@/lib/map-property-summary";
-import type { CadastralProfile } from "@/lib/map-cadastral-profile";
-import { formatDate } from "@/lib/map-format";
-import { showHoverShape } from "@/lib/map-hover-point";
+} from "@shared/lib/map-property-summary";
+import type { CadastralProfile } from "@shared/lib/map-cadastral-profile";
+import { formatDate } from "@shared/lib/map-format";
+import { showHoverShape } from "@shared/lib/map-hover-point";
 import MapHoverSurface from "./map-hover-surface";
-import { MapInfoItem } from "./map-info";
-import MapBuildingEnergy from "./map-building-energy";
-import MapRigaPropertyFacts from "./map-riga-property-facts";
-import MapCadastralDetails from "./map-cadastral-details";
-import MapPropertyTrade from "./map-property-trade";
-import MapPropertyConstruction from "./map-property-construction";
+import { MapInfoItem } from "@shared/components/map-info";
+import MapBuildingEnergy from "@shared/components/map-building-energy";
+import MapRigaPropertyFacts from "@shared/components/map-riga-property-facts";
+import MapCadastralDetails from "@shared/components/map-cadastral-details";
+import MapPropertyTrade from "@shared/components/map-property-trade";
+import MapPropertyConstruction from "@shared/components/map-property-construction";
 import MapPropertyHeader from "./map-property-header";
-import MapPropertyFindings from "./map-property-findings";
-import MapPropertyValue from "./map-property-value";
-import Select from "./select";
-import MapPropertyCompanies from "./map-property-companies";
+import MapPropertyFindings from "@shared/components/map-property-findings";
+import MapPropertyValue from "@shared/components/map-property-value";
+import Select from "@shared/components/select";
+import MapPropertyCompanies from "@shared/components/map-property-companies";
 import PlaceAnalysisPanel from "./place-analysis";
-import MapForestStands from "./map-forest-stands";
-import { Disclosure, Rows, SourceLine, ui } from "./map-property-ui";
+import MapForestStands from "@shared/components/map-forest-stands";
+import {
+  Disclosure,
+  Rows,
+  SourceLine,
+  ui,
+} from "@shared/components/map-property-ui";
 import {
   usePropertyAtPoint,
   usePropertyMapFacts,
   usePropertyRegisters,
-} from "./use-map-property";
+} from "@shared/components/use-map-property";
 
 function buildingsLabel({ buildings, limited }: PropertyContext) {
   return buildings.length === 1

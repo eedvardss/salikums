@@ -2,9 +2,9 @@
 
 import { useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { splitCompanyTitle } from "../../lib/company-title";
-import type { RecentCompany } from "../../lib/recent-companies";
-import { RecentViewTime } from "../recent-companies";
+import { splitCompanyTitle } from "@shared/lib/company-title";
+import type { RecentCompany } from "@shared/lib/recent-companies";
+import { RecentViewTime } from "@shared/components/recent-companies";
 import SlidingHighlight from "./sliding-highlight";
 
 const recentRowId = (index: number) => `recent-company-${index}`;

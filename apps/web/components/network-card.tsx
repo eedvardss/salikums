@@ -4,9 +4,9 @@
  */
 import type { ReactNode } from "react";
 import { Building2, ChevronDown, UserRound } from "lucide-react";
-import type { Network } from "@/lib/types";
-import { CARD_WIDTH } from "@/lib/network-layout";
-import { nodeTitle, personCount } from "@/lib/network-labels";
+import type { Network } from "@shared/lib/types";
+import { CARD_WIDTH } from "@shared/lib/network-layout";
+import { nodeTitle, personCount } from "@shared/lib/network-labels";
 
 export default function NetworkCard({
   node,

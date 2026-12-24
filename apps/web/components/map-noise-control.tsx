@@ -6,12 +6,12 @@ import {
   rigaNoiseLayer,
   rigaNoiseSelection,
   selectRigaNoise,
-} from "@/lib/map-noise";
-import { MAP_ENVIRONMENT } from "@/lib/map-environment";
+} from "@shared/lib/map-noise";
+import { MAP_ENVIRONMENT } from "@shared/lib/map-environment";
 import MapHoverSurface from "./map-hover-surface";
 import MapLayerIcon from "./map-layer-icon";
-import Select from "./select";
-import { MapInfoItem } from "./map-info";
+import Select from "@shared/components/select";
+import { MapInfoItem } from "@shared/components/map-info";
 
 export default function MapNoiseControl({
   layers,

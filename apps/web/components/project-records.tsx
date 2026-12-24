@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number } from "@/lib/format";
-import type { FundingDetail } from "@/lib/funding";
+import { date, money, number } from "@shared/lib/format";
+import type { FundingDetail } from "@shared/lib/funding";
 import ScrollResults from "./scroll-results";
-import SourceEntity from "./source-entity";
-import type { ProjectRecordsState } from "./use-project-records";
+import SourceEntity from "@shared/components/source-entity";
+import type { ProjectRecordsState } from "@shared/components/projects/use-project-records";
 
 const recordKinds = {
   payments: {

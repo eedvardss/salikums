@@ -4,17 +4,17 @@ import Link from "next/link";
 import { useSearchParams, useRouter } from "next/navigation";
 import { ArrowRight, ArrowUpRight } from "lucide-react";
 import ScrollResults from "./scroll-results";
-import { money, number, plural } from "@/lib/format";
+import { money, number, plural } from "@shared/lib/format";
 import {
   fundingRoles,
   fundingPrograms,
   roleLabels,
   sourceEntityName,
   type FundingResults,
-} from "@/lib/funding";
-import { useFetched } from "./company-tab-ui";
+} from "@shared/lib/funding";
+import { useFetched } from "@design/company-tab-ui";
 import ledger from "./ledger.module.css";
-import SourceEntity from "./source-entity";
+import SourceEntity from "@shared/components/source-entity";
 import ProjectsHeader from "./projects-header";
 import FundingOverview, { type FundingOverviewData } from "./funding-overview";
 import {
@@ -24,7 +24,10 @@ import {
   SectionLayout,
   sectionStyles as s,
 } from "./section-ui";
-import { queryOffset, usePagedResults } from "./use-paged-results";
+import {
+  queryOffset,
+  usePagedResults,
+} from "@shared/components/use-paged-results";
 
 const MAX_OFFSET = 10000;
 

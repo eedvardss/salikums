@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
-import { number } from "@/lib/format";
+import { number } from "@shared/lib/format";
 import styles from "./section.module.css";
 
 export type SectionTab = { href: string; label: string; current: boolean };

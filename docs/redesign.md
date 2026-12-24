@@ -460,7 +460,7 @@ reload. Never silently inspect newer geometry than the displayed tile.
 **Today.** `maps/tiles.py` validates requests. `maps/cache.py` already provides
 byte limits, in-flight coalescing, disk budgets, stored tiles and read-only
 SQLite access. `maps/basemap.py` mirrors tiles, `maps/photo.py` has custom
-trimming and coalescing, and `apps/web/lib/map-history-store.ts` manages a
+trimming and coalescing, and `apps/web-shared/lib/map-history-store.ts` manages a
 separate historical cache with persistent `.empty` markers for confirmed
 absence, not failures. Permanent absence is only correct for a fixed edition.
 
@@ -597,9 +597,9 @@ reuse by mode after measuring route error and memory (3–6d).
 ### Server rendering, navigation and disclosure
 
 **Today.** `apps/web/app/company/[id]/page.tsx` shares metadata and profile work
-via React cache; `apps/web/lib/api.ts` uses uncached requests. Dynamic panels in
+via React cache; `apps/web-shared/lib/api.ts` uses uncached requests. Dynamic panels in
 `apps/web/components/company-profile/topic-panel.tsx` defer UI code, not the
-full profile response. `apps/web/lib/types.ts` and `apps/web/lib/publication.ts`
+full profile response. `apps/web-shared/lib/types.ts` and `apps/web-shared/lib/publication.ts`
 mirror backend expectations manually. UI visibility is not authorization.
 
 **Design.** Generate wire types from reviewed public schemas and keep view
@@ -642,8 +642,8 @@ screens separately, measuring requests per interaction (2–4d each).
 ### Map interaction
 
 **Today.** `apps/web/components/map-explorer.tsx` coordinates camera, selection,
-inspection and preloading hooks. `apps/web/lib/map-catalog.ts` and
-`apps/web/lib/map-layers.ts` also know layer capabilities and response shapes.
+inspection and preloading hooks. `apps/web-shared/lib/map-catalog.ts` and
+`apps/web-shared/lib/map-layers.ts` also know layer capabilities and response shapes.
 Viewport changes may obsolete inspection or preloading work independently.
 
 **Design.** Keep serializable camera, layer IDs, edition and selected feature

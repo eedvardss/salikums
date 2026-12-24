@@ -2,14 +2,14 @@
 import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Search, X } from "lucide-react";
-import { statusLabel } from "@/lib/format";
-import { RecentViewTime } from "./recent-companies";
-import { useCompanySuggestions } from "./use-company-suggestions";
+import { statusLabel } from "@shared/lib/format";
+import { RecentViewTime } from "@shared/components/recent-companies";
+import { useCompanySuggestions } from "@shared/components/use-company-suggestions";
 import {
   clearRecentCompanies,
   useRecentCompanies,
-} from "./use-recent-companies";
-import { useSearchDialog } from "./use-search-dialog";
+} from "@shared/components/use-recent-companies";
+import { useSearchDialog } from "@shared/components/use-search-dialog";
 
 const optionId = (registrationNumber: string) => `search-${registrationNumber}`;
 

@@ -6,14 +6,14 @@ import {
   Minus,
   Plus,
 } from "lucide-react";
-import type { Network } from "@/lib/types";
-import { MAX_ZOOM, MIN_ZOOM } from "@/lib/network-camera";
-import { depthSteps } from "@/lib/network-graph";
+import type { Network } from "@shared/lib/types";
+import { MAX_ZOOM, MIN_ZOOM } from "@shared/lib/network-camera";
+import { depthSteps } from "@shared/lib/network-graph";
 import {
   expandDepthTitle,
   networkSummary,
   zoomPercent,
-} from "@/lib/network-labels";
+} from "@shared/lib/network-labels";
 
 export default function NetworkToolbar({
   network,
