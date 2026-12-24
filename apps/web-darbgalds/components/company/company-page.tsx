@@ -1,7 +1,7 @@
 "use client";
 import type { Profile } from "@shared/lib/types";
 import { companyTopics } from "@shared/lib/company-topics";
-import { TopicContent } from "../company-profile/topic-panel";
+import { TopicContent } from "@shared/components/company-profile/topic-content";
 import Workbench from "../workbench/workbench";
 import CompanyChecks from "./company-checks";
 import CompanyHeading from "./company-heading";

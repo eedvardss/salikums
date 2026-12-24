@@ -1,18 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  wageChangeText,
-  wageChartPoints,
-  wageForYear,
-  wagePeriod,
-  wageUnavailable,
-  type Wages,
-} from "@shared/lib/wages";
+import { wagePeriod, wageUnavailable, type Wages } from "@shared/lib/wages";
 import { factPeriod, type RegisterFact } from "@shared/lib/register-facts";
-import { WageChart } from "./company-wages/wage-chart";
-import { WageHistory } from "./company-wages/wage-history";
-import { GrossWageMethod, NetWageMethod } from "./company-wages/wage-method";
+import { useWageHistory } from "@shared/components/company-wages/use-wage-history";
+import { WageChart } from "@shared/components/company-wages/wage-chart";
+import { WageHistory } from "@shared/components/company-wages/wage-history";
+import {
+  GrossWageMethod,
+  NetWageMethod,
+} from "@shared/components/company-wages/wage-method";
 
 /** VID wage estimates of one company by quarter or year, with how they are made. */
 export default function CompanyWages({
@@ -24,26 +20,8 @@ export default function CompanyWages({
   year?: number;
   minWage?: RegisterFact | null;
 }) {
-  const kinds = [...new Set(wages.history.map((point) => point.period_kind))];
-  const preferredKind = wageForYear(wages, year)?.period_kind || "annual";
-  const [choice, setKind] = useState({ year, kind: preferredKind });
-  const chosenKind = choice.year === year ? choice.kind : preferredKind;
-  const kind = kinds.includes(chosenKind) ? chosenKind : kinds[0] || chosenKind;
-  const rows = useMemo(
-    () =>
-      wages.history
-        .filter((point) => point.period_kind === kind)
-        .sort((a, b) => b.period.localeCompare(a.period)),
-    [wages.history, kind],
-  );
-  const points = useMemo(
-    () => wageChartPoints(wages.history, kind),
-    [wages.history, kind],
-  );
-  // Of the chosen report year, or simply the latest without one.
-  const current =
-    year == null ? rows[0] || null : wageForYear(wages, year, kind);
-  const change = wageChangeText(current);
+  const { kinds, kind, setKind, rows, points, current, change, source } =
+    useWageHistory(wages, year);
   return (
     <section
       className="company-wages"
@@ -66,7 +44,7 @@ export default function CompanyWages({
               <button
                 key={value}
                 aria-pressed={kind === value}
-                onClick={() => setKind({ year, kind: value })}
+                onClick={() => setKind(value)}
               >
                 {value === "quarter" ? "Pa ceturkšņiem" : "Pa gadiem"}
               </button>
@@ -106,7 +84,7 @@ export default function CompanyWages({
         {rows.length > 0 && <WageHistory rows={rows} />}
         <NetWageMethod rows={rows} />
         <GrossWageMethod
-          source={current || rows[0] || wages.latest}
+          source={source}
           invalidRecords={wages.invalid_period_records}
         />
       </div>

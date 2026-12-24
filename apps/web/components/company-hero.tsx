@@ -6,7 +6,7 @@ import { statusLabel } from "@shared/lib/format";
 import { splitCompanyTitle } from "@shared/lib/company-title";
 import { onPlainClick } from "@shared/lib/plain-click";
 import CopyButton from "@shared/components/copy-button";
-import { CompanyContacts, CompanyLogo } from "./company-web";
+import { CompanyContacts, CompanyLogo } from "@shared/components/company-web";
 import styles from "./company-hero.module.css";
 
 /** "Salīdzināt" with its second target (the industry) behind a small menu. */

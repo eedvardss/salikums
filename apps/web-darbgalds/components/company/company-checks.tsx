@@ -1,7 +1,8 @@
 import type { ReactNode } from "react";
 import { onPlainClick } from "@shared/lib/plain-click";
 import { ProfileSources } from "../company-profile/profile-sources";
-import { CompanyContacts } from "../company-web";
+import contact from "../company-web.module.css";
+import { CompanyContacts } from "@shared/components/company-web";
 import { AltmanIndicator } from "../risk-indicator/altman-indicator";
 import SideSection from "../workbench/side-section";
 import SignalItems, { signalsSentence } from "./signal-items";
@@ -32,7 +33,10 @@ export default function CompanyChecks({ overview }: { overview: Overview }) {
               </TopicLink>
             </p>
           )}
-          <CompanyContacts presence={data.web_presence} />
+          <CompanyContacts
+            presence={data.web_presence}
+            className={contact.contacts}
+          />
         </SideSection>
       )}
       <EntryPoints overview={overview} />

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Profile } from "@shared/lib/types";
 import { useReportSelection } from "@shared/components/company-profile/use-report-selection";
-import { useCompanySignals } from "../use-company-signals";
+import { useCompanySignals } from "@shared/components/use-company-signals";
 import { useRecordCompanyView } from "@shared/components/use-recent-companies";
 import { companyFacts } from "@shared/lib/company-facts";
 import { splitCompanyTitle } from "@shared/lib/company-title";

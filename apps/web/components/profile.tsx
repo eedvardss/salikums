@@ -1,15 +1,15 @@
 "use client";
 import { useRef, useState } from "react";
-import { ArrowDown } from "lucide-react";
+import { ArrowDown, Printer } from "lucide-react";
 import type { Profile } from "@shared/lib/types";
 import { isCalendarYearEurReport } from "@shared/lib/financial";
 import { companyInsightName } from "@shared/lib/financial-insights";
 import { companyFacts } from "@shared/lib/company-facts";
 import { companyTopics } from "@shared/lib/company-topics";
 import { currentMinWage, registerHighlights } from "@shared/lib/register-facts";
-import FinancialHighlights from "@/components/financial-highlights";
+import FinancialHighlights from "@shared/components/financial-highlights";
 import RiskIndicator from "@/components/risk-indicator";
-import PrintReportAction from "@/components/print-report";
+import PrintReportAction from "@shared/components/print-report";
 import CompanyHero, { heroStyles } from "./company-hero";
 import { useRecordCompanyView } from "@shared/components/use-recent-companies";
 import { FinanceSection } from "./company-profile/finance-section";
@@ -84,8 +84,10 @@ export default function CompanyProfile({
                 series={series}
                 selected={selected}
                 className={heroStyles.icon}
-                compact
-              />
+                title="Drukāt / PDF"
+              >
+                <Printer size={16} aria-hidden="true" />
+              </PrintReportAction>
             }
             industryCompare={entryPoints.some(([key]) => key === "competitors")}
             links={entryPoints.filter(([key]) => key !== "competitors")}

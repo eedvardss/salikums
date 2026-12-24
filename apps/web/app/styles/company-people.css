@@ -133,7 +133,7 @@
 .statement-total dt {
   color: var(--ink);
 }
-.statement-group dd.positive {
+.statement-group dd[data-tone="positive"] {
   color: var(--positive);
 }
 .statement-info {

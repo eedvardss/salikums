@@ -12,7 +12,7 @@ import {
   wageValue,
 } from "@shared/lib/wages";
 import styles from "./company-discovery-wages.module.css";
-import { CompanyIcon } from "./company-web";
+import CompanyIcon from "./company-icon";
 
 export type DiscoveredCompany = {
   web_presence?: WebPresence | null;

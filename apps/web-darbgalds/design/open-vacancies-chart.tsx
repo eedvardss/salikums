@@ -9,12 +9,7 @@ import {
   YAxis,
 } from "recharts";
 import { number } from "@shared/lib/format";
-import {
-  chartAxis,
-  chartGrid,
-  ChartPlot,
-  ChartTooltip,
-} from "@/components/chart";
+import { chartAxis, chartGrid, ChartPlot, ChartTooltip } from "./chart";
 
 /** Open vacancies at each month's last import, as bars. */
 export function OpenVacanciesChart({

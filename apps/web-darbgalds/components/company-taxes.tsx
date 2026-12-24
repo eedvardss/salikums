@@ -3,7 +3,12 @@ import { useState } from "react";
 import type { Profile } from "@shared/lib/types";
 import { date, money, number } from "@shared/lib/format";
 import { quarterlyTaxes } from "@shared/lib/supplemental";
-import { AboutData, Empty, Stats, TabTitle } from "@shared/components/company-tab-ui";
+import {
+  AboutData,
+  Empty,
+  Stats,
+  TabTitle,
+} from "@shared/components/company-tab-ui";
 import ScrollResults from "./scroll-results";
 import Switch from "./switch";
 import { useShownRows } from "@shared/components/use-shown-rows";

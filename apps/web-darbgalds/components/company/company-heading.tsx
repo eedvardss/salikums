@@ -1,6 +1,7 @@
 import type { Profile } from "@shared/lib/types";
 import { statusLabel } from "@shared/lib/format";
-import { CompanyLogo } from "../company-web";
+import contact from "../company-web.module.css";
+import { CompanyLogo } from "@shared/components/company-web";
 import CopyButton from "@shared/components/copy-button";
 import RecordHeader from "../workbench/record-header";
 import CompanyActions from "./company-actions";
@@ -31,7 +32,12 @@ export default function CompanyHeading({ overview }: { overview: Overview }) {
     <RecordHeader
       title={name}
       note={name === company.name ? undefined : form}
-      image={<CompanyLogo url={data.web_presence?.icon_url} />}
+      image={
+        <CompanyLogo
+          url={data.web_presence?.icon_url}
+          className={contact.logo}
+        />
+      }
       actions={<CompanyActions overview={overview} />}
     >
       <span

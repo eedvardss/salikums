@@ -1,0 +1,185 @@
+/* "Svarīgākais": one quiet line per fact, calculation on demand. */
+.highlights {
+  min-width: 0;
+}
+.heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 15px;
+  margin-bottom: 6px;
+}
+.heading h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.heading span {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.list > li + li {
+  border-top: 1px solid var(--line);
+}
+.item > summary {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 15px minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: 4px 12px;
+  padding: 7px 4px;
+  margin-inline: -4px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1.5;
+  transition: background 160ms ease;
+}
+.item > summary::-webkit-details-marker {
+  display: none;
+}
+.item > summary:hover {
+  background: var(--soft);
+}
+/* Aligned with the first line of a wrapping sentence. */
+.icon {
+  width: 15px;
+  height: 15px;
+  align-self: start;
+  margin-top: 3px;
+  color: var(--secondary);
+}
+[data-tone="negative"] .icon {
+  color: #b65750;
+}
+[data-tone="positive"] .icon {
+  color: var(--green);
+}
+/* The theme colours every summary as a link; the fact itself stays body text. */
+.text {
+  color: var(--ink);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.period {
+  font-size: 12px;
+  color: var(--secondary);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.how {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--green);
+  white-space: nowrap;
+}
+.how svg {
+  transition: transform 160ms ease;
+}
+.item[open] .how svg {
+  transform: rotate(180deg);
+}
+.panel {
+  margin: 0 0 10px 27px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.panel p {
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.formula {
+  font-variant-numeric: tabular-nums;
+}
+.note {
+  color: var(--secondary);
+}
+.sources {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.sources a {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.empty {
+  margin: 4px 0 0;
+  color: var(--secondary);
+  font-size: 13px;
+}
+/* What could not be calculated, or how a count is made: closed until asked for. */
+.rest {
+  margin: 4px 0 0;
+}
+.rest > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 28px;
+  list-style: none;
+  cursor: pointer;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.rest > summary::-webkit-details-marker {
+  display: none;
+}
+.rest > summary:hover {
+  color: var(--ink);
+}
+.rest[open] > summary svg {
+  transform: rotate(180deg);
+}
+.rest > p {
+  max-width: 76ch;
+  margin: 2px 0 6px;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+@media (max-width: 760px) {
+  /* Sentence on its own row; period and disclosure share the next one. */
+  .item > summary {
+    grid-template-columns: 15px auto minmax(0, 1fr);
+    gap: 2px 12px;
+    padding-block: 9px;
+  }
+  .text {
+    grid-column: 2 / -1;
+  }
+  .period {
+    grid-column: 2;
+    white-space: normal;
+  }
+  .how {
+    justify-self: start;
+  }
+  .panel {
+    margin-left: 0;
+  }
+  .inputs th small {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .item > summary,
+  .how svg {
+    transition: none;
+  }
+}

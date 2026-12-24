@@ -17,7 +17,7 @@ import {
 } from "@shared/lib/comparison";
 import { compactNumber, date, number } from "@shared/lib/format";
 import { coversCalendarYear } from "@shared/lib/financial";
-import { chartAxis, chartGrid, ChartPlot, ChartTooltip } from "../chart";
+import { chartAxis, chartGrid, ChartPlot, ChartTooltip } from "@design/chart";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody, PaneNote } from "../workbench/pane-parts";
 import CompanyMark, { companyColors } from "./company-mark";

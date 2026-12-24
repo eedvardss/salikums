@@ -17,7 +17,7 @@
  */
 import type { Financial } from "./types";
 import { reportKind } from "./comparison.ts";
-import { date, number, plural } from "./format.ts";
+import { date, number, plural, reportLabel } from "./format.ts";
 
 export const HIGHLIGHT_VERSION = 1;
 
@@ -105,6 +105,10 @@ export function periodLabel(r: Financial) {
     ? String(r.year)
     : `${date(r.period_start)}–${date(r.period_end)}`;
 }
+
+/** Which report a list of findings is about. */
+export const reportContext = (r: Financial) =>
+  `${periodLabel(r)} · ${reportLabel(r.type)} · ${r.currency}`;
 const createdAt = (r: Financial) => String(r.raw?.metadata?.created_at || "");
 
 /** The whole-year report of the same kind and currency ending the day before. */

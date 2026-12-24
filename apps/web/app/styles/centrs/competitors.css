@@ -114,7 +114,7 @@
   font-weight: 400;
   white-space: nowrap;
 }
-.competitor-table [data-current="true"] th > a {
+.competitor-table [data-own] th > a {
   color: var(--green);
   font-weight: 600;
 }
