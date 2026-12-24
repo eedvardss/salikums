@@ -2,8 +2,13 @@
 
 One Debian 13 server runs everything: PostgreSQL, the API, the website, the data refresh and a weekly
 backup. Caddy sits in front with HTTPS and one shared password. Nothing else is reachable from outside.
-Sizing: 8 GB of memory works, 16 GB is comfortable; plan for 150 GB of disk (about 50 GB of data, the
-rest for the map photo cache and backups).
+If you like, the same server also runs the second design, Darbgalds, on
+[its own address](#the-second-design-darbgalds).
+
+Sizing: 8 GB of memory works, 16 GB is comfortable; plan for 150 GB of disk (about 50 GB of data, the rest
+for the map photo cache and backups). Darbgalds adds little: about 150–200 MB of memory while running and
+0.5 GB of disk. Updates need the most: building a website takes about 1.6 GB for a short while (measured
+with 4 processor cores and an empty database).
 
 ## First installation
 
@@ -27,21 +32,43 @@ rest for the map photo cache and backups).
 
 Until the data has arrived, the site opens but the API answers 503.
 
-`install.sh` can be run again, for example to change the domain. It restarts PostgreSQL, so not while a
+`install.sh` can be run again, for example to change the domain. Always name every address that should run:
+one that is left out is switched off. The login stays the same. It restarts PostgreSQL, so not while a
 backup, refresh or restore is running. After a reboot everything starts by itself.
+
+## The second design (Darbgalds)
+
+Both designs show the same data: they share the API, the database and the login. Each has its own address.
+To add Darbgalds, now or later:
+
+1. Point a second domain or subdomain (an `A` record) at the same server.
+2. On the server, as root, name both addresses, the original design first:
+
+   ```bash
+   /srv/salikums/deploy/install.sh atlas.example.com darbgalds.example.com
+   ```
+
+On a new server, use the same two addresses in the first installation. The footer of each site then links to
+the other one. A browser asks for the password once per address; it is the same login on both.
+
+To drop Darbgalds, run the command again with the first address only. That stops it and removes the links;
+the original site, the data and the login stay. Then delete its `A` record.
 
 ## Afterwards
 
 | Task | Command (as root on the server) |
 | --- | --- |
 | Put the newest version live | `/srv/salikums/deploy/update.sh` |
-| See whether everything runs | `systemctl status salikums-api salikums-web caddy` |
-| Read the logs | `journalctl -u salikums-api -u salikums-web -u salikums-refresh --since today` |
+| See whether everything runs | `systemctl status salikums-api 'salikums-web*' caddy` |
+| Read the logs | `journalctl -u salikums-api -u 'salikums-web*' -u salikums-refresh --since today` |
 | Back up now | `systemctl start salikums-backup` |
 | Restore a backup | `/srv/salikums/deploy/restore-db.sh /var/backups/salikums/<file>.dump` |
 
+`update.sh` updates both websites, one after the other, so one build at a time needs memory. If the build of
+Darbgalds fails, the original site is already live in its new version.
+
 Settings live in `/etc/salikums/salikums.env`. They are read by systemd; the code never loads a `.env`
-file by itself. Restart the services after a change.
+file by itself. Restart the services after a change; the websites' own addresses are set by `install.sh`.
 
 ## Data refresh
 

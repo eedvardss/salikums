@@ -9,6 +9,8 @@ EnvironmentFile=/etc/salikums/salikums.env
 ExecStart=/usr/bin/node ../../node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
 Restart=always
 RestartSec=3
+# Node.js ends with this code when systemd stops it.
+SuccessExitStatus=143
 NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectHome=yes
