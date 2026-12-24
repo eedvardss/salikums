@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { KeyboardEvent } from "react";
+import type { ChangeEvent, KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { useUniversalSearch } from "../use-universal-search";
+import { number, plural } from "../../lib/format";
+import { searchKinds, useUniversalSearch } from "../use-universal-search";
 
 type SearchState =
   "idle" | "short" | "loading" | "ready" | "empty" | "unavailable" | "error";
 
 export const resultListId = "wh-list";
 export const hitId = (index: number) => `wh-${index}`;
+export const emptySearchHint =
+  "Pamēģini citu rakstību vai citu meklēšanas veidu.";
+const unavailableMessage = "Avots īslaicīgi nav pieejams.";
 const keySteps: Record<string, number> = {
   ArrowDown: 1,
   ArrowUp: -1,
@@ -25,7 +29,7 @@ export function useLandingSearch() {
     debounceMs: 200,
     messages: {
       failed: "Neizdevās ielādēt rezultātus.",
-      unavailable: "Avots īslaicīgi nav pieejams.",
+      unavailable: unavailableMessage,
     },
     onQueryChange: (trimmed) => {
       setActive(-1);
@@ -122,16 +126,50 @@ export function useLandingSearch() {
               ? "unavailable"
               : "empty";
 
+  /** "42 rezultāti", or what the search is waiting for. */
+  function statusText() {
+    if (state === "short") return "Ievadi vismaz 2 rakstzīmes.";
+    if (state === "loading" || (state === "ready" && !settled)) return "Meklē…";
+    if (state === "ready")
+      return `${number(data.total)} ${plural(data.total, "rezultāts", "rezultāti")}`;
+    return state === "empty" ? "Nekas nav atrasts" : "";
+  }
+
+  const kind = searchKinds[search.kind];
+  const inputProps = {
+    role: "combobox",
+    "aria-label": `${kind.label}: ${kind.placeholder}`,
+    "aria-autocomplete": "list",
+    "aria-expanded": listReady,
+    "aria-controls": listReady ? resultListId : undefined,
+    "aria-activedescendant": active >= 0 ? hitId(active) : undefined,
+    value: query,
+    onChange: (event: ChangeEvent<HTMLInputElement>) =>
+      setQuery(event.target.value),
+    onKeyDown,
+    placeholder: kind.placeholder,
+    autoComplete: "off",
+    spellCheck: false,
+    maxLength: 200,
+  } as const;
+
   return {
     ...search,
     active,
     setActive,
     input,
+    inputProps,
     state,
-    listReady,
+    status: statusText(),
+    /** Why there are no results, when the search failed. */
+    failure:
+      state === "error"
+        ? error
+        : state === "unavailable"
+          ? unavailableMessage
+          : "",
     submit,
     clear,
-    onKeyDown,
   };
 }
 export type LandingSearch = ReturnType<typeof useLandingSearch>;

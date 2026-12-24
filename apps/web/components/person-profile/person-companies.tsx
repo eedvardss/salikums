@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { PersonOverview } from "@shared/lib/types";
-import { date } from "@shared/lib/format";
+import { companyHistory } from "@shared/lib/person";
 import {
   roleDate,
   roleDateTitle,
@@ -57,12 +57,7 @@ function CompanyRoles({ entry }: { entry: Association }) {
           </li>
         ))}
       </ul>
-      {history && (
-        <CompanyHistory
-          company={company.registration_number}
-          history={history}
-        />
-      )}
+      <CompanyHistory company={company.registration_number} history={history} />
     </li>
   );
 }
@@ -73,46 +68,24 @@ function CompanyHistory({
   history,
 }: {
   company: string;
-  history: NonNullable<Association["history"]>;
+  history: Association["history"];
 }) {
-  if (!(history.former_name_count > 0 || history.reorganization_count > 0))
-    return null;
-  const truncated =
-    history.former_name_count > history.former_names.length ||
-    history.reorganization_count > history.reorganizations.length;
+  const shown = companyHistory(history);
+  if (!shown) return null;
   return (
     <details className="person-company-history">
       <summary>
         Uzņēmuma vēsture <ChevronDown size={13} />
       </summary>
       <ul>
-        {history.former_names.map((item) => (
-          <li key={`${item.name}:${item.until}`}>
-            <span>{item.name}</span>
-            <small>
-              {item.until
-                ? `Nosaukums līdz ${date(item.until)}`
-                : "Iepriekšējais nosaukums"}
-            </small>
-          </li>
-        ))}
-        {history.reorganizations.map((item) => (
-          <li
-            key={`${item.source_company_number}:${item.target_company_number}:${item.registered_on}:${item.type}`}
-          >
-            <span>
-              {item.type || "Reorganizācija"} · {item.source_company_number} →{" "}
-              {item.target_company_number}
-            </span>
-            <small>
-              {item.registered_on
-                ? `Reģistrēts ${date(item.registered_on)}`
-                : ""}
-            </small>
+        {shown.records.map(({ key, title, note }) => (
+          <li key={key}>
+            <span>{title}</span>
+            <small>{note}</small>
           </li>
         ))}
       </ul>
-      {truncated && (
+      {shown.truncated && (
         <p>
           Pārskatā redzami jaunākie vēstures ieraksti. Visi ieraksti — uzņēmuma
           datos.

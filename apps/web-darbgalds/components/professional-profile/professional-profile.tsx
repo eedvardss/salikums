@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { date } from "@shared/lib/format";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import { useProfessionalRecords } from "@shared/components/use-professional-records";
+import { peopleSearchHref } from "@shared/lib/person";
 import {
   professionalKinds,
   professionalIdLabel,
+  issuedText,
+  registerPage,
   type ProfessionalOverview,
 } from "@shared/lib/professional";
 import PaneHeader from "../workbench/pane-header";
@@ -19,7 +21,7 @@ import {
   CredentialsSection,
   StatusHistorySection,
 } from "./record-sections";
-import { ProfessionalSources, registerPage } from "./professional-sources";
+import { ProfessionalSources } from "./professional-sources";
 
 const sectionTitles = {
   credentials: "Kvalifikācija",
@@ -37,30 +39,7 @@ export default function ProfessionalProfile({
   searchQuery: string;
 }) {
   const profile = data.profile;
-  const pageUrl = (parameter: string) => (offset: number) =>
-    `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${offset}`;
-  const errorMessage = "Neizdevās ielādēt ierakstus.";
-  const credentials = useMoreRows({
-    initial: data.credentials,
-    url: pageUrl("credential_offset"),
-    pageOf: (next: ProfessionalOverview) => next.credentials,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
-  const affiliations = useMoreRows({
-    initial: data.affiliations,
-    url: pageUrl("affiliation_offset"),
-    pageOf: (next: ProfessionalOverview) => next.affiliations,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
-  const history = useMoreRows({
-    initial: data.status_history,
-    url: pageUrl("history_offset"),
-    pageOf: (next: ProfessionalOverview) => next.status_history,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
+  const { credentials, affiliations, history } = useProfessionalRecords(data);
   const sections: { id: Section; count: number }[] = (
     [
       { id: "credentials", count: credentials.total },
@@ -131,7 +110,7 @@ function ProfessionalHeading({
       title={profile.name}
       note={professionalKinds[profile.kind]}
       back={{
-        href: `/people${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ""}`,
+        href: peopleSearchHref(searchQuery),
         label: "Personu meklēšana",
       }}
     >
@@ -139,15 +118,7 @@ function ProfessionalHeading({
         {professionalIdLabel(profile.kind)} {profile.source_id}
       </span>
       {profile.status && <span>{profile.status}</span>}
-      {profile.issued_on && (
-        <span>
-          {profile.kind === "construction_inspector"
-            ? "Reģistrēts"
-            : "Izsniegts"}{" "}
-          {date(profile.issued_on)}
-          {profile.ended_on ? `–${date(profile.ended_on)}` : ""}
-        </span>
-      )}
+      {profile.issued_on && <span>{issuedText(profile)}</span>}
       <a href={registerPage(profile)} target="_blank" rel="noreferrer">
         Datu avots
       </a>

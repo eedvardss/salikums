@@ -1,16 +1,10 @@
 "use client";
 
 import { ArrowRight, LoaderCircle, Search, X } from "lucide-react";
-import { searchKinds } from "@shared/components/use-universal-search";
-import {
-  hitId,
-  resultListId,
-  type LandingSearch,
-} from "@shared/components/search/use-landing-search";
+import type { LandingSearch } from "@shared/components/search/use-landing-search";
 
 /** The homepage search field: a combobox over the results list. */
 export function SearchField({ search }: { search: LandingSearch }) {
-  const kind = searchKinds[search.kind];
   return (
     <form
       role="search"
@@ -26,25 +20,7 @@ export function SearchField({ search }: { search: LandingSearch }) {
         strokeWidth={1.6}
         aria-hidden="true"
       />
-      <input
-        ref={search.input}
-        className="fl-input"
-        role="combobox"
-        aria-label={`${kind.label}: ${kind.placeholder}`}
-        aria-autocomplete="list"
-        aria-expanded={search.listReady}
-        aria-controls={search.listReady ? resultListId : undefined}
-        aria-activedescendant={
-          search.active >= 0 ? hitId(search.active) : undefined
-        }
-        value={search.query}
-        onChange={(event) => search.setQuery(event.target.value)}
-        onKeyDown={search.onKeyDown}
-        placeholder={kind.placeholder}
-        autoComplete="off"
-        spellCheck={false}
-        maxLength={200}
-      />
+      <input ref={search.input} className="fl-input" {...search.inputProps} />
       {search.query && (
         <button
           type="button"

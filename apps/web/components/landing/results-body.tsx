@@ -3,12 +3,12 @@
 import type { CSSProperties } from "react";
 import Link from "next/link";
 import { splitCompanyTitle } from "@shared/lib/company-title";
-import { number, plural } from "@shared/lib/format";
 import ScrollResults from "../scroll-results";
 import type { SearchHit } from "@shared/components/use-universal-search";
 import OverlayScrollFrame from "./overlay-scroll-frame";
 import SlidingHighlight from "./sliding-highlight";
 import {
+  emptySearchHint,
   hitId,
   resultListId,
   type LandingSearch,
@@ -22,18 +22,12 @@ export function ResultsBody({ search }: { search: LandingSearch }) {
   return (
     <div className="fl-results" data-stale={stale ? "" : undefined}>
       <p className="fl-count" role="status">
-        {countLine(search)}
+        {search.status}
       </p>
-      {search.state === "empty" && (
-        <p className="fl-msg">
-          Pamēģini citu rakstību vai citu meklēšanas veidu.
-        </p>
-      )}
-      {(search.state === "error" || search.state === "unavailable") && (
+      {search.state === "empty" && <p className="fl-msg">{emptySearchHint}</p>}
+      {search.failure && (
         <p className="fl-msg" role="alert">
-          {search.state === "error"
-            ? search.error
-            : "Avots īslaicīgi nav pieejams."}{" "}
+          {search.failure}{" "}
           <button type="button" onClick={search.retry}>
             Mēģināt vēlreiz
           </button>
@@ -74,24 +68,6 @@ export function ResultsBody({ search }: { search: LandingSearch }) {
       )}
     </div>
   );
-}
-
-/** "42 rezultāti", or what the search is waiting for. */
-function countLine({ state, settled, data }: LandingSearch) {
-  switch (state) {
-    case "short":
-      return "Ievadi vismaz 2 rakstzīmes.";
-    case "loading":
-      return "Meklē…";
-    case "ready":
-      return settled
-        ? `${number(data.total)} ${plural(data.total, "rezultāts", "rezultāti")}`
-        : "Meklē…";
-    case "empty":
-      return "Nekas nav atrasts";
-    default:
-      return "";
-  }
 }
 
 function Hit({

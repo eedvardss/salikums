@@ -1,13 +1,12 @@
 import { ArrowUpRight, Info } from "lucide-react";
 import type { PersonOverview } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
-
-const sourceTitles: Record<string, string> = {
-  officers: "Amatpersonas",
-  members: "Dalībnieki",
-  stockholders: "Akcionāri",
-  beneficial_owners: "Patiesie labuma guvēji",
-};
+import { roleSourceTitles } from "@shared/lib/person";
+import {
+  publishedRolesText,
+  RoleLimitsText,
+  RoleLinkingText,
+} from "@shared/components/person-profile/person-sources-text";
 
 /** Where the roles come from, and how far linking them to one person can be trusted. */
 export function PersonSources({ data }: { data: PersonOverview }) {
@@ -18,26 +17,15 @@ export function PersonSources({ data }: { data: PersonOverview }) {
         Datu avoti un aktualitāte
       </summary>
       <p>
-        Avota kopija: {date(data.snapshot_at)}. Šeit apkopotas publicētās
-        amatpersonu, dalībnieku, akcionāru un patieso labuma guvēju lomas.
+        Avota kopija: {date(data.snapshot_at)}. {publishedRolesText}
       </p>
-      <p>
-        Lomu sasaistīšanai nepieciešams sakrītošs vārds un uzvārds un avotā
-        publicētā personas koda daļa. Daļēji identifikācijas dati nav unikāli,
-        tāpēc sasaistīšana nav oficiāls identitātes apstiprinājums. Pretrunīgi
-        dati un tikai vārda sakritības netiek automātiski apvienotas. Vārdu
-        secību koriģē tikai pēc avotā atsevišķi norādīta vārda un uzvārda.
-      </p>
-      <p>
-        Uzņēmuma statuss nenorāda uz konkrētās lomas spēkā esamību. Datu kopija
-        var neietvert iepriekšējās lomas un uzņēmumus; šis nav pilns personas
-        vēstures reģistrs.
-      </p>
+      <RoleLinkingText />
+      <RoleLimitsText />
       <ul>
         {data.sources.map((source) => (
           <li key={source.name}>
             <a href={source.url} target="_blank" rel="noreferrer">
-              {sourceTitles[source.name]}
+              {roleSourceTitles[source.name]}
               <ArrowUpRight size={12} />
             </a>
             <span>{date(source.observed_at)}</span>
