@@ -1,17 +1,8 @@
 import type { PlaceAnalysis } from "./place-analysis";
-import {
-  GROUP_ORDER,
-  type Check,
-  type summariseCompanies,
-} from "./place-signals";
+import { GROUP_ORDER, type Check } from "./place-signals";
 
 const number = new Intl.NumberFormat("lv-LV", { maximumFractionDigits: 0 });
-const compactNumber = new Intl.NumberFormat("lv-LV", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
 
-export type CompanySummary = ReturnType<typeof summariseCompanies>;
 type KeyFact = { label: string; value: string; hint?: string };
 
 /** The parcel, building and energy class at the point. */
@@ -42,26 +33,6 @@ export function propertyKeyFacts(analysis: PlaceAnalysis | null): KeyFact[] {
       label: "Energoklase",
       value: energy.class,
       hint: energy.valid ? "sertifikāts spēkā" : "sertifikāts nav spēkā",
-    });
-  return facts;
-}
-
-/** Employees and turnover of the companies registered at the address. */
-export function companyKeyFacts(companies: CompanySummary | null): KeyFact[] {
-  if (!companies || companies.total <= 0) return [];
-  const atLeast = companies.complete ? "" : "≥ ";
-  const facts: KeyFact[] = [];
-  if (companies.employees != null)
-    facts.push({
-      label: "Darbinieki adresē",
-      value: `${atLeast}${number.format(companies.employees)}`,
-      hint: "aktīvie, pēc pārskatiem",
-    });
-  if (companies.turnover != null)
-    facts.push({
-      label: "Apgrozījums adresē",
-      value: `${atLeast}${compactNumber.format(companies.turnover)} €`,
-      hint: "aktīvie, pēc pārskatiem",
     });
   return facts;
 }

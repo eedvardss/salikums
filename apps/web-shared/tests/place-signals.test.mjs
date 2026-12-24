@@ -5,8 +5,6 @@ import {
   buildSignals,
   coverage,
   noiseSeverity,
-  companyLocationQuery,
-  summariseCompanies,
   parseNoiseCategory,
   parseTransactions,
   summariseTransactions,
@@ -111,28 +109,4 @@ test("transactions ignore clusters, dedupe and sort newest first", () => {
     /2 darījumi · jaunākais 06\.05\.2020\./,
   );
   assert.equal(summariseTransactions([]), "Ēkā reģistrētu darījumu nav");
-});
-
-test("company location query puts the city first and drops the postcode", () => {
-  assert.equal(
-    companyLocationQuery("Dzirnparauga iela 105B, Rīga, LV-1011"),
-    "Rīga, Dzirnparauga iela 105B",
-  );
-  assert.equal(companyLocationQuery("Rīga"), "Rīga");
-});
-
-test("company summary counts only active companies and flags partial pages", () => {
-  const result = summariseCompanies(60, [
-    { status: "active", turnover: 100, employees: 5 },
-    { status: "active", turnover: null, employees: 7 },
-    { status: "inactive", turnover: 900, employees: 90 },
-  ]);
-  assert.deepEqual(result, {
-    total: 60,
-    active: 2,
-    complete: false,
-    employees: 12,
-    turnover: 100,
-  });
-  assert.equal(summariseCompanies(0, []).turnover, null);
 });
