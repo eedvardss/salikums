@@ -182,16 +182,20 @@ class LocationSymbolsTest(unittest.TestCase):
         self.assertEqual(match_record("Raunas pag.", [municipality, parish], {}), parish)
         self.assertIsNone(match_record("Raunas pag.", [municipality], {}))
 
-    def test_imported_assets_and_permission_metadata_stay_consistent(self):
-        root = Path(__file__).resolve().parents[1]
-        manifest = json.loads((root / "apps/web-shared/lib/location-symbols.json").read_text())
-        sources = {source["file"]: source for source in manifest["sources"]}
-        for filename, source in sources.items():
+
+ROOT = Path(__file__).resolve().parents[1]
+ARTWORK = ROOT / "apps/web/public/location-symbols"
+
+
+class ImportedSymbolsTest(unittest.TestCase):
+    def setUp(self):
+        self.manifest = json.loads((ROOT / "apps/web-shared/lib/location-symbols.json").read_text())
+        self.sources = {source["file"]: source for source in self.manifest["sources"]}
+
+    def test_permission_metadata_stays_consistent(self):
+        for filename, source in self.sources.items():
             with self.subTest(filename=filename):
-                payload = (root / "apps/web/public/location-symbols" / filename).read_bytes()
-                digest = hashlib.sha256(payload).hexdigest()
-                self.assertEqual(digest, source["sha256"])
-                self.assertEqual(filename, digest[:16] + "." + image_extension(payload))
+                self.assertEqual(Path(filename).stem, source["sha256"][:16])
                 if source["public_use"]:
                     self.assertIn("terms_url", source)
                     self.assertNotIn(
@@ -203,11 +207,24 @@ class LocationSymbolsTest(unittest.TestCase):
                             "informative_use_scope_review_required",
                         ),
                     )
-        for name, place in manifest["places"].items():
+        for name, place in self.manifest["places"].items():
             with self.subTest(place=name):
                 filename = place["symbol"].removeprefix("/location-symbols/")
-                self.assertIn(filename, sources)
-                self.assertEqual(place["public_use"], sources[filename]["public_use"])
+                self.assertIn(filename, self.sources)
+                self.assertEqual(place["public_use"], self.sources[filename]["public_use"])
+
+    # Only a missing folder skips: one that is there but incomplete still fails.
+    @unittest.skipUnless(
+        ARTWORK.is_dir(),
+        "The coats of arms are not in the repository; scripts/update_location_symbols.py downloads them",
+    )
+    def test_downloaded_artwork_matches_the_manifest(self):
+        for filename, source in self.sources.items():
+            with self.subTest(filename=filename):
+                payload = (ARTWORK / filename).read_bytes()
+                digest = hashlib.sha256(payload).hexdigest()
+                self.assertEqual(digest, source["sha256"])
+                self.assertEqual(filename, digest[:16] + "." + image_extension(payload))
 
 
 @unittest.skipUnless(
