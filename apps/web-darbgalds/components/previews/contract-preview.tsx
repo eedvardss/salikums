@@ -1,15 +1,14 @@
 import {
+  contractAmount,
+  contractFacts,
+  contractHref,
+} from "@shared/lib/contracts";
+import {
   contractParties,
   type ProcurementOccurrence,
 } from "@shared/lib/procurement";
 import Facts from "../facts";
-import {
-  contractAmount,
-  contractFacts,
-  contractHref,
-  contractLinks,
-  PartyLink,
-} from "../procurement/contract-row";
+import { contractLinks, PartyLink } from "../procurement/contract-row";
 import Preview from "./preview";
 
 /** The marked contract document with every published field. */

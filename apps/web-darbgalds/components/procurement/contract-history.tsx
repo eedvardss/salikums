@@ -6,9 +6,15 @@ import type {
   ContractHistory,
   ProcurementCompany,
 } from "@shared/lib/procurement";
-import { date, money, number } from "@shared/lib/format";
-import Facts, { type Fact } from "../facts";
+import {
+  contractEventFacts,
+  contractEventId,
+  documentAmount,
+} from "@shared/lib/contracts";
+import { date, number } from "@shared/lib/format";
+import Facts from "../facts";
 import ScrollResults from "../scroll-results";
+import SourceOccurrences from "@shared/components/procurement/source-occurrences";
 import { useShownRows } from "@shared/components/use-shown-rows";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
@@ -25,30 +31,7 @@ function Company({ company }: { company: ProcurementCompany | null }) {
     <span>Nav pārbaudīts UR kopijā</span>
   );
 }
-function documentAmount(amount: number | null, currency: string | null) {
-  return amount == null
-    ? "Nav norādīta"
-    : currency
-      ? money(amount, currency)
-      : `${number(amount, 2)} · valūta nav norādīta`;
-}
 function HistoryEvent({ item }: { item: ContractEvent }) {
-  const facts: Fact[] = [
-    ["Dokumenta ID", item.document_id],
-    ["Saistītais ID", item.related_document_id],
-    ["Iepirkuma ID", item.procurement_id],
-    ["Daļa", [item.lot_number, item.lot_title].filter(Boolean).join(" · ")],
-    ["Parakstīts", item.signed_on ? date(item.signed_on) : null],
-    ["Publicēts", item.published_on ? date(item.published_on) : null],
-    ["Izpilde no", item.starts_on ? date(item.starts_on) : null],
-    ["Izpilde līdz", item.ends_on ? date(item.ends_on) : null],
-    [
-      "Sākotnējā summa",
-      item.initial_amount != null
-        ? documentAmount(item.initial_amount, item.initial_currency)
-        : null,
-    ],
-  ];
   return (
     <li className={styles.event}>
       <div className={styles.when}>
@@ -64,13 +47,7 @@ function HistoryEvent({ item }: { item: ContractEvent }) {
       <div>
         <h3>{item.document_kind || "Līguma dokuments"}</h3>
         {item.title && <p>{item.title}</p>}
-        <p>
-          ID {item.document_id || "nav norādīts"}
-          {item.related_document_id &&
-          item.related_document_id !== item.document_id
-            ? ` · saistīts ar ${item.related_document_id}`
-            : ""}
-        </p>
+        <p>{contractEventId(item)}</p>
         <p className={styles.links}>
           <a href={item.source_url} target="_blank" rel="noreferrer">
             EIS avots
@@ -85,25 +62,11 @@ function HistoryEvent({ item }: { item: ContractEvent }) {
           <summary>
             Detaļas un {number(item.source_occurrences.length)} avota ieraksti
           </summary>
-          <Facts facts={facts} />
-          <ul className={styles.occurrences}>
-            {item.source_occurrences.map((occurrence) => (
-              <li key={occurrence.id}>
-                <Link
-                  href={`/company/${occurrence.company.registration_number}`}
-                >
-                  {occurrence.company.name}
-                </Link>
-                <span>
-                  {occurrence.role === "buyer" ? "Pasūtītājs" : "Piegādātājs"} ·{" "}
-                  {occurrence.source_id}
-                </span>
-                {occurrence.source_file && (
-                  <span>{occurrence.source_file}</span>
-                )}
-              </li>
-            ))}
-          </ul>
+          <Facts facts={contractEventFacts(item)} />
+          <SourceOccurrences
+            occurrences={item.source_occurrences}
+            className={styles.occurrences}
+          />
         </details>
       </div>
       <div className={styles.amount}>

@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowUpRight } from "lucide-react";
-import { date, money, number } from "@shared/lib/format";
+import {
+  contractAmount,
+  contractAmountNote,
+  contractFacts,
+  contractHref,
+} from "@shared/lib/contracts";
 import {
   contractParties,
   type ProcurementCompany,
@@ -48,11 +53,7 @@ export default function ContractRow({ item }: { item: ProcurementOccurrence }) {
             <span className={ledger.quiet}>{item.lot_number}. daļa</span>
           )}
           <span className={ledger.actions}>
-            <Link
-              href={`/procurement/contracts/${encodeURIComponent(item.history_reference || item.id)}`}
-            >
-              Dokumentu vēsture
-            </Link>
+            <Link href={contractHref(item)}>Dokumentu vēsture</Link>
             <button
               type="button"
               aria-expanded={expanded}
@@ -66,12 +67,16 @@ export default function ContractRow({ item }: { item: ProcurementOccurrence }) {
         {expanded && (
           <div id={`record-${item.id}`} className={ledger.details}>
             <dl>
-              {documentFacts(item).map(([label, value]) => (
-                <div key={label}>
-                  <dt>{label}</dt>
-                  <dd>{value}</dd>
-                </div>
-              ))}
+              {contractFacts(item)
+                .filter(
+                  ([label, value]) => value && !shownInRow.includes(label),
+                )
+                .map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
             </dl>
             <div className={ledger.actions}>
               <a href={item.source_url} target="_blank" rel="noreferrer">
@@ -93,12 +98,8 @@ export default function ContractRow({ item }: { item: ProcurementOccurrence }) {
           "Summa nav norādīta"
         ) : (
           <>
-            {item.currency
-              ? money(item.amount, item.currency)
-              : number(item.amount)}
-            <small>
-              {item.currency ? "aktuālā summa" : "valūta nav norādīta"}
-            </small>
+            {contractAmount(item)}
+            <small>{contractAmountNote(item)}</small>
           </>
         )}
       </div>
@@ -106,32 +107,8 @@ export default function ContractRow({ item }: { item: ProcurementOccurrence }) {
   );
 }
 
-/** The published fields behind "Detaļas"; absent ones are left out. */
-function documentFacts(item: ProcurementOccurrence) {
-  return [
-    ["Dokuments", item.document_kind],
-    ["Dokumenta ID", item.document_id],
-    ["Saistītais dokuments", item.related_document_id],
-    ["Iepirkuma ID", item.procurement_id],
-    ["Daļa", [item.lot_number, item.lot_title].filter(Boolean).join(" · ")],
-    ["Parakstīts", item.signed_on ? date(item.signed_on) : null],
-    [
-      "Izpildes periods",
-      [item.starts_on, item.ends_on]
-        .filter(Boolean)
-        .map((d) => date(d))
-        .join(" – "),
-    ],
-    [
-      "Sākotnējā summa",
-      item.initial_amount != null && item.initial_currency
-        ? money(item.initial_amount, item.initial_currency)
-        : null,
-    ],
-    ["Avota fails", item.source_file],
-    ["Avota ieraksts", item.source_id],
-  ].filter(([, value]) => value);
-}
+/** Already in the row itself or in its day's heading. */
+const shownInRow = ["Iepirkuma numurs", "Publicēts"];
 
 function PartyLink({ company }: { company: ProcurementCompany | null }) {
   return company ? (
