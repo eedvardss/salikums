@@ -1,0 +1,3 @@
+.range {
+  composes: range-inputs from global;
+}

@@ -14,6 +14,24 @@ export type DiscoveryOptions = {
   export_limit?: number;
 };
 
+/** The reporting years as menu choices. */
+export const discoveryYearOptions = (options: DiscoveryOptions | null) =>
+  (options?.years ?? []).map((year) => ({
+    value: String(year),
+    label: String(year),
+  }));
+
+/** The register flags as menu choices, "all" first; empty while none is available. */
+export function discoveryFlagOptions(options: DiscoveryOptions | null) {
+  const flags = options?.flags?.filter((flag) => flag.available) ?? [];
+  return flags.length
+    ? [
+        { value: "all", label: "Visi" },
+        ...flags.map(({ value, label }) => ({ value, label })),
+      ]
+    : [];
+}
+
 /** The choices offered by the discovery filters. */
 export function useDiscoveryOptions() {
   const [options, setOptions] = useState<DiscoveryOptions | null>(null);

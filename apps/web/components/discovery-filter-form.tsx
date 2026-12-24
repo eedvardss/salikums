@@ -1,18 +1,17 @@
 "use client";
 import { useState } from "react";
 import { Search, SlidersHorizontal } from "lucide-react";
-import { panelFields } from "@shared/lib/discovery";
+import { discoveryStatusOptions, panelFields } from "@shared/lib/discovery";
+import RangeField from "@shared/components/companies/range-field";
 import IndustryPicker from "@shared/components/industry-picker";
 import LocationPicker from "@shared/components/location-picker";
 import Select from "@shared/components/select";
 import type { DiscoveryFilterState } from "@shared/components/companies/use-discovery-filters";
-import type { DiscoveryOptions } from "@shared/components/companies/use-discovery-options";
-
-const statusOptions = [
-  { value: "active", label: "Aktīvie" },
-  { value: "inactive", label: "Neaktīvie" },
-  { value: "all", label: "Visi statusi" },
-];
+import {
+  type DiscoveryOptions,
+  discoveryFlagOptions,
+  discoveryYearOptions,
+} from "@shared/components/companies/use-discovery-options";
 
 /** Search field and the folding filter panel of the company list. */
 export default function DiscoveryFilterForm({
@@ -30,6 +29,7 @@ export default function DiscoveryFilterForm({
     return panelFields.some((field) => params.has(field));
   });
   const { draft, invalid, hasPanelFilters, setFilter } = filters;
+  const flagOptions = discoveryFlagOptions(options);
   return (
     <form
       ref={filters.form}
@@ -85,7 +85,7 @@ export default function DiscoveryFilterForm({
               options={options?.industries || []}
               onChange={(industry) => setFilter("industry", industry)}
             />
-            <RangeFilter
+            <RangeField
               legend="Apgrozījums, EUR"
               name="Apgrozījums"
               min={draft.turnover_min}
@@ -93,7 +93,7 @@ export default function DiscoveryFilterForm({
               onMinChange={(value) => setFilter("turnover_min", value)}
               onMaxChange={(value) => setFilter("turnover_max", value)}
             />
-            <RangeFilter
+            <RangeField
               legend="Darbinieki"
               name="Darbinieki"
               min={draft.employees_min}
@@ -108,24 +108,16 @@ export default function DiscoveryFilterForm({
                 label="Pārskata gads"
                 showLabel
                 value={draft.year || String(options.default_year || "")}
-                options={options.years.map((year) => ({
-                  value: String(year),
-                  label: String(year),
-                }))}
+                options={discoveryYearOptions(options)}
                 onValueChange={(year) => setFilter("year", year, 0)}
               />
             )}
-            {options?.flags?.some((flag) => flag.available) && (
+            {flagOptions.length > 0 && (
               <Select
                 label="Atzīme"
                 showLabel
                 value={draft.flag || "all"}
-                options={[
-                  { value: "all", label: "Visi" },
-                  ...options.flags
-                    .filter((flag) => flag.available)
-                    .map(({ value, label }) => ({ value, label })),
-                ]}
+                options={flagOptions}
                 onValueChange={(flag) =>
                   setFilter("flag", flag === "all" ? "" : flag, 0)
                 }
@@ -135,7 +127,7 @@ export default function DiscoveryFilterForm({
               label="Statuss"
               showLabel
               value={draft.status}
-              options={statusOptions}
+              options={discoveryStatusOptions}
               onValueChange={(status) => setFilter("status", status, 0)}
             />
             {(hasPanelFilters || query) && (
@@ -156,48 +148,5 @@ export default function DiscoveryFilterForm({
         </p>
       )}
     </form>
-  );
-}
-
-function RangeFilter({
-  legend,
-  name,
-  min,
-  max,
-  onMinChange,
-  onMaxChange,
-}: {
-  legend: string;
-  name: string;
-  min: string;
-  max: string;
-  onMinChange: (value: string) => void;
-  onMaxChange: (value: string) => void;
-}) {
-  return (
-    <fieldset>
-      <legend>{legend}</legend>
-      <div className="range-inputs">
-        <input
-          aria-label={`${name} no`}
-          type="number"
-          min="0"
-          step="any"
-          value={min}
-          onChange={(event) => onMinChange(event.target.value)}
-          placeholder="No"
-        />
-        <span>–</span>
-        <input
-          aria-label={`${name} līdz`}
-          type="number"
-          min="0"
-          step="any"
-          value={max}
-          onChange={(event) => onMaxChange(event.target.value)}
-          placeholder="Līdz"
-        />
-      </div>
-    </fieldset>
   );
 }

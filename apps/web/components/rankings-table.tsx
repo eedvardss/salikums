@@ -7,15 +7,12 @@ import {
   metricValue,
   rankDescription,
   rankLabel,
+  shareBarWidth,
   shareLabel,
 } from "@shared/lib/rankings";
 import styles from "./company-rankings.module.css";
 
 export default function RankingsTable({ result }: { result: RankingResult }) {
-  const topShare = result.items.reduce(
-    (top, item) => Math.max(top, item.share ?? 0),
-    0,
-  );
   return (
     <table className={styles.table}>
       <caption className="sr-only">
@@ -42,7 +39,7 @@ export default function RankingsTable({ result }: { result: RankingResult }) {
             key={item.registration_number}
             item={item}
             metric={result.metric}
-            topShare={topShare}
+            items={result.items}
           />
         ))}
       </tbody>
@@ -53,12 +50,12 @@ export default function RankingsTable({ result }: { result: RankingResult }) {
 function RankingRow({
   item,
   metric,
-  topShare,
+  items,
 }: {
   item: RankingItem;
   metric: RankingMetric;
-  /** The largest share in the list; bars are drawn relative to it. */
-  topShare: number;
+  /** The whole list; bars are drawn relative to its largest share. */
+  items: RankingItem[];
 }) {
   return (
     <tr>
@@ -102,7 +99,7 @@ function RankingRow({
               <span className={styles.bar} aria-hidden="true">
                 <span
                   style={{
-                    width: `${topShare ? Math.max((item.share / topShare) * 100, 1) : 0}%`,
+                    width: shareBarWidth(item.share, items),
                   }}
                 />
               </span>

@@ -1,9 +1,10 @@
 import { number, plural } from "@shared/lib/format";
 import { percent } from "@shared/lib/procurement";
 import { eurShort } from "@shared/lib/procurement-extras";
-import type {
-  MarketParty,
-  ProcurementMarketData,
+import {
+  type MarketParty,
+  type ProcurementMarketData,
+  partyHref,
 } from "@shared/lib/procurement-market";
 import Figures from "../figures";
 import RankingList from "../ranking-list";
@@ -100,10 +101,7 @@ function Parties({
         rows={parties.map((party) => ({
           key: `${party.registration_number}-${party.name}`,
           name: party.name,
-          href:
-            party.registration_number && party.linked !== false
-              ? `/company/${party.registration_number}`
-              : null,
+          href: partyHref(party),
           detail: contractParts(party.parts),
           amount: party.amount,
           figure: eurShort(party.amount),

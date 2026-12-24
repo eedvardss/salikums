@@ -2,10 +2,11 @@
 import { useState } from "react";
 import { date, money, number } from "@shared/lib/format";
 import type { FundingDetail } from "@shared/lib/funding";
-import type { MoneyTrail } from "@shared/lib/public-money";
+import { type MoneyTrail, paymentPeriod } from "@shared/lib/public-money";
 import Facts from "../facts";
 import Figures from "../figures";
-import { useGrowingList } from "@shared/components/use-growing-list";
+import SourceDateNote from "@shared/components/projects/source-date-note";
+import { useMoneyTrail } from "@shared/components/projects/use-money-trail";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
 import { RailSections } from "../workbench/rail";
@@ -36,18 +37,7 @@ export default function ProjectPage({
 }) {
   const [section, setSection] = useState<Section>("overview");
   const records = useProjectRecords(project);
-  const trail = useGrowingList({
-    url: `/api/v1/funding/${project.id}/trail`,
-    listOf: (trail: MoneyTrail) => trail.participants,
-    withList: (trail, participants) => ({ ...trail, participants }),
-    itemKey: "registration_number",
-    messages: {
-      load: "Projekta saistību ierakstus neizdevās ielādēt.",
-      loadEmpty: "Projekta saistību ieraksti nav pieejami.",
-      loadMore: "Nākamos saistību ierakstus neizdevās ielādēt.",
-      loadMoreEmpty: "Nākamie saistību ieraksti nav pieejami.",
-    },
-  });
+  const moneyTrail = useMoneyTrail(project);
   function open(next: Section) {
     setSection(next);
     if (next !== "overview") records.switchTab(next);
@@ -95,18 +85,18 @@ export default function ProjectPage({
           <ProjectSections current={null} />
         </>
       }
-      side={<ProjectFacts project={project} trail={trail.data} />}
+      side={<ProjectFacts project={project} trail={moneyTrail.trail} />}
     >
       {section === "overview" ? (
         <>
-          <Amounts project={project} trail={trail.data} />
+          <Amounts project={project} trail={moneyTrail.trail} />
           {project.description && (
             <>
               <PaneHeader level={2} title="Par projektu" />
               <PaneNote>{project.description}</PaneNote>
             </>
           )}
-          <Participants project={project} trail={trail} />
+          <Participants project={project} moneyTrail={moneyTrail} />
           <ProjectIndicators project={project.id} />
         </>
       ) : (
@@ -140,11 +130,12 @@ function Amounts({
         {
           label: "Publicētie maksājumi",
           value: money(project.payments_total, "EUR"),
-          note: `${number(project.payment_count)} ieraksti${
-            trail?.payments.first && trail.payments.last
-              ? `, ${date(trail.payments.first)}–${date(trail.payments.last)}`
-              : ""
-          }`,
+          note: [
+            `${number(project.payment_count)} ieraksti`,
+            paymentPeriod(trail),
+          ]
+            .filter(Boolean)
+            .join(", "),
         },
       ]}
     />
@@ -193,13 +184,7 @@ function ProjectFacts({
             ],
           ]}
         />
-        {project.source_updated_at && !project.updated_at && (
-          <p>
-            Avotā norādītais atjaunošanas datums (
-            {date(project.source_updated_at)}) ir vēlāks par datu kopiju; tas
-            nav izmantots aktualitātes noteikšanai.
-          </p>
-        )}
+        <SourceDateNote project={project} />
       </SideSection>
       <SideSection title="Kā lasīt summas">
         <p>

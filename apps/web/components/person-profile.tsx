@@ -13,17 +13,18 @@ import { PersonSources } from "./person-profile/person-sources";
 import ProfessionalMatches from "./professional-matches";
 import PersonSanctions from "@shared/components/person-profile/person-sanctions";
 import ScrollResults from "./scroll-results";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import {
+  personApiUrl,
+  usePersonCompanies,
+} from "@shared/components/person-profile/use-person-records";
+import {
+  activeCountText,
+  peopleSearchHref,
+  roleMatchText,
+} from "@shared/lib/person";
 
 // Loaded with the first opening, like the company profile's detail tabs.
 const Chronology = dynamic(() => import("./chronology"));
-
-/** " (visi aktīvi)" when all of them are, otherwise how many are. */
-function activeCountText(data: PersonOverview) {
-  const { company_count: total, active_company_count: active } = data;
-  if (active === total) return total > 1 ? " (visi aktīvi)" : " (aktīvs)";
-  return ` · ${number(active)} aktīvi`;
-}
 
 /** A person's page: the companies and roles linked to them, and near matches apart. */
 export default function PersonProfile({
@@ -33,32 +34,12 @@ export default function PersonProfile({
   data: PersonOverview;
   searchQuery?: string;
 }) {
-  const personUrl = `/api/v1/people/${encodeURIComponent(data.reference)}`;
-  const companies = useMoreRows({
-    initial: {
-      items: data.associations,
-      total: data.company_count,
-      offset: data.offset,
-    },
-    url: (offset) => `${personUrl}?limit=${data.limit}&offset=${offset}`,
-    pageOf: (next: PersonOverview) => ({
-      items: next.associations,
-      total: next.company_count,
-    }),
-    itemKey: (entry) => entry.company.registration_number,
-    errorMessage: "Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.",
-  });
+  const companies = usePersonCompanies(data);
   const associations = companies.items;
   return (
     <main id="main" className="profile person-profile">
       <nav className="profile-breadcrumb" aria-label="Atpakaļ">
-        <Link
-          href={
-            searchQuery
-              ? `/people?q=${encodeURIComponent(searchQuery)}`
-              : "/people"
-          }
-        >
+        <Link href={peopleSearchHref(searchQuery)}>
           <ArrowLeft size={15} />
           Personu meklēšana
         </Link>
@@ -70,9 +51,7 @@ export default function PersonProfile({
         <h1>{data.name}</h1>
         <p className="person-match-note">
           <Info size={14} />
-          {data.match_method === "name_mask"
-            ? "Lomas sasaistītas pēc vārda un papildu avota datiem."
-            : "Šim ierakstam nepietiek datu citu lomu drošai sasaistīšanai."}
+          {roleMatchText(data.match_method)}
         </p>
       </section>
       <p className="person-summary">
@@ -114,7 +93,7 @@ export default function PersonProfile({
             </p>
           )}
         </section>
-        <PersonChronology personUrl={personUrl} />
+        <PersonChronology reference={data.reference} />
         <PersonSanctions reference={data.reference} />
         {data.professional_matches?.total > 0 && (
           <ProfessionalMatches
@@ -122,9 +101,7 @@ export default function PersonProfile({
             initial={data.professional_matches}
           />
         )}
-        {data.candidates.total > 0 && (
-          <PersonCandidates data={data} personUrl={personUrl} />
-        )}
+        {data.candidates.total > 0 && <PersonCandidates data={data} />}
         <PersonSources data={data} />
       </div>
     </main>
@@ -132,7 +109,7 @@ export default function PersonProfile({
 }
 
 /** Roles by date; requested only once the reader opens it. */
-function PersonChronology({ personUrl }: { personUrl: string }) {
+function PersonChronology({ reference }: { reference: string }) {
   const [opened, setOpened] = useState(false);
   return (
     <details
@@ -151,7 +128,7 @@ function PersonChronology({ personUrl }: { personUrl: string }) {
       <div className="disclosure-content">
         {opened && (
           <Chronology
-            endpoint={`${personUrl}/chronology`}
+            endpoint={`${personApiUrl(reference)}/chronology`}
             subject="person"
             showTitle={false}
           />

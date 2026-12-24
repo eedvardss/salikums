@@ -6,14 +6,17 @@ import { date, money, number } from "@shared/lib/format";
 import {
   roleLabels,
   unlinkedExplanation,
-  unlinkedParticipants,
+  unlinkedNote,
   type FundingDetail,
 } from "@shared/lib/funding";
-import { companiesWithRoles, type MoneyTrail } from "@shared/lib/public-money";
+import { type MoneyTrail, paymentPeriod } from "@shared/lib/public-money";
 import ScrollResults from "./scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import styles from "./public-money.module.css";
-import { useGrowingList } from "@shared/components/use-growing-list";
+import {
+  type MoneyTrailState,
+  useMoneyTrail,
+} from "@shared/components/projects/use-money-trail";
 
 /** Who takes part in a project and which money is published about it. */
 export default function PublicMoneyTrail({
@@ -23,29 +26,8 @@ export default function PublicMoneyTrail({
   project: FundingDetail;
   onSelectRecords: (kind: "payments" | "contracts") => void;
 }) {
-  const {
-    data: trail,
-    loading,
-    error,
-    loadMore,
-    hasMore,
-    capped,
-  } = useGrowingList({
-    url: `/api/v1/funding/${project.id}/trail`,
-    listOf: (trail: MoneyTrail) => trail.participants,
-    withList: (trail, participants) => ({ ...trail, participants }),
-    itemKey: "registration_number",
-    messages: {
-      load: "Projekta saistību ierakstus neizdevās ielādēt.",
-      loadEmpty: "Projekta saistību ieraksti nav pieejami.",
-      loadMore: "Nākamos saistību ierakstus neizdevās ielādēt.",
-      loadMoreEmpty: "Nākamie saistību ieraksti nav pieejami.",
-    },
-  });
-  // The project page already names its participants while the trail loads.
-  const participants =
-    trail?.participants.items || companiesWithRoles(project.participants);
-  const unlinked = unlinkedParticipants(project);
+  const { trail, companies, unlinked, capped, ...list } =
+    useMoneyTrail(project);
   return (
     <section className={styles.trail} aria-labelledby="money-trail-title">
       <div className={styles.heading}>
@@ -67,15 +49,15 @@ export default function PublicMoneyTrail({
           </h3>
           <ScrollResults
             label="Projekta saņēmējs, partneri un izpildītāji"
-            hasMore={hasMore}
-            loading={loading}
-            error={error}
-            onLoadMore={loadMore}
+            hasMore={list.hasMore}
+            loading={list.loading}
+            error={list.error}
+            onLoadMore={list.loadMore}
             resetKey={project.id}
             className={styles.participantScroll}
           >
             <ul>
-              {participants.map((item) => (
+              {companies.map((item) => (
                 <li key={item.registration_number}>
                   <Link href={`/company/${item.registration_number}`}>
                     {item.name} <ArrowUpRight size={12} />
@@ -117,6 +99,7 @@ function ProjectAmounts({
   project: FundingDetail;
   trail: MoneyTrail | null;
 }) {
+  const period = paymentPeriod(trail);
   return (
     <div className={styles.amounts}>
       <div>
@@ -138,9 +121,7 @@ function ProjectAmounts({
         <strong>{money(project.payments_total, "EUR")}</strong>
         <small>
           {number(project.payment_count)} ieraksti
-          {trail?.payments.first && trail.payments.last
-            ? ` · ${date(trail.payments.first)}–${date(trail.payments.last)}`
-            : ""}
+          {period && ` · ${period}`}
         </small>
       </div>
     </div>
@@ -151,17 +132,14 @@ function ProjectAmounts({
 function UnlinkedOrganisations({
   unlinked,
 }: {
-  unlinked: NonNullable<ReturnType<typeof unlinkedParticipants>>;
+  unlinked: NonNullable<MoneyTrailState["unlinked"]>;
 }) {
   return (
     <div className={styles.unlinked}>
       <h3 title={unlinkedExplanation}>
         Organizācijas bez UR saites · {number(unlinked.total)}
       </h3>
-      <p>
-        Iestādes un citas organizācijas ar avotā publicēto reģistrācijas numuru
-        un nosaukumu. Pēc nosaukuma tās ar uzņēmumiem netiek sasaistītas.
-      </p>
+      <p>{unlinkedNote}</p>
       <div
         className={styles.unlinkedScroll}
         role="region"

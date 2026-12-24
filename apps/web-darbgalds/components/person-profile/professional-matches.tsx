@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import ScrollResults from "../scroll-results";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import { useProfessionalMatches } from "@shared/components/person-profile/use-person-records";
+import { companyNames, professionalMatchText } from "@shared/lib/person";
 import { PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";
 import {
@@ -18,19 +19,10 @@ export default function ProfessionalMatches({
   reference: string;
   initial: DataPage<ProfessionalMatch>;
 }) {
-  const matches = useMoreRows({
-    initial,
-    url: (offset) =>
-      `/api/v1/people/${encodeURIComponent(reference)}/professional-matches?offset=${offset}`,
-    pageOf: (page: DataPage<ProfessionalMatch>) => page,
-    itemKey: (item) => item.reference,
-    errorMessage: "Neizdevās ielādēt ierakstus.",
-  });
+  const matches = useProfessionalMatches(reference, initial);
   return (
     <>
-      <PaneNote>
-        Sakritība pēc vārda un uzņēmuma; personas identitāte nav apstiprināta.
-      </PaneNote>
+      <PaneNote>{professionalMatchText}</PaneNote>
       <ScrollResults
         flow
         label="Saistītie profesionālie ieraksti"
@@ -49,10 +41,7 @@ export default function ProfessionalMatches({
               aside={item.source_id}
               rowProps={{ "data-row": index }}
             >
-              {item.companies.map((company) => company.name).join(" · ")}
-              {item.shared_company_count > item.companies.length
-                ? ` · +${item.shared_company_count - item.companies.length}`
-                : ""}
+              {companyNames(item.companies, item.shared_company_count)}
             </RecordRow>
           ))}
         </RecordList>

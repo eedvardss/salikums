@@ -1,0 +1,106 @@
+.chart {
+  margin: 26px 0 0;
+}
+.bars {
+  display: flex;
+  align-items: stretch;
+  gap: 3px;
+  height: 150px;
+}
+.gap {
+  flex: 0.4 1 0;
+}
+.day {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  padding: 0 0 34px;
+  border: 0;
+  background: none;
+  color: var(--warm-ink);
+  cursor: pointer;
+}
+.day i {
+  display: block;
+  height: var(--h);
+  border-radius: 3px 3px 1px 1px;
+  background: var(--warm-line-strong);
+  transition:
+    background 160ms ease,
+    opacity 160ms ease;
+}
+.day b {
+  position: absolute;
+  left: -6px;
+  right: -6px;
+  bottom: calc(34px + var(--h) * 116 / 150 + 3px);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  visibility: hidden;
+}
+.day[data-active] i {
+  background: var(--ink);
+}
+.day[data-dim] i {
+  opacity: 0.45;
+}
+.day:hover:not(:disabled) i {
+  background: var(--accent-green);
+  opacity: 1;
+}
+.day[data-active] b,
+.day:hover b,
+.day:focus-visible b {
+  visibility: visible;
+}
+.day:disabled {
+  cursor: default;
+}
+.axis {
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  bottom: 0;
+  height: 28px;
+  padding-top: 5px;
+  border-top: 1px solid var(--warm-line-strong);
+  color: var(--warm-quiet);
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+.day[aria-pressed="true"] .axis {
+  color: var(--ink);
+  font-weight: 600;
+}
+.chart figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  margin-top: 8px;
+  color: var(--warm-quiet);
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .bars {
+    height: 120px;
+  }
+  .axis {
+    visibility: hidden;
+  }
+  .axis[data-monday] {
+    visibility: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .day i {
+    transition: none;
+  }
+}

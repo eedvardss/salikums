@@ -1,0 +1,27 @@
+/* The header search takes its looks from the site-wide styles. */
+.open {
+  composes: header-search text-action from global;
+}
+.dialog {
+  composes: centrs-dialog site-search-dialog from global;
+}
+.title {
+  composes: section-title from global;
+}
+.close {
+  composes: text-action from global;
+}
+.field {
+  composes: preview-search from global;
+}
+.recent {
+  composes: site-search-recent from global;
+}
+.results {
+  composes: preview-results from global;
+}
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+}

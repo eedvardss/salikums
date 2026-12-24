@@ -1,3 +1,5 @@
+import { date } from "./format.ts";
+
 export const professionalKinds = {
   livestock_specialist: "Lopkopības speciālists",
   responsible_accountant: "Atbildīgais grāmatvedis",
@@ -7,7 +9,7 @@ export const professionalKinds = {
   construction_inspector: "Būvinspektors",
   energy_expert: "Ēku energoefektivitātes eksperts",
 };
-export type ProfessionalSource = {
+type ProfessionalSource = {
   source_url: string;
   source_updated_at: string | null;
   acquired_at: string;
@@ -82,3 +84,93 @@ export function professionalIdLabel(kind: keyof typeof professionalKinds) {
   if (kind === "responsible_accountant") return "Pakalpojuma sniedzējs";
   return "Sertifikāts";
 }
+
+type Profile = ProfessionalOverview["profile"];
+type Credential = ProfessionalOverview["credentials"]["items"][number];
+type Affiliation = ProfessionalOverview["affiliations"]["items"][number];
+
+/** "Izsniegts 01.02.2020.–01.02.2025."; empty without a date. */
+export function issuedText(profile: Profile) {
+  if (!profile.issued_on) return "";
+  const action =
+    profile.kind === "construction_inspector" ? "Reģistrēts" : "Izsniegts";
+  const end = profile.ended_on ? `–${date(profile.ended_on)}` : "";
+  return `${action} ${date(profile.issued_on)}${end}`;
+}
+
+/** Status, certificate number and dates of one qualification. */
+export const credentialFacts = (item: Credential, profile: Profile) =>
+  [
+    item.status,
+    !profile.status &&
+      item.certificate_status &&
+      `Sertifikāts: ${item.certificate_status}`,
+    item.scope_number &&
+      profile.kind === "surveyor" &&
+      `Sertifikāts ${item.scope_number}`,
+    item.issued_on && date(item.issued_on),
+    item.valid_until && `Derīgs līdz ${date(item.valid_until)}`,
+  ].filter((fact): fact is string => Boolean(fact));
+
+/** The employer's number, unless it is the profile's own, and foreign country. */
+export function employerFacts(item: Affiliation, profile: Profile) {
+  const ownNumber =
+    profile.kind === "responsible_accountant" &&
+    item.employer_registration_number === profile.source_id;
+  return [
+    !ownNumber && item.employer_registration_number,
+    item.employer_country !== "LV" && item.employer_country,
+  ].filter((fact): fact is string => Boolean(fact));
+}
+
+export function employmentPeriod({
+  started_on: start,
+  ended_on: end,
+}: Pick<Affiliation, "started_on" | "ended_on">) {
+  if (start && end) return `${date(start)}–${date(end)}`;
+  if (start) return `No ${date(start)}`;
+  return end ? `Līdz ${date(end)}` : "";
+}
+
+/** A record's dataset page on the open-data portal, without the single file. */
+export const registerPage = (record: ProfessionalSource) =>
+  record.source_url.split("/resource/")[0];
+
+/** Each source file once, labelled by the first section that uses it. */
+export function professionalSources({
+  profile,
+  credentials,
+  affiliations,
+  history,
+}: {
+  profile: ProfessionalSource;
+  credentials: readonly ProfessionalSource[];
+  affiliations: readonly ProfessionalSource[];
+  history: readonly ProfessionalSource[];
+}) {
+  const sections: [string, readonly ProfessionalSource[]][] = [
+    ["Reģistrs un kvalifikācija", [profile, ...credentials]],
+    ["Profesionālā darbība", affiliations],
+    ["Statusa vēsture", history],
+  ];
+  const sources = new Map<
+    string,
+    { source: ProfessionalSource; label: string }
+  >();
+  for (const [label, records] of sections)
+    for (const source of records)
+      if (!sources.has(source.source_url))
+        sources.set(source.source_url, { source, label });
+  return [...sources.values()];
+}
+
+/** When the source file was copied and when its publisher last updated it. */
+export const sourceCopyText = (source: ProfessionalSource) =>
+  `Kopija iegūta ${date(source.acquired_at)}${
+    source.source_updated_at
+      ? ` · atjaunota ${date(source.source_updated_at)}`
+      : ""
+  }`;
+
+export const professionalScopeText =
+  "Pārskats attiecas uz šo profesionālā reģistra ierakstu. Vienāda vārda personas un dažādi sertifikāti netiek automātiski apvienoti.";

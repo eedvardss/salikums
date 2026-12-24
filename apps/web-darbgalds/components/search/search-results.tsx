@@ -1,5 +1,6 @@
 import Link from "next/link";
 import {
+  emptySearchHint,
   hitId,
   resultListId,
   type LandingSearch,
@@ -7,19 +8,7 @@ import {
 import ScrollResults from "../scroll-results";
 import type { SearchHit } from "@shared/components/use-universal-search";
 import { splitCompanyTitle } from "@shared/lib/company-title";
-import { number, plural } from "@shared/lib/format";
 import styles from "./search.module.css";
-
-/** What the search is doing, in words. */
-function statusLine({ state, settled, data }: LandingSearch) {
-  if (state === "short") return "Ievadi vismaz 2 rakstzīmes.";
-  if (state === "loading" || (state === "ready" && !settled)) return "Meklē…";
-  if (state === "ready")
-    return `${number(data.total)} ${plural(data.total, "rezultāts", "rezultāti")}`;
-  if (state === "empty")
-    return "Nekas nav atrasts. Pamēģini citu rakstību vai citu meklēšanas veidu.";
-  return "";
-}
 
 /** Matches of the typed query, loaded page by page; nothing while it is empty. */
 export default function SearchResults({
@@ -30,15 +19,15 @@ export default function SearchResults({
   className?: string;
 }) {
   if (search.state === "idle") return null;
-  const failed = search.state === "error" || search.state === "unavailable";
   return (
     <div className={`${styles.results} ${className}`}>
       <p className={styles.status} role="status">
-        {statusLine(search)}
+        {search.status}
+        {search.state === "empty" && `. ${emptySearchHint}`}
       </p>
-      {failed && (
+      {search.failure && (
         <p className={styles.status} role="alert">
-          {search.error || "Avots īslaicīgi nav pieejams."}{" "}
+          {search.failure}{" "}
           <button type="button" onClick={search.retry}>
             Mēģināt vēlreiz
           </button>

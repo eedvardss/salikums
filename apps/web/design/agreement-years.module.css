@@ -1,0 +1,101 @@
+.years {
+  margin: 0;
+}
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 200px;
+  border-bottom: 1px solid var(--warm-line-strong);
+}
+.bar {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column-reverse;
+  height: 100%;
+  min-width: 0;
+}
+.bar > i {
+  display: block;
+  flex: none;
+}
+.bar > i:last-of-type {
+  border-radius: 3px 3px 0 0;
+}
+.bar > b {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--h) + 6px);
+  transform: translateX(-50%);
+  padding: 3px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  display: none;
+  pointer-events: none;
+  z-index: 1;
+}
+/* Edge columns anchor their label inward so it never widens the page. */
+.bar:nth-child(-n + 2) > b {
+  left: 0;
+  transform: none;
+}
+.bar:nth-last-child(-n + 2) > b {
+  left: auto;
+  right: 0;
+  transform: none;
+}
+.bar:hover > b,
+.bar:focus-visible > b {
+  display: block;
+}
+.bar:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.axis {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+  color: var(--warm-quiet);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.axis span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+  color: var(--warm-secondary);
+  font-size: 12px;
+}
+.key::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--key);
+  vertical-align: -1px;
+}
+@media (max-width: 760px) {
+  .bars {
+    gap: 3px;
+  }
+  .axis {
+    gap: 3px;
+    font-size: 10px;
+  }
+}

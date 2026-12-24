@@ -1,18 +1,10 @@
 "use client";
-import { useCallback } from "react";
-import { useSearchParams } from "next/navigation";
-import {
-  maximumDiscoveryOffset,
-  supportedDiscoveryQuery,
-} from "@shared/lib/discovery";
-import { number, plural } from "@shared/lib/format";
+import { discoverySortOptions } from "@shared/lib/discovery";
+import { companies } from "@shared/lib/discovery-export";
+import { number } from "@shared/lib/format";
 import CompanyPreview from "../previews/company-preview";
 import ScrollResults from "../scroll-results";
 import Select from "@shared/components/select";
-import {
-  queryOffset,
-  usePagedResults,
-} from "@shared/components/use-paged-results";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";
 import PaneSearch from "../workbench/pane-search";
@@ -24,71 +16,30 @@ import DiscoveryDataNote from "./data-note";
 import {
   DiscoveryExportButton,
   DiscoveryExportMessage,
-  useDiscoveryExport,
-} from "./export-csv";
+} from "@shared/components/companies/discovery-export";
 import DiscoveryFilters from "./filters";
-import DiscoveryTable, { type DiscoveredCompany } from "./results-table";
-import { useDiscoveryFilters } from "@shared/components/companies/use-discovery-filters";
-import { useDiscoveryOptions } from "@shared/components/companies/use-discovery-options";
-
-type DiscoveryResults = {
-  items: DiscoveredCompany[];
-  total: number;
-  year: number;
-  limit: number;
-  offset: number;
-  snapshot_at: string;
-};
-
-const sortOptions = [
-  { value: "turnover", label: "Pēc apgrozījuma" },
-  { value: "employees", label: "Pēc darbinieku skaita" },
-  { value: "wage", label: "Pēc vidējās algas" },
-];
-
-const companies = (count: number) =>
-  `${number(count)} ${plural(count, "uzņēmums", "uzņēmumi")}`;
+import DiscoveryTable from "./results-table";
+import { useCompanyDiscovery } from "@shared/components/companies/use-company-discovery";
 
 /** /companies: filter the register by place, industry, size and status. */
 export default function CompanyDiscovery() {
-  const rawQuery = useSearchParams().toString();
-  const query = supportedDiscoveryQuery(rawQuery);
-  const offset = queryOffset(query, maximumDiscoveryOffset);
-  const paged = usePagedResults<DiscoveryResults>({
-    endpoint: "/api/v1/discovery",
-    query,
-    startOffset: offset,
-    limit: 25,
-    maxOffset: maximumDiscoveryOffset,
-    itemKey: "registration_number",
-    errorMessage: "Neizdevās ielādēt uzņēmumus. Mēģini vēlreiz.",
-    invalidQueryMessage: "Pārbaudi ievadītos filtrus un diapazonus.",
-    nextPageErrorMessage:
-      "Neizdevās ielādēt nākamos uzņēmumus. Mēģini vēlreiz.",
-  });
-  const { data, busy: loading, error, stale, capped } = paged;
-  const filters = useDiscoveryFilters(rawQuery, query);
   const {
+    query,
+    offset,
+    filters,
     options,
-    error: optionsError,
-    retry: retryOptions,
-  } = useDiscoveryOptions();
+    exporter,
+    data,
+    stale,
+    total,
+    loading,
+    error,
+    hasMore,
+    capped,
+    loadMore,
+  } = useCompanyDiscovery();
   const items = (!stale && data?.items) || [];
   const { marked, rowProps } = useMarkedRow(items.length, query);
-
-  const editing = filters.pending || filters.invalid;
-  const total = !stale && data ? data.total : null;
-  const exporter = useDiscoveryExport({
-    query,
-    total,
-    limit: options?.export_limit,
-    ready: !editing && total != null,
-  });
-  const loadMore = useCallback(() => {
-    if (editing) return;
-    if (optionsError) retryOptions();
-    else paged.loadMore();
-  }, [editing, optionsError, retryOptions, paged.loadMore]);
 
   return (
     <Workbench
@@ -130,7 +81,7 @@ export default function CompanyDiscovery() {
         <Select
           label="Kārtot uzņēmumus"
           value={filters.draft.sort}
-          options={sortOptions}
+          options={discoverySortOptions}
           onValueChange={(sort) => filters.setFilter("sort", sort, 0)}
         />
       </PaneHeader>
@@ -139,9 +90,9 @@ export default function CompanyDiscovery() {
         flow
         label="Uzņēmumu atlases rezultāti"
         initialLoading={!data || stale}
-        hasMore={!editing && paged.hasMore}
+        hasMore={hasMore}
         loading={loading}
-        error={error || optionsError}
+        error={error}
         onLoadMore={loadMore}
         resetKey={query}
       >

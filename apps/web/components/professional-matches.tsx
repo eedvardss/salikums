@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { ArrowUpRight } from "lucide-react";
 import ScrollResults from "./scroll-results";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import { useProfessionalMatches } from "@shared/components/person-profile/use-person-records";
+import { companyNames, professionalMatchText } from "@shared/lib/person";
 import {
   professionalKinds,
   type ProfessionalMatch,
@@ -16,14 +17,7 @@ export default function ProfessionalMatches({
   reference: string;
   initial: DataPage<ProfessionalMatch>;
 }) {
-  const matches = useMoreRows({
-    initial,
-    url: (offset) =>
-      `/api/v1/people/${encodeURIComponent(reference)}/professional-matches?offset=${offset}`,
-    pageOf: (page: DataPage<ProfessionalMatch>) => page,
-    itemKey: (item) => item.reference,
-    errorMessage: "Neizdevās ielādēt ierakstus.",
-  });
+  const matches = useProfessionalMatches(reference, initial);
   if (!matches.total) return null;
   return (
     <section
@@ -53,10 +47,7 @@ export default function ProfessionalMatches({
                     {professionalKinds[item.kind]} · {item.source_id}
                   </strong>
                   <small>
-                    {item.companies.map((company) => company.name).join(" · ")}
-                    {item.shared_company_count > item.companies.length
-                      ? ` · +${item.shared_company_count - item.companies.length}`
-                      : ""}
+                    {companyNames(item.companies, item.shared_company_count)}
                   </small>
                 </span>
                 <ArrowUpRight size={14} />
@@ -65,9 +56,7 @@ export default function ProfessionalMatches({
           ))}
         </ul>
       </ScrollResults>
-      <p className="professional-match-explanation">
-        Sakritība pēc vārda un uzņēmuma; personas identitāte nav apstiprināta.
-      </p>
+      <p className="professional-match-explanation">{professionalMatchText}</p>
       {matches.capped && (
         <p className="source-note">
           Precizē meklējumu <Link href="/people">personu meklēšanā</Link>.

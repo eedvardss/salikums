@@ -8,9 +8,9 @@ import PaneSearch from "../workbench/pane-search";
 import { RecordList } from "../workbench/record-list";
 import { CompanySections } from "../workbench/section-links";
 import Workbench from "../workbench/workbench";
-import PersonRow, { personHref } from "./person-row";
+import PersonRow from "./person-row";
+import { personHref } from "@shared/components/people-search/person-hit";
 import {
-  minimumQueryLength,
   usePersonSearch,
   type PersonSearchHit,
 } from "@shared/components/people-search/use-person-search";
@@ -43,7 +43,7 @@ export default function PeopleSearch() {
         onChange={search.changeQuery}
         onSubmit={error ? search.retry : undefined}
       />
-      <PaneHeader title="Personas" meta={searchStatus(search)} />
+      <PaneHeader title="Personas" meta={search.status} />
       {error && !items.length && (
         <PaneEmpty failed title="Meklēšana neizdevās" actions={retryButton}>
           {error}
@@ -99,22 +99,4 @@ function PersonHitPreview({
 }) {
   const Preview = "kind" in hit ? ProfessionalPreview : PersonPreview;
   return <Preview reference={hit.reference} href={personHref(hit, query)} />;
-}
-
-/** "Meklē personas…", "42 rezultāti" or how much more to type. */
-function searchStatus({
-  query,
-  result,
-  loading,
-  searched,
-}: ReturnType<typeof usePersonSearch>) {
-  if (loading) return "Meklē personas…";
-  if (searched) {
-    const total = result.total.toLocaleString("lv-LV");
-    return `${total} ${result.total === 1 ? "rezultāts" : "rezultāti"}`;
-  }
-  const typed = query.trim().length;
-  return typed > 0 && typed < minimumQueryLength
-    ? "Ievadi vismaz 3 rakstzīmes."
-    : null;
 }

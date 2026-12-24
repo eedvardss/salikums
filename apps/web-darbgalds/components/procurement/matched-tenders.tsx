@@ -1,8 +1,8 @@
 "use client";
 import type { ReactNode } from "react";
 import { number, plural } from "@shared/lib/format";
-import { matchReason, type TenderMatches } from "@shared/lib/procurement";
-import { useFetched } from "@design/company-tab-ui";
+import { matchReason } from "@shared/lib/procurement";
+import { useTenderMatches } from "@shared/components/procurement/use-tender-matches";
 import TenderPreview from "../previews/tender-preview";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";
@@ -18,10 +18,7 @@ export default function MatchedTenders({
   company: string;
   rail: ReactNode;
 }) {
-  const { data, error, retry } = useFetched<TenderMatches>(
-    `/api/v1/companies/${company}/tender-matches?limit=50`,
-    "Atbilstošos konkursus neizdevās ielādēt.",
-  );
+  const { data, error, retry, emptyText } = useTenderMatches(company);
   const items = (data?.available && data.items) || [];
   const { marked, rowProps } = useMarkedRow(items.length, company);
   const item = items[marked];
@@ -70,11 +67,7 @@ export default function MatchedTenders({
         <PaneEmpty title="Atvērto konkursu dati vēl nav importēti" />
       )}
       {data?.available && !items.length && (
-        <PaneEmpty title="Atbilstošu konkursu nav">
-          {data.profile.length
-            ? "Šobrīd nav atvērtu konkursu tajās CPV klasēs, kurās uzņēmums ir piedalījies."
-            : "Uzņēmumam nav IUB līgumu vai EIS piedāvājumu ar CPV kodu, pēc kā meklēt."}
-        </PaneEmpty>
+        <PaneEmpty title="Atbilstošu konkursu nav">{emptyText}</PaneEmpty>
       )}
       <ul>
         {items.map((item, index) => (

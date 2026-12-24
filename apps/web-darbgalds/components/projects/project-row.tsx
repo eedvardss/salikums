@@ -1,10 +1,6 @@
 import Link from "next/link";
 import { money } from "@shared/lib/format";
-import {
-  roleLabels,
-  sourceEntityName,
-  type FundingResults,
-} from "@shared/lib/funding";
+import type { FundingProject, matchedRoles } from "@shared/lib/funding";
 import { LedgerRow, RowValue } from "../ledger/ledger";
 import SourceEntity from "@shared/components/source-entity";
 
@@ -14,9 +10,9 @@ export default function ProjectRow({
   matched,
   rowProps,
 }: {
-  project: FundingResults["items"][number];
-  /** The company or organisation the search found; its role is shown. */
-  matched: FundingResults["matched_company" | "matched_source_entity"];
+  project: FundingProject;
+  /** The part of the company or organisation the search found. */
+  matched: ReturnType<typeof matchedRoles>;
   rowProps: object;
 }) {
   return (
@@ -34,12 +30,9 @@ export default function ProjectRow({
               <SourceEntity entity={project.recipient_source} />
             )
           )}
-          {matched && !!project.roles?.length && (
+          {matched && (
             <span>
-              {"identifier" in matched
-                ? sourceEntityName(matched)
-                : matched.name}
-              : {roleLabels(project.roles)}
+              {matched.name}: {matched.roles}
             </span>
           )}
           <span>{project.program_label}</span>

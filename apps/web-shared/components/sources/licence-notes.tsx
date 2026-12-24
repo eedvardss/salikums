@@ -1,4 +1,4 @@
-import type { TextSection } from "../text-page";
+import type { TextSection } from "../text-section";
 
 /** Licences of the data and the software. */
 export const licenceNotes: TextSection[] = [

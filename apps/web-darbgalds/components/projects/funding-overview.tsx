@@ -2,7 +2,16 @@
 import { number, plural } from "@shared/lib/format";
 import { percent } from "@shared/lib/procurement";
 import { eurShort } from "@shared/lib/procurement-extras";
-import { useFetched } from "@design/company-tab-ui";
+import chart from "@design/agreement-years.module.css";
+import { programmeColour } from "@design/programme-colours";
+import AgreementYears from "@shared/components/projects/agreement-years";
+import { useFundingOverview } from "@shared/components/projects/use-funding-overview";
+import {
+  type FundingOverviewData,
+  type FundingProgramme,
+  type FundingRecipient,
+  projectTotals,
+} from "@shared/lib/funding-overview";
 import Facts, { type Fact } from "../facts";
 import Figures from "../figures";
 import RankingList from "../ranking-list";
@@ -13,53 +22,9 @@ import SideSection from "../workbench/side-section";
 import Workbench from "../workbench/workbench";
 import styles from "./funding-overview.module.css";
 
-export type FundingOverviewData = {
-  available: boolean;
-  eu_funding: number;
-  programs: {
-    program: string;
-    label: string;
-    projects: number;
-    finished: number;
-    eu_funding: number;
-    total_cost: number;
-    payments: number;
-    with_payments: number;
-    funds: { fund: string; projects: number; eu_funding: number }[];
-  }[];
-  years: {
-    year: number;
-    projects: number;
-    eu_funding: number;
-    programs?: Record<string, number>;
-  }[];
-  recipients: {
-    registration_number: string;
-    name: string;
-    projects: number;
-    eu_funding: number;
-    share: number | null;
-  }[];
-  note: string;
-};
-
-type Programme = FundingOverviewData["programs"][number];
-type AgreementYear = FundingOverviewData["years"][number];
-type Recipient = FundingOverviewData["recipients"][number];
-const programColour: Record<string, string> = {
-  "1420": "var(--chart-1)",
-  "2127": "var(--chart-2)",
-  af: "var(--chart-3)",
-};
-const colourOf = (program: string) =>
-  programColour[program] || "var(--chart-4)";
-
 /** EU funding at a glance: programme split, agreement years and the largest recipients. */
 export default function FundingOverview() {
-  const { data, error, retry } = useFetched<FundingOverviewData>(
-    "/api/v1/funding/overview",
-    "Projektu pārskatu neizdevās ielādēt.",
-  );
+  const { data, error, retry } = useFundingOverview();
   return (
     <Workbench
       railLabel="Sadaļas"
@@ -99,8 +64,7 @@ export default function FundingOverview() {
 
 function Overview({ data }: { data: FundingOverviewData }) {
   const { programs, years } = data;
-  const projects = programs.reduce((sum, { projects }) => sum + projects, 0);
-  const finished = programs.reduce((sum, { finished }) => sum + finished, 0);
+  const { projects, finished } = projectTotals(programs);
   return (
     <>
       <Figures
@@ -133,12 +97,12 @@ function Overview({ data }: { data: FundingOverviewData }) {
 }
 
 /** One programme's money, projects and the funds that pay for it. */
-function ProgrammeFacts({ program }: { program: Programme }) {
+function ProgrammeFacts({ program }: { program: FundingProgramme }) {
   return (
     <section>
       <h3
-        className={styles.key}
-        style={{ ["--key" as string]: colourOf(program.program) }}
+        className={chart.key}
+        style={{ ["--key" as string]: programmeColour(program.program) }}
       >
         {program.label}
       </h3>
@@ -166,93 +130,7 @@ function ProgrammeFacts({ program }: { program: Programme }) {
   );
 }
 
-function AgreementYears({
-  years,
-  programs,
-}: {
-  years: AgreementYear[];
-  programs: Programme[];
-}) {
-  const peak = Math.max(...years.map((year) => year.eu_funding), 1);
-  return (
-    <figure className={styles.years}>
-      <ul className={styles.legend}>
-        {programs.map(({ program, label }) => (
-          <li
-            key={program}
-            className={styles.key}
-            style={{ ["--key" as string]: colourOf(program) }}
-          >
-            {label}
-          </li>
-        ))}
-      </ul>
-      <div className={styles.bars}>
-        {years.map((year) => (
-          <YearBar
-            key={year.year}
-            year={year}
-            programs={programs}
-            peak={peak}
-          />
-        ))}
-      </div>
-      <div className={styles.axis} aria-hidden="true">
-        {years.map(({ year }) => (
-          <span key={year}>
-            {year === years[0].year || year % 5 === 0
-              ? year
-              : `’${String(year).slice(2)}`}
-          </span>
-        ))}
-      </div>
-    </figure>
-  );
-}
-
-/** One year's funding, stacked by programme when the split is known. */
-function YearBar({
-  year,
-  programs,
-  peak,
-}: {
-  year: AgreementYear;
-  programs: Programme[];
-  /** Funding of the largest year, drawn at full height. */
-  peak: number;
-}) {
-  const parts = programs
-    .map(({ program }) => [program, year.programs?.[program] || 0] as const)
-    .filter(([, value]) => value > 0);
-  return (
-    <div
-      className={styles.bar}
-      tabIndex={0}
-      aria-label={`${year.year}: ${eurShort(year.eu_funding)}, ${number(year.projects)} ${plural(year.projects, "projekts", "projekti")}`}
-      style={{
-        ["--h" as string]: `${(year.eu_funding / peak) * 100}%`,
-      }}
-    >
-      {(parts.length ? parts : [["", year.eu_funding] as const]).map(
-        ([program, value]) => (
-          <i
-            key={program || "all"}
-            style={{
-              height: `${(value / peak) * 100}%`,
-              background: colourOf(program),
-            }}
-          />
-        ),
-      )}
-      <b>
-        {year.year}: {eurShort(year.eu_funding)} · {number(year.projects)}{" "}
-        {plural(year.projects, "projekts", "projekti")}
-      </b>
-    </div>
-  );
-}
-
-function LargestRecipients({ recipients }: { recipients: Recipient[] }) {
+function LargestRecipients({ recipients }: { recipients: FundingRecipient[] }) {
   return (
     <SideSection title="Lielākie saņēmēji">
       <p>ES finansējums kopā un daļa no visa; uzņēmumi UR kopijā</p>

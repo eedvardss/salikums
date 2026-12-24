@@ -2,6 +2,9 @@
  * Company discovery (/companies): the filters kept in the URL.
  * The API validates and applies them; this module only reads and writes links.
  */
+import type { WebPresence } from "./types";
+import type { WagePoint } from "./wages";
+
 export const discoveryFields = [
   "q",
   "location",
@@ -85,3 +88,37 @@ export const hasInvalidRange = (filters: DiscoveryFilters) =>
 export const panelFields = discoveryFields.filter(
   (field) => field !== "q" && field !== "sort",
 );
+
+/** The orders and register statuses the list offers. */
+export const discoverySortOptions = [
+  { value: "turnover", label: "Pēc apgrozījuma" },
+  { value: "employees", label: "Pēc darbinieku skaita" },
+  { value: "wage", label: "Pēc vidējās algas" },
+];
+export const discoveryStatusOptions = [
+  { value: "active", label: "Aktīvie" },
+  { value: "inactive", label: "Neaktīvie" },
+  { value: "all", label: "Visi statusi" },
+];
+
+export type DiscoveredCompany = {
+  web_presence?: WebPresence | null;
+  registration_number: string;
+  name: string;
+  address: string | null;
+  industry: string | null;
+  status: string;
+  turnover: number | null;
+  employees: number | null;
+  wage_estimate: WagePoint | null;
+};
+
+/** The line under a company's name: where it is, its industry and whether it has closed. */
+export const companyContext = (company: DiscoveredCompany) =>
+  [
+    company.address || company.registration_number,
+    company.industry && `NACE ${company.industry}`,
+    company.status === "inactive" && "Neaktīvs",
+  ]
+    .filter(Boolean)
+    .join(" · ");

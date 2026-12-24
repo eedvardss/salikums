@@ -1,0 +1,3 @@
+.links {
+  composes: legal-nav from global;
+}

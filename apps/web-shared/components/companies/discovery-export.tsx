@@ -9,8 +9,8 @@ import {
   exportPath,
   exportProgress,
   lineFeeds,
-} from "@shared/lib/discovery-export";
-import styles from "./export-csv.module.css";
+} from "../../lib/discovery-export";
+import styles from "@design/discovery-export.module.css";
 
 type ExportState =
   | { kind: "idle" }
@@ -136,7 +136,7 @@ export function DiscoveryExportButton({
   return (
     <button
       type="button"
-      className={`button ${styles.button}`}
+      className={styles.button}
       aria-disabled={Boolean(block) || running || undefined}
       aria-busy={running || undefined}
       aria-label={label}
@@ -144,7 +144,7 @@ export function DiscoveryExportButton({
       onClick={start}
     >
       <Download size={15} aria-hidden="true" />
-      CSV
+      <span className={styles.verb}>Lejupielādēt </span>CSV
     </button>
   );
 }

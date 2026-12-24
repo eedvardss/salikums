@@ -1,14 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback } from "react";
 import { ArrowRight } from "lucide-react";
 import { date, number, plural } from "@shared/lib/format";
-import { dayHeading, groupByDay } from "@shared/lib/days";
-import {
-  mergeDocumentRows,
-  type ProcurementOccurrence,
-} from "@shared/lib/procurement";
+import { contractCoverage } from "@shared/lib/contracts";
 import ContractRow from "./contract-row";
 import ProcurementHeader from "./procurement-header";
 import ScrollResults from "./scroll-results";
@@ -22,100 +17,19 @@ import {
   sectionStyles as s,
 } from "./section-ui";
 import {
-  queryOffset,
-  usePagedResults,
-} from "@shared/components/use-paged-results";
-import { useUrlFilters } from "@shared/components/use-url-filters";
-
-type ContractResults = {
-  items: ProcurementOccurrence[];
-  total: number;
-  limit: number;
-  offset: number;
-  /** Null when the text was too short to search. */
-  snapshot_at: string | null;
-  source_url: string;
-  coverage_note: string;
-};
-const roles = [
-  { value: "all", label: "Abas puses" },
-  { value: "buyer", label: "Pasūtītājs" },
-  { value: "supplier", label: "Piegādātājs" },
-];
-const MAX_OFFSET = 100000;
-
-type ContractFilters = ReturnType<typeof parseFilters>;
-
-/** The API answers shorter text with an empty page: it would match almost every contract. */
-const MIN_QUERY_LENGTH = 3;
-
-function isTooShort(q: string) {
-  const length = q.trim().length;
-  return length > 0 && length < MIN_QUERY_LENGTH;
-}
-
-function parseFilters(query: string) {
-  const params = new URLSearchParams(query);
-  const role = params.get("role") || "all";
-  const company = params.get("company") || "";
-  return {
-    q: (params.get("q") || "").slice(0, 200),
-    role: roles.some((option) => option.value === role) ? role : "all",
-    company: /^[0-9]{11}$/.test(company) ? company : "",
-    offset: queryOffset(query, MAX_OFFSET),
-  };
-}
-function serializeFilters(values: ContractFilters) {
-  const params = new URLSearchParams();
-  if (values.q.trim()) params.set("q", values.q.trim());
-  if (values.company) params.set("company", values.company);
-  if (values.role !== "all") params.set("role", values.role);
-  if (values.offset) params.set("offset", String(values.offset));
-  return params.toString();
-}
+  type ContractResults,
+  contractRoles,
+  useContractSearch,
+} from "@shared/components/procurement/use-contract-search";
 
 /** /procurement: published contract documents, latest first. */
 export default function ProcurementSearch() {
-  const { selection, q, pending, edit, apply, reset } = useUrlFilters({
-    path: "/procurement",
-    parse: parseFilters,
-    // Changing any filter starts the results from the first record again.
-    serialize: (values) => serializeFilters({ ...values, offset: 0 }),
-  });
-  const { role, company } = selection;
-  const selectionQuery = serializeFilters(selection);
-  const paged = usePagedResults<ContractResults>({
-    endpoint: "/api/v1/procurement",
-    query: selectionQuery,
-    startOffset: selection.offset,
-    maxOffset: MAX_OFFSET,
-    errorMessage: "Iepirkumu dati šobrīd nav pieejami.",
-  });
-  const { data, busy, error, stale, capped } = paged;
-  const hasMore = !pending && paged.hasMore;
-  const loadMore = useCallback(() => {
-    if (!pending) paged.loadMore();
-  }, [pending, paged.loadMore]);
-  const selectedCompany = data?.items.find(
-    (item) => item.company.registration_number === company,
-  )?.company;
-  const filtered = !!q || !!company || role !== "all";
-  const rows = data ? mergeDocumentRows(data.items) : [];
+  const search = useContractSearch();
+  const { data, loading, error, stale } = search;
   return (
     <main id="main" className={`browse-page ${s.shell}`}>
       <ProcurementHeader view="contracts" />
-      <SectionLayout
-        rail={
-          <ContractsRail
-            q={q}
-            company={company}
-            companyName={selectedCompany?.name}
-            role={role}
-            onSearch={edit}
-            onApply={apply}
-          />
-        }
-      >
+      <SectionLayout rail={<ContractsRail search={search} />}>
         <p className={s.summary} aria-live="polite">
           {data && !stale ? (
             <>
@@ -136,16 +50,11 @@ export default function ProcurementSearch() {
           )}
         </p>
         <p className={s.status} role="status">
-          {stale && busy
+          {stale && loading
             ? "Meklē…"
             : "Dokumenta summa nav izmaksātais finansējums; grozījumi ir atsevišķi dokumenti."}
-          {filtered && (
-            <button
-              type="button"
-              onClick={() =>
-                reset({ q: "", role: "all", company: "", offset: 0 })
-              }
-            >
+          {search.clear && (
+            <button type="button" onClick={search.clear}>
               Notīrīt atlasi
             </button>
           )}
@@ -154,11 +63,11 @@ export default function ProcurementSearch() {
           flow
           label="Iepirkumu meklēšanas rezultāti"
           initialLoading={!data}
-          hasMore={hasMore}
-          loading={busy}
+          hasMore={search.hasMore}
+          loading={loading}
           error={error}
-          onLoadMore={loadMore}
-          resetKey={selectionQuery}
+          onLoadMore={search.loadMore}
+          resetKey={search.query}
         >
           <div
             style={{ visibility: stale ? "hidden" : undefined }}
@@ -166,40 +75,28 @@ export default function ProcurementSearch() {
             inert={stale || undefined}
           >
             {data &&
-              (!rows.length ? (
+              (!search.rows.length ? (
                 <p className={s.empty}>
-                  {isTooShort(selection.q)
-                    ? `Ievadi vismaz ${MIN_QUERY_LENGTH} rakstzīmes.`
-                    : "Ieraksti nav atrasti. Mēģini citu nosaukumu vai uzņēmuma lomu."}
+                  {search.tooShort ??
+                    "Ieraksti nav atrasti. Mēģini citu nosaukumu vai uzņēmuma lomu."}
                 </p>
               ) : (
                 <>
-                  {selection.offset > 0 && (
+                  {search.offset > 0 && (
                     <p className={s.status}>
-                      Rezultāti sākot no {number(selection.offset + 1)}.
-                      ieraksta.
+                      Rezultāti sākot no {number(search.offset + 1)}. ieraksta.
                     </p>
                   )}
-                  {groupByDay(rows, (item) => item.published_on).map(
-                    (group, index) => (
-                      <DayGroup
-                        key={`${group.day}-${index}`}
-                        heading={
-                          group.day
-                            ? dayHeading(group.day)
-                            : "Publicēšanas datums nav norādīts"
-                        }
-                        aside={group.day ? "publicēts" : null}
-                      >
-                        {group.items.map((item) => (
-                          <ContractRow item={item} key={item.id} />
-                        ))}
-                      </DayGroup>
-                    ),
-                  )}
+                  {search.days.map(({ key, heading, aside, items }) => (
+                    <DayGroup key={key} heading={heading} aside={aside}>
+                      {items.map((item) => (
+                        <ContractRow item={item} key={item.id} />
+                      ))}
+                    </DayGroup>
+                  ))}
                 </>
               ))}
-            {capped && (
+            {search.capped && (
               <p className={s.empty}>
                 Sasniegts atlases ielādes limits. Sašaurini meklējumu, lai
                 apskatītu pārējos ierakstus.
@@ -214,35 +111,24 @@ export default function ProcurementSearch() {
 }
 
 function ContractsRail({
-  q,
-  company,
-  companyName,
-  role,
-  onSearch,
-  onApply,
+  search,
 }: {
-  /** The search text being typed. */
-  q: string;
-  /** Registration number the documents are narrowed to. */
-  company: string;
-  companyName?: string;
-  role: string;
-  onSearch: (text: string) => void;
-  onApply: (changes: Partial<ContractFilters>) => void;
+  search: ReturnType<typeof useContractSearch>;
 }) {
+  const { q, role, company, companyName, edit, apply } = search;
   return (
     <>
       <RailSearch
         label="Meklēt iepirkumu vai uzņēmumu"
         placeholder="Iepirkums, uzņēmums, numurs"
         value={q}
-        onChange={onSearch}
+        onChange={edit}
       />
       {company && (
         <RailContext
           title="Uzņēmums"
           clearLabel="Visi uzņēmumi"
-          onClear={() => onApply({ company: "" })}
+          onClear={() => apply({ company: "" })}
         >
           <Link href={`/company/${company}`}>{companyName || company}</Link>
         </RailContext>
@@ -250,8 +136,8 @@ function ContractsRail({
       <Facet
         title={company ? "Uzņēmuma loma" : "Atrasts kā"}
         value={role}
-        onChange={(value) => onApply({ role: value })}
-        options={roles}
+        onChange={(value) => apply({ role: value })}
+        options={contractRoles}
       />
       <RailLinks>
         <Link href="/procurement/tenders">
@@ -271,12 +157,7 @@ function ContractsDataNote({ data }: { data: ContractResults | null }) {
   return (
     <details className={s.sources}>
       <summary>Par datiem un avotiem</summary>
-      <p>
-        {data?.coverage_note ||
-          "Šis katalogs rāda importētos līgumu dokumentus, nevis atvērtus iepirkuma konkursus."}{" "}
-        EIS publicē ierakstu katrai darījuma pusei; ja abas puses ir UR kopijā,
-        blakus esošie ieraksti par vienu dokumentu parādīti vienā rindā.
-      </p>
+      <p>{contractCoverage(data?.coverage_note)}</p>
       {data && (
         <p>
           {data.snapshot_at && (

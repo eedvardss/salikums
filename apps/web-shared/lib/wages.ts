@@ -159,6 +159,16 @@ export function wageChangeText(point: WagePoint | null): string {
   return [amount, percent].filter(Boolean).join(" · ");
 }
 
+/** "Pret 2025. 1. cet.: +35 EUR/mēn. (+2,1%)"; empty without an earlier period. */
+export function wageChangeTitle(point: WagePoint | null): string {
+  if (!point?.change_from) return "";
+  const { change_amount_eur: amount, change_percent } = point;
+  const amountText =
+    amount != null ? `${amount > 0 ? "+" : ""}${number(amount)} EUR/mēn.` : "";
+  const percentText = change_percent != null ? ` (${wageChange(point)})` : "";
+  return `Pret ${wagePeriod(point.change_from)}: ${amountText}${percentText}`;
+}
+
 /** Smallest headcount for which an estimate is shown; 3 unless the operator raised it. */
 export const minimumEmployees = (point: WagePoint) =>
   point.minimum_employees ?? 3;

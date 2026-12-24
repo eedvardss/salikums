@@ -2,10 +2,7 @@ import { BrowseLoading } from "@/components/browse-header";
 import { Suspense } from "react";
 import ProcurementSearch from "@/components/procurement-search";
 
-export const metadata = {
-  title: "Iepirkumi",
-  robots: { index: false, follow: true },
-};
+export { contractsMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default function ProcurementPage() {
   return (

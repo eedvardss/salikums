@@ -1,8 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
-import SiteSearch from "@/components/site-search";
 import OtherDesignLink from "@shared/components/other-design-link";
+import SiteSearch from "@shared/components/site/site-search";
 import { PublicationProvider } from "@shared/components/publication-context";
 import { personsPublished } from "@shared/lib/publication";
 // Base styles, split by area; the order is the cascade order.
@@ -40,14 +39,7 @@ import "./styles/balts/person-companies.css";
 import "./styles/balts/search-map-graph.css";
 import "./styles/balts/filters.css";
 import "./styles/balts/refinement.css";
-export const metadata: Metadata = {
-  title: {
-    default: "Salikums — Latvijas uzņēmumu dati",
-    template: "%s · Salikums",
-  },
-  description:
-    "Latvijas uzņēmumi, finanšu pārskati un saistības. Pārskatāmi atvērtie dati vienuviet.",
-};
+export { siteMetadata as metadata } from "@shared/routes/page-metadata";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html

@@ -6,7 +6,11 @@ import type { PersonOverview } from "@shared/lib/types";
 import { number, plural } from "@shared/lib/format";
 import { companyShortName } from "@shared/lib/company-title";
 import ScrollResults from "../scroll-results";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import {
+  personApiUrl,
+  usePersonCompanies,
+} from "@shared/components/person-profile/use-person-records";
+import { activeCountText, peopleSearchHref } from "@shared/lib/person";
 import PaneHeader from "../workbench/pane-header";
 import { PaneBody, PaneNote } from "../workbench/pane-parts";
 import { RailSections } from "../workbench/rail";
@@ -32,13 +36,6 @@ const sectionTitles = {
 };
 type Section = keyof typeof sectionTitles;
 
-/** " (visi aktīvi)" when all of them are, otherwise how many are. */
-function activeCountText(data: PersonOverview) {
-  const { company_count: total, active_company_count: active } = data;
-  if (active === total) return total > 1 ? " (visi aktīvi)" : " (aktīvs)";
-  return ` · ${number(active)} aktīvi`;
-}
-
 /** A person's page: the companies and roles linked to them, and near matches apart. */
 export default function PersonProfile({
   data,
@@ -48,21 +45,7 @@ export default function PersonProfile({
   searchQuery?: string;
 }) {
   const [section, setSection] = useState<Section>("companies");
-  const personUrl = `/api/v1/people/${encodeURIComponent(data.reference)}`;
-  const companies = useMoreRows({
-    initial: {
-      items: data.associations,
-      total: data.company_count,
-      offset: data.offset,
-    },
-    url: (offset) => `${personUrl}?limit=${data.limit}&offset=${offset}`,
-    pageOf: (next: PersonOverview) => ({
-      items: next.associations,
-      total: next.company_count,
-    }),
-    itemKey: (entry) => entry.company.registration_number,
-    errorMessage: "Neizdevās ielādēt pārējos uzņēmumus. Mēģini vēlreiz.",
-  });
+  const companies = usePersonCompanies(data);
   const counts: Partial<Record<Section, number>> = {
     companies: data.company_count,
     professional: data.professional_matches?.total ?? 0,
@@ -83,9 +66,7 @@ export default function PersonProfile({
         <RecordHeader
           title={data.name}
           back={{
-            href: searchQuery
-              ? `/people?q=${encodeURIComponent(searchQuery)}`
-              : "/people",
+            href: peopleSearchHref(searchQuery),
             label: "Personu meklēšana",
           }}
         >
@@ -145,7 +126,7 @@ export default function PersonProfile({
       {section === "chronology" && (
         <PaneBody>
           <Chronology
-            endpoint={`${personUrl}/chronology`}
+            endpoint={`${personApiUrl(data.reference)}/chronology`}
             subject="person"
             showTitle={false}
           />
@@ -157,9 +138,7 @@ export default function PersonProfile({
           initial={data.professional_matches}
         />
       )}
-      {section === "candidates" && (
-        <PersonCandidates data={data} personUrl={personUrl} />
-      )}
+      {section === "candidates" && <PersonCandidates data={data} />}
     </Workbench>
   );
 }

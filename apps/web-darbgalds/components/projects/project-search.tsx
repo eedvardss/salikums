@@ -2,14 +2,18 @@
 import { useCallback } from "react";
 import Link from "next/link";
 import { number, plural } from "@shared/lib/format";
-import { fundingPrograms, type FundingResults } from "@shared/lib/funding";
-import { useFetched } from "@design/company-tab-ui";
+import {
+  fundingCallsUrl,
+  fundingPrograms,
+  matchedRoles,
+} from "@shared/lib/funding";
+import { programmeChoices } from "@shared/lib/funding-overview";
+import ProjectsDataText from "@shared/components/projects/projects-data-text";
+import { useFundingOverview } from "@shared/components/projects/use-funding-overview";
+import { useProjectResults } from "@shared/components/projects/use-project-results";
 import ProjectPreview from "../previews/project-preview";
 import ScrollResults from "../scroll-results";
-import {
-  queryOffset,
-  usePagedResults,
-} from "@shared/components/use-paged-results";
+import { queryOffset } from "@shared/components/use-paged-results";
 import { useUrlFilters } from "@shared/components/use-url-filters";
 import { useMarkedRow } from "../workbench/marked-row";
 import PaneHeader from "../workbench/pane-header";
@@ -24,7 +28,6 @@ import {
 } from "../workbench/rail";
 import { ProjectSections } from "../workbench/section-links";
 import Workbench from "../workbench/workbench";
-import type { FundingOverviewData } from "./funding-overview";
 import ProjectRow from "./project-row";
 
 const MAX_OFFSET = 10000;
@@ -66,21 +69,12 @@ export default function ProjectSearch() {
     serialize: (filters) => serializeFilters({ ...filters, offset: 0 }),
   });
   const query = serializeFilters(selection);
-  const paged = usePagedResults<FundingResults>({
-    endpoint: "/api/v1/funding",
-    query,
-    startOffset: selection.offset,
-    maxOffset: MAX_OFFSET,
-    errorMessage: "Finansējuma dati šobrīd nav pieejami.",
-  });
+  const paged = useProjectResults(query);
   const { data, busy, error, stale, capped } = paged;
   const loadMore = useCallback(() => {
     if (!pending) paged.loadMore();
   }, [pending, paged.loadMore]);
-  const overview = useFetched<FundingOverviewData>(
-    "/api/v1/funding/overview",
-    "Projektu pārskatu neizdevās ielādēt.",
-  ).data;
+  const overview = useFundingOverview().data;
   const items = (!stale && data?.items) || [];
   const { marked, rowProps } = useMarkedRow(items.length, query);
   const company = data?.matched_company;
@@ -109,12 +103,7 @@ export default function ProjectSearch() {
             title="Programma"
             value={selection.program}
             onChange={(program) => apply({ program })}
-            options={fundingPrograms.map(({ value, label }) => ({
-              value,
-              label:
-                value === "all" || value === "af" ? label : `ES fondi ${label}`,
-              count: projectCount(overview, value),
-            }))}
+            options={programmeChoices(overview)}
           />
           <CflaCalls />
           <RailActions
@@ -172,7 +161,7 @@ export default function ProjectSearch() {
               <ProjectRow
                 key={project.id}
                 project={project}
-                matched={data.matched_company ?? data.matched_source_entity}
+                matched={matchedRoles(data, project)}
                 rowProps={rowProps(index)}
               />
             ))}
@@ -190,24 +179,12 @@ export default function ProjectSearch() {
   );
 }
 
-/** Where companies apply for funding themselves; this site lists only granted projects. */
 export function CflaCalls() {
   return (
     <RailGroup title="Pieteikties finansējumam">
-      <RailLink href="https://www.cfla.gov.lv/lv/2021-2027-programmas">
-        Finansējuma konkursi CFLA
-      </RailLink>
+      <RailLink href={fundingCallsUrl}>Finansējuma konkursi CFLA</RailLink>
     </RailGroup>
   );
-}
-
-/** Projects in a programme, or in all; null while unknown. */
-function projectCount(overview: FundingOverviewData | null, program: string) {
-  if (!overview) return null;
-  const { programs } = overview;
-  if (program === "all")
-    return programs.reduce((sum, { projects }) => sum + projects, 0);
-  return programs.find((item) => item.program === program)?.projects ?? null;
 }
 
 function ProjectsDataNote({
@@ -219,22 +196,7 @@ function ProjectsDataNote({
   return (
     <details className="data-note">
       <summary>Par datiem</summary>
-      <p>
-        Kas tiek īstenots, kas to dara un kā izlietots ES finansējums. CFLA
-        projektu kopija aptver ES fondus 2014–2020, 2021–2027 un Atveseļošanas
-        fondu.{" "}
-        {unlinkedAvailable
-          ? "Šeit redzami projekti ar vismaz vienu saņēmēju, partneri vai izpildītāju, ko avots identificē ar organizācijas reģistrācijas numuru. Uzņēmumi sasaistīti ar mūsu uzņēmumu reģistra kopiju tikai pēc šī numura; iestādes un citas organizācijas bez UR ieraksta parādītas kā publicētas, bez uzņēmuma profila saites."
-          : "Šeit redzami projekti ar vismaz vienu mūsu uzņēmumu reģistra kopijā identificētu saņēmēju, partneri vai izpildītāju."}
-      </p>
-      <p>
-        Piešķirtais ES līdzfinansējums, projekta kopējās izmaksas un maksājumi
-        ir atšķirīgi rādītāji. Datu un avotu datumi pieejami katrā projektā.
-      </p>
-      <p>
-        Šis ir piešķirtā finansējuma katalogs; tas neuzrāda atvērtus
-        pieteikšanās konkursus.
-      </p>
+      <ProjectsDataText unlinkedAvailable={unlinkedAvailable} />
     </details>
   );
 }

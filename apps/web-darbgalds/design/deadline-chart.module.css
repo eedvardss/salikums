@@ -71,6 +71,10 @@
   color: var(--secondary);
   font-size: var(--text-s);
 }
+/* Only the first of a month names it. */
+.todayMonth {
+  display: none;
+}
 @media (max-width: 800px) {
   .axis {
     border-top-color: var(--line);

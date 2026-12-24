@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
+import type { TextSection } from "@shared/components/text-section";
 import PaneHeader from "./workbench/pane-header";
 import { RailContents } from "./workbench/rail";
 import { AboutSections, type AboutPage } from "./workbench/section-links";
 import Workbench from "./workbench/workbench";
 import styles from "./text-page.module.css";
-
-export type TextSection = { id: string; title: string; body: ReactNode };
 
 /** A page made to be read: its headings on the left, one column of text. */
 export default function TextPage({

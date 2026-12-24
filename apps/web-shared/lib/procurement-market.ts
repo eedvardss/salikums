@@ -33,3 +33,9 @@ export type ProcurementMarketData = {
 export type MarketOptions = {
   divisions: { code: string; label: string | null; parts: number }[];
 };
+
+/** The company page of a buyer or supplier; null when it is not in our register copy. */
+export const partyHref = (party: MarketParty) =>
+  party.registration_number && party.linked !== false
+    ? `/company/${party.registration_number}`
+    : null;

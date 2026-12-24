@@ -4,53 +4,20 @@ import Link from "next/link";
 import { number, plural } from "@shared/lib/format";
 import { percent } from "@shared/lib/procurement";
 import { eurShort } from "@shared/lib/procurement-extras";
+import chart from "@design/agreement-years.module.css";
+import {
+  programmeColour,
+  programmeTextColour,
+} from "@design/programme-colours";
+import AgreementYears from "@shared/components/projects/agreement-years";
+import {
+  type FundingOverviewData,
+  type FundingProgramme,
+  type FundingRecipient,
+  projectTotals,
+} from "@shared/lib/funding-overview";
 import charts from "./charts.module.css";
 import { sectionStyles as s } from "./section-ui";
-
-export type FundingOverviewData = {
-  available: boolean;
-  eu_funding: number;
-  programs: {
-    program: string;
-    label: string;
-    projects: number;
-    finished: number;
-    eu_funding: number;
-    total_cost: number;
-    payments: number;
-    with_payments: number;
-    funds: { fund: string; projects: number; eu_funding: number }[];
-  }[];
-  years: {
-    year: number;
-    projects: number;
-    eu_funding: number;
-    programs?: Record<string, number>;
-  }[];
-  recipients: {
-    registration_number: string;
-    name: string;
-    projects: number;
-    eu_funding: number;
-    share: number | null;
-  }[];
-  note: string;
-};
-
-type Programme = FundingOverviewData["programs"][number];
-type AgreementYear = FundingOverviewData["years"][number];
-type Recipient = FundingOverviewData["recipients"][number];
-type ProgrammeColours = { background: string; text: string };
-
-// One green per programme, darkest for the oldest; the lightest takes dark text.
-const coloursByProgram: Record<string, ProgrammeColours> = {
-  "1420": { background: "#246b57", text: "#fff" },
-  "2127": { background: "#4f9a83", text: "#fff" },
-  af: { background: "#a9cfc1", text: "#1d1d1f" },
-};
-const otherProgramme = { background: "#c9c4b9", text: "#1d1d1f" };
-const programColours = (program: string) =>
-  coloursByProgram[program] || otherProgramme;
 
 const fundColours = ["#302f29", "#7a766c", "#b3ada0", "#d8d3c8"];
 const fundColour = (index: number) => fundColours[index] || fundColours[3];
@@ -62,8 +29,7 @@ export default function FundingOverview({
   data: FundingOverviewData;
 }) {
   const { programs, years, recipients } = data;
-  const projects = programs.reduce((sum, { projects }) => sum + projects, 0);
-  const finished = programs.reduce((sum, { finished }) => sum + finished, 0);
+  const { projects, finished } = projectTotals(programs);
   return (
     <section aria-labelledby="funding-overview-title">
       <h2 id="funding-overview-title" className={s.summary}>
@@ -79,7 +45,13 @@ export default function FundingOverview({
         ))}
       </div>
       <div className={charts.pair}>
-        <AgreementYears years={years} programs={programs} />
+        <section className={charts.block}>
+          <h2>Pēc līguma gada</h2>
+          <p>
+            ES finansējums projektiem, kuru līgums parakstīts attiecīgajā gadā
+          </p>
+          <AgreementYears years={years} programs={programs} />
+        </section>
         {recipients.length > 0 && <LargestRecipients recipients={recipients} />}
       </div>
       <details className={s.sources}>
@@ -91,15 +63,14 @@ export default function FundingOverview({
 }
 
 /** One programme's bar, as wide as its share of the funding, and its facts. */
-function ProgrammeSplit({ program }: { program: Programme }) {
-  const colours = programColours(program.program);
+function ProgrammeSplit({ program }: { program: FundingProgramme }) {
   return (
     <div style={{ flex: `${program.eu_funding} 1 0` }}>
       <div
         className={charts.splitBar}
         style={{
-          ["--k" as string]: colours.background,
-          ["--fg" as string]: colours.text,
+          ["--k" as string]: programmeColour(program.program),
+          ["--fg" as string]: programmeTextColour(program.program),
         }}
       >
         <b>{eurShort(program.eu_funding)}</b>
@@ -139,7 +110,7 @@ function FundMix({
   funds,
   total,
 }: {
-  funds: Programme["funds"];
+  funds: FundingProgramme["funds"];
   total: number;
 }) {
   return (
@@ -155,13 +126,12 @@ function FundMix({
           />
         ))}
       </div>
-      <ul className={charts.legend}>
+      <ul className={chart.legend}>
         {funds.map((fund, index) => (
           <li
             key={fund.fund}
-            style={{
-              ["--k" as string]: fundColour(index),
-            }}
+            className={chart.key}
+            style={{ ["--key" as string]: fundColour(index) }}
           >
             {fund.fund} {eurShort(fund.eu_funding)}
           </li>
@@ -171,96 +141,7 @@ function FundMix({
   );
 }
 
-function AgreementYears({
-  years,
-  programs,
-}: {
-  years: AgreementYear[];
-  programs: Programme[];
-}) {
-  const peak = Math.max(...years.map((year) => year.eu_funding), 1);
-  return (
-    <figure className={`${charts.block} ${charts.yearChart}`}>
-      <h2>Pēc līguma gada</h2>
-      <p>ES finansējums projektiem, kuru līgums parakstīts attiecīgajā gadā</p>
-      <ul className={charts.legend}>
-        {programs.map((program) => (
-          <li
-            key={program.program}
-            style={{
-              ["--k" as string]: programColours(program.program).background,
-            }}
-          >
-            {program.label}
-          </li>
-        ))}
-      </ul>
-      <div className={charts.yearBars}>
-        {years.map((year) => (
-          <YearBar
-            key={year.year}
-            year={year}
-            programs={programs}
-            peak={peak}
-          />
-        ))}
-      </div>
-      <div className={charts.yearAxis} aria-hidden="true">
-        {years.map(({ year }) => (
-          <span key={year}>
-            {year === years[0].year || year % 5 === 0
-              ? year
-              : `’${String(year).slice(2)}`}
-          </span>
-        ))}
-      </div>
-    </figure>
-  );
-}
-
-/** One year's funding, stacked by programme when the split is known. */
-function YearBar({
-  year,
-  programs,
-  peak,
-}: {
-  year: AgreementYear;
-  programs: Programme[];
-  /** Funding of the largest year, drawn at full height. */
-  peak: number;
-}) {
-  const parts = programs
-    .map(({ program }) => [program, year.programs?.[program] || 0] as const)
-    .filter(([, value]) => value > 0);
-  return (
-    <div
-      className={charts.yearBar}
-      tabIndex={0}
-      aria-label={`${year.year}: ${eurShort(year.eu_funding)}, ${number(year.projects)} ${plural(year.projects, "projekts", "projekti")}`}
-      style={{
-        ["--h" as string]: `${(year.eu_funding / peak) * 100}%`,
-      }}
-    >
-      {(parts.length ? parts : [["", year.eu_funding] as const]).map(
-        ([program, value]) => (
-          <i
-            key={program || "all"}
-            style={{
-              height: `${(value / peak) * 100}%`,
-              background: programColours(program).background,
-            }}
-          />
-        ),
-      )}
-      <b>
-        {year.year}: {eurShort(year.eu_funding)} · {number(year.projects)}{" "}
-        {plural(year.projects, "projekts", "projekti")}
-      </b>
-    </div>
-  );
-}
-
-function LargestRecipients({ recipients }: { recipients: Recipient[] }) {
+function LargestRecipients({ recipients }: { recipients: FundingRecipient[] }) {
   const largest = Math.max(...recipients.map((r) => r.eu_funding), 1);
   return (
     <section className={charts.block}>

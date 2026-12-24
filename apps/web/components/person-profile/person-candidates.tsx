@@ -3,24 +3,11 @@ import { ArrowUpRight, ChevronDown } from "lucide-react";
 import type { PersonOverview } from "@shared/lib/types";
 import { number } from "@shared/lib/format";
 import ScrollResults from "../scroll-results";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import { usePersonCandidates } from "@shared/components/person-profile/use-person-records";
 
 /** People of the same name who could not be tied to this person's roles. */
-export function PersonCandidates({
-  data,
-  personUrl,
-}: {
-  data: PersonOverview;
-  /** The person's API address. */
-  personUrl: string;
-}) {
-  const candidates = useMoreRows({
-    initial: data.candidates,
-    url: (offset) => `${personUrl}?limit=1&candidate_offset=${offset}`,
-    pageOf: (next: PersonOverview) => next.candidates,
-    itemKey: (candidate) => candidate.reference,
-    errorMessage: "Neizdevās ielādēt sakritības. Mēģini vēlreiz.",
-  });
+export function PersonCandidates({ data }: { data: PersonOverview }) {
+  const candidates = usePersonCandidates(data);
   return (
     <details className="disclosure person-candidates">
       <summary>

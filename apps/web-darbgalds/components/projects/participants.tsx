@@ -1,51 +1,39 @@
 import { number } from "@shared/lib/format";
 import {
   roleLabels,
-  unlinkedParticipants,
+  unlinkedNote,
   type FundingDetail,
 } from "@shared/lib/funding";
-import { companiesWithRoles, type MoneyTrail } from "@shared/lib/public-money";
+import type { MoneyTrailState } from "@shared/components/projects/use-money-trail";
 import ScrollResults from "../scroll-results";
 import SourceEntity from "@shared/components/source-entity";
 import PaneHeader from "../workbench/pane-header";
 import { PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";
 
-type GrowingTrail = {
-  data: MoneyTrail | null;
-  loading: boolean;
-  error: string;
-  loadMore: () => void;
-  hasMore: boolean;
-  capped: boolean;
-};
-
 /** Who takes part: companies first, then organisations the register copy lacks. */
 export default function Participants({
   project,
-  trail,
+  moneyTrail,
 }: {
   project: FundingDetail;
-  trail: GrowingTrail;
+  moneyTrail: MoneyTrailState;
 }) {
-  // The project already names its participants while the trail loads.
-  const companies =
-    trail.data?.participants.items || companiesWithRoles(project.participants);
-  const unlinked = unlinkedParticipants(project);
+  const { trail, companies, unlinked } = moneyTrail;
   return (
     <>
       <PaneHeader
         level={2}
         title="Iesaistītie uzņēmumi"
-        meta={trail.data && number(trail.data.participants.total)}
+        meta={trail && number(trail.participants.total)}
       />
       <ScrollResults
         flow
         label="Projekta saņēmējs, partneri un izpildītāji"
-        hasMore={trail.hasMore}
-        loading={trail.loading}
-        error={trail.error}
-        onLoadMore={trail.loadMore}
+        hasMore={moneyTrail.hasMore}
+        loading={moneyTrail.loading}
+        error={moneyTrail.error}
+        onLoadMore={moneyTrail.loadMore}
         resetKey={project.id}
       >
         <RecordList>
@@ -59,13 +47,13 @@ export default function Participants({
             />
           ))}
         </RecordList>
-        {trail.data && !trail.data.participants.total && (
+        {trail && !trail.participants.total && (
           <PaneNote>
             Ar UR uzņēmumu reģistra kopiju sasaistītu uzņēmumu nav.
           </PaneNote>
         )}
       </ScrollResults>
-      {trail.capped && (
+      {moneyTrail.capped && (
         <PaneNote>
           Pārējās iesaistītās puses pieejamas CFLA datu avotā.
         </PaneNote>
@@ -83,11 +71,7 @@ export default function Participants({
             title="Organizācijas bez UR saites"
             meta={number(unlinked.total)}
           />
-          <PaneNote>
-            Iestādes un citas organizācijas ar avotā publicēto reģistrācijas
-            numuru un nosaukumu. Pēc nosaukuma tās ar uzņēmumiem netiek
-            sasaistītas.
-          </PaneNote>
+          <PaneNote>{unlinkedNote}</PaneNote>
           <RecordList>
             {unlinked.items.map((item) => (
               <RecordRow

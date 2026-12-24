@@ -2,17 +2,17 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { date } from "@shared/lib/format";
-import type { ProfessionalOverview } from "@shared/lib/professional";
+import {
+  credentialFacts,
+  employerFacts,
+  employmentPeriod,
+  registerPage,
+  type ProfessionalOverview,
+} from "@shared/lib/professional";
 import ScrollResults from "../scroll-results";
-import type { useMoreRows } from "@shared/components/use-more-rows";
-import { registerPage } from "./professional-sources";
+import type { ProfessionalRecords } from "@shared/components/use-professional-records";
 
 type Profile = ProfessionalOverview["profile"];
-type Records = Omit<ReturnType<typeof useMoreRows>, "items">;
-/** A growing list of one kind of the profile's records. */
-type GrowingList<
-  Kind extends "credentials" | "affiliations" | "status_history",
-> = Records & { items: ProfessionalOverview[Kind]["items"] };
 
 /** A scrolling list that loads as it is read, ending at the source when capped. */
 function RecordResults({
@@ -21,7 +21,7 @@ function RecordResults({
   profile,
   children,
 }: {
-  records: Records;
+  records: Omit<ProfessionalRecords[keyof ProfessionalRecords], "items">;
   label: string;
   profile: Profile;
   children: ReactNode;
@@ -51,17 +51,11 @@ function RecordResults({
   );
 }
 
-function period(start: string | null, end: string | null) {
-  if (start && end) return `${date(start)}–${date(end)}`;
-  if (start) return `No ${date(start)}`;
-  return end ? `Līdz ${date(end)}` : "";
-}
-
 export function CredentialsSection({
   credentials,
   profile,
 }: {
-  credentials: GrowingList<"credentials">;
+  credentials: ProfessionalRecords["credentials"];
   profile: Profile;
 }) {
   return (
@@ -83,17 +77,9 @@ export function CredentialsSection({
                 {item.issuer_name && <p>{item.issuer_name}</p>}
               </div>
               <div className="professional-record-meta">
-                {item.status && <span>{item.status}</span>}
-                {!profile.status && item.certificate_status && (
-                  <span>Sertifikāts: {item.certificate_status}</span>
-                )}
-                {item.scope_number && profile.kind === "surveyor" && (
-                  <span>Sertifikāts {item.scope_number}</span>
-                )}
-                {item.issued_on && <span>{date(item.issued_on)}</span>}
-                {item.valid_until && (
-                  <span>Derīgs līdz {date(item.valid_until)}</span>
-                )}
+                {credentialFacts(item, profile).map((fact) => (
+                  <span key={fact}>{fact}</span>
+                ))}
               </div>
             </li>
           ))}
@@ -107,7 +93,7 @@ export function AffiliationsSection({
   affiliations,
   profile,
 }: {
-  affiliations: GrowingList<"affiliations">;
+  affiliations: ProfessionalRecords["affiliations"];
   profile: Profile;
 }) {
   return (
@@ -123,15 +109,7 @@ export function AffiliationsSection({
       >
         <ul className="professional-record-list">
           {affiliations.items.map((item) => {
-            const employerDetails = [
-              profile.kind === "responsible_accountant" &&
-              item.employer_registration_number === profile.source_id
-                ? null
-                : item.employer_registration_number,
-              item.employer_country !== "LV" ? item.employer_country : null,
-            ]
-              .filter(Boolean)
-              .join(" · ");
+            const employerDetails = employerFacts(item, profile).join(" · ");
             return (
               <li key={item.id}>
                 <div>
@@ -152,7 +130,7 @@ export function AffiliationsSection({
                   {item.scope && <p>{item.scope}</p>}
                 </div>
                 <div className="professional-record-meta">
-                  <span>{period(item.started_on, item.ended_on)}</span>
+                  <span>{employmentPeriod(item)}</span>
                 </div>
               </li>
             );
@@ -167,7 +145,7 @@ export function StatusHistorySection({
   history,
   profile,
 }: {
-  history: GrowingList<"status_history">;
+  history: ProfessionalRecords["history"];
   profile: Profile;
 }) {
   return (

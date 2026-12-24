@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import Footer from "@/components/site/footer";
 import Header from "@/components/site/header";
 import { PublicationProvider } from "@shared/components/publication-context";
@@ -8,14 +7,7 @@ import "./styles/tokens.css";
 import "./styles/base.css";
 import "./styles/controls.css";
 import "./styles/copy-button.css";
-export const metadata: Metadata = {
-  title: {
-    default: "Salikums — Latvijas uzņēmumu dati",
-    template: "%s · Salikums",
-  },
-  description:
-    "Latvijas uzņēmumi, finanšu pārskati un saistības. Pārskatāmi atvērtie dati vienuviet.",
-};
+export { siteMetadata as metadata } from "@shared/routes/page-metadata";
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="lv" className="site" data-scroll-behavior="smooth">

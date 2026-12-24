@@ -3,10 +3,7 @@ import Contracts from "@/components/procurement/contracts";
 import LoadingFrame from "@/components/workbench/loading-frame";
 import { ProcurementSections } from "@/components/workbench/section-links";
 
-export const metadata = {
-  title: "Iepirkumi",
-  robots: { index: false, follow: true },
-};
+export { contractsMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default function ProcurementPage() {
   return (

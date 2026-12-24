@@ -1,0 +1,7 @@
+/* The site's list table. */
+.table {
+  composes: table from "../components/workbench/table.module.css";
+}
+.number {
+  composes: number from "../components/workbench/table.module.css";
+}

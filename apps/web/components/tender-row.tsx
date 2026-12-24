@@ -8,6 +8,8 @@ import {
   tenderValue,
   type OpenTender,
 } from "@shared/lib/procurement";
+import { tenderFacts, tenderTitle } from "@shared/lib/tenders";
+import { knownFacts } from "@shared/lib/text-facts";
 import styles from "./ledger.module.css";
 
 /** One open tender as a ledger row: deadline · title, buyer, area · published value. */
@@ -25,29 +27,8 @@ export default function TenderRow({
   reason?: ReactNode;
 }) {
   const value = tenderValue(item.value);
-  // Some buyers publish titles in lower case.
-  const title =
-    item.title.charAt(0).toLocaleUpperCase("lv") + item.title.slice(1);
   const link = item.eis_url || item.iub_url;
   const soon = item.days_left <= 1;
-  const facts = [
-    ["Procedūra", item.procedure],
-    ["Regulējums", item.legal_framework],
-    ["Priekšmets", item.subject_type],
-    ["Izsludināts", item.published_on ? date(item.published_on) : null],
-    [
-      "Termiņš grozīts",
-      item.deadline_changed_on ? date(item.deadline_changed_on) : null,
-    ],
-    ["Iepirkuma numurs", item.reference],
-    ["CPV", item.cpv ? cpvText(item.cpv) : null],
-    [
-      "Papildu CPV",
-      item.cpv_additional.length
-        ? item.cpv_additional.map(cpvText).join("; ")
-        : null,
-    ],
-  ].filter(([, v]) => v);
   return (
     <li className={styles.row}>
       <div className={styles.when}>
@@ -68,11 +49,11 @@ export default function TenderRow({
             target="_blank"
             rel="noreferrer"
           >
-            {title}
+            {tenderTitle(item)}
             <ArrowUpRight size={13} aria-label="(atveras EIS vai IUB)" />
           </a>
         ) : (
-          <span className={styles.title}>{title}</span>
+          <span className={styles.title}>{tenderTitle(item)}</span>
         )}
         <div className={styles.meta}>
           {showBuyer &&
@@ -106,7 +87,7 @@ export default function TenderRow({
             Detaļas <ChevronDown size={12} aria-hidden="true" />
           </summary>
           <dl>
-            {facts.map(([label, v]) => (
+            {knownFacts(tenderFacts(item)).map(([label, v]) => (
               <div key={label}>
                 <dt>{label}</dt>
                 <dd>{v}</dd>

@@ -6,6 +6,7 @@ import type { FundingDetail } from "@shared/lib/funding";
 import ProjectIndicators from "./project-indicators";
 import ProjectRecords from "./project-records";
 import PublicMoneyTrail from "./public-money-trail";
+import SourceDateNote from "@shared/components/projects/source-date-note";
 import { useProjectRecords } from "@shared/components/projects/use-project-records";
 
 /** One EU-funded project: money trail, indicators, payments and contracts. */
@@ -64,13 +65,7 @@ export default function FundingProject({
             : ""}
           Vietējā kopija: {date(project.snapshot_at)}.
         </p>
-        {project.source_updated_at && !project.updated_at && (
-          <p>
-            Avotā norādītais atjaunošanas datums (
-            {date(project.source_updated_at)}) ir vēlāks par datu kopiju; tas
-            nav izmantots aktualitātes noteikšanai.
-          </p>
-        )}
+        <SourceDateNote project={project} />
         <p>
           Saņēmēji, partneri un izpildītāji sasaistīti pēc avota reģistrācijas
           numura. Summas attiecas uz projektu, nevis katru iesaistīto uzņēmumu.

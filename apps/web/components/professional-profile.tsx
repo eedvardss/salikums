@@ -2,11 +2,13 @@
 
 import Link from "next/link";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
-import { date } from "@shared/lib/format";
-import { useMoreRows } from "@shared/components/use-more-rows";
+import { useProfessionalRecords } from "@shared/components/use-professional-records";
+import { peopleSearchHref } from "@shared/lib/person";
 import {
   professionalKinds,
   professionalIdLabel,
+  issuedText,
+  registerPage,
   type ProfessionalOverview,
 } from "@shared/lib/professional";
 import {
@@ -14,10 +16,7 @@ import {
   CredentialsSection,
   StatusHistorySection,
 } from "./professional-profile/record-sections";
-import {
-  ProfessionalSources,
-  registerPage,
-} from "./professional-profile/professional-sources";
+import { ProfessionalSources } from "./professional-profile/professional-sources";
 
 /** One professional-register entry: qualification, employers and past statuses. */
 export default function ProfessionalProfile({
@@ -28,37 +27,12 @@ export default function ProfessionalProfile({
   searchQuery: string;
 }) {
   const profile = data.profile;
-  const pageUrl = (parameter: string) => (offset: number) =>
-    `/api/v1/professionals/${encodeURIComponent(profile.reference)}?limit=20&${parameter}=${offset}`;
-  const errorMessage = "Neizdevās ielādēt ierakstus.";
-  const credentials = useMoreRows({
-    initial: data.credentials,
-    url: pageUrl("credential_offset"),
-    pageOf: (next: ProfessionalOverview) => next.credentials,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
-  const affiliations = useMoreRows({
-    initial: data.affiliations,
-    url: pageUrl("affiliation_offset"),
-    pageOf: (next: ProfessionalOverview) => next.affiliations,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
-  const history = useMoreRows({
-    initial: data.status_history,
-    url: pageUrl("history_offset"),
-    pageOf: (next: ProfessionalOverview) => next.status_history,
-    itemKey: (item) => item.id,
-    errorMessage,
-  });
+  const { credentials, affiliations, history } = useProfessionalRecords(data);
   const sourcePage = registerPage(profile);
   return (
     <main id="main" className="profile person-profile professional-profile">
       <nav className="profile-breadcrumb" aria-label="Atpakaļ">
-        <Link
-          href={`/people${searchQuery ? `?q=${encodeURIComponent(searchQuery)}` : ""}`}
-        >
+        <Link href={peopleSearchHref(searchQuery)}>
           <ArrowLeft size={15} />
           Personu meklēšana
         </Link>
@@ -111,15 +85,7 @@ function ProfessionalHeading({
             {profile.status}
           </span>
         )}
-        {profile.issued_on && (
-          <span>
-            {profile.kind === "construction_inspector"
-              ? "Reģistrēts"
-              : "Izsniegts"}{" "}
-            {date(profile.issued_on)}
-            {profile.ended_on ? `–${date(profile.ended_on)}` : ""}
-          </span>
-        )}
+        {profile.issued_on && <span>{issuedText(profile)}</span>}
       </div>
     </section>
   );

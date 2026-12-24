@@ -1,17 +1,14 @@
 "use client";
 
 import { number, plural } from "@shared/lib/format";
-import { matchReason, type TenderMatches } from "@shared/lib/procurement";
-import { useFetched } from "@design/company-tab-ui";
+import { matchReason } from "@shared/lib/procurement";
+import { useTenderMatches } from "@shared/components/procurement/use-tender-matches";
 import { sectionStyles as s } from "./section-ui";
 import TenderRow from "./tender-row";
 
 /** Open tenders whose CPV codes match a company's own contracts and bids, best match first. */
 export default function MatchedTenders({ company }: { company: string }) {
-  const { data, error, retry } = useFetched<TenderMatches>(
-    `/api/v1/companies/${company}/tender-matches?limit=50`,
-    "Atbilstošos konkursus neizdevās ielādēt.",
-  );
+  const { data, error, retry, emptyText } = useTenderMatches(company);
   return (
     <>
       <p className={s.summary}>
@@ -59,11 +56,7 @@ export default function MatchedTenders({ company }: { company: string }) {
             ))}
           </ul>
         ) : (
-          <p className={s.empty}>
-            {data.profile.length
-              ? "Šobrīd nav atvērtu konkursu tajās CPV klasēs, kurās uzņēmums ir piedalījies."
-              : "Uzņēmumam nav IUB līgumu vai EIS piedāvājumu ar CPV kodu, pēc kā meklēt."}
-          </p>
+          <p className={s.empty}>{emptyText}</p>
         ))}
       {data?.note && (
         <details className={s.sources}>

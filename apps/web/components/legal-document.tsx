@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { legalSections } from "@shared/components/legal-sections";
 import { date } from "@shared/lib/format";
 import {
   getLegalDocument,
@@ -43,32 +44,14 @@ export default function LegalDocument({
       </nav>
       {children}
       <div className="legal-body">
-        {document.sections.map((section) => (
+        {legalSections(documentKey, sectionControls).map((section) => (
           <section
             key={section.id}
             id={section.id}
             aria-labelledby={`legal-${section.id}`}
           >
             <h2 id={`legal-${section.id}`}>{section.title}</h2>
-            {section.paragraphs.map((paragraph, index) => (
-              <p key={index}>{paragraph}</p>
-            ))}
-            {sectionControls?.[section.id]}
-            {section.links?.length && (
-              <nav className="legal-nav" aria-label={section.title}>
-                {section.links.map((link) => (
-                  <a
-                    key={link.href}
-                    href={link.href}
-                    {...(link.href.startsWith("https://")
-                      ? { target: "_blank", rel: "noreferrer" }
-                      : {})}
-                  >
-                    {link.label}
-                  </a>
-                ))}
-              </nav>
-            )}
+            {section.body}
           </section>
         ))}
       </div>

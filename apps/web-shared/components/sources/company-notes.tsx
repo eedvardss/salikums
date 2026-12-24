@@ -1,4 +1,4 @@
-import type { TextSection } from "../text-page";
+import type { TextSection } from "../text-section";
 
 /** Sources of the company page: registers, decisions, permits and addresses. */
 export const companyNotes: TextSection[] = [

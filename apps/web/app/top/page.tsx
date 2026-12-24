@@ -2,12 +2,7 @@ import { Suspense } from "react";
 import { BrowseLoading } from "@/components/browse-header";
 import CompanyRankings from "@/components/company-rankings";
 
-export const metadata = {
-  title: "TOP uzņēmumi",
-  description:
-    "Lielākie uzņēmumi pēc apgrozījuma, peļņas, darbinieku skaita, aktīviem vai pašu kapitāla — nozarē un pašvaldībā, ar dalītām vietām un datu pārklājumu.",
-  robots: { index: false, follow: true },
-};
+export { rankingsMetadata as metadata } from "@shared/routes/page-metadata";
 
 export default function Page() {
   return (

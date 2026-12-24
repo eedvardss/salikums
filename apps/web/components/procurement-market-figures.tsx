@@ -2,9 +2,10 @@ import Link from "next/link";
 import { number, plural } from "@shared/lib/format";
 import { percent } from "@shared/lib/procurement";
 import { eurShort } from "@shared/lib/procurement-extras";
-import type {
-  MarketParty,
-  ProcurementMarketData,
+import {
+  type MarketParty,
+  type ProcurementMarketData,
+  partyHref,
 } from "@shared/lib/procurement-market";
 import charts from "./charts.module.css";
 import { sectionStyles as s } from "./section-ui";
@@ -131,13 +132,7 @@ function PartyRanking({
         {rows.map((row) => (
           <li key={`${row.registration_number}-${row.name}`}>
             <span className={charts.name}>
-              {row.registration_number && row.linked !== false ? (
-                <Link href={`/company/${row.registration_number}`}>
-                  {row.name}
-                </Link>
-              ) : (
-                row.name
-              )}
+              <PartyName party={row} />
               <small>
                 {number(row.parts)}{" "}
                 {plural(row.parts, "līguma daļa", "līguma daļas")}
@@ -155,4 +150,9 @@ function PartyRanking({
       </ol>
     </section>
   );
+}
+
+function PartyName({ party }: { party: MarketParty }) {
+  const href = partyHref(party);
+  return href ? <Link href={href}>{party.name}</Link> : party.name;
 }

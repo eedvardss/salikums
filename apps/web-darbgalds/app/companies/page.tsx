@@ -3,10 +3,7 @@ import CompanyDiscovery from "@/components/companies/company-discovery";
 import LoadingFrame from "@/components/workbench/loading-frame";
 import { CompanySections } from "@/components/workbench/section-links";
 
-export const metadata = {
-  title: "Uzņēmumu atlase",
-  robots: { index: false, follow: true },
-};
+export { companiesMetadata as metadata } from "@shared/routes/page-metadata";
 export default function Page() {
   return (
     <Suspense

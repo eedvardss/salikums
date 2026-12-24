@@ -1,8 +1,8 @@
 "use client";
 
-import { number, plural } from "@shared/lib/format";
-import { dayHeading, dayParts, dayRange, daysBetween } from "@shared/lib/days";
-import styles from "./charts.module.css";
+import { number, plural } from "../../lib/format";
+import { dayHeading, dayParts, dayRange, daysBetween } from "../../lib/days";
+import styles from "@design/deadline-chart.module.css";
 
 const SPAN = 35;
 
@@ -41,9 +41,9 @@ export default function DeadlineChart({
     columns.push({ gap: false, day });
   }
   return (
-    <figure className={styles.deadlines}>
+    <figure className={styles.chart}>
       <div
-        className={styles.deadlineBars}
+        className={styles.bars}
         role="group"
         aria-label="Konkursi pēc iesniegšanas termiņa"
       >
@@ -69,7 +69,7 @@ export default function DeadlineChart({
             <button
               key={day}
               type="button"
-              className={styles.dayColumn}
+              className={styles.day}
               data-active={selected === day || inWindow || undefined}
               data-dim={(selected && selected !== day) || undefined}
               aria-pressed={selected === day}
@@ -86,9 +86,14 @@ export default function DeadlineChart({
               >
                 {parts.letter}
                 <br />
-                {parts.date === 1 || day === today
-                  ? `${parts.date}. ${parts.month}`
-                  : parts.date}
+                {parts.date}
+                {(parts.date === 1 || day === today) && (
+                  <span
+                    className={parts.date === 1 ? undefined : styles.todayMonth}
+                  >
+                    . {parts.month}
+                  </span>
+                )}
               </span>
             </button>
           );

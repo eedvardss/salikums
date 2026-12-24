@@ -17,21 +17,6 @@
   gap: 4px;
   font-size: 12px;
 }
-.indicatorTable {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-.indicatorTable th:first-child {
-  text-align: left;
-}
-.indicatorTable thead th {
-  font-weight: 400;
-  color: var(--secondary);
-  border-bottom: 1px solid var(--line);
-  padding-bottom: 7px;
-}
 .inline {
   color: var(--secondary);
   font-size: 13px;
@@ -83,7 +68,8 @@
   font-size: 13px;
   font-weight: 600;
 }
-.participantScroll {
+/* Named with the list's own class, so it wins in any stylesheet order. */
+.participantScroll:global(.scroll-results) {
   max-height: 194px;
 }
 .participants ul {
@@ -154,34 +140,8 @@
 .indicators {
   margin: 22px 0;
 }
-.indicatorScroll {
+.indicatorScroll:global(.scroll-results) {
   max-height: 270px;
-}
-.indicatorTable th,
-.indicatorTable td {
-  padding: 7px 0;
-  vertical-align: top;
-  text-align: right;
-}
-.indicatorTable td {
-  min-width: 100px;
-  padding-left: 16px;
-  white-space: nowrap;
-}
-.indicatorTable tbody th {
-  font-weight: 400;
-  min-width: 200px;
-}
-.indicatorTable small {
-  display: block;
-  color: var(--secondary);
-  font-size: 11px;
-  font-weight: 400;
-  margin-top: 3px;
-}
-.unknown {
-  color: var(--secondary);
-  font-size: 11px;
 }
 .indicatorCaption {
   color: var(--secondary);
@@ -222,8 +182,5 @@
     max-width: 45%;
     text-align: right;
     white-space: normal;
-  }
-  .indicatorTable {
-    min-width: 470px;
   }
 }

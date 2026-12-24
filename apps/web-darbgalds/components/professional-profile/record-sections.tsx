@@ -1,18 +1,18 @@
 import type { ReactNode } from "react";
 import { date } from "@shared/lib/format";
-import type { ProfessionalOverview } from "@shared/lib/professional";
+import {
+  credentialFacts,
+  employerFacts,
+  employmentPeriod,
+  registerPage,
+  type ProfessionalOverview,
+} from "@shared/lib/professional";
 import ScrollResults from "../scroll-results";
-import type { useMoreRows } from "@shared/components/use-more-rows";
+import type { ProfessionalRecords } from "@shared/components/use-professional-records";
 import { PaneNote } from "../workbench/pane-parts";
 import { RecordList, RecordRow } from "../workbench/record-list";
-import { registerPage } from "./professional-sources";
 
 type Profile = ProfessionalOverview["profile"];
-type Records = Omit<ReturnType<typeof useMoreRows>, "items">;
-/** A growing list of one kind of the profile's records. */
-type GrowingList<
-  Kind extends "credentials" | "affiliations" | "status_history",
-> = Records & { items: ProfessionalOverview[Kind]["items"] };
 
 /** A scrolling list that loads as it is read, ending at the source when capped. */
 function RecordResults({
@@ -21,7 +21,7 @@ function RecordResults({
   profile,
   children,
 }: {
-  records: Records;
+  records: Omit<ProfessionalRecords[keyof ProfessionalRecords], "items">;
   label: string;
   profile: Profile;
   children: ReactNode;
@@ -52,17 +52,11 @@ function RecordResults({
   );
 }
 
-function period(start: string | null, end: string | null) {
-  if (start && end) return `${date(start)}–${date(end)}`;
-  if (start) return `No ${date(start)}`;
-  return end ? `Līdz ${date(end)}` : "";
-}
-
 export function CredentialsSection({
   credentials,
   profile,
 }: {
-  credentials: GrowingList<"credentials">;
+  credentials: ProfessionalRecords["credentials"];
   profile: Profile;
 }) {
   return (
@@ -75,19 +69,7 @@ export function CredentialsSection({
         <RecordRow
           key={item.id}
           title={item.scope || "Sertifikāts"}
-          aside={[
-            item.status,
-            !profile.status &&
-              item.certificate_status &&
-              `Sertifikāts: ${item.certificate_status}`,
-            item.scope_number &&
-              profile.kind === "surveyor" &&
-              `Sertifikāts ${item.scope_number}`,
-            item.issued_on && date(item.issued_on),
-            item.valid_until && `Derīgs līdz ${date(item.valid_until)}`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          aside={credentialFacts(item, profile).join(" · ")}
         >
           {item.issuer_name}
         </RecordRow>
@@ -100,7 +82,7 @@ export function AffiliationsSection({
   affiliations,
   profile,
 }: {
-  affiliations: GrowingList<"affiliations">;
+  affiliations: ProfessionalRecords["affiliations"];
   profile: Profile;
 }) {
   return (
@@ -109,31 +91,22 @@ export function AffiliationsSection({
       label="Profesionālās darbības ieraksti"
       profile={profile}
     >
-      {affiliations.items.map((item) => {
-        const ownNumber =
-          profile.kind === "responsible_accountant" &&
-          item.employer_registration_number === profile.source_id;
-        return (
-          <RecordRow
-            key={item.id}
-            title={item.employer_name}
-            href={
-              item.company_available &&
-              item.company_registration_number &&
-              `/company/${item.company_registration_number}`
-            }
-            aside={period(item.started_on, item.ended_on)}
-          >
-            {[
-              !ownNumber && item.employer_registration_number,
-              item.employer_country !== "LV" && item.employer_country,
-              item.scope,
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          </RecordRow>
-        );
-      })}
+      {affiliations.items.map((item) => (
+        <RecordRow
+          key={item.id}
+          title={item.employer_name}
+          href={
+            item.company_available &&
+            item.company_registration_number &&
+            `/company/${item.company_registration_number}`
+          }
+          aside={employmentPeriod(item)}
+        >
+          {[...employerFacts(item, profile), item.scope]
+            .filter(Boolean)
+            .join(" · ")}
+        </RecordRow>
+      ))}
     </RecordResults>
   );
 }
@@ -142,7 +115,7 @@ export function StatusHistorySection({
   history,
   profile,
 }: {
-  history: GrowingList<"status_history">;
+  history: ProfessionalRecords["history"];
   profile: Profile;
 }) {
   return (

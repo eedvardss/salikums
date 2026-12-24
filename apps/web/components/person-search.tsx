@@ -5,16 +5,14 @@ import { ArrowRight, Search, X, LoaderCircle, UserRound } from "lucide-react";
 import PersonSearchRow from "./person-search-row";
 import ScrollResults from "./scroll-results";
 import { useSearchExample } from "./search-example";
-import {
-  minimumQueryLength,
-  usePersonSearch,
-} from "@shared/components/people-search/use-person-search";
+import { usePersonSearch } from "@shared/components/people-search/use-person-search";
 
 const personExamples = ["Vārds Uzvārds", "Uzvārds Vārds"];
 
 export default function PersonSearch() {
   const search = usePersonSearch();
   const { query, changeQuery, result, loading, searched, error } = search;
+  const shown = result.items.length;
   const [focused, setFocused] = useState(false);
   const example = useSearchExample(!query && !focused, personExamples);
   const input = useRef<HTMLInputElement>(null);
@@ -82,7 +80,8 @@ export default function PersonSearch() {
         </div>
       </form>
       <div className="search-meta" aria-live="polite">
-        {searchStatus(search)}
+        {search.status}
+        {searched && result.total > shown && ` · parādīti ${shown}`}
       </div>
       {error && result.items.length === 0 && (
         <div className="search-message" role="alert">
@@ -126,24 +125,4 @@ export default function PersonSearch() {
       )}
     </div>
   );
-}
-
-/** "Meklē personas…", "42 rezultāti · parādīti 20" or how much more to type. */
-function searchStatus({
-  query,
-  result,
-  loading,
-  searched,
-}: ReturnType<typeof usePersonSearch>) {
-  if (loading) return "Meklē personas…";
-  if (searched) {
-    const total = result.total.toLocaleString("lv-LV");
-    const unit = result.total === 1 ? "rezultāts" : "rezultāti";
-    const shown = result.items.length;
-    return `${total} ${unit}${result.total > shown ? ` · parādīti ${shown}` : ""}`;
-  }
-  const typed = query.trim().length;
-  return typed > 0 && typed < minimumQueryLength
-    ? "Ievadi vismaz 3 rakstzīmes."
-    : null;
 }

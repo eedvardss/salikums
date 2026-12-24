@@ -48,7 +48,7 @@
   padding: 12px 0;
   line-height: 1.5;
 }
-.scroll {
+.scroll:global(.scroll-results) {
   max-height: min(420px, 44svh);
   scrollbar-gutter: stable;
 }

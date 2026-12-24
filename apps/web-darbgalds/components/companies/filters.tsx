@@ -1,16 +1,16 @@
 "use client";
+import RangeField from "@shared/components/companies/range-field";
 import IndustryPicker from "@shared/components/industry-picker";
 import LocationPicker from "@shared/components/location-picker";
 import SelectField from "../select-field";
 import { RailFields, RailGroup } from "../workbench/rail";
 import type { DiscoveryFilterState } from "@shared/components/companies/use-discovery-filters";
-import type { DiscoveryOptions } from "@shared/components/companies/use-discovery-options";
-
-const statusOptions = [
-  { value: "active", label: "Aktīvie" },
-  { value: "inactive", label: "Neaktīvie" },
-  { value: "all", label: "Visi statusi" },
-];
+import {
+  type DiscoveryOptions,
+  discoveryFlagOptions,
+  discoveryYearOptions,
+} from "@shared/components/companies/use-discovery-options";
+import { discoveryStatusOptions } from "@shared/lib/discovery";
 
 /** What the company list is narrowed by: place, industry, size, year and status. */
 export default function DiscoveryFilters({
@@ -21,7 +21,7 @@ export default function DiscoveryFilters({
   options: DiscoveryOptions | null;
 }) {
   const { draft, invalid, setFilter } = filters;
-  const flags = options?.flags?.filter((flag) => flag.available) ?? [];
+  const flagOptions = discoveryFlagOptions(options);
   return (
     <form
       ref={filters.form}
@@ -65,17 +65,14 @@ export default function DiscoveryFilters({
           <SelectField
             label="Pārskata gads"
             value={draft.year || String(options?.default_year || "")}
-            options={(options?.years ?? []).map((year) => ({
-              value: String(year),
-              label: String(year),
-            }))}
+            options={discoveryYearOptions(options)}
             onChange={(year) => setFilter("year", year, 0)}
           />
-          {flags.length > 0 && (
+          {flagOptions.length > 0 && (
             <SelectField
               label="Atzīme"
               value={draft.flag || "all"}
-              options={[{ value: "all", label: "Visi" }, ...flags]}
+              options={flagOptions}
               onChange={(flag) =>
                 setFilter("flag", flag === "all" ? "" : flag, 0)
               }
@@ -84,54 +81,11 @@ export default function DiscoveryFilters({
           <SelectField
             label="Statuss"
             value={draft.status}
-            options={statusOptions}
+            options={discoveryStatusOptions}
             onChange={(status) => setFilter("status", status, 0)}
           />
         </RailFields>
       </RailGroup>
     </form>
-  );
-}
-
-function RangeField({
-  legend,
-  name,
-  min,
-  max,
-  onMinChange,
-  onMaxChange,
-}: {
-  legend: string;
-  name: string;
-  min: string;
-  max: string;
-  onMinChange: (value: string) => void;
-  onMaxChange: (value: string) => void;
-}) {
-  return (
-    <fieldset className="field">
-      <legend>{legend}</legend>
-      <div className="field-range">
-        <input
-          aria-label={`${name} no`}
-          type="number"
-          min="0"
-          step="any"
-          value={min}
-          onChange={(event) => onMinChange(event.target.value)}
-          placeholder="No"
-        />
-        –
-        <input
-          aria-label={`${name} līdz`}
-          type="number"
-          min="0"
-          step="any"
-          value={max}
-          onChange={(event) => onMaxChange(event.target.value)}
-          placeholder="Līdz"
-        />
-      </div>
-    </fieldset>
   );
 }

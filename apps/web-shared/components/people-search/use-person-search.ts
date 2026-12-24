@@ -11,7 +11,7 @@ export type DirectoryPerson = PersonSearchItem & {
 export type PersonSearchHit = DirectoryPerson | ProfessionalSummary;
 type PersonSearchPage = DataPage<PersonSearchHit>;
 
-export const minimumQueryLength = 3;
+const minimumQueryLength = 3;
 const pageSize = 20;
 /** Offsets the API accepts; later people need a more precise query. */
 const maximumOffset = 10000;
@@ -138,6 +138,17 @@ export function usePersonSearch() {
     setQuery(next);
   }
 
+  /** "Meklē personas…", "42 rezultāti" or how much more to type. */
+  function statusText() {
+    if (loading) return "Meklē personas…";
+    if (searched)
+      return `${result.total.toLocaleString("lv-LV")} ${result.total === 1 ? "rezultāts" : "rezultāti"}`;
+    const typed = query.trim().length;
+    return typed > 0 && typed < minimumQueryLength
+      ? "Ievadi vismaz 3 rakstzīmes."
+      : "";
+  }
+
   const remaining = result.total > nextOffset.current;
   return {
     query,
@@ -147,6 +158,7 @@ export function usePersonSearch() {
     loadingMore,
     /** The shown result answers the current query. */
     searched,
+    status: statusText(),
     error,
     retry: () => setAttempt((value) => value + 1),
     loadMore,

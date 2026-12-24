@@ -92,6 +92,11 @@ export const defaultFilters: RankingFilters = {
   status: "active",
 };
 
+export const rankingStatusOptions = [
+  { value: "active", label: "Aktīvie" },
+  { value: "all", label: "Visi statusi" },
+];
+
 /** Filters from a query string; unknown or malformed values fall back to defaults. */
 export function parseRankingQuery(query: string): RankingFilters {
   const params = new URLSearchParams(query);
@@ -142,12 +147,49 @@ export function shareLabel(share: number | null) {
   return `${number(share * 100, 1)} %`;
 }
 
+/** A share's bar as a CSS width, against the largest share in the list. */
+export function shareBarWidth(share: number, items: RankingItem[]) {
+  const top = Math.max(0, ...items.map((item) => item.share ?? 0));
+  return `${top ? Math.max((share / top) * 100, 1) : 0}%`;
+}
+
 export const municipalityLabel = (
   municipality: Pick<Municipality, "code" | "name"> | null | undefined,
 ) =>
   !municipality
     ? "Visa Latvija"
     : municipality.name || `ATVK ${municipality.code}…`;
+
+/** "Visas nozares · Visa Latvija · aktīvie uzņēmumi": who is being compared. */
+export function cohortDescription(
+  filters: RankingFilters,
+  municipalities: Municipality[],
+  result: RankingResult | null,
+) {
+  return [
+    industryText(filters.industry, result),
+    municipalityText(filters.municipality, municipalities, result),
+    filters.status === "active" ? "aktīvie uzņēmumi" : "visi statusi",
+  ].join(" · ");
+}
+
+function industryText(code: string, result: RankingResult | null) {
+  if (!code) return "Visas nozares";
+  const name = result?.industry?.code === code && result.industry.name;
+  return name ? `${name} (NACE ${code})` : `NACE ${code}`;
+}
+
+function municipalityText(
+  code: string,
+  municipalities: Municipality[],
+  result: RankingResult | null,
+) {
+  if (!code) return municipalityLabel(null);
+  const listed = municipalities.find((option) => option.code === code);
+  const loaded =
+    result?.municipality?.code === code ? result.municipality : null;
+  return municipalityLabel(listed ?? loaded ?? { code, name: null });
+}
 
 /** After "no" ("no 1 uzņēmuma", "no 5 uzņēmumiem"). */
 const companiesFrom = (count: number) =>
