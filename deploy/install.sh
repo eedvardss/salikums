@@ -116,6 +116,7 @@ set_addresses() {
 }
 
 main() {
+  if [[ "$SITE_ADDRESS" == "$DARBGALDS_ADDRESS" ]]; then echo 'Each design needs its own address.' >&2; exit 1; fi
   require_debian_13
   install_packages
   close_the_firewall

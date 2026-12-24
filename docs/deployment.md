@@ -65,7 +65,8 @@ the original site, the data and the login stay. Then delete its `A` record.
 | Restore a backup | `/srv/salikums/deploy/restore-db.sh /var/backups/salikums/<file>.dump` |
 
 `update.sh` updates both websites, one after the other, so one build at a time needs memory. If the build of
-Darbgalds fails, the original site is already live in its new version.
+Darbgalds fails, the original site is already live in its new version; Darbgalds keeps its previous one, or
+stays unavailable if it was never built. Fix the cause and run `update.sh` again.
 
 Settings live in `/etc/salikums/salikums.env`. They are read by systemd; the code never loads a `.env`
 file by itself. Restart the services after a change; the websites' own addresses are set by `install.sh`.

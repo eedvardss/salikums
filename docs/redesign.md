@@ -596,7 +596,7 @@ reuse by mode after measuring route error and memory (3–6d).
 
 ### Server rendering, navigation and disclosure
 
-**Today.** `apps/web/app/company/[id]/page.tsx` shares metadata and profile work
+**Today.** `apps/web-shared/lib/company-profile.ts` shares metadata and profile work
 via React cache; `apps/web-shared/lib/api.ts` uses uncached requests. Dynamic panels in
 `apps/web/components/company-profile/topic-panel.tsx` defer UI code, not the
 full profile response. `apps/web-shared/lib/types.ts` and `apps/web-shared/lib/publication.ts`
@@ -620,8 +620,8 @@ into split loading with a full-page fallback (4–7d).
 
 ### Lists, rankings and exports
 
-**Today.** `apps/web/components/company-discovery.tsx` and
-`apps/web/components/company-rankings.tsx` manage query state, fetch effects
+**Today.** `use-company-discovery.ts` and `use-rankings-page.ts` in
+`apps/web-shared/components` manage query state, fetch effects
 and cancellation. Parallel implementations can disagree on defaults, history,
 pagination reset and which filters reach a download.
 
@@ -641,7 +641,7 @@ screens separately, measuring requests per interaction (2–4d each).
 
 ### Map interaction
 
-**Today.** `apps/web/components/map-explorer.tsx` coordinates camera, selection,
+**Today.** `apps/web-shared/components/use-map-explorer.ts` coordinates camera, selection,
 inspection and preloading hooks. `apps/web-shared/lib/map-catalog.ts` and
 `apps/web-shared/lib/map-layers.ts` also know layer capabilities and response shapes.
 Viewport changes may obsolete inspection or preloading work independently.

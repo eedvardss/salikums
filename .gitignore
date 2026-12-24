@@ -23,4 +23,4 @@ prototypes/
 
 # Municipal coats of arms: not redistributed here (use needs municipal permission);
 # scripts/update_location_symbols.py downloads them locally. Private copy: salikums-internal.
-apps/web/public/location-symbols/
+apps/*/public/location-symbols/
