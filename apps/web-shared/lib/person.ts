@@ -65,9 +65,15 @@ export const roleMatchText = (method: PersonOverview["match_method"]) =>
 export const professionalMatchText =
   "Sakritība pēc vārda un uzņēmuma; personas identitāte nav apstiprināta.";
 
-export const roleSourceTitles: Record<string, string> = {
+const sourceTitles: Record<string, string> = {
   officers: "Amatpersonas",
   members: "Dalībnieki",
   stockholders: "Akcionāri",
   beneficial_owners: "Patiesie labuma guvēji",
+  register_name_history: "Uzņēmumu nosaukumu vēsture",
+  reorganizations: "Reorganizācijas",
+  equity_capitals: "Pamatkapitāls",
 };
+/** Link text for a register the person's page draws on. */
+export const personSourceTitle = (name: string) =>
+  sourceTitles[name] ?? "Uzņēmumu reģistra dati";

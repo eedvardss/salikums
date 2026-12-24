@@ -1,7 +1,7 @@
 import { ArrowUpRight, Info } from "lucide-react";
 import type { PersonOverview } from "@shared/lib/types";
 import { date } from "@shared/lib/format";
-import { roleSourceTitles } from "@shared/lib/person";
+import { personSourceTitle } from "@shared/lib/person";
 import {
   publishedRolesText,
   RoleLimitsText,
@@ -17,7 +17,7 @@ export function PersonSources({ data }: { data: PersonOverview }) {
         Datu avoti un aktualitāte
       </summary>
       <p>
-        Avota kopija: {date(data.snapshot_at)}. {publishedRolesText}
+        Avota kopija: {date(data.snapshot_at)} {publishedRolesText}
       </p>
       <RoleLinkingText />
       <RoleLimitsText />
@@ -25,7 +25,7 @@ export function PersonSources({ data }: { data: PersonOverview }) {
         {data.sources.map((source) => (
           <li key={source.name}>
             <a href={source.url} target="_blank" rel="noreferrer">
-              {roleSourceTitles[source.name]}
+              {personSourceTitle(source.name)}
               <ArrowUpRight size={12} />
             </a>
             <span>{date(source.observed_at)}</span>
