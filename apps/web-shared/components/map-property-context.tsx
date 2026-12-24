@@ -127,7 +127,7 @@ function CadastreMapSource({
         }
       />
       {[...preparedDates].map((date) => (
-        <p key={date}>Kadastra teksta dati sagatavoti: {formatDate(date)}.</p>
+        <p key={date}>Kadastra teksta dati sagatavoti: {formatDate(date)}</p>
       ))}
     </MapInfoItem>
   );

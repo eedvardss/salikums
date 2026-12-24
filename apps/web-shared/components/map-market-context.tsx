@@ -156,7 +156,7 @@ export function MarketSources({
       </p>
       <p>
         {decimal.format(data.radiusM / 1000)} km rādiusā, periods{" "}
-        {formatDate(data.period.from)}–{formatDate(data.period.to)}.{" "}
+        {formatDate(data.period.from)}–{formatDate(data.period.to)}{" "}
         {kind === "house"
           ? "Viena māja un viena zemes vienība darījumā."
           : kind === "land"

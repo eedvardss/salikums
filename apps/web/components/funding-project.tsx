@@ -61,9 +61,9 @@ export default function FundingProject({
         </p>
         <p>
           {project.updated_at
-            ? `Avotā atjaunots: ${date(project.updated_at)}. `
+            ? `Avotā atjaunots: ${date(project.updated_at)} `
             : ""}
-          Vietējā kopija: {date(project.snapshot_at)}.
+          Vietējā kopija: {date(project.snapshot_at)}
         </p>
         <SourceDateNote project={project} />
         <p>

@@ -104,8 +104,8 @@ function MapDepartures({ feed, stopId }: { feed: string; stopId: string }) {
       )}
       {data?.expired && (
         <p className={styles.note}>
-          Iekļautais saraksts beidzas {formatDate(toIso(data.serviceUntil), "")}
-          . Šo laiku reisu dati nav ielādēti.
+          Iekļautais saraksts beidzas {formatDate(toIso(data.serviceUntil), "")}{" "}
+          Šo laiku reisu dati nav ielādēti.
         </p>
       )}
       {data && (

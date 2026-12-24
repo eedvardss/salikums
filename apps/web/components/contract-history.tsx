@@ -146,7 +146,7 @@ export default function ContractHistoryView({
         <summary>Kā dokumenti ir saistīti</summary>
         <p>{initial.coverage_note}</p>
         <p>
-          Vietējā avota kopija: {date(initial.snapshot_at)}.{" "}
+          Vietējā avota kopija: {date(initial.snapshot_at)}{" "}
           <a href={initial.source_url} target="_blank" rel="noreferrer">
             IUB / EIS atvērtie dati ↗
           </a>

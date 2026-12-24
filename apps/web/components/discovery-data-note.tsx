@@ -16,7 +16,7 @@ export default function DiscoveryDataNote({
       </summary>
       <DiscoveryDataText options={options} />
       <p>
-        Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}.{" "}
+        Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}{" "}
         <a
           href="https://data.gov.lv/dati/dataset/gada-parskati"
           target="_blank"

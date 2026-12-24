@@ -161,7 +161,7 @@ function ContractsDataNote({ data }: { data: ContractResults | null }) {
       {data && (
         <p>
           {data.snapshot_at && (
-            <>Vietējās kopijas datums: {date(data.snapshot_at)}. </>
+            <>Vietējās kopijas datums: {date(data.snapshot_at)} </>
           )}
           <a href={data.source_url} target="_blank" rel="noreferrer">
             IUB / EIS atvērtie dati

@@ -23,7 +23,7 @@ export default function RankingsDataNote({
         municipalityCodeSource={municipalityCodeSource}
       />
       <p>
-        Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}.{" "}
+        Vietējā uzņēmumu datu kopija: {date(options?.snapshot_at)}{" "}
         <a
           href="https://data.gov.lv/dati/dataset/gada-parskati"
           target="_blank"
