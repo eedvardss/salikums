@@ -163,36 +163,3 @@ export function coverage(checks: Check[]) {
     found: checks.filter((check) => check.status === "found").length,
   };
 }
-
-/** "Dzirnparauga iela 105B, Rīga, LV-1011" -> "Rīga, Dzirnparauga iela 105B", the form the company search matches. */
-export function companyLocationQuery(label: string): string {
-  const parts = label
-    .split(",")
-    .map((part) => part.trim())
-    .filter((part) => part && !/^LV-\d+$/i.test(part));
-  if (!parts.length) return "";
-  return parts.length > 1 ? `${parts[1]}, ${parts[0]}` : parts[0];
-}
-
-export type CompanyRow = {
-  status?: string;
-  turnover?: number | null;
-  employees?: number | null;
-};
-
-export function summariseCompanies(total: number, rows: CompanyRow[]) {
-  const active = rows.filter((row) => row.status === "active");
-  const sum = (values: (number | null | undefined)[]) => {
-    const present = values.filter(
-      (value): value is number => typeof value === "number" && value >= 0,
-    );
-    return present.length ? present.reduce((a, b) => a + b, 0) : null;
-  };
-  return {
-    total,
-    active: active.length,
-    complete: rows.length >= total,
-    employees: sum(active.map((row) => row.employees)),
-    turnover: sum(active.map((row) => row.turnover)),
-  };
-}

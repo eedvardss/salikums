@@ -1,0 +1,19 @@
+.heading {
+  display: flex;
+  justify-content: space-between;
+}
+.bands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px 4px;
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+.bands i {
+  display: block;
+  height: 8px;
+  margin-bottom: 2px;
+}
+.body {
+  composes: map-layer-body from global;
+}

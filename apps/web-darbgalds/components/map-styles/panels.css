@@ -1,12 +1,12 @@
 /* The right pane: a tool's panel, or what was searched or clicked. */
-.map-panel-close {
+:is(.map-panel-close, .tm-catalog-close) {
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   margin-right: -11px;
 }
-.map-panel-close:hover {
+:is(.map-panel-close, .tm-catalog-close):hover {
   background: var(--soft);
 }
 .map-caption {
@@ -70,19 +70,19 @@
 }
 
 /* The land or the building under the pin */
-.map-property-switch {
+.map-property-picker {
   display: grid;
   gap: 12px;
   padding: 16px var(--gutter) 0;
 }
-.map-property-switch:empty {
+.map-property-picker:empty {
   display: none;
 }
-.map-property-switch > [role="group"] > button {
+.map-property-picker > [role="group"] > button {
   flex: 1;
   justify-content: center;
 }
-.map-property-switch .atlas-select-trigger {
+.map-property-picker .atlas-select-trigger {
   width: 100%;
 }
 
@@ -134,10 +134,10 @@ header + .map-records {
 .map-object-section + .map-object-section {
   border-top: 1px solid var(--line);
 }
-.map-object-section h3 {
+.map-object-section h2 {
   font-size: var(--text-base);
 }
-.map-planning-record h4 {
+.map-planning-record h3 {
   font-size: var(--text-base);
   overflow-wrap: anywhere;
 }

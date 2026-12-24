@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
+import MapLoader from "@shared/components/map-loader";
 import "maplibre-gl/dist/maplibre-gl.css";
 import "./map-explorer.css";
 import "./map-framed.css";
@@ -15,12 +15,12 @@ import "./map-styles/legends-and-lockers.css";
 import "@design/map-property-values.module.css";
 import "@design/map-property-deals.module.css";
 import "@design/map-property-construction.module.css";
-import "./place-utilities.module.css";
+import "@design/place-utilities.module.css";
 import "@design/map-info.module.css";
 // Load travel controls with the route, before the dynamically imported map.
-import "./map-walk.module.css";
-import "./map-travel-controls.module.css";
-import "./map-internet-control.module.css";
+import "@design/map-walk.module.css";
+import "@design/map-travel-controls.module.css";
+import "@design/map-internet-control.module.css";
 import "./map-styles/time-machine-viewer.css";
 import "./map-styles/time-machine-catalog.css";
 import "./map-styles/time-machine-map-mode.css";
@@ -37,11 +37,7 @@ const MapExplorer = dynamic(() => import("./map-explorer"), {
   ssr: false,
   loading: () => loading,
 });
+
 export default function MapView() {
-  // The explorer restores its camera, selection and layers from
-  // window.location. On an in-site link the router commits the new URL only
-  // after the first render, so wait one commit or ?company= reads as empty.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  return mounted ? <MapExplorer /> : loading;
+  return <MapLoader page={MapExplorer} loading={loading} />;
 }

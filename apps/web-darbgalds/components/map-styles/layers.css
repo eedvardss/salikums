@@ -60,8 +60,10 @@
   flex: 1;
   justify-content: center;
 }
-.map-layer-panel > .map-caption.map-layer-body {
+.map-reality-status {
   padding: 0 var(--gutter) 8px;
+  color: var(--secondary);
+  font-size: var(--text-s);
 }
 .map-layer-search {
   padding: 12px var(--gutter) 16px;

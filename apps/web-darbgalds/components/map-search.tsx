@@ -1,106 +1,15 @@
 "use client";
-import { useEffect, useState } from "react";
 import { Search, X } from "lucide-react";
 import { listSearchField, walkRows } from "./workbench/marked-row";
 import styles from "./map-search.module.css";
-import type { MapSelection } from "@shared/lib/map-url-state";
-
-export type SearchKind = MapSelection["kind"];
-export type SearchItem = {
-  id?: string;
-  code?: string;
-  title?: string;
-  label?: string;
-  description?: string;
-  href?: string;
-  /** A company found only by name similarity (a typo in the query). */
-  similar?: boolean;
-};
-
-const MIN_QUERY = 3;
-const DEBOUNCE_MS = 350;
-
-const isSearchQuery = (query: string) => query.trim().length >= MIN_QUERY;
-
-/** The selection a search result points to, if it can be shown on the map. */
-export function searchSelection(
-  kind: SearchKind,
-  item: SearchItem,
-): MapSelection | null {
-  const id =
-    kind === "address"
-      ? item.code
-      : item.href?.match(/company\/(\d{5,11})/)?.[1] || item.id;
-  return id ? { kind, id } : null;
-}
-
-function useSearchResults(query: string, kind: SearchKind) {
-  const [items, setItems] = useState<SearchItem[]>([]);
-  // The query a search last finished for. Until it matches the typed query the
-  // box shows "Meklē…" instead of flashing "Nekas nav atrasts." for one render.
-  const [settled, setSettled] = useState("");
-  const [error, setError] = useState("");
-  const key = `${kind}:${query.trim()}`;
-  useEffect(() => {
-    const q = query.trim();
-    setItems([]);
-    setSettled("");
-    setError("");
-    if (!isSearchQuery(q)) return;
-    const abort = new AbortController();
-    const timer = setTimeout(async () => {
-      try {
-        const url =
-          kind === "address"
-            ? `/api/v1/map/search?q=${encodeURIComponent(q)}`
-            : `/api/v1/search?q=${encodeURIComponent(q)}&kind=companies`;
-        const response = await fetch(url, { signal: abort.signal });
-        if (!response.ok) throw new Error();
-        const data = await response.json();
-        if (data.status === "unavailable" || data.unavailable?.length)
-          throw new Error();
-        if (!abort.signal.aborted) setItems(data.items);
-      } catch {
-        if (!abort.signal.aborted)
-          setError("Meklēšana pašlaik nav pieejama. Mēģini vēlreiz.");
-      } finally {
-        if (!abort.signal.aborted) setSettled(`${kind}:${q}`);
-      }
-    }, DEBOUNCE_MS);
-    return () => {
-      clearTimeout(timer);
-      abort.abort();
-    };
-  }, [query, kind]);
-  return { items, searching: isSearchQuery(query) && settled !== key, error };
-}
-
-/** The search box's text and kind, its results, and whether they cover the sidebar. */
-export function useMapSearch(initialKind: SearchKind) {
-  const [kind, setKind] = useState<SearchKind>(initialKind);
-  const [query, setQuery] = useState("");
-  const [active, setActive] = useState(false);
-  const results = useSearchResults(query, kind);
-  return {
-    kind,
-    setKind,
-    query,
-    setQuery,
-    open: active && isSearchQuery(query),
-    close: () => setActive(false),
-    setActive,
-    results,
-  };
-}
-
-const KINDS: { value: SearchKind; label: string; placeholder: string }[] = [
-  { value: "address", label: "Adreses", placeholder: "Meklē adresi…" },
-  {
-    value: "company",
-    label: "Uzņēmumi",
-    placeholder: "Nosaukums vai reģistrācijas numurs…",
-  },
-];
+import {
+  SEARCH_KINDS,
+  searchItemNote,
+  searchKind,
+  searchMessage,
+  type MapSearch as SearchState,
+  type SearchItem,
+} from "@shared/components/use-map-search";
 
 /** What to look for and the field itself; matches drop below them. */
 export default function MapSearch({
@@ -108,12 +17,12 @@ export default function MapSearch({
   onChoose,
   onSubmit,
 }: {
-  search: ReturnType<typeof useMapSearch>;
+  search: SearchState;
   onChoose: (item: SearchItem) => void;
   onSubmit: () => void;
 }) {
   const { kind, query, setActive } = search;
-  const chosen = KINDS.find(({ value }) => value === kind)!;
+  const chosen = searchKind(kind);
   return (
     <>
       {search.open && (
@@ -138,7 +47,7 @@ export default function MapSearch({
           role="group"
           aria-label="Meklēšanas veids"
         >
-          {KINDS.map(({ value, label }) => (
+          {SEARCH_KINDS.map(({ value, label }) => (
             <button
               key={value}
               type="button"
@@ -156,11 +65,7 @@ export default function MapSearch({
           <Search size={18} aria-hidden="true" />
           <input
             {...listSearchField}
-            aria-label={
-              kind === "address"
-                ? "Meklēt adresi kartē"
-                : "Meklēt uzņēmumu kartē"
-            }
+            aria-label={chosen.fieldLabel}
             placeholder={chosen.placeholder}
             value={query}
             autoComplete="off"
@@ -193,15 +98,14 @@ export default function MapSearch({
 }
 
 function SearchResults({
-  results: { items, searching, error },
+  results,
   onChoose,
 }: {
-  results: ReturnType<typeof useSearchResults>;
+  results: SearchState["results"];
   onChoose: (item: SearchItem) => void;
 }) {
-  const message = searching
-    ? "Meklē…"
-    : error || (items.length ? "" : "Nekas nav atrasts.");
+  const { items, searching, error } = results;
+  const message = searchMessage(results);
   return (
     <div
       className={styles.results}
@@ -216,13 +120,7 @@ function SearchResults({
           <div key={item.code || item.id || index} data-row>
             <button type="button" onClick={() => onChoose(item)}>
               {item.label || item.title}
-              {(item.description || item.similar) && (
-                <small>
-                  {[item.similar && "Līdzīgs nosaukums", item.description]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </small>
-              )}
+              {searchItemNote(item) && <small>{searchItemNote(item)}</small>}
             </button>
           </div>
         ))

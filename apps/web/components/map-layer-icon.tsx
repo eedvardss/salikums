@@ -63,10 +63,8 @@ import {
   PanelTop,
   type LucideIcon,
 } from "lucide-react";
-import {
-  MAP_MARKER_ICONS,
-  hasMapMarkerIcon,
-} from "@shared/lib/map-marker-icons";
+import MapMarkerIcon from "@shared/components/map-marker-icon";
+import { hasMapMarkerIcon } from "@shared/lib/map-marker-icons";
 
 const icons: Record<string, LucideIcon> = {
   cycling: Bike,
@@ -75,6 +73,7 @@ const icons: Record<string, LucideIcon> = {
   internetCoverage: Wifi,
   internetFixed: Wifi,
   internetMobile: Wifi,
+  internetSpeed: Gauge,
   streets: Map,
   photo: Image,
   buildings3d: Box,
@@ -157,39 +156,19 @@ const icons: Record<string, LucideIcon> = {
   rigaDemolished: Pickaxe,
 };
 
+/** The dial of the internet speed layer is drawn heavier than the rest. */
+const strokeWidth = (kind: string) => (kind === "internetSpeed" ? 2 : 1.65);
+
 /** Shared stroke, size and alignment; labels remain the accessible name. */
 export default function MapLayerIcon({ kind }: { kind: string }) {
-  if (hasMapMarkerIcon(kind)) {
-    return (
-      <svg
-        className="map-layer-icon"
-        width={18}
-        height={18}
-        viewBox="0 0 24 24"
-        fill="none"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        focusable="false"
-      >
-        {MAP_MARKER_ICONS[kind].paths.map((path, index) => (
-          <path
-            key={index}
-            d={path.d}
-            fill={path.fill}
-            stroke={path.stroke}
-            strokeWidth={path.strokeWidth}
-          />
-        ))}
-      </svg>
-    );
-  }
+  if (hasMapMarkerIcon(kind))
+    return <MapMarkerIcon kind={kind} className="map-layer-icon" />;
   const Icon = icons[kind] ?? Layers;
   return (
     <Icon
       className="map-layer-icon"
       size={18}
-      strokeWidth={1.65}
+      strokeWidth={strokeWidth(kind)}
       aria-hidden="true"
       focusable="false"
     />

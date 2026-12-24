@@ -175,14 +175,14 @@
   max-height: none;
   overflow: visible;
 }
-.map-history-sidebar .tm-catalog-heading h2 {
+.map-history-sidebar .tm-catalog-heading h3 {
   font-size: 15px;
 }
 .map-history-sidebar .tm-sources {
   font-size: 12px;
   line-height: 1.6;
 }
-.map-history-sidebar .tm-sources h2 {
+.map-history-sidebar .tm-sources h3 {
   font-size: 15px;
   margin: 0 0 14px;
 }

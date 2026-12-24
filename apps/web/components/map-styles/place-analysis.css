@@ -241,13 +241,6 @@
 :root[data-theme="balts"] .place-check[data-signal="attention"] strong {
   color: #7a3a00;
 }
-:root[data-theme="balts"] .place-coords {
-  margin: -8px 0 14px;
-  color: var(--quiet);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
 @keyframes place-in {
   from {
     opacity: 0;
@@ -255,21 +248,21 @@
   }
 }
 
-:root[data-theme="balts"] .map-legacy {
+:root[data-theme="balts"] .map-records {
   margin: 18px 10px 4px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
-:root[data-theme="balts"] .map-legacy > summary {
+:root[data-theme="balts"] .map-records > summary {
   color: var(--ap-blue-text);
   font-size: 14px;
   cursor: pointer;
   list-style: none;
 }
-:root[data-theme="balts"] .map-legacy > summary::-webkit-details-marker {
+:root[data-theme="balts"] .map-records > summary::-webkit-details-marker {
   display: none;
 }
-:root[data-theme="balts"] .map-legacy[open] > summary {
+:root[data-theme="balts"] .map-records[open] > summary {
   margin-bottom: 8px;
 }
 

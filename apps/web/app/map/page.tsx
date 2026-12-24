@@ -1,10 +1,8 @@
 import MapView from "@/components/map-view";
-import type { Metadata } from "next";
+import { mapPageMetadata } from "@shared/lib/map-page";
 
-export const metadata: Metadata = {
-  title: "Karte",
-  description: "Adreses, zemes vienības un uzņēmumi vienā kartē.",
-};
+export const metadata = mapPageMetadata;
+
 export default function MapPage() {
   return <MapView />;
 }

@@ -1,4 +1,4 @@
-import type { MapExplorerState } from "../use-map-explorer";
+import type { MapExplorerState } from "@shared/components/use-map-explorer";
 import type { Overlays } from "@shared/lib/map-layer-data";
 import { GEORIGA_NOISE_KINDS } from "@shared/lib/map-georiga";
 import { INTERNET_KINDS } from "@shared/lib/map-internet";

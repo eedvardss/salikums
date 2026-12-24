@@ -5,7 +5,7 @@ import {
   Ruler,
   type LucideIcon,
 } from "lucide-react";
-import type { MapExplorerState } from "../use-map-explorer";
+import type { MapExplorerState } from "@shared/components/use-map-explorer";
 import styles from "./map-tools.module.css";
 
 export type MapTool = {
