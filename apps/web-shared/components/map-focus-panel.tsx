@@ -1,10 +1,10 @@
 "use client";
 import type { PropertyFeature } from "@shared/lib/map-property-context";
 import type { LayerData } from "@shared/lib/map-layer-data";
-import { MapObjectPanel, MapPlacePanel } from "@design/map-object-panel";
+import { MapObjectPanel, MapPlacePanel } from "./map-object-panel";
 import MapSelectionPanel from "@design/map-selection-panel";
 import type { useMapInspection } from "./use-map-inspection";
-import type { useMapSelection } from "@design/use-map-selection";
+import type { useMapSelection } from "./use-map-selection";
 
 /**
  * The sidebar panel for what the user picked: a searched company or address

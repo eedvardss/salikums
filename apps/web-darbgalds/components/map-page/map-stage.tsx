@@ -1,5 +1,8 @@
-import { ExplorerCanvas, ExplorerNotices } from "../map-explorer-panels";
-import type { MapExplorerState } from "../use-map-explorer";
+import {
+  ExplorerCanvas,
+  ExplorerNotices,
+} from "@shared/components/map-explorer-parts";
+import type { MapExplorerState } from "@shared/components/use-map-explorer";
 
 /** The map itself; fills the box `className` gives it. */
 export default function MapStage({

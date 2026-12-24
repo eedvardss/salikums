@@ -1,0 +1,66 @@
+.body {
+  margin: 10px 6px 12px 36px;
+}
+.heading {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.heading span {
+  font-weight: 400;
+  color: var(--warm-quiet);
+}
+.bands {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 9px 5px;
+}
+.bands div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  white-space: nowrap;
+}
+.bands i {
+  display: block;
+  height: 7px;
+  border-radius: 2px;
+}
+.body p {
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+  color: var(--warm-secondary);
+}
+.body .missing {
+  margin-top: 3px;
+  color: var(--warm-quiet);
+}
+
+.focus {
+  display: flex;
+  background: var(--soft);
+  padding: 3px;
+  border-radius: 9px;
+  margin-bottom: 12px;
+  gap: 3px;
+}
+.focus button {
+  flex: 1;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  padding: 7px 5px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  color: var(--warm-secondary);
+}
+.focus button[aria-pressed="true"] {
+  background: white;
+  color: var(--ink);
+  box-shadow: 0 1px 3px #00000015;
+}

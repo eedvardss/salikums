@@ -53,6 +53,9 @@
   .map-property-context {
     margin: 18px 0 20px;
   }
+  .map-property-picker {
+    display: contents;
+  }
   .map-property-switch {
     display: flex;
     gap: 4px;
@@ -78,7 +81,7 @@
   .map-property-switch > button[aria-pressed="true"] {
     color: var(--warm-ink);
   }
-  .map-property-context > .atlas-select-trigger {
+  .map-property-picker > .atlas-select-trigger {
     width: 100%;
     margin-bottom: 16px;
     min-width: 0;
@@ -127,7 +130,7 @@
 }
 :root[data-theme="balts"] .map-page {
   .map-noise-options > .atlas-select-trigger,
-  .map-property-context > .atlas-select-trigger {
+  .map-property-picker > .atlas-select-trigger {
     background: var(--warm-wash);
     color: var(--warm-secondary);
   }
