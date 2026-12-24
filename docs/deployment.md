@@ -18,7 +18,8 @@ rest for the map photo cache and backups).
 
    It prints the website login once. Store it in a password manager.
 3. On the Mac, with the local database running and no refresh in progress, copy the data (about 45 GB
-   the first time; a rerun sends only the changes and a new database dump):
+   the first time; a rerun sends only the changes and a new database dump). Rerun it only until automatic
+   updates are on, because it replaces the server's data with the Mac's:
 
    ```bash
    deploy/copy-data.sh root@<server address>
@@ -44,16 +45,77 @@ file by itself. Restart the services after a change.
 
 ## Data refresh
 
-The timer checks every hour, but only refreshes sources you have approved (see [refresh](refresh.md)):
+The timer checks every hour, but only refreshes sources approved on the server itself. Approvals are kept
+in `.runtime/refresh/approved.json` and are never copied from another computer (see [refresh](refresh.md)).
+
+### Switch on automatic updates
+
+Do this once, after the data has arrived and the site works. As root on the server:
 
 ```bash
 cd /srv/salikums/backend
-runuser -u salikums -- .venv/bin/python -m atlas.refresh approve sanctions procurement-notices
+runuser -u salikums -- .venv/bin/python -m atlas.refresh approve \
+  ur-snapshot ur-register funding funding-indicators opportunities \
+  licences-ptac licences-vid licences-zva licences-sprk register-facts sanctions ip-rights \
+  environment-permits vacancies bis-professionals professional-lmb professional-lad \
+  procurement-notices procurement-awards catalogue-orders deminimis lad-support bis-construction \
+  cadastre nature-environment nature-vectors environment-vectors noise noise-partitions floods \
+  forest forest-stands property-deals property-index map-prices map-summaries \
+  georiga georiga-3d-lod2 georiga-3d-lod1 georiga-3d-dtm \
+  parcel-lockers map-mobility map-departures address-register
+runuser -u salikums -- .venv/bin/python -m atlas.refresh list
 ```
 
-`planning` and `licences-pvd` refuse connections from outside Latvia. Leave them unapproved on a foreign
-server, refresh them on a computer in Latvia and rerun `copy-data.sh`. Rerunning replaces the server's
-database with the Mac's, so refresh the other sources on the Mac first.
+These are all 44 sources that worked on 24 December 2026 and answer from abroad. The run history comes
+along with the copied data, so each source runs when its own cadence is up, not all at once. To stop one,
+use `revoke` instead of `approve`.
+
+**From then on, do not run `copy-data.sh` again.** It replaces the server's whole database and overwrites
+newer map files with the older ones from the Mac.
+
+### Left out: failing at the publisher
+
+`environment-emissions`, `csp-vacancies` and `csp-employer-links` (reasons in [refresh](refresh.md)). Try
+them now and then, and approve them once they succeed:
+
+```bash
+cd /srv/salikums/backend
+set -a; . /etc/salikums/salikums.env; set +a
+runuser -u salikums -- .venv/bin/python -m atlas.refresh run csp-vacancies csp-employer-links \
+  && runuser -u salikums -- .venv/bin/python -m atlas.refresh approve csp-vacancies csp-employer-links
+```
+
+### Only from a computer in Latvia
+
+`planning` and `licences-pvd` refuse connections from outside Latvia. On a server abroad leave them
+unapproved, and about once a week run the commands below from the project folder on a computer in Latvia,
+with the same version of the code as the server. They change only these two sources; everything else on the server stays as it is.
+
+`planning` is a folder of map files. Refresh it, then send the tiles first, the map data second and the
+"ready" markers last, the order the importer itself uses. If the refresh fails, nothing is sent:
+
+```bash
+(cd backend && .venv/bin/python -m atlas.refresh run planning) && (
+  cd .runtime
+  send() {
+    rsync -rtz --rsync-path='cd /srv/salikums && runuser -u salikums -- rsync' "$@" \
+      planning-vectors/ 'root@<server address>:/srv/salikums/.runtime/planning-vectors/'
+  }
+  send --include='*-tiles/***' --exclude='*' &&
+  send --exclude='*.*.sqlite' --include='*.sqlite' --exclude='*' &&
+  send --include='*.ready.json' --exclude='*'
+)
+```
+
+`licences-pvd` lives in the database. Run its importer here, but let it write to the server's database
+through an SSH tunnel, which closes by itself. It replaces only PVD's own records, in one transaction; if
+anything fails, the server keeps the previous ones:
+
+```bash
+ssh -f -o ExitOnForwardFailure=yes -L 55433:127.0.0.1:5432 'root@<server address>' sleep 120
+DATABASE_URL="$(ssh 'root@<server address>' "sed -n 's/^DATABASE_URL=//p' /etc/salikums/salikums.env" \
+  | sed 's/:5432/:55433/')" PYTHONPATH=backend backend/.venv/bin/python -m atlas.registers.import_licences pvd
+```
 
 ## Backups
 

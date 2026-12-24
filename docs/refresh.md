@@ -34,7 +34,7 @@ On macOS, use a launchd agent with the same two commands. Only one refresh runs 
 
 ## Known constraints (24 December 2026)
 
-- `planning` (TAPIS, `geo-dpps.viss.gov.lv`) and `licences-pvd` (`pakalpojumi.pvd.gov.lv`) refuse TCP connections from outside Latvia. Run them from a Latvian address.
+- `planning` (TAPIS, `geo-dpps.viss.gov.lv`) and `licences-pvd` (`pakalpojumi.pvd.gov.lv`) refuse TCP connections from outside Latvia. Run them from a Latvian address; [deployment](deployment.md#only-from-a-computer-in-latvia) shows how the result reaches a server abroad.
 - `environment-emissions` depends on the EEA SDI portal, which returned 503 for every page on 2 and 24 December 2026.
 - `csp-vacancies` and `csp-employer-links` fail cleanly while CSP's Human Capital MCP redirects (HTTP 307) to the PxWeb server. That started around CSP's 25 November – 1 December data-centre move. Re-check before approving them.
 - `map-mobility` uses the public Overpass server, which answers 502 when it is at capacity. Nothing is published then and the last map data stays; run it again later.
