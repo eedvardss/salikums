@@ -68,7 +68,8 @@
   font-size: 13px;
   font-weight: 600;
 }
-.participantScroll {
+/* Named with the list's own class, so it wins in any stylesheet order. */
+.participantScroll:global(.scroll-results) {
   max-height: 194px;
 }
 .participants ul {
@@ -139,7 +140,7 @@
 .indicators {
   margin: 22px 0;
 }
-.indicatorScroll {
+.indicatorScroll:global(.scroll-results) {
   max-height: 270px;
 }
 .indicatorCaption {

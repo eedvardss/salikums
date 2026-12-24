@@ -39,7 +39,7 @@ export const planPeriods = [
   { value: "undated", label: "Bez datuma" },
 ];
 
-export type PlanFilters = {
+type PlanFilters = {
   q: string;
   period: string;
   /** Registration number of a company whose projects are listed. */

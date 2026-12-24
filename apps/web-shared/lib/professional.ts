@@ -9,7 +9,7 @@ export const professionalKinds = {
   construction_inspector: "Būvinspektors",
   energy_expert: "Ēku energoefektivitātes eksperts",
 };
-export type ProfessionalSource = {
+type ProfessionalSource = {
   source_url: string;
   source_updated_at: string | null;
   acquired_at: string;
