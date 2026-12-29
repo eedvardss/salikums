@@ -48,8 +48,19 @@ To add Darbgalds, now or later:
    /srv/salikums/deploy/install.sh atlas.example.com darbgalds.example.com
    ```
 
+   With only one domain, give Darbgalds the same name on another port instead; the installer opens that port
+   in the firewall: `install.sh atlas.example.com atlas.example.com:8443`.
+
 On a new server, use the same two addresses in the first installation. The footer of each site then links to
 the other one. A browser asks for the password once per address; it is the same login on both.
+
+### Change to another domain
+
+Point the new `A` record(s) at the server, then run the same command with the new address(es). It gets new
+certificates and corrects the links between the sites; the data and the login stay, and the old addresses stop
+working. If Darbgalds had its own port before, close it: `ufw delete allow 8443`.
+
+### Drop the second design
 
 To drop Darbgalds, run the command again with the first address only. That stops it and removes the links;
 the original site, the data and the login stay. Then delete its `A` record.
@@ -116,34 +127,27 @@ runuser -u salikums -- .venv/bin/python -m atlas.refresh run csp-vacancies csp-e
 ### Only from a computer in Latvia
 
 `planning` and `licences-pvd` refuse connections from outside Latvia. On a server abroad leave them
-unapproved, and about once a week run the commands below from the project folder on a computer in Latvia,
-with the same version of the code as the server. They change only these two sources; everything else on the server stays as it is.
-
-`planning` is a folder of map files. Refresh it, then send the tiles first, the map data second and the
-"ready" markers last, the order the importer itself uses. If the refresh fails, nothing is sent:
+unapproved. A Mac in Latvia refreshes them once a week and sends them to the server, with the same version of
+the code as the server and SSH key access to it. From the project folder:
 
 ```bash
-(cd backend && .venv/bin/python -m atlas.refresh run planning) && (
-  cd .runtime
-  send() {
-    rsync -rtz --rsync-path='cd /srv/salikums && runuser -u salikums -- rsync' "$@" \
-      planning-vectors/ 'root@<server address>:/srv/salikums/.runtime/planning-vectors/'
-  }
-  send --include='*-tiles/***' --exclude='*' &&
-  send --exclude='*.*.sqlite' --include='*.sqlite' --exclude='*' &&
-  send --include='*.ready.json' --exclude='*'
-)
+backend/.venv/bin/python deploy/weekly_from_latvia.py install root@<server address>
 ```
 
-`licences-pvd` lives in the database. Run its importer here, but let it write to the server's database
-through an SSH tunnel, which closes by itself. It replaces only PVD's own records, in one transaction; if
-anything fails, the server keeps the previous ones:
+This adds a launchd agent that looks once a day, and after each login, whether the last success is a week old.
+So a week missed while the Mac was asleep or off is caught up, and a failure is tried again the next day. A
+failure also shows a macOS notification. The log is `.runtime/weekly-latvia/job.log`, and the date of the file
+`last-success` next to it is the last complete run. Use `run` instead of `install` to update right now, and
+`uninstall` to stop.
 
-```bash
-ssh -f -o ExitOnForwardFailure=yes -L 55433:127.0.0.1:5432 'root@<server address>' sleep 120
-DATABASE_URL="$(ssh 'root@<server address>' "sed -n 's/^DATABASE_URL=//p' /etc/salikums/salikums.env" \
-  | sed 's/:5432/:55433/')" PYTHONPATH=backend backend/.venv/bin/python -m atlas.registers.import_licences pvd
-```
+It changes only these two sources; everything else on the server stays as it is:
+
+- `planning` is a folder of map files. It is refreshed on the Mac, then the tiles are sent first, the map data
+  second and the "ready" markers last, the order the importer itself uses. If the refresh fails, nothing is
+  sent.
+- `licences-pvd` lives in the database. Its importer runs on the Mac but writes to the server's database
+  through an SSH tunnel. It replaces only PVD's own records, in one transaction; if anything fails, the server
+  keeps the previous ones.
 
 ## Backups
 

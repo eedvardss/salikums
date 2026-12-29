@@ -2,6 +2,7 @@
 # Prepare a fresh Debian 13 server for Salikums. Run as root; safe to run again.
 #   ./install.sh atlas.example.com                          the original design
 #   ./install.sh atlas.example.com darbgalds.example.com    both designs
+#   ./install.sh atlas.example.com atlas.example.com:8443   both designs with only one domain
 # The addresses named are the ones that run: a rerun can add, change or drop the second one.
 set -euo pipefail
 SITE_ADDRESS="${1:?Usage: install.sh <domain> [<domain for Darbgalds>], both already pointing at this server}"
@@ -41,6 +42,7 @@ close_the_firewall() {
   ufw allow OpenSSH
   ufw allow 80/tcp
   ufw allow 443
+  if [[ "$DARBGALDS_ADDRESS" == *:* ]]; then ufw allow "${DARBGALDS_ADDRESS##*:}"; fi
   ufw --force enable
 }
 
