@@ -103,20 +103,12 @@ create_database() {
 }
 
 protect_sites_with_password() {
-  if [[ ! -f "$SETTINGS/caddy.env" ]]; then
-    local password
-    password="$(openssl rand -hex 12)"
-    (umask 077 && cat > "$SETTINGS/caddy.env" <<ENV
-SITE_USER=salikums
-SITE_PASSWORD_HASH=$(caddy hash-password <<< "$password")
-ENV
-    )
-    echo "Website login (shown once, store it now): salikums / $password"
-  fi
+  "$TOOLS/deploy/site-password.sh" prepare "$SETTINGS/caddy.env"
 }
 
 set_addresses() {
   [[ -f "$SETTINGS/salikums.env" ]] || install -m 600 "$TOOLS/deploy/salikums.env.example" "$SETTINGS/salikums.env"
+  (umask 077 && touch "$SETTINGS/caddy.env")
   sed -i '/_ADDRESS=/d' "$SETTINGS/caddy.env"
   printf 'SITE_ADDRESS=%s\nDARBGALDS_ADDRESS=%s\n' "$SITE_ADDRESS" "$DARBGALDS_ADDRESS" >> "$SETTINGS/caddy.env"
   sed -i '/^[A-Z]*_SITE_URL=/d' "$SETTINGS/salikums.env"

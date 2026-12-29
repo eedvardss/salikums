@@ -14,9 +14,13 @@ enabled = true
 mode = aggressive
 maxretry = 4
 
+# The login page itself already slows down guessing. This is only for whoever hammers on regardless: far more
+# than an office with a few typos, for half an hour, and never on the SSH port.
 [salikums-login]
 enabled = true
-backend = auto
 filter = salikums-login
-logpath = /var/log/caddy/access.log
-maxretry = 10
+maxretry = 40
+bantime = 30m
+bantime.increment = false
+banaction = nftables-multiport
+port = 1:21,23:65535

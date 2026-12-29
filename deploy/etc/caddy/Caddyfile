@@ -1,4 +1,4 @@
-# HTTPS and the password in front of both websites. Values come from /etc/salikums/caddy.env.
+# HTTPS and the login page in front of both websites. Values come from /etc/salikums/caddy.env.
 # DARBGALDS_ADDRESS is empty on a server with one website. It may be the same name on another port.
 {
 	# Caddy's own control port has no password: another program on this server could switch the login off with it.
@@ -26,9 +26,7 @@
 		X-Robots-Tag "noindex, nofollow"
 		# Browsers use only HTTPS here for a year. Only for these addresses: other sites on the domain are not ours.
 		Strict-Transport-Security "max-age=31536000"
-		# Everything a page needs comes from this server. Next.js writes small scripts into its pages, and the
-		# 3D map uses WebAssembly and workers.
-		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "{args[0]}; frame-ancestors 'none'; form-action 'self'"
 		Permissions-Policy "camera=(), microphone=(), geolocation=(self), payment=(), usb=(), browsing-topics=()"
 		Cross-Origin-Opener-Policy same-origin
 		Cross-Origin-Resource-Policy same-origin
@@ -41,7 +39,6 @@
 	}
 }
 {$SITE_ADDRESS} {$DARBGALDS_ADDRESS} {
-	# fail2ban counts wrong passwords here. The password itself is never written.
 	log {
 		output file /var/log/caddy/access.log {
 			roll_size 20MiB
@@ -55,23 +52,51 @@
 			resp_headers delete
 		}
 	}
-	basic_auth {
-		{$SITE_USER} {$SITE_PASSWORD_HASH}
-	}
-	import security_headers
-	# Error pages, the one asking for the password included, get them too.
-	handle_errors {
-		import security_headers
-		respond {err.status_code}
-	}
 	request_body {
 		max_size 64KB
 	}
-	# The sites only show data; nothing is ever sent to them.
-	@changes not method GET HEAD
-	respond @changes 405
-	# The websites forward /api/v1 to the API themselves, so only these two ports are reachable.
-	@original vars {http.request.hostport} {$SITE_ADDRESS}
-	reverse_proxy @original 127.0.0.1:3000
-	reverse_proxy 127.0.0.1:3001
+	map {http.request.hostport} {design} {
+		{$SITE_ADDRESS} original
+		default darbgalds
+	}
+
+	# Open to everyone: the login page and its own few files. These addresses never reach the websites.
+	@login path /login /login/* /logout
+	handle @login {
+		import security_headers "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'"
+		encode
+		reverse_proxy 127.0.0.1:8200 {
+			header_up X-Design {design}
+			# Read the whole form first, so a slow visitor does not keep the login service waiting.
+			request_buffers 64KB
+			# While it restarts, after a password was changed.
+			lb_try_duration 5s
+		}
+	}
+
+	# Everything else, whatever it is: only after the login service has said yes.
+	handle {
+		# Everything a page needs comes from this server. Next.js writes small scripts into its pages, and the
+		# 3D map uses WebAssembly and workers.
+		import security_headers "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'self'"
+		forward_auth 127.0.0.1:8200 {
+			uri /check
+			lb_try_duration 5s
+		}
+		# The sites only show data; nothing is ever sent to them.
+		@changes not method GET HEAD
+		respond @changes 405
+		# The websites forward /api/v1 to the API themselves, so only these two ports are reachable. They have
+		# no use for the visitor's session, so they do not get it.
+		request_header Cookie "__Host-salikums=[^;]*" ""
+		@original vars {design} original
+		reverse_proxy @original 127.0.0.1:3000
+		reverse_proxy 127.0.0.1:3001
+	}
+
+	# Error pages get the security headers too.
+	handle_errors {
+		import security_headers "default-src 'none'; base-uri 'none'"
+		respond {err.status_code}
+	}
 }

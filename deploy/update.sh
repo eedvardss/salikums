@@ -30,16 +30,20 @@ set -a
 . /etc/salikums/salikums.env
 set +a
 
+# Both sites get a link to log out.
+export SITE_HAS_LOGIN=true
+
 as_builder npm run build --workspace apps/web
+# Only does something the first time: the browser's password pop-up made way for a login page.
+"$TOOLS/deploy/site-password.sh" prepare /etc/salikums/caddy.env
 # systemd reports Caddy as started even when it then stops over a mistake in its settings.
 systemd-run --quiet --wait --pipe -p User=caddy -p LogsDirectory=caddy -p LogsDirectoryMode=0750 \
   -p EnvironmentFile=/etc/salikums/caddy.env caddy validate \
   --adapter caddyfile --config "$TOOLS/deploy/etc/caddy/Caddyfile"
 "$TOOLS/deploy/apply-settings.sh"
-systemctl enable salikums-api salikums-web caddy
+systemctl enable salikums-login salikums-api salikums-web caddy
 systemctl enable --now salikums-refresh.timer salikums-backup.timer reboot-if-needed.timer
-systemctl restart salikums-api salikums-web caddy
-# After Caddy, which creates the log that fail2ban reads.
+systemctl restart salikums-login salikums-api salikums-web caddy
 systemctl enable fail2ban
 systemctl restart fail2ban
 

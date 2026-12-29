@@ -1,0 +1,24 @@
+[Unit]
+Description=Login page in front of the Salikums websites
+Before=caddy.service
+
+[Service]
+# An account that exists only while the service runs. It owns nothing and writes nothing.
+DynamicUser=yes
+# root's own copy of the code, not the one the websites are built in.
+WorkingDirectory=/opt/salikums
+# root's file; the service gets a copy that nobody else can read.
+LoadCredential=site-passwords:/etc/salikums/site-passwords
+ExecStart=/usr/bin/python3 -m login
+Restart=always
+RestartSec=1
+MemoryMax=512M
+TasksMax=1024
+MemoryDenyWriteExecute=yes
+InaccessiblePaths=/srv/salikums -/run/postgresql
+# Only this server may talk to it, and it may talk to nobody else.
+IPAddressDeny=any
+IPAddressAllow=localhost
+
+[Install]
+WantedBy=multi-user.target
