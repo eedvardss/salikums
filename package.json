@@ -12,8 +12,8 @@
     "build": "npm run build --workspaces",
     "typecheck": "npm run typecheck --workspaces",
     "test": "node --experimental-strip-types --test 'apps/web-shared/**/*.test.mjs'",
-    "format": "prettier --write package.json apps",
-    "format:check": "prettier --check package.json apps",
+    "format": "prettier --write package.json apps login/pages",
+    "format:check": "prettier --check package.json apps login/pages",
     "postinstall": "node apps/web-shared/scripts/patch-deck-maplibre.mjs"
   },
   "dependencies": {

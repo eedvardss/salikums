@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="lv">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <meta
+      name="description"
+      content="Uzņēmumi, zeme, būves un publiskā nauda no Latvijas atvērtajiem reģistriem vienā pārskatāmā vietā."
+    />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#1b1d20" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Salikums" />
+    <meta property="og:locale" content="lv_LV" />
+    <meta
+      property="og:title"
+      content="Salikums: Latvijas dati, atvērti un skaidri"
+    />
+    <meta
+      property="og:description"
+      content="Uzņēmumi, zeme, būves un publiskā nauda no Latvijas atvērtajiem reģistriem vienā pārskatāmā vietā."
+    />
+    <meta property="og:url" content="{{site}}/" />
+    <meta property="og:image" content="{{site}}/login/share.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Rīgas centra ēku plāns ar dzelteni iezīmētiem Centrāltirgus paviljoniem"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/login/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/login/touch-icon.png" />
+    <link rel="stylesheet" href="/login/login.css" />
+    <script src="/login/login.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M3 3h18v5H8v13H3zm8 8h18v18H11v-5h13V16H11z" />
+      </svg>
+      Salikums
+    </header>
+    <main>
+      <section class="panel" aria-labelledby="title">
+        <h1 id="title">Latvijas dati, atvērti un skaidri</h1>
+        <p class="about">
+          Salikums savieno reģistrus par uzņēmumiem, zemi, būvēm un publisko
+          naudu, lai atbilde būtu atrodama vienā vietā.
+        </p>
+        <form method="post" action="/login">
+          <input type="hidden" name="next" value="{{next}}" />
+          <input
+            type="text"
+            name="username"
+            value="salikums"
+            autocomplete="username"
+            hidden
+          />
+          <label for="password">Parole</label>
+          <div class="field">
+            <input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              autocapitalize="off"
+              spellcheck="false"
+              maxlength="200"
+              required
+              aria-invalid="{{invalid}}"
+              aria-describedby="message"
+            />
+            <button
+              type="button"
+              class="reveal"
+              data-reveal
+              aria-label="Rādīt paroli"
+              aria-pressed="false"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"
+                />
+                <circle cx="12" cy="12" r="3" />
+                <path class="slash" d="m3 3 18 18" />
+              </svg>
+            </button>
+          </div>
+          <p id="message" class="message" role="alert">{{message}}</p>
+          <button type="submit">Ieiet</button>
+        </form>
+      </section>
+      <figure class="map">
+        <div class="sheet">
+          <img
+            src="/login/riga.svg"
+            width="4068"
+            height="3340"
+            alt="Rīgas centra ēku plāns: Vecrīga, bulvāri un Daugavas krasti."
+          />
+          <svg viewBox="0 0 4068 3340" aria-hidden="true">
+            <path
+              pathLength="1"
+              d="M1958 2218l6 -3 26 48 -5 3 2 5 -28 14 -4 4 -36 -65 31 -18zM2033 2243l-32 19 -14 -23 -8 4 -9 -17 8 -4 -13 -25 32 -17zM2010 2173l31 -21 41 62 -31 19zM2129 2177l-30 22 -43 -59 30 -21zM2195 2032l18 23 2 6 -88 66 -19 -25 2 -2 -6 -8 6 -5 -5 -6 61 -48 18 -11 3 5 -3 2 6 7z"
+            />
+          </svg>
+          <figcaption>
+            <strong>Rīgas Centrāltirgus</strong>
+            Pieci paviljoni, 16 908 m²
+          </figcaption>
+        </div>
+      </figure>
+    </main>
+    <footer>
+      <span>56,9436° Z, 24,1165° A</span>
+      <span>VZD kadastra dati, 2026. gada decembris, CC BY 4.0</span>
+    </footer>
+  </body>
+</html>

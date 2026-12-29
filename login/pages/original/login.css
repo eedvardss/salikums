@@ -1,0 +1,276 @@
+/* The original design: warm white canvas, one large field, the country made of its companies. */
+:root {
+  --canvas: #faf9f6;
+  --paper: #fff;
+  --ink: #292823;
+  --secondary: #625e55;
+  --tertiary: #7b766d;
+  --green: #1d6b55;
+  --blue: #0071e3;
+  --blue-hover: #0077ed;
+  --red: #c4001a;
+  --spring: cubic-bezier(0.32, 0.72, 0, 1);
+  --gutter: clamp(20px, 3vw, 44px);
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
+  margin: 0;
+  overflow-x: clip;
+  background: var(--canvas);
+  color: var(--ink);
+  font:
+    15px/1.5 -apple-system,
+    BlinkMacSystemFont,
+    "SF Pro Display",
+    "Segoe UI",
+    "Helvetica Neue",
+    Arial,
+    sans-serif;
+  letter-spacing: -0.008em;
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: #cfe3da;
+}
+h1,
+p,
+figure {
+  margin: 0;
+}
+header {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 56px;
+  padding-inline: var(--gutter);
+  font-size: 19px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+.mark {
+  width: 24px;
+  fill: var(--green);
+}
+main {
+  display: grid;
+  flex: 1;
+  grid-template-columns: 460px minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  padding: 24px calc(var(--gutter) / 2) 40px
+    calc(var(--gutter) + clamp(0px, 4vw, 96px));
+}
+.entry {
+  grid-area: 1 / 1;
+}
+h1 {
+  font-size: clamp(38px, 4.4vw, 64px);
+  font-weight: 600;
+  line-height: 1.07;
+  letter-spacing: -0.032em;
+}
+h1 span {
+  display: block;
+  color: var(--tertiary);
+}
+.about {
+  max-width: 25em;
+  margin-top: 20px;
+  color: var(--secondary);
+  font-size: 18px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.latvia {
+  position: relative;
+  grid-area: 1 / 2;
+  justify-self: end;
+  /* As large as the window allows, in height as well. */
+  width: min(100%, (100vh - 150px) * 1.67);
+  aspect-ratio: 1275 / 762;
+}
+.latvia img,
+.latvia canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.latvia canvas:not([hidden]) + img,
+.latvia[data-moving] img {
+  visibility: hidden;
+}
+
+form {
+  margin-top: 36px;
+}
+label {
+  display: block;
+  margin: 0 0 8px 24px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.field {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  padding: 0 8px 0 24px;
+  border-radius: 32px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px #8c877c,
+    0 1px 2px #0000000a,
+    0 8px 24px #00000014;
+  transition: box-shadow 260ms var(--spring);
+}
+.field:focus-within {
+  box-shadow:
+    0 0 0 2px var(--blue),
+    0 1px 2px #0000000a,
+    0 12px 32px #0000001a;
+}
+.field:has([aria-invalid="true"]):not(:focus-within) {
+  box-shadow:
+    0 0 0 2px var(--red),
+    0 8px 24px #00000014;
+}
+input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: inherit;
+  caret-color: var(--blue);
+  font: inherit;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+}
+button {
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+.reveal {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: none;
+  color: var(--secondary);
+}
+.reveal:hover {
+  background: #f0eee8;
+  color: var(--ink);
+}
+.reveal svg {
+  width: 21px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.slash {
+  stroke-dasharray: 26;
+  stroke-dashoffset: 26;
+  transition: stroke-dashoffset 220ms var(--spring);
+}
+[aria-pressed="true"] .slash {
+  stroke-dashoffset: 0;
+}
+[type="submit"] {
+  min-width: 84px;
+  height: 48px;
+  padding: 0 24px;
+  border-radius: 24px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  transition:
+    background 160ms ease,
+    transform 200ms var(--spring);
+}
+[type="submit"]:hover {
+  background: var(--blue-hover);
+}
+[type="submit"]:active {
+  transform: scale(0.97);
+}
+[type="submit"]:disabled {
+  background: #4d5d6e;
+  cursor: progress;
+}
+.message {
+  min-height: 24px;
+  margin: 10px 24px 0;
+  color: var(--red);
+  font-weight: 500;
+}
+footer {
+  padding: 0 var(--gutter) 22px;
+  color: #6e6b62;
+  font-size: 12px;
+  text-align: right;
+}
+
+/* Too narrow for words beside the map: the map goes on top. */
+@media (max-width: 1000px) {
+  main {
+    grid-template-columns: minmax(0, 460px);
+    align-content: start;
+    justify-content: center;
+    gap: 28px;
+    padding: 8px var(--gutter) 40px;
+  }
+  .latvia,
+  .entry {
+    grid-area: auto;
+  }
+  .latvia {
+    width: 100%;
+  }
+  footer {
+    text-align: left;
+  }
+}
+@media (max-width: 480px) {
+  h1 {
+    font-size: 36px;
+  }
+  .about {
+    margin-top: 12px;
+    font-size: 16px;
+  }
+  form {
+    margin-top: 22px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
