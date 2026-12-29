@@ -29,6 +29,8 @@ install_packages() {
   apt-get update
   apt-get install -y ca-certificates curl gnupg git rsync ufw unattended-upgrades \
     postgresql-17 python3-venv libarchive-tools
+  # Security updates install by themselves only once this is on; the package leaves it off.
+  printf 'APT::Periodic::%s "1";\n' Update-Package-Lists Unattended-Upgrade > /etc/apt/apt.conf.d/20auto-upgrades
   # Debian's own Node.js and Caddy are older than the versions this project needs.
   add_signed_repository nodesource https://deb.nodesource.com/gpgkey/nodesource.gpg.key \
     'https://deb.nodesource.com/node_22.x nodistro main'
