@@ -11,6 +11,5 @@ sshd -t
 systemctl reload ssh
 
 sysctl --quiet --system
-systemd-tmpfiles --create salikums.conf
 systemctl daemon-reload
 systemctl restart systemd-journald

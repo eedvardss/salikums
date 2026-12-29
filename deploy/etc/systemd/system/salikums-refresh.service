@@ -11,6 +11,8 @@ EnvironmentFile=/etc/salikums/salikums.env
 # The only service with the password that may change the database.
 EnvironmentFile=/etc/salikums/database.env
 ExecStartPre=/bin/sh -c 'test "$$(df --output=avail --block-size=1G /srv | tail -n 1)" -ge 25 || { echo "Less than 25 GB of disk space left: nothing is refreshed." >&2; exit 1; }'
+# Logs are kept for 90 days.
+ExecStartPre=-/usr/bin/find /srv/salikums/.runtime/refresh/logs -type f -mtime +90 -delete
 ExecStart=/srv/salikums/backend/.venv/bin/python -m atlas.refresh due
 # Large map imports must not slow the website down.
 Nice=10
