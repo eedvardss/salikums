@@ -31,7 +31,6 @@ GRANT SELECT, INSERT, UPDATE, DELETE, MAINTAIN ON licences TO "salikums-sync";
 GRANT SELECT, INSERT, UPDATE ON licence_sources TO "salikums-sync";
 GRANT INSERT ON licence_source_snapshots TO "salikums-sync";
 GRANT USAGE ON SEQUENCE licence_source_snapshots_id_seq TO "salikums-sync";
-GRANT SELECT (registration_number) ON companies TO "salikums-sync";
 SELECT format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t),
   format('DROP POLICY IF EXISTS everyone_reads ON %I', t),
   format('DROP POLICY IF EXISTS sync_changes_pvd ON %I', t),

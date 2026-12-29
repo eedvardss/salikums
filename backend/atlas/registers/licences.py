@@ -292,11 +292,13 @@ def _replace_licences(conn, licences_table, keys):
 
 
 def _company_match_counts(conn, schema, register):
-    """(records with an LV holder, those matching a company); (None, None) without a companies table.
+    """(records with an LV holder, those matching a company); (None, None) without a readable companies table.
 
     Diagnostics only: the exact-number join is repeated at read time.
     """
-    if not conn.execute("SELECT to_regclass(%s)", (f"{schema}.companies",)).fetchone()[0]:
+    # NULL when the table does not exist, false for the weekly PVD import's own role.
+    readable = "SELECT has_table_privilege(to_regclass(%s),'SELECT')"
+    if not conn.execute(readable, (f"{schema}.companies",)).fetchone()[0]:
         return None, None
     return conn.execute(
         sql.SQL(

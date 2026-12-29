@@ -60,7 +60,7 @@ create_users_and_folders() {
   # For the Mac's weekly job. SSH needs a shell to start the one command each of them may run.
   local name
   for name in salikums-sync salikums-backup; do
-    id "$name" &> /dev/null || useradd --system --home-dir /nonexistent --shell /bin/sh "$name"
+    id "$name" &> /dev/null || useradd --system --home-dir / --shell /bin/sh "$name"
   done
   install -d -m 755 /etc/ssh/salikums-keys
   install -d -o salikums -g salikums "$APP"
