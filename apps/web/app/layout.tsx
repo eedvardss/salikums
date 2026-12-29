@@ -1,5 +1,6 @@
 import Link from "next/link";
 import SiteNav from "@/components/site-nav";
+import LogOut from "@shared/components/log-out";
 import OtherDesignLink from "@shared/components/other-design-link";
 import SiteSearch from "@shared/components/site/site-search";
 import { PublicationProvider } from "@shared/components/publication-context";
@@ -87,6 +88,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
               <Link href="/terms">Noteikumi</Link>
               <Link href="/data-corrections">Labot datus</Link>
               <OtherDesignLink>Darbgalda dizains</OtherDesignLink>
+              <LogOut />
             </nav>
           </footer>
         </PublicationProvider>

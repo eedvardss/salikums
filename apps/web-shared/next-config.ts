@@ -6,7 +6,10 @@ const repository = path.resolve(process.cwd(), "../..");
 
 /** The configuration of both websites; they differ only in the address of the other one. */
 const siteConfig = (otherDesignUrl = ""): NextConfig => ({
-  env: { OTHER_DESIGN_URL: otherDesignUrl },
+  env: {
+    OTHER_DESIGN_URL: otherDesignUrl,
+    SITE_HAS_LOGIN: process.env.SITE_HAS_LOGIN ?? "",
+  },
   devIndicators: false,
   // Searches travel in query strings; keep them out of the dev server's request log
   // (`next start` logs no requests).

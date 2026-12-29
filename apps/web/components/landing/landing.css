@@ -175,7 +175,8 @@ body:has(.landing-design-prototype) .site-content {
   gap: 24px;
   flex-wrap: wrap;
 }
-.lp-footer a {
+.lp-footer a,
+.lp-footer button {
   color: inherit;
   padding: 8px 0;
 }

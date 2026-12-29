@@ -141,7 +141,8 @@
     border-top: 0.5px solid #0000001a;
     color: var(--quiet);
   }
-  .site-footer a:hover {
+  .site-footer a:hover,
+  .site-footer button:hover {
     color: var(--ink);
     text-decoration: underline;
   }

@@ -1,0 +1,13 @@
+/* Looks like the links it stands between; their sizes come from the footer. */
+.form {
+  display: contents;
+}
+.form button {
+  padding-inline: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}

@@ -263,7 +263,8 @@
 .footer :global(.lp-footer > span) {
   display: none;
 }
-.footer :global(.lp-footer a:hover) {
+.footer :global(.lp-footer a:hover),
+.footer :global(.lp-footer button:hover) {
   color: var(--ap-ink);
   text-decoration: underline;
 }

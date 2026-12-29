@@ -1,4 +1,5 @@
 import Link from "next/link";
+import LogOut from "@shared/components/log-out";
 import OtherDesignLink from "@shared/components/other-design-link";
 import styles from "./site-links.module.css";
 
@@ -14,6 +15,7 @@ export default function SiteLinks({ className = "" }: { className?: string }) {
       <Link href="/privacy">Privātums</Link>
       <Link href="/terms">Noteikumi</Link>
       <OtherDesignLink>Sākotnējais dizains</OtherDesignLink>
+      <LogOut />
     </nav>
   );
 }

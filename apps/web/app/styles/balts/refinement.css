@@ -21,7 +21,8 @@
   .site-nav .header-section {
     min-height: 44px;
   }
-  .footer-links a {
+  .footer-links a,
+  .footer-links button {
     display: inline-flex;
     align-items: center;
     min-height: 36px;

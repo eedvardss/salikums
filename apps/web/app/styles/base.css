@@ -322,7 +322,8 @@ ul {
   margin-left: auto;
   display: flex;
 }
-.site-footer a {
+.site-footer a,
+.site-footer button {
   display: flex;
   align-items: center;
   gap: 5px;

@@ -6,18 +6,21 @@
   color: var(--secondary);
   font-size: var(--text-s);
 }
-.links a {
+.links a,
+.links button {
   display: inline-flex;
   align-items: center;
   min-height: 24px;
 }
-.links a:hover {
+.links a:hover,
+.links button:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 @media (max-width: 800px) {
-  .links a {
+  .links a,
+  .links button {
     min-height: 40px;
   }
 }

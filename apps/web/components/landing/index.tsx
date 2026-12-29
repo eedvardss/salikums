@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import LogOut from "@shared/components/log-out";
 import OtherDesignLink from "@shared/components/other-design-link";
 import { ChevronRight } from "lucide-react";
 import {
@@ -117,6 +118,7 @@ export default function Landing() {
               <Link href="/terms">Noteikumi</Link>
               <Link href="/data-corrections">Labot datus</Link>
               <OtherDesignLink>Darbgalda dizains</OtherDesignLink>
+              <LogOut />
             </nav>
           </footer>
         </div>

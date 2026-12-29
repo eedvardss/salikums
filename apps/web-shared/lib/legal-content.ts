@@ -17,7 +17,7 @@ export type LegalDocument = {
 
 const updatedAt = "2026-09-30";
 /** Privacy, cookies and terms changed with browser lists and the 9 Oct 2026 legal audit. */
-const browserStorageUpdatedAt = "2026-10-09";
+const browserStorageUpdatedAt = "2026-12-30";
 const previewIdentity =
   "Šī ir vietnes izstrādes versija. Pirms publiskas palaišanas šeit jānorāda pakalpojuma sniedzēja un personas datu pārziņa identitāte, adrese un saziņas informācija.";
 const previewContact =
@@ -202,6 +202,7 @@ const legalDocuments: Record<LegalDocumentKey, LegalDocument> = {
         title: "Pašreizējā versija",
         paragraphs: [
           `Pašreizējā lietotnē nav ieviestas reklāmas vai analītikas sīkdatnes, izsekošanas pikseļi vai apmeklētāju profilēšanas pakalpojumi. Pārlūka localStorage lietotne izmanto tikai nesen skatīto uzņēmumu sarakstam un izvēlei to neglabāt (sīkāk zemāk).${storedDesignNote} sessionStorage netiek izmantota. Tā kā izsekošanas rīku nav, nav arī izvēles loga piekrišanai neobligātai izsekošanai.`,
+          "Ja vietni sargā parole, pēc pieteikšanās pārlūks glabā vienu nepieciešamo sīkdatni (__Host-salikums). Tajā ir izmantotās paroles nosaukums, derīguma termiņš un paraksts, nevis pati parole vai dati par apmeklētāju. Tā derīga 30 dienas vai līdz izvēlei “Iziet” un netiek izmantota izsekošanai.",
           "Meklēšanas filtri var būt norādīti lapas adresē. Sadaļu, grafiku un izvēļņu stāvoklis tiek uzturēts atvērtās lapas darbībai. Pārlūka parastā satura kešatmiņa un pārlūkošanas vēsture nav reklāmas sīkdatnes.",
           "Servera tehniskie pieprasījumu dati ir atsevišķa datu apstrāde. Informācija par to ir privātuma politikā.",
         ],
