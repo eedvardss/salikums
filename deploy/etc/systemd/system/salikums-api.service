@@ -1,0 +1,22 @@
+[Unit]
+Description=Salikums API
+After=postgresql.service network-online.target
+Wants=network-online.target
+
+[Service]
+User=salikums
+WorkingDirectory=/srv/salikums/backend
+EnvironmentFile=/etc/salikums/salikums.env
+# No password: PostgreSQL recognises the system user and lets it read, not write.
+Environment=DATABASE_URL=postgresql+psycopg://salikums@/atlas?host=/var/run/postgresql
+ExecStart=/srv/salikums/backend/.venv/bin/uvicorn atlas.api:app --host 127.0.0.1 --port 8100
+Restart=always
+RestartSec=3
+MemoryMax=6G
+MemoryDenyWriteExecute=yes
+# Map tiles are cached next to the map data. The register's files and the approvals are none of its business.
+ReadWritePaths=/srv/salikums/.runtime
+ReadOnlyPaths=/srv/salikums/.runtime/ur-source /srv/salikums/.runtime/refresh /srv/salikums/.runtime/company-web
+
+[Install]
+WantedBy=multi-user.target

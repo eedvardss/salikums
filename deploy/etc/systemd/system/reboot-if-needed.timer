@@ -1,0 +1,10 @@
+[Unit]
+Description=Look every night whether an update needs a restart
+
+[Timer]
+# Between the refresh checks at a quarter past, and after Sunday's backup at 03:30.
+OnCalendar=*-*-* 04:05:00
+OnCalendar=*-*-* 05:05:00
+
+[Install]
+WantedBy=timers.target

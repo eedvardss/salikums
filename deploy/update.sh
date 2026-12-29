@@ -23,13 +23,14 @@ set +a
 
 as_app npm run build --workspace apps/web
 # systemd reports Caddy as started even when it then stops over a mistake in its settings.
-caddy validate --envfile /etc/salikums/caddy.env --adapter caddyfile --config deploy/Caddyfile
-install -m 644 deploy/systemd/* /etc/systemd/system/
-install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
-systemctl daemon-reload
+caddy validate --envfile /etc/salikums/caddy.env --adapter caddyfile --config deploy/etc/caddy/Caddyfile
+deploy/apply-settings.sh
 systemctl enable salikums-api salikums-web caddy
-systemctl enable --now salikums-refresh.timer salikums-backup.timer
+systemctl enable --now salikums-refresh.timer salikums-backup.timer reboot-if-needed.timer
 systemctl restart salikums-api salikums-web caddy
+# After Caddy, which creates the log that fail2ban reads.
+systemctl enable fail2ban
+systemctl restart fail2ban
 
 # Only now the second website, so a failed build here leaves the first one live and complete.
 if [[ -n "${DARBGALDS_SITE_URL:-}" ]]; then

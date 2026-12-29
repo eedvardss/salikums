@@ -114,6 +114,9 @@ def create_tables(conn, schema, definitions, indexes):
 
 
 def ensure_schema(conn, schema="public"):
+    # The weekly PVD import uses a role that may only fill these tables (deploy/database-roles.sql).
+    if not conn.execute("SELECT has_schema_privilege(%s,'CREATE')", (schema,)).fetchone()[0]:
+        return
     sources = sql.Identifier(schema, "licence_sources").as_string(conn)
     # The foreign key follows the schema, so a test schema never depends on public tables.
     definitions = {

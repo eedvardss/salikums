@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refresh the sources that only answer inside Latvia on this Mac and send them to the server.
+"""The Mac's weekly job: refresh the sources that only answer inside Latvia, send them to the server and
+bring the server's newest backups home.
 
     backend/.venv/bin/python deploy/weekly_from_latvia.py run root@<server>      # now
     backend/.venv/bin/python deploy/weekly_from_latvia.py install root@<server>  # every week from now on
@@ -8,6 +9,8 @@
 ``install`` adds a launchd agent that looks once a day, and after each login, whether the last success
 is a week old. So a week missed while the Mac was off or asleep is caught up, and a failure is tried
 again the next day. A failure also shows a macOS notification. Everything is in .runtime/weekly-latvia/.
+It also makes two SSH keys for the job and gives them to the server, which is the only step that needs root
+there. Each key can do one thing (deploy/etc/ssh/sshd_config.d/10-salikums.conf).
 
 It is Python, not a shell script, because macOS lets a background job read ~/Documents only when the
 program that launchd starts has that permission.
@@ -16,6 +19,7 @@ program that launchd starts has that permission.
 import argparse
 import os
 import plistlib
+import socket
 import subprocess
 import sys
 import time
@@ -30,47 +34,93 @@ LABEL = "salikums.weekly-latvia"
 AGENT = Path.home() / "Library" / "LaunchAgents" / f"{LABEL}.plist"
 # A little under a week, so the weekly run does not drift a day later each time.
 WEEK = 6.5 * 24 * 3600
-SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20"]
 TUNNEL_PORT = 55433
+SENDER, READER = "salikums-sync", "salikums-backup"  # accounts on the server
+BACKUPS = Path.home() / "Salikums-backups"
+KEEP = 4
+
+
+def key(account):
+    return Path.home() / ".ssh" / account
+
+
+def ssh(account):
+    options = ["BatchMode=yes", "ConnectTimeout=20", "IdentitiesOnly=yes", "ControlPath=none"]
+    return ["ssh", "-i", str(key(account)), *(x for o in options for x in ("-o", o))]
+
+
+def at(account, server):
+    return f"{account}@{server.rpartition('@')[2]}"
 
 
 def send_planning(server):
     """Tiles first, map data second, "ready" markers last: the order the importer itself uses."""
+    folder = RUNTIME / "planning-vectors"
+    for file in [*folder.glob("*.sqlite"), *folder.glob("*.ready.json")]:
+        file.chmod(0o644)  # public map data; on the server another account reads it
     for filters in (
         ["--include=*-tiles/***", "--exclude=*"],
         ["--exclude=*.*.sqlite", "--include=*.sqlite", "--exclude=*"],
         ["--include=*.ready.json", "--exclude=*"],
     ):
         subprocess.run(
-            ["rsync", "-rtz", "-e", " ".join(SSH)]
-            + ["--rsync-path=cd /srv/salikums && runuser -u salikums -- rsync", *filters]
-            + [f"{RUNTIME}/planning-vectors/"]
-            + [f"{server}:/srv/salikums/.runtime/planning-vectors/"],
+            ["rsync", "-rtz", "-e", " ".join(ssh(SENDER)), *filters]
+            + [f"{folder}/", f"{at(SENDER, server)}:/"],
             check=True,
         )
 
 
 def import_pvd_licences(server):
-    """Run the importer here, writing to the server's database through an SSH tunnel."""
-    settings = subprocess.run(
-        [*SSH, server, "sed -n 's/^DATABASE_URL=//p' /etc/salikums/salikums.env"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    # The tunnel closes by itself once the importer is done with it.
-    tunnel = ["-f", "-o", "ExitOnForwardFailure=yes", "-L", f"{TUNNEL_PORT}:127.0.0.1:5432"]
-    subprocess.run([*SSH, *tunnel, server, "sleep 120"], check=True, stdout=subprocess.DEVNULL)
+    """Run the importer here, writing to the server's database through an SSH tunnel.
+
+    There is no password: PostgreSQL recognises the account at the other end of the tunnel.
+    """
+    target = f"{TUNNEL_PORT}:/var/run/postgresql/.s.PGSQL.5432"
+    options = ["-N", "-o", "ExitOnForwardFailure=yes", "-L", f"127.0.0.1:{target}"]
+    tunnel = subprocess.Popen([*ssh(SENDER), *options, at(SENDER, server)])
+    try:
+        wait_for_tunnel(tunnel)
+        subprocess.run(
+            [sys.executable, "-m", "atlas.registers.import_licences", "pvd"],
+            check=True,
+            cwd=ROOT,
+            env={
+                **os.environ,
+                "PYTHONPATH": str(ROOT / "backend"),
+                "DATABASE_URL": f"postgresql+psycopg://{SENDER}@127.0.0.1:{TUNNEL_PORT}/atlas",
+            },
+        )
+    finally:
+        tunnel.terminate()
+        tunnel.wait()
+
+
+def wait_for_tunnel(tunnel):
+    for _ in range(60):
+        if tunnel.poll() is not None:
+            raise OSError("the SSH tunnel did not open")
+        try:
+            socket.create_connection(("127.0.0.1", TUNNEL_PORT), timeout=1).close()
+            return
+        except OSError:
+            time.sleep(0.5)
+    raise OSError("the SSH tunnel did not open in time")
+
+
+def fetch_backups(server):
+    """Copy the server's weekly dumps here and keep the newest. Nothing on the server can delete them."""
+    os.umask(0o077)
+    BACKUPS.mkdir(exist_ok=True)
     subprocess.run(
-        [sys.executable, "-m", "atlas.registers.import_licences", "pvd"],
+        ["rsync", "-t", "-e", " ".join(ssh(READER))]
+        + [f"{at(READER, server)}:/atlas-*.dump", f"{BACKUPS}/"],
         check=True,
-        cwd=ROOT,
-        env={
-            **os.environ,
-            "PYTHONPATH": str(ROOT / "backend"),
-            "DATABASE_URL": settings.replace(":5432/", f":{TUNNEL_PORT}/"),
-        },
     )
+    # Names sort by date. A dump that cannot be listed cannot be restored, so it must not push out an old one.
+    dumps = sorted(BACKUPS.glob("atlas-*.dump"))
+    subprocess.run(["pg_restore", "--list", dumps[-1]], check=True, stdout=subprocess.DEVNULL)
+    for old in dumps[:-KEEP]:
+        old.unlink()
 
 
 def refresh_planning(server):
@@ -91,11 +141,15 @@ def run(server, if_due):
     STATE.mkdir(parents=True, exist_ok=True)
     print(f"{time.strftime('%Y-%m-%d %H:%M')} started", flush=True)
     failed = []
-    # One failing publisher must not hold back the other source.
-    for name, step in (("planning", refresh_planning), ("licences-pvd", import_pvd_licences)):
+    # One failing step must not hold back the others.
+    for name, step in (
+        ("planning", refresh_planning),
+        ("licences-pvd", import_pvd_licences),
+        ("backups", fetch_backups),
+    ):
         try:
             step(server)
-            print(f"{name}: sent", flush=True)
+            print(f"{name}: done", flush=True)
         except (subprocess.CalledProcessError, OSError) as error:
             # Only the exit code: the command itself could name the server.
             print(f"{name}: FAILED ({getattr(error, 'returncode', error)})", flush=True)
@@ -115,16 +169,35 @@ def uninstall():
     AGENT.unlink(missing_ok=True)
 
 
+def allow_keys(server):
+    """Make the job's two keys, if there are none yet, and put their public halves on the server."""
+    for account in (SENDER, READER):
+        if not key(account).exists():
+            comment = ["-C", f"{account} weekly job"]
+            subprocess.run(
+                ["ssh-keygen", "-q", "-t", "ed25519", "-N", "", *comment, "-f", key(account)],
+                check=True,
+            )
+        subprocess.run(
+            ["ssh", server, f"cat > /etc/ssh/salikums-keys/{account}"],
+            check=True,
+            input=key(account).with_suffix(".pub").read_bytes(),
+        )
+
+
 def install(server):
     uninstall()
+    allow_keys(server)
     STATE.mkdir(parents=True, exist_ok=True)
     AGENT.parent.mkdir(parents=True, exist_ok=True)
-    # sys.executable keeps the project's own packages; /usr/sbin is for tools the importers may call.
+    # sys.executable keeps the project's own packages; pg_restore checks the backups.
     job = {
         "Label": LABEL,
         "ProgramArguments": [sys.executable, str(Path(__file__).resolve())]
         + ["run", server, "--if-due"],
-        "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+        "EnvironmentVariables": {
+            "PATH": "/opt/homebrew/opt/postgresql@17/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+        },
         "RunAtLoad": True,
         "StartCalendarInterval": {"Hour": 12, "Minute": 0},
         "StandardOutPath": str(LOG),

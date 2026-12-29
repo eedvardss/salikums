@@ -27,10 +27,8 @@ add_signed_repository() { # name, key URL, repository line
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update
-  apt-get install -y ca-certificates curl gnupg git rsync ufw unattended-upgrades \
-    postgresql-17 python3-venv libarchive-tools
-  # Security updates install by themselves only once this is on; the package leaves it off.
-  printf 'APT::Periodic::%s "1";\n' Update-Package-Lists Unattended-Upgrade > /etc/apt/apt.conf.d/20auto-upgrades
+  apt-get install -y ca-certificates curl gnupg git rsync ufw nftables fail2ban python3-systemd \
+    unattended-upgrades needrestart postgresql-17 python3-venv libarchive-tools
   # Debian's own Node.js and Caddy are older than the versions this project needs.
   add_signed_repository nodesource https://deb.nodesource.com/gpgkey/nodesource.gpg.key \
     'https://deb.nodesource.com/node_22.x nodistro main'
@@ -41,57 +39,52 @@ install_packages() {
 }
 
 close_the_firewall() {
+  ufw default deny incoming
   ufw allow OpenSSH
   ufw allow 80/tcp
-  ufw allow 443
-  if [[ "$DARBGALDS_ADDRESS" == *:* ]]; then ufw allow "${DARBGALDS_ADDRESS##*:}"; fi
+  ufw allow 443/tcp
+  if [[ "$DARBGALDS_ADDRESS" == *:* ]]; then ufw allow "${DARBGALDS_ADDRESS##*:}/tcp"; fi
   ufw --force enable
 }
 
-require_ssh_keys() {
-  # Without a key on file this would lock the owner out.
+require_ssh_key() {
+  # apply-settings.sh switches password logins off. Without a key on file that would lock the owner out.
   if [[ ! -s /root/.ssh/authorized_keys ]]; then
-    echo 'WARNING: no SSH key in /root/.ssh/authorized_keys, so password logins stay enabled.' >&2
-    return
+    echo 'Put your SSH key into /root/.ssh/authorized_keys first; password logins are about to be switched off.' >&2
+    exit 1
   fi
-  echo 'PasswordAuthentication no' > /etc/ssh/sshd_config.d/10-salikums.conf
-  sshd -t
-  systemctl reload ssh
 }
 
-create_user_and_folders() {
+create_users_and_folders() {
   id salikums &> /dev/null || useradd --system --home-dir "$APP" --shell /usr/sbin/nologin salikums
+  # For the Mac's weekly job. SSH needs a shell to start the one command each of them may run.
+  local name
+  for name in salikums-sync salikums-backup; do
+    id "$name" &> /dev/null || useradd --system --home-dir /nonexistent --shell /bin/sh "$name"
+  done
+  install -d -m 755 /etc/ssh/salikums-keys
   install -d -o salikums -g salikums "$APP"
-  install -d -o salikums -g salikums -m 700 /var/backups/salikums
-  install -d -o root -g salikums -m 750 "$SETTINGS"
+  install -d -o salikums-backup -g salikums-backup -m 700 /var/backups/salikums
+  install -d -m 700 "$SETTINGS"
 }
 
 fetch_code() {
   [[ -d "$APP/.git" ]] || runuser -u salikums -- git clone "$REPOSITORY" "$APP"
-  install -d -o salikums -g salikums "$APP/.runtime"
+  # Others may pass through, to the one folder the weekly job writes, but not look around.
+  install -d -o salikums -g salikums -m 711 "$APP/.runtime"
+  install -d -o salikums-sync -g salikums-sync "$APP/.runtime/planning-vectors"
 }
 
 create_database() {
-  cat > /etc/postgresql/17/main/conf.d/salikums.conf <<'CONF'
-# Sized for a 16 GB server that also runs the websites and the imports.
-shared_buffers = 4GB
-effective_cache_size = 10GB
-work_mem = 32MB
-maintenance_work_mem = 1GB
-random_page_cost = 1.1
-CONF
   systemctl restart postgresql@17-main
-  if [[ -f "$SETTINGS/salikums.env" ]]; then return; fi
+  local database
+  database="$(runuser -u postgres -- psql -tAc "SELECT coalesce(max(datname), 'postgres') FROM pg_database WHERE datname = 'atlas'")"
+  runuser -u postgres -- psql -q "$database" < "$APP/deploy/database-roles.sql"
+  if [[ -f "$SETTINGS/database.env" ]]; then return; fi
   local password
   password="$(openssl rand -hex 24)"
-  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q <<SQL
-DO \$\$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'atlas') THEN CREATE ROLE atlas LOGIN CREATEDB; END IF;
-END \$\$;
-ALTER ROLE atlas PASSWORD '$password';
-SQL
-  (umask 027 && sed "s/GENERATED/$password/" "$APP/deploy/salikums.env.example" > "$SETTINGS/salikums.env")
-  chgrp salikums "$SETTINGS/salikums.env"
+  runuser -u postgres -- psql -v ON_ERROR_STOP=1 -q <<< "ALTER ROLE atlas PASSWORD '$password'"
+  (umask 077 && echo "DATABASE_URL=postgresql+psycopg://atlas:$password@127.0.0.1:5432/atlas" > "$SETTINGS/database.env")
 }
 
 protect_sites_with_password() {
@@ -105,11 +98,10 @@ ENV
     )
     echo "Website login (shown once, store it now): salikums / $password"
   fi
-  install -d /etc/systemd/system/caddy.service.d
-  printf '[Service]\nEnvironmentFile=%s/caddy.env\n' "$SETTINGS" > /etc/systemd/system/caddy.service.d/salikums.conf
 }
 
 set_addresses() {
+  [[ -f "$SETTINGS/salikums.env" ]] || install -m 600 "$APP/deploy/salikums.env.example" "$SETTINGS/salikums.env"
   sed -i '/_ADDRESS=/d' "$SETTINGS/caddy.env"
   printf 'SITE_ADDRESS=%s\nDARBGALDS_ADDRESS=%s\n' "$SITE_ADDRESS" "$DARBGALDS_ADDRESS" >> "$SETTINGS/caddy.env"
   sed -i '/^[A-Z]*_SITE_URL=/d' "$SETTINGS/salikums.env"
@@ -122,11 +114,12 @@ set_addresses() {
 main() {
   if [[ "$SITE_ADDRESS" == "$DARBGALDS_ADDRESS" ]]; then echo 'Each design needs its own address.' >&2; exit 1; fi
   require_debian_13
+  require_ssh_key
   install_packages
   close_the_firewall
-  require_ssh_keys
-  create_user_and_folders
+  create_users_and_folders
   fetch_code
+  "$APP/deploy/apply-settings.sh"
   create_database
   protect_sites_with_password
   set_addresses

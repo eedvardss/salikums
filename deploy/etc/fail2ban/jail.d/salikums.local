@@ -1,0 +1,20 @@
+# Block an address after repeated failed logins: an hour first, longer each time, a week at most.
+[DEFAULT]
+backend = systemd
+banaction = nftables-allports
+banaction_allports = nftables-allports
+findtime = 10m
+bantime = 1h
+bantime.increment = true
+bantime.maxtime = 1w
+
+[sshd]
+enabled = true
+maxretry = 4
+
+[salikums-login]
+enabled = true
+backend = auto
+filter = salikums-login
+logpath = /var/log/caddy/access.log
+maxretry = 10

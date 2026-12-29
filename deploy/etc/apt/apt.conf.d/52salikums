@@ -1,0 +1,9 @@
+// Install security updates every night, also for Node.js and Caddy, which do not come from Debian.
+// PostgreSQL is Debian's own package. reboot-if-needed.timer restarts the server when an update asks for it.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern { "site=deb.nodesource.com"; "site=dl.cloudsmith.io"; };
+Unattended-Upgrade::Remove-Unused-Dependencies "true";
+Unattended-Upgrade::Automatic-Reboot "false";
+// Keep our own Caddyfile when the package brings a new example.
+Dpkg::Options { "--force-confdef"; "--force-confold"; };

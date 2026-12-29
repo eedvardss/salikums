@@ -1,0 +1,9 @@
+[Unit]
+Description=Restart the server when an update needs it and nothing is being refreshed or backed up
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/test -e /run/reboot-required
+# Both are "activating" for as long as they work. A busy night is skipped; the next one tries again.
+ExecCondition=/bin/sh -c '! systemctl show -p ActiveState salikums-refresh salikums-backup apt-daily-upgrade | grep -q activating'
+ExecStart=/usr/bin/systemctl reboot

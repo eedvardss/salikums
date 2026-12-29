@@ -8,12 +8,12 @@ Type=oneshot
 User=salikums
 WorkingDirectory=/srv/salikums/backend
 EnvironmentFile=/etc/salikums/salikums.env
+# The only service with the password that may change the database.
+EnvironmentFile=/etc/salikums/database.env
+ExecStartPre=/bin/sh -c 'test "$$(df --output=avail --block-size=1G /srv | tail -n 1)" -ge 25 || { echo "Less than 25 GB of disk space left: nothing is refreshed." >&2; exit 1; }'
 ExecStart=/srv/salikums/backend/.venv/bin/python -m atlas.refresh due
 # Large map imports must not slow the website down.
 Nice=10
 IOSchedulingClass=idle
-NoNewPrivileges=yes
-PrivateTmp=yes
-ProtectHome=yes
-ProtectSystem=strict
+MemoryMax=8G
 ReadWritePaths=/srv/salikums/.runtime
