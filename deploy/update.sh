@@ -24,6 +24,8 @@ set +a
 as_app npm run build --workspace apps/web
 # systemd reports Caddy as started even when it then stops over a mistake in its settings.
 caddy validate --envfile /etc/salikums/caddy.env --adapter caddyfile --config deploy/etc/caddy/Caddyfile
+# The check opens the log as root, which would keep Caddy itself out.
+chown caddy:caddy /var/log/caddy/access.log
 deploy/apply-settings.sh
 systemctl enable salikums-api salikums-web caddy
 systemctl enable --now salikums-refresh.timer salikums-backup.timer reboot-if-needed.timer
