@@ -153,8 +153,10 @@ def _competition(conn, params):
             text(f"""WITH parts AS ({_PARTS}),
             offers AS (
                 SELECT DISTINCT ON (p.procedure_id, p.lot) p.procedure_id, p.lot, o.offers
-                FROM parts p JOIN procurement_lot_offers o
-                  ON o.procurement_id IN (p.eis_procurement_id, p.procedure_id) AND coalesce(o.lot, '1') = p.lot
+                -- One row per number, so the join can use a hash; IN with two columns compared every pair.
+                FROM parts p CROSS JOIN LATERAL unnest(ARRAY[p.eis_procurement_id, p.procedure_id]) AS n (id)
+                JOIN procurement_lot_offers o
+                  ON o.procurement_id = n.id AND coalesce(o.lot, '1') = p.lot
                 ORDER BY p.procedure_id, p.lot, o.source
             )
             SELECT count(*) FILTER (WHERE offers > 0) AS parts, avg(offers) FILTER (WHERE offers > 0) AS average,
