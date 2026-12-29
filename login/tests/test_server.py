@@ -158,7 +158,9 @@ def test_each_design_has_its_own_page(client):
 
 
 def test_too_large_or_shapeless_forms_are_refused(client):
-    assert client.send("POST", "/login", "x" * (LARGEST_FORM + 1), Origin=SITE).status == 400
+    # Only announced: the answer comes before any of it is read.
+    too_large = client.send("POST", "/login", Origin=SITE, Content_Length=str(LARGEST_FORM + 1))
+    assert too_large.status == 400
     assert client.send("POST", "/login", b"password=%ff\xff", Origin=SITE).status in (400, 401)
     assert client.send("POST", "/login", iter([b"password=x"]), Origin=SITE).status == 400
 
