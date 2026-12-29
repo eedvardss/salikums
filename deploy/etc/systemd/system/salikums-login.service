@@ -1,6 +1,8 @@
 [Unit]
 Description=Login page in front of the Salikums websites
 Before=caddy.service
+# Without it both sites are closed, so never give up starting it.
+StartLimitIntervalSec=0
 
 [Service]
 # An account that exists only while the service runs. It owns nothing and writes nothing.
