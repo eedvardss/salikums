@@ -1,7 +1,8 @@
 # Running Salikums on a server
 
 One Debian 13 server runs everything: PostgreSQL, the API, the website, the data refresh and a weekly
-backup. Caddy sits in front with HTTPS and one shared password. Nothing else is reachable from outside.
+backup. Caddy sits in front with HTTPS and one shared password. Nothing else is reachable from outside; see
+[Security](#security).
 If you like, the same server also runs the second design, Darbgalds, on
 [its own address](#the-second-design-darbgalds).
 
@@ -31,6 +32,9 @@ with 4 processor cores and an empty database).
    ```
 
 Until the data has arrived, the site opens but the API answers 503.
+
+Before the installer switches password logins off, your SSH key must be on the server; it stops otherwise. Keep
+the first connection open until a second one works.
 
 `install.sh` can be run again, for example to change the domain. Always name every address that should run:
 one that is left out is switched off. The login stays the same. It restarts PostgreSQL, so not while a
@@ -81,6 +85,7 @@ stays unavailable if it was never built. Fix the cause and run `update.sh` again
 
 Settings live in `/etc/salikums/salikums.env`. They are read by systemd; the code never loads a `.env`
 file by itself. Restart the services after a change; the websites' own addresses are set by `install.sh`.
+Everything in `deploy/etc` is copied to `/etc` by each update, so change it in the repository, not on the server.
 
 ## Data refresh
 
@@ -119,7 +124,7 @@ them now and then, and approve them once they succeed:
 
 ```bash
 cd /srv/salikums/backend
-set -a; . /etc/salikums/salikums.env; set +a
+set -a; . /etc/salikums/salikums.env; . /etc/salikums/database.env; set +a
 runuser -u salikums -- .venv/bin/python -m atlas.refresh run csp-vacancies csp-employer-links \
   && runuser -u salikums -- .venv/bin/python -m atlas.refresh approve csp-vacancies csp-employer-links
 ```
@@ -134,11 +139,11 @@ the code as the server and SSH key access to it. From the project folder:
 backend/.venv/bin/python deploy/weekly_from_latvia.py install root@<server address>
 ```
 
-This adds a launchd agent that looks once a day, and after each login, whether the last success is a week old.
-So a week missed while the Mac was asleep or off is caught up, and a failure is tried again the next day. A
-failure also shows a macOS notification. The log is `.runtime/weekly-latvia/job.log`, and the date of the file
-`last-success` next to it is the last complete run. Use `run` instead of `install` to update right now, and
-`uninstall` to stop.
+This makes two SSH keys that can do nothing but this job, gives them to the server, and adds a launchd agent. The
+agent looks once a day, and after each login, whether the last success is a week old. So a week missed while the
+Mac was asleep or off is caught up, and a failure is tried again the next day. A failure also shows a macOS
+notification. The log is `.runtime/weekly-latvia/job.log`, and the date of the file `last-success` next to it is
+the last complete run. Use `run` instead of `install` to update right now, and `uninstall` to stop.
 
 It changes only these two sources; everything else on the server stays as it is:
 
@@ -149,16 +154,43 @@ It changes only these two sources; everything else on the server stays as it is:
   through an SSH tunnel. It replaces only PVD's own records, in one transaction; if anything fails, the server
   keeps the previous ones.
 
+It also brings the backups home, see below.
+
 ## Backups
 
 Every Sunday at 03:30 the database is dumped to `/var/backups/salikums`, checked, and the newest four are
-kept. A backup on the same server does not survive losing that server, so copy the newest one home:
-
-```bash
-rsync -a root@<server address>:/var/backups/salikums/ ~/Salikums-backups/
-```
+kept. A backup on the same server does not survive losing that server, so the Mac's weekly job copies them to
+`~/Salikums-backups`, checks the newest and keeps four there as well. The Mac fetches them; the server has no
+way to reach or delete the copies.
 
 Map files are not in the backup: they can be imported again, and the Mac holds the originals.
+
+## Security
+
+The settings are in `deploy/etc`, and `install.sh` and `update.sh` put them in place.
+
+| Part | What is set |
+| --- | --- |
+| SSH | Keys only, three accounts, modern ciphers, three tries, no forwarding. root is for the owner. The weekly job has two accounts of its own: one writes the planning maps and changes PVD's licences, the other reads the backups. |
+| Firewall | Everything inbound is refused over IPv4 and IPv6, except SSH and the web ports. PostgreSQL, the API and Next.js listen on this server only. |
+| Repeated failed logins | fail2ban blocks an address after 4 failed SSH logins or 10 wrong website passwords, for an hour and longer each time. If you lock yourself out: `fail2ban-client unban <address>` from another connection or the provider's console. |
+| Websites | HTTPS only, the password in front of everything, a Content-Security-Policy that allows only this server, read-only requests, limits on size and time. |
+| Services | Each runs without any privileges, sees the system read-only and only its own processes, and has a memory limit: `systemd-analyze security 'salikums-*'`. |
+| Database | Only the refresh knows a password and can change data. The API and the backup can only read; the weekly job can change only PVD's records (`deploy/database-roles.sql`). |
+| Updates | Security updates, Node.js and Caddy included, install every night. When one needs a restart, the server restarts at 04:05 or 05:05, unless a refresh or backup is running. |
+| Logs | 60 days in the system log and two weeks of web requests, without search text or passwords. |
+| Disk | Nothing is refreshed with less than 25 GB free. |
+
+After changing SSH or firewall settings, always try a new connection before you close the old one. This undoes a
+mistake by itself after ten minutes; stop `undo.timer` once the new connection works:
+
+```bash
+cp -a /etc/ssh/sshd_config.d /root/sshd_config.d.before
+systemd-run --unit=undo --on-active=10min sh -c \
+  'rm -r /etc/ssh/sshd_config.d; cp -a /root/sshd_config.d.before /etc/ssh/sshd_config.d; systemctl restart ssh; ufw disable'
+```
+
+Once the site has a permanent domain, raise `Strict-Transport-Security` in the `Caddyfile` to a year.
 
 ## Before making it public
 
