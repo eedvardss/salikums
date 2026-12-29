@@ -573,7 +573,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         description="Prepare durable official map point indexes before serving traffic."
     )
-    parser.add_argument("kinds", nargs="*", choices=sorted(KINDS), default=sorted(KINDS))
+    # No default list here: argparse in Python 3.13 refuses it together with choices.
+    parser.add_argument("kinds", nargs="*", choices=sorted(KINDS), help="Default: all")
     args = parser.parse_args()
 
     def build(kind):
@@ -582,4 +583,4 @@ if __name__ == "__main__":
         print(f"{kind}: {count} objects, {time.monotonic() - started:.1f}s", flush=True)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        list(pool.map(build, args.kinds))
+        list(pool.map(build, args.kinds or sorted(KINDS)))

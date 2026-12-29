@@ -249,11 +249,10 @@ if __name__ == "__main__":
     import argparse
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "kinds", nargs="*", choices=sorted(index.KINDS), default=sorted(index.KINDS)
-    )
+    # No default list here: argparse in Python 3.13 refuses it together with choices.
+    parser.add_argument("kinds", nargs="*", choices=sorted(index.KINDS), help="Default: all")
     args = parser.parse_args()
-    for kind in args.kinds:
+    for kind in args.kinds or sorted(index.KINDS):
         start = time.monotonic()
         result = prepare(kind)
         print(
