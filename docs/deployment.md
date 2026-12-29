@@ -1,7 +1,7 @@
 # Running Salikums on a server
 
 One Debian 13 server runs everything: PostgreSQL, the API, the website, the data refresh and a weekly
-backup. Caddy sits in front with HTTPS and one shared password. Nothing else is reachable from outside; see
+backup. Caddy sits in front with HTTPS and a login page that asks for a password. Nothing else is reachable from outside; see
 [Security](#security).
 If you like, the same server also runs the second design, Darbgalds, on
 [its own address](#the-second-design-darbgalds).
@@ -22,7 +22,7 @@ with 4 processor cores and an empty database).
    /tmp/salikums/deploy/install.sh atlas.example.com
    ```
 
-   It prints the website login once. Store it in a password manager.
+   It prints the website password once. Store it in a password manager.
 3. On the Mac, with the local database running and no refresh in progress, copy the data (about 45 GB
    the first time; a rerun sends only the changes and a new database dump). Rerun it only until automatic
    updates are on, because it replaces the server's data with the Mac's:
@@ -32,8 +32,8 @@ with 4 processor cores and an empty database).
    ```
 
 Point the `A` record straight at the server, without a proxy or CDN in between (at Cloudflare: "DNS only"). Behind
-a proxy every visitor would have the proxy's address: a few wrong passwords by one person would make fail2ban
-block everyone, and the proxy could read all traffic, the password included.
+a proxy every visitor would have the proxy's address: a few wrong passwords by one person would hold up
+everyone, and the proxy could read all traffic, the password included.
 
 Until the data has arrived, the site opens but the API answers 503.
 
@@ -41,7 +41,7 @@ Before the installer switches password logins off, your SSH key must be on the s
 the first connection open until a second one works.
 
 `install.sh` can be run again, for example to change the domain. Always name every address that should run:
-one that is left out is switched off. The login stays the same. It restarts PostgreSQL, so not while a
+one that is left out is switched off. The passwords stay the same. It restarts PostgreSQL, so not while a
 backup, refresh or restore is running. After a reboot everything starts by itself.
 
 ## The second design (Darbgalds)
@@ -60,26 +60,30 @@ To add Darbgalds, now or later:
    in the firewall: `install.sh atlas.example.com atlas.example.com:8443`.
 
 On a new server, use the same two addresses in the first installation. The footer of each site then links to
-the other one. A browser asks for the password once per address; it is the same login on both.
+the other one. Each site has a login page in its own design. The passwords are the same on both, but a visitor logs
+in on each address separately (once for two sites that differ only in the port).
 
 ### Change to another domain
 
 Point the new `A` record(s) at the server, then run the same command with the new address(es). It gets new
-certificates and corrects the links between the sites; the data and the login stay, and the old addresses stop
+certificates and corrects the links between the sites; the data and the passwords stay, and the old addresses stop
 working. If Darbgalds had its own port before, close it: `ufw delete allow 8443/tcp`.
 
 ### Drop the second design
 
 To drop Darbgalds, run the command again with the first address only. That stops it and removes the links;
-the original site, the data and the login stay. Then delete its `A` record.
+the original site, the data and the passwords stay. Then delete its `A` record.
 
 ## Afterwards
 
 | Task | Command (as root on the server) |
 | --- | --- |
 | Put the newest version live | `/opt/salikums/deploy/update.sh` |
-| See whether everything runs | `systemctl status salikums-api 'salikums-web*' caddy` |
-| Read the logs | `journalctl -u salikums-api -u 'salikums-web*' -u salikums-refresh --since today` |
+| See whether everything runs | `systemctl status salikums-login salikums-api 'salikums-web*' caddy` |
+| Read the logs | `journalctl -u salikums-login -u salikums-api -u 'salikums-web*' -u salikums-refresh --since today` |
+| Add a website password, or change it | `/opt/salikums/deploy/site-password.sh set cv` |
+| Switch a website password off | `/opt/salikums/deploy/site-password.sh remove cv` |
+| Show the names of the passwords | `/opt/salikums/deploy/site-password.sh list` |
 | Back up now | `systemctl start salikums-backup` |
 | Change the website password | `read -rsp 'New password: ' p && sed -i "s#^SITE_PASSWORD_HASH=.*#SITE_PASSWORD_HASH=$(caddy hash-password <<< "$p")#" /etc/salikums/caddy.env && systemctl restart caddy` |
 | Restore a backup | `/opt/salikums/deploy/restore-db.sh /var/backups/salikums/<file>.dump` |
@@ -91,6 +95,56 @@ stays unavailable if it was never built. Fix the cause and run `update.sh` again
 Settings live in `/etc/salikums/salikums.env`. They are read by systemd; the code never loads a `.env`
 file by itself. Restart the services after a change; the websites' own addresses are set by `install.sh`.
 Everything in `deploy/etc` is copied to `/etc` by each update, so change it in the repository, not on the server.
+
+## Website passwords
+
+The login page asks only for a password. There can be several, each with a name, so one can be handed out and
+switched off later without touching the others: `owner` for yourself, `cv` for a link in a CV. The names are only for
+you; visitors never see them. All passwords open the same site.
+
+`set` asks for the new password, or makes one up when you just press Enter. Changing or removing a password signs out
+everyone who used it, at once, and nobody else. A visitor stays logged in for 30 days in the same browser, or until
+"Iziet" in the footer. If somebody may have copied a browser's cookie, change that password: logging out only
+forgets the cookie in that one browser.
+
+After eight wrong passwords an address gets one more try a minute, an IPv6 network counts as one address, and all
+visitors together get one try every five seconds once 60 have failed. Nobody who is already logged in notices. So
+somebody guessing from very many networks at once can delay new logins until they stop, but not open the site.
+`journalctl -u salikums-login` shows which password was used and which addresses were refused.
+
+How it works: Caddy asks a small service (`login/`, Python's standard library only) before every request, and passes
+it on only after a yes. The service runs from `/opt/salikums`, so neither website can open the door by mistake. If it
+is not running, everything stays closed. Only `/login`, the few files under `/login/` and `/logout` are open. The
+passwords are in `/etc/salikums/site-passwords`, as hashes.
+
+The two pictures are drawn from public registers by `scripts/draw_login_pictures.py`.
+
+### Moving over from the browser's password pop-up
+
+A server installed before the login page moves over with an ordinary update: `/opt/salikums/deploy/update.sh`. The
+password stays the same and is now called `owner`; the user name is gone. Everyone logs in once more. Afterwards:
+
+1. Open the site in a private window and log in.
+2. Add the password to share: `/opt/salikums/deploy/site-password.sh set cv`.
+
+To go back to the pop-up, undo the change in GitHub and update again:
+
+```bash
+git revert --no-edit <first commit>^..<last commit> && git push    # on the Mac, on main
+/opt/salikums/deploy/update.sh                                     # on the server
+systemctl disable --now salikums-login
+rm /etc/systemd/system/salikums-login.service
+```
+
+The old user name and password work again as they were, because their two lines are still in
+`/etc/salikums/caddy.env`. A server that started with the login page has no such lines; add them before going back:
+
+```bash
+read -rsp 'Password for the pop-up: ' p
+printf 'SITE_USER=salikums\nSITE_PASSWORD_HASH=%s\n' "$(caddy hash-password <<< "$p")" >> /etc/salikums/caddy.env
+```
+
+Once the login page has proved itself, delete those two lines: `sed -i '/^SITE_/{/_ADDRESS=/!d}' /etc/salikums/caddy.env`.
 
 ## Data refresh
 
@@ -179,8 +233,8 @@ The settings are in `deploy/etc`, and `install.sh` and `update.sh` put them in p
 | --- | --- |
 | SSH | Keys only, three accounts, modern ciphers, three tries, no forwarding. root is for the owner. The weekly job has two accounts of its own: one writes the planning maps and changes PVD's licences, the other reads the backups. |
 | Firewall | Everything inbound is refused over IPv4 and IPv6, except SSH and the web ports. PostgreSQL, the API and Next.js listen on this server only. |
-| Repeated failed logins | fail2ban blocks an address after 4 failed SSH logins or 10 wrong website passwords, for an hour and longer each time. If you lock yourself out: `fail2ban-client unban <address>` from another connection or the provider's console. |
-| Websites | HTTPS only, the password in front of everything, a Content-Security-Policy that allows only this server, read-only requests, limits on size and time. |
+| Repeated failed logins | The login page slows down guessing by address and for everyone together. fail2ban blocks an address after 4 failed SSH logins, for an hour and longer each time, and after 40 refused website logins within ten minutes, for half an hour and never for SSH. If you lock yourself out: `fail2ban-client unban <address>` from another connection or the provider's console. |
+| Websites | HTTPS only, the login page in front of everything (see [Website passwords](#website-passwords)), sessions in a signed cookie that only this host gets, a Content-Security-Policy that allows only this server, read-only requests, limits on size and time. |
 | Code | `/srv/salikums` belongs to an account that only builds. The services cannot change it, and root runs scripts only from its own copy, `/opt/salikums`. Whatever is on `main` in GitHub goes live with the next update, so protect that account with two-factor login. |
 | Services | The API and the websites have separate accounts. Each service runs without any privileges, sees the system read-only and only its own processes, and has a memory limit: `systemd-analyze security 'salikums-*'`. |
 | Database | Only the refresh knows a password and can change data. The API and the backup can only read; the weekly job can change only PVD's records (`deploy/database-roles.sql`). |
