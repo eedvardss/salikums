@@ -58,10 +58,11 @@ def test_the_cookie_is_limited_to_this_host():
         assert "Domain" not in cookie
 
 
-def test_the_token_is_found_between_odd_cookies():
-    header = f'a="b; c{{}}=1;{sessions.COOKIE}=tok=en; {sessions.COOKIE}2=other'
-    assert sessions.token_from(header) == "tok=en"
-    assert sessions.token_from("other=1") == ""
+def test_the_tokens_are_found_between_odd_cookies():
+    name = sessions.COOKIE
+    header = f'a="b; c{{}}=1;{name}=tok=en; {name}2=no; \xa0{name}=no; {name}=second'
+    assert sessions.tokens_in(header) == ["tok=en", "second"]
+    assert sessions.tokens_in("other=1") == []
 
 
 def test_the_key_is_not_part_of_the_token(token):

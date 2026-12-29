@@ -47,8 +47,7 @@
 		}
 		format filter {
 			request>uri delete
-			request>headers>Referer delete
-			request>headers>Cookie delete
+			request>headers delete
 			resp_headers delete
 		}
 	}
@@ -65,10 +64,19 @@
 	handle @login {
 		import security_headers "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'"
 		encode
+		handle_path /login/* {
+			header Cache-Control "public, max-age=3600"
+			root /opt/salikums/login/pages
+			try_files /{design}{path} /shared{path}
+			file_server {
+				hide *.html
+			}
+		}
 		reverse_proxy 127.0.0.1:8200 {
 			header_up X-Design {design}
-			# Read the whole form first, so a slow visitor does not keep the login service waiting.
+			# Read and send whole forms and pages, so a slow visitor does not keep the login service waiting.
 			request_buffers 64KB
+			response_buffers 64KB
 			# While it restarts, after a password was changed.
 			lb_try_duration 5s
 		}

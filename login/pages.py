@@ -1,7 +1,6 @@
-"""The login page of each design and the few files it needs, all read once at the start."""
+"""The login page of each design, read once at the start. Caddy itself serves the files it needs."""
 
 import html
-import mimetypes
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,7 +8,6 @@ from pathlib import Path
 FOLDER = Path(__file__).parent / "pages"
 DESIGNS = ("original", "darbgalds")
 _PLACEHOLDER = re.compile(r"\{\{(\w+)\}\}")
-_TYPES = {".woff2": "font/woff2", ".js": "text/javascript; charset=utf-8"}
 
 
 @dataclass(frozen=True)
@@ -29,7 +27,6 @@ TOO_MANY = Message("Pārāk daudz mēģinājumu", "Pārāk daudz mēģinājumu. 
 @dataclass(frozen=True)
 class Design:
     template: str
-    files: dict
 
     def page(self, site, next_page="/", message=None):
         """The page as HTML. `site` is this site's own address, for the link preview."""
@@ -43,18 +40,5 @@ class Design:
         return _PLACEHOLDER.sub(lambda found: html.escape(values[found[1]]), self.template)
 
 
-def _files_in(folder):
-    return {
-        path.name: (path.read_bytes(), _TYPES.get(path.suffix) or mimetypes.guess_type(path)[0])
-        for path in folder.iterdir()
-        if path.is_file() and path.suffix != ".html"
-    }
-
-
-def _load(name):
-    template = (FOLDER / name / "login.html").read_text(encoding="utf-8")
-    return Design(template, _files_in(FOLDER / "shared") | _files_in(FOLDER / name))
-
-
 def load_designs():
-    return {name: _load(name) for name in DESIGNS}
+    return {name: Design((FOLDER / name / "login.html").read_text("utf-8")) for name in DESIGNS}

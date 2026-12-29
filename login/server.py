@@ -60,9 +60,13 @@ class Handler(BaseHTTPRequestHandler):
         return self.server.designs[self.headers["X-Design"]]
 
     def signed_in(self):
-        token = sessions.token_from("; ".join(self.headers.get_all("Cookie", [])))
+        cookies = "; ".join(self.headers.get_all("Cookie", []))
         # Without the port: a browser's cookies do not know about ports either.
-        return sessions.signed_in_as(token, self.server.passwords, urlsplit(self.site).hostname)
+        host = urlsplit(self.site).hostname
+        return any(
+            sessions.signed_in_as(token, self.server.passwords, host)
+            for token in sessions.tokens_in(cookies)
+        )
 
     # The addresses
 
@@ -75,8 +79,6 @@ class Handler(BaseHTTPRequestHandler):
             self.check()
         elif path == "/login":
             self.show_login(parse_qs(query).get("next", ["/"])[0])
-        elif path.startswith("/login/"):
-            self.send_file(path.removeprefix("/login/"))
         else:
             self.answer(HTTPStatus.NOT_FOUND)
 
@@ -126,6 +128,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             password = self.server.find_password(given)
         except TimeoutError:
+            self.server.limiter.give_back(self.visitor)
             self.send_page(HTTPStatus.TOO_MANY_REQUESTS, page, pages.TOO_MANY)
             return
         if not password:
@@ -168,14 +171,6 @@ class Handler(BaseHTTPRequestHandler):
     def send_page(self, status, next_page, message=None):
         body = self.design.page(self.site, next_page, message).encode()
         self.answer(status, body, {"Content-Type": "text/html; charset=utf-8"})
-
-    def send_file(self, name):
-        if name not in self.design.files:
-            self.answer(HTTPStatus.NOT_FOUND)
-            return
-        body, kind = self.design.files[name]
-        headers = {"Content-Type": kind, "Cache-Control": "public, max-age=3600"}
-        self.answer(HTTPStatus.OK, body, headers)
 
     def redirect(self, address, headers=None):
         self.answer(HTTPStatus.SEE_OTHER, headers={"Location": address, **(headers or {})})

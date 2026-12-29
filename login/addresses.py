@@ -1,7 +1,7 @@
 """Where a visitor wanted to go, and where they may be sent."""
 
 import re
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 HOME = "/"
 _LONGEST = 4000
@@ -17,7 +17,7 @@ def page_on_this_site(address):
         return HOME
     if not address.startswith("/") or address.startswith("//"):
         return HOME
-    if urlsplit(address).path.rstrip("/").lower() in _OWN_PAGES:
+    if re.split("[?#]", address)[0].rstrip("/").lower() in _OWN_PAGES:
         return HOME
     return quote(address, safe=_KEEP)
 
@@ -34,5 +34,5 @@ def opens_a_page(path, headers):
     if destination:
         return destination == "document"
     # Link previews and old browsers do not say. Their addresses tell: files have a dot in the name.
-    path = urlsplit(path).path
+    path = path.partition("?")[0]
     return not path.startswith(("/api/", "/_next/")) and "." not in path.rsplit("/", 1)[-1]

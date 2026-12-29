@@ -37,13 +37,13 @@ def signed_in_as(token, passwords, host, now=None):
     return name if int(expires) > (time.time() if now is None else now) else None
 
 
-def token_from(cookie_header):
-    """Read by hand: Python's parser gives up when another site's cookie looks odd."""
-    for part in cookie_header.split(";"):
-        name, _, value = part.strip().partition("=")
-        if name == COOKIE:
-            return value
-    return ""
+def tokens_in(cookie_header):
+    """Read by hand: Python's parser gives up when another site's cookie looks odd.
+
+    All of them, so a false one planted by a site next door does not hide the real one.
+    """
+    pairs = (part.strip(" \t").partition("=") for part in cookie_header.split(";"))
+    return [value for name, _, value in pairs if name == COOKIE]
 
 
 def set_cookie(token):

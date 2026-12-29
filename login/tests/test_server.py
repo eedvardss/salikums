@@ -5,7 +5,7 @@ import threading
 from urllib.parse import urlencode
 
 import pytest
-from login import hashes, sessions
+from login import hashes, limits, sessions
 from login.limits import Allowance, Limiter
 from login.pages import load_designs
 from login.passwords import with_new_key
@@ -44,11 +44,11 @@ class Client:
 
 
 @pytest.fixture
-def client():
+def client(monkeypatch):
     names = {"owner": OWNER, "cv": "the password in the cv"}
     passwords = {n: with_new_key(n, hashes.new_hash(p)) for n, p in names.items()}
-    limiter = Limiter(Allowance(4, 60), Allowance(100, 1))
-    server = LoginServer(("127.0.0.1", 0), passwords, load_designs(), limiter)
+    monkeypatch.setattr(limits, "PER_ADDRESS", Allowance(4, 60))
+    server = LoginServer(("127.0.0.1", 0), passwords, load_designs(), Limiter())
     threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
     yield Client(server)
     server.shutdown()
@@ -130,11 +130,21 @@ def test_log_out_removes_the_cookie(client):
     assert client.send("GET", "/logout").status == 404
 
 
-def test_only_listed_files_are_served(client):
-    for name in ("login.css", "share.png", "icon.svg", "login.js"):
-        assert client.send("GET", f"/login/{name}").status == 200, name
-    for name in ("login.html", "../server.py", "%2e%2e/server.py", "", "../../etc/passwd"):
-        assert client.send("GET", f"/login/{name}").status == 404, name
+def test_a_planted_cookie_does_not_hide_the_real_one(client):
+    cookie = cookie_of(client.log_in())
+    assert client.check("/", Cookie=f"{sessions.COOKIE}=bad; {cookie}").status == 204
+
+
+def test_waiting_too_long_costs_no_try(client):
+    client.server.find_password = lambda _given: (_ for _ in ()).throw(TimeoutError)
+    assert [client.log_in().status for _ in range(9)] == [429] * 9
+    del client.server.find_password
+    assert client.log_in().status == 303
+
+
+def test_an_odd_address_is_just_closed(client):
+    assert client.check("//[").status == 303
+    assert client.check("//a[b/x.png").status == 401
 
 
 def test_each_design_has_its_own_page(client):

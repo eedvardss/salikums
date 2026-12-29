@@ -1,5 +1,6 @@
 import pytest
-from login.limits import Allowance, Limiter, network_of
+from login import limits
+from login.limits import Allowance, Limiter, networks_of
 
 HOME, OFFICE = "192.0.2.1", "192.0.2.2"
 
@@ -18,7 +19,12 @@ def clock():
 
 @pytest.fixture
 def limiter(clock):
-    return Limiter(Allowance(3, 60), Allowance(100, 1), clock)
+    return Limiter(Allowance(100, 1), clock)
+
+
+@pytest.fixture(autouse=True)
+def three_tries(monkeypatch):
+    monkeypatch.setattr(limits, "PER_ADDRESS", Allowance(3, 60))
 
 
 def test_tries_run_out_and_grow_back_one_by_one(limiter, clock):
@@ -46,33 +52,45 @@ def test_a_right_password_costs_nothing_but_forgives_nothing(limiter):
     assert limiter.take(HOME) > 0
 
 
-def test_guessing_from_many_addresses_hits_the_limit_for_everyone(clock):
-    limiter = Limiter(Allowance(3, 60), Allowance(10, 5), clock)
+def test_guessing_from_many_networks_hits_the_limit_for_everyone(clock):
+    limiter = Limiter(Allowance(10, 5), clock)
     results = [limiter.take(f"198.51.100.{i}") for i in range(20)]
     assert results == [0] * 10 + [5] * 10
     clock.now += 5
     assert limiter.take(HOME) == 0
 
 
-def test_refused_tries_are_not_remembered_as_addresses(clock):
-    limiter = Limiter(Allowance(3, 60), Allowance(10, 5), clock)
+def test_refused_tries_are_not_remembered(clock):
+    limiter = Limiter(Allowance(10, 5), clock)
     for i in range(200):
         limiter.take(f"198.51.100.{i}")
-    assert len(limiter._addresses) == 10
+    assert len(limiter._networks) == 10
     clock.now += 3600
     limiter.take(HOME)
-    assert list(limiter._addresses) == [HOME]
+    assert list(limiter._networks) == [HOME]
+
+
+def test_one_large_ipv6_network_cannot_use_up_everyones_tries(clock):
+    limiter = Limiter(clock=clock)
+    refused = 0
+    for second in range(3600):
+        clock.now += 1
+        limiter.take(f"2001:db8:1:{second:x}::1")
+        if second % 60 == 0:
+            refused += bool(limiter.take(HOME))
+            limiter.give_back(HOME)
+    assert refused == 0
 
 
 @pytest.mark.parametrize(
-    ("address", "network"),
+    ("address", "networks"),
     [
-        ("192.0.2.7", "192.0.2.7"),
-        ("::ffff:192.0.2.7", "192.0.2.7"),
-        ("2001:db8:1:2:aaaa::1", "2001:db8:1:2::/64"),
-        ("2001:db8:1:2:ffff:ffff:ffff:ffff", "2001:db8:1:2::/64"),
-        ("2001:db8:1:3::1", "2001:db8:1:3::/64"),
+        ("192.0.2.7", ["192.0.2.7"]),
+        ("::ffff:192.0.2.7", ["192.0.2.7"]),
+        ("2001:db8:1:2:aaaa::1", ["2001:db8:1:2::/64", "2001:db8:1::/48"]),
+        ("2001:db8:1:2:ffff:ffff:ffff:ffff", ["2001:db8:1:2::/64", "2001:db8:1::/48"]),
+        ("2001:db8:1:3::1", ["2001:db8:1:3::/64", "2001:db8:1::/48"]),
     ],
 )
-def test_one_visitor_is_one_network(address, network):
-    assert network_of(address) == network
+def test_the_networks_of_an_address(address, networks):
+    assert [network for network, _ in networks_of(address)] == networks
