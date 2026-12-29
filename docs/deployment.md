@@ -31,6 +31,10 @@ with 4 processor cores and an empty database).
    deploy/copy-data.sh root@<server address>
    ```
 
+Point the `A` record straight at the server, without a proxy or CDN in between (at Cloudflare: "DNS only"). Behind
+a proxy every visitor would have the proxy's address: a few wrong passwords by one person would make fail2ban
+block everyone, and the proxy could read all traffic, the password included.
+
 Until the data has arrived, the site opens but the API answers 503.
 
 Before the installer switches password logins off, your SSH key must be on the server; it stops otherwise. Keep
@@ -62,7 +66,7 @@ the other one. A browser asks for the password once per address; it is the same 
 
 Point the new `A` record(s) at the server, then run the same command with the new address(es). It gets new
 certificates and corrects the links between the sites; the data and the login stay, and the old addresses stop
-working. If Darbgalds had its own port before, close it: `ufw delete allow 8443`.
+working. If Darbgalds had its own port before, close it: `ufw delete allow 8443/tcp`.
 
 ### Drop the second design
 
@@ -193,7 +197,9 @@ systemd-run --unit=undo --on-active=10min sh -c \
   'rm -r /etc/ssh/sshd_config.d; cp -a /root/sshd_config.d.before /etc/ssh/sshd_config.d; systemctl restart ssh; ufw disable'
 ```
 
-Once the site has a permanent domain, raise `Strict-Transport-Security` in the `Caddyfile` to a year.
+Browsers remember for a year that these addresses are HTTPS only (`Strict-Transport-Security` in the
+`Caddyfile`). It covers just these addresses, not the rest of the domain. While only trying out an address, set a
+shorter time.
 
 ## Before making it public
 
