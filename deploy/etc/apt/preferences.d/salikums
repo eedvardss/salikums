@@ -1,0 +1,16 @@
+Explanation: These two sources may provide only the one package they are here for, never replace a Debian one.
+Package: *
+Pin: origin deb.nodesource.com
+Pin-Priority: -1
+
+Package: nodejs
+Pin: origin deb.nodesource.com
+Pin-Priority: 600
+
+Package: *
+Pin: origin dl.cloudsmith.io
+Pin-Priority: -1
+
+Package: caddy
+Pin: origin dl.cloudsmith.io
+Pin-Priority: 600

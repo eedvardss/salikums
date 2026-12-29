@@ -9,6 +9,8 @@ SITE_ADDRESS="${1:?Usage: install.sh <domain> [<domain for Darbgalds>], both alr
 DARBGALDS_ADDRESS="${2:-}"
 REPOSITORY="${REPOSITORY:-https://github.com/eedvardss/salikums.git}"
 APP=/srv/salikums
+# root runs scripts only from its own copy of the code, which no service and no build can change.
+TOOLS=/opt/salikums
 SETTINGS=/etc/salikums
 
 require_debian_13() {
@@ -18,10 +20,15 @@ require_debian_13() {
   [[ "$ID" == debian && "$VERSION_ID" == 13 ]] || { echo 'This script expects Debian 13.' >&2; exit 1; }
 }
 
-add_signed_repository() { # name, key URL, repository line
+add_signed_repository() { # name, key URL, key fingerprint, repository line
   local key="/usr/share/keyrings/$1.gpg"
   curl -fsSL "$2" | gpg --dearmor --yes -o "$key"
-  echo "deb [signed-by=$key] $3" > "/etc/apt/sources.list.d/$1.list"
+  if [[ "$(gpg --show-keys --with-colons "$key" 2> /dev/null | awk -F: '/^fpr/ {print $10; exit}')" != "$3" ]]; then
+    rm "$key"
+    echo "The signing key of $1 has changed. Find out why before you go on." >&2
+    exit 1
+  fi
+  echo "deb [signed-by=$key] $4" > "/etc/apt/sources.list.d/$1.list"
 }
 
 install_packages() {
@@ -31,8 +38,10 @@ install_packages() {
     unattended-upgrades needrestart postgresql-17 python3-venv libarchive-tools
   # Debian's own Node.js and Caddy are older than the versions this project needs.
   add_signed_repository nodesource https://deb.nodesource.com/gpgkey/nodesource.gpg.key \
+    6F71F525282841EEDAF851B42F59B5F99B1BE0B4 \
     'https://deb.nodesource.com/node_22.x nodistro main'
   add_signed_repository caddy https://dl.cloudsmith.io/public/caddy/stable/gpg.key \
+    65760C51EDEA2017CEA2CA15155B6D79CA56EA34 \
     'https://dl.cloudsmith.io/public/caddy/stable/deb/debian any-version main'
   apt-get update
   apt-get install -y nodejs caddy
@@ -56,30 +65,36 @@ require_ssh_key() {
 }
 
 create_users_and_folders() {
-  id salikums &> /dev/null || useradd --system --home-dir "$APP" --shell /usr/sbin/nologin salikums
-  # For the Mac's weekly job. SSH needs a shell to start the one command each of them may run.
   local name
+  # The API and the refresh; the websites; and git, npm and pip during an update.
+  for name in salikums salikums-web salikums-build; do
+    id "$name" &> /dev/null || useradd --system --home-dir "/var/lib/$name" --shell /usr/sbin/nologin "$name"
+  done
+  install -d -o salikums-build -g salikums-build -m 700 /var/lib/salikums-build
+  # For the Mac's weekly job. SSH needs a shell to start the one command each of them may run.
   for name in salikums-sync salikums-backup; do
     id "$name" &> /dev/null || useradd --system --home-dir / --shell /bin/sh "$name"
   done
   install -d -m 755 /etc/ssh/salikums-keys
-  install -d -o salikums -g salikums "$APP"
+  install -d -o salikums-build -g salikums-build "$APP"
   install -d -o salikums-backup -g salikums-backup -m 700 /var/backups/salikums
   install -d -m 700 "$SETTINGS"
 }
 
 fetch_code() {
-  [[ -d "$APP/.git" ]] || runuser -u salikums -- git clone "$REPOSITORY" "$APP"
+  [[ -d "$TOOLS/.git" ]] || git clone "$REPOSITORY" "$TOOLS"
+  [[ -d "$APP/.git" ]] || runuser -u salikums-build -- git clone "$REPOSITORY" "$APP"
   # Others may pass through, to the one folder the weekly job writes, but not look around.
   install -d -o salikums -g salikums -m 711 "$APP/.runtime"
   install -d -o salikums-sync -g salikums-sync "$APP/.runtime/planning-vectors"
+  install -d -o salikums-web -g salikums-web "$APP/.runtime/map-history"
 }
 
 create_database() {
   systemctl restart postgresql@17-main
   local database
   database="$(runuser -u postgres -- psql -tAc "SELECT coalesce(max(datname), 'postgres') FROM pg_database WHERE datname = 'atlas'")"
-  runuser -u postgres -- psql -q "$database" < "$APP/deploy/database-roles.sql"
+  runuser -u postgres -- psql -q "$database" < "$TOOLS/deploy/database-roles.sql"
   if [[ -f "$SETTINGS/database.env" ]]; then return; fi
   local password
   password="$(openssl rand -hex 24)"
@@ -93,7 +108,7 @@ protect_sites_with_password() {
     password="$(openssl rand -hex 12)"
     (umask 077 && cat > "$SETTINGS/caddy.env" <<ENV
 SITE_USER=salikums
-SITE_PASSWORD_HASH=$(caddy hash-password --plaintext "$password")
+SITE_PASSWORD_HASH=$(caddy hash-password <<< "$password")
 ENV
     )
     echo "Website login (shown once, store it now): salikums / $password"
@@ -101,7 +116,7 @@ ENV
 }
 
 set_addresses() {
-  [[ -f "$SETTINGS/salikums.env" ]] || install -m 600 "$APP/deploy/salikums.env.example" "$SETTINGS/salikums.env"
+  [[ -f "$SETTINGS/salikums.env" ]] || install -m 600 "$TOOLS/deploy/salikums.env.example" "$SETTINGS/salikums.env"
   sed -i '/_ADDRESS=/d' "$SETTINGS/caddy.env"
   printf 'SITE_ADDRESS=%s\nDARBGALDS_ADDRESS=%s\n' "$SITE_ADDRESS" "$DARBGALDS_ADDRESS" >> "$SETTINGS/caddy.env"
   sed -i '/^[A-Z]*_SITE_URL=/d' "$SETTINGS/salikums.env"
@@ -119,11 +134,11 @@ main() {
   close_the_firewall
   create_users_and_folders
   fetch_code
-  "$APP/deploy/apply-settings.sh"
+  "$TOOLS/deploy/apply-settings.sh"
   create_database
   protect_sites_with_password
   set_addresses
-  "$APP/deploy/update.sh"
+  "$TOOLS/deploy/update.sh"
   echo 'Installed. Next, on the Mac: deploy/copy-data.sh <server>'
 }
 

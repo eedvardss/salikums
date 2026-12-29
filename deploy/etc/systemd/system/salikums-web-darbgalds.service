@@ -3,7 +3,7 @@ Description=Salikums website, Darbgalds design
 After=salikums-api.service
 
 [Service]
-User=salikums
+User=salikums-web
 WorkingDirectory=/srv/salikums/apps/web-darbgalds
 EnvironmentFile=/etc/salikums/salikums.env
 ExecStart=/usr/bin/node ../../node_modules/next/dist/bin/next start --hostname 127.0.0.1 --port 3001
@@ -12,10 +12,11 @@ RestartSec=3
 # Node.js ends with this code when systemd stops it.
 SuccessExitStatus=143
 MemoryMax=2G
-ReadWritePaths=/srv/salikums/apps/web-darbgalds/.next
 # Of the data it sees only the historical map tiles, which it fetches and keeps itself.
 TemporaryFileSystem=/srv/salikums/.runtime
 BindPaths=/srv/salikums/.runtime/map-history
+# Only the API talks to the database.
+InaccessiblePaths=/run/postgresql
 
 [Install]
 WantedBy=multi-user.target

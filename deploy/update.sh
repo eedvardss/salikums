@@ -2,18 +2,27 @@
 # Put the newest version from GitHub live. Run as root on the server.
 set -euo pipefail
 APP=/srv/salikums
+# root's own copy of the code: these scripts and the settings for /etc come from here, never from $APP.
+TOOLS=/opt/salikums
 
-as_app() { runuser -u salikums -- env HOME="$APP/.runtime" "$@"; }
+# The newest version of this script first.
+if [[ "${1:-}" != pulled ]]; then
+  git -C "$TOOLS" pull --ff-only
+  exec "$TOOLS/deploy/update.sh" pulled
+fi
 
-# Python and npm fail in a folder the salikums user may not read, such as /root.
+# git, npm and pip run other people's code, so they get an account that can reach nothing else.
+as_builder() { runuser -u salikums-build -- env HOME=/var/lib/salikums-build "$@"; }
+
+# Python and npm fail in a folder that user may not read, such as /root.
 cd "$APP"
-as_app git pull --ff-only
+as_builder git pull --ff-only
 
-[[ -d backend/.venv ]] || as_app python3 -m venv backend/.venv
-as_app backend/.venv/bin/pip install --quiet -r backend/requirements.lock.txt
-as_app backend/.venv/bin/pip install --quiet --no-deps -e ./backend
+[[ -d backend/.venv ]] || as_builder python3 -m venv backend/.venv
+as_builder backend/.venv/bin/pip install --quiet -r backend/requirements.lock.txt
+as_builder backend/.venv/bin/pip install --quiet --no-deps -e ./backend
 
-as_app npm ci --no-fund --no-audit
+as_builder npm ci --no-fund --no-audit
 
 # The websites are built with these settings: the API's address and the links between the two designs.
 set -a
@@ -21,12 +30,12 @@ set -a
 . /etc/salikums/salikums.env
 set +a
 
-as_app npm run build --workspace apps/web
+as_builder npm run build --workspace apps/web
 # systemd reports Caddy as started even when it then stops over a mistake in its settings.
-caddy validate --envfile /etc/salikums/caddy.env --adapter caddyfile --config deploy/etc/caddy/Caddyfile
-# The check opens the log as root, which would keep Caddy itself out.
-chown caddy:caddy /var/log/caddy/access.log
-deploy/apply-settings.sh
+systemd-run --quiet --wait --pipe -p User=caddy -p LogsDirectory=caddy -p LogsDirectoryMode=0750 \
+  -p EnvironmentFile=/etc/salikums/caddy.env caddy validate \
+  --adapter caddyfile --config "$TOOLS/deploy/etc/caddy/Caddyfile"
+"$TOOLS/deploy/apply-settings.sh"
 systemctl enable salikums-api salikums-web caddy
 systemctl enable --now salikums-refresh.timer salikums-backup.timer reboot-if-needed.timer
 systemctl restart salikums-api salikums-web caddy
@@ -36,10 +45,10 @@ systemctl restart fail2ban
 
 # Only now the second website, so a failed build here leaves the first one live and complete.
 if [[ -n "${DARBGALDS_SITE_URL:-}" ]]; then
-  as_app npm run build --workspace apps/web-darbgalds
+  as_builder npm run build --workspace apps/web-darbgalds
   systemctl enable salikums-web-darbgalds
   systemctl restart salikums-web-darbgalds
 else
   systemctl disable --now salikums-web-darbgalds
 fi
-echo "Live: $(as_app git log -1 --format='%h %s')"
+echo "Live: $(as_builder git log -1 --format='%h %s')"

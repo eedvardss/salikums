@@ -8,9 +8,9 @@ User=salikums-backup
 # No password: PostgreSQL recognises the system user and lets it read everything.
 Environment=DATABASE_URL=postgresql:///atlas?host=/var/run/postgresql
 Environment=BACKUP_DIR=/var/backups/salikums
-ExecStart=/srv/salikums/scripts/backup-db.sh
+ExecStart=/opt/salikums/scripts/backup-db.sh
 Nice=10
 MemoryMax=2G
 MemoryDenyWriteExecute=yes
 ReadWritePaths=/var/backups/salikums
-InaccessiblePaths=/srv/salikums/.runtime
+InaccessiblePaths=/srv/salikums

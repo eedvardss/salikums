@@ -24,4 +24,4 @@ newest="${dumps[${#dumps[@]} - 1]}"
 
 rsync -az --partial --stats --include='company-web/published' "${LOCAL_ONLY[@]/#/--exclude=}" "$ROOT/.runtime/" "$SERVER:/srv/salikums/.runtime/"
 rsync -a --partial "$newest" "$SERVER:/var/backups/salikums/from-mac.dump"
-ssh "$SERVER" /srv/salikums/deploy/restore-db.sh /var/backups/salikums/from-mac.dump
+ssh "$SERVER" /opt/salikums/deploy/restore-db.sh /var/backups/salikums/from-mac.dump

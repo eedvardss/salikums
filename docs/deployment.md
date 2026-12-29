@@ -49,7 +49,7 @@ To add Darbgalds, now or later:
 2. On the server, as root, name both addresses, the original design first:
 
    ```bash
-   /srv/salikums/deploy/install.sh atlas.example.com darbgalds.example.com
+   /opt/salikums/deploy/install.sh atlas.example.com darbgalds.example.com
    ```
 
    With only one domain, give Darbgalds the same name on another port instead; the installer opens that port
@@ -73,11 +73,12 @@ the original site, the data and the login stay. Then delete its `A` record.
 
 | Task | Command (as root on the server) |
 | --- | --- |
-| Put the newest version live | `/srv/salikums/deploy/update.sh` |
+| Put the newest version live | `/opt/salikums/deploy/update.sh` |
 | See whether everything runs | `systemctl status salikums-api 'salikums-web*' caddy` |
 | Read the logs | `journalctl -u salikums-api -u 'salikums-web*' -u salikums-refresh --since today` |
 | Back up now | `systemctl start salikums-backup` |
-| Restore a backup | `/srv/salikums/deploy/restore-db.sh /var/backups/salikums/<file>.dump` |
+| Change the website password | `read -rsp 'New password: ' p && sed -i "s#^SITE_PASSWORD_HASH=.*#SITE_PASSWORD_HASH=$(caddy hash-password <<< "$p")#" /etc/salikums/caddy.env && systemctl restart caddy` |
+| Restore a backup | `/opt/salikums/deploy/restore-db.sh /var/backups/salikums/<file>.dump` |
 
 `update.sh` updates both websites, one after the other, so one build at a time needs memory. If the build of
 Darbgalds fails, the original site is already live in its new version; Darbgalds keeps its previous one, or
@@ -160,8 +161,9 @@ It also brings the backups home, see below.
 
 Every Sunday at 03:30 the database is dumped to `/var/backups/salikums`, checked, and the newest four are
 kept. A backup on the same server does not survive losing that server, so the Mac's weekly job copies them to
-`~/Salikums-backups`, checks the newest and keeps four there as well. The Mac fetches them; the server has no
-way to reach or delete the copies.
+`~/Salikums-backups`, one for each of the last four weeks. The Mac fetches them; the server cannot reach the
+copies. A copy is never replaced, and one week brings at most one new dump, so false dumps from a hacked server
+would need four weeks to push out the good ones.
 
 Map files are not in the backup: they can be imported again, and the Mac holds the originals.
 
@@ -175,9 +177,10 @@ The settings are in `deploy/etc`, and `install.sh` and `update.sh` put them in p
 | Firewall | Everything inbound is refused over IPv4 and IPv6, except SSH and the web ports. PostgreSQL, the API and Next.js listen on this server only. |
 | Repeated failed logins | fail2ban blocks an address after 4 failed SSH logins or 10 wrong website passwords, for an hour and longer each time. If you lock yourself out: `fail2ban-client unban <address>` from another connection or the provider's console. |
 | Websites | HTTPS only, the password in front of everything, a Content-Security-Policy that allows only this server, read-only requests, limits on size and time. |
-| Services | Each runs without any privileges, sees the system read-only and only its own processes, and has a memory limit: `systemd-analyze security 'salikums-*'`. |
+| Code | `/srv/salikums` belongs to an account that only builds. The services cannot change it, and root runs scripts only from its own copy, `/opt/salikums`. Whatever is on `main` in GitHub goes live with the next update, so protect that account with two-factor login. |
+| Services | The API and the websites have separate accounts. Each service runs without any privileges, sees the system read-only and only its own processes, and has a memory limit: `systemd-analyze security 'salikums-*'`. |
 | Database | Only the refresh knows a password and can change data. The API and the backup can only read; the weekly job can change only PVD's records (`deploy/database-roles.sql`). |
-| Updates | Security updates, Node.js and Caddy included, install every night. When one needs a restart, the server restarts at 04:05 or 05:05, unless a refresh or backup is running. |
+| Updates | Security updates install every night, also for Node.js and Caddy, whose sources may provide nothing else. When one needs a restart, the server restarts at 04:05 or 05:05, unless a refresh or backup is running. |
 | Logs | 60 days in the system log and two weeks of web requests, without search text or passwords. |
 | Disk | Nothing is refreshed with less than 25 GB free. |
 

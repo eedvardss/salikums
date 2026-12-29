@@ -10,6 +10,8 @@ bantime.maxtime = 1w
 
 [sshd]
 enabled = true
+# Also count visitors who give up after offering a wrong key.
+mode = aggressive
 maxretry = 4
 
 [salikums-login]

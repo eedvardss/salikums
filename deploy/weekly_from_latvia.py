@@ -19,10 +19,12 @@ program that launchd starts has that permission.
 import argparse
 import os
 import plistlib
+import re
 import socket
 import subprocess
 import sys
 import time
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -107,20 +109,41 @@ def wait_for_tunnel(tunnel):
     raise OSError("the SSH tunnel did not open in time")
 
 
+def week(dump):
+    """(year, week) of a dump called atlas-2027-01-03-0330.dump."""
+    return datetime.strptime(dump[6:16], "%Y-%m-%d").isocalendar()[:2]
+
+
 def fetch_backups(server):
-    """Copy the server's weekly dumps here and keep the newest. Nothing on the server can delete them."""
+    """Copy this week's dump here, and keep the last four weeks.
+
+    A hacked server could offer false dumps. So one that is here is never replaced, a week gets only one, and
+    dates in the future are refused: false ones would need four weeks to push out the good ones.
+    """
     os.umask(0o077)
     BACKUPS.mkdir(exist_ok=True)
-    subprocess.run(
-        ["rsync", "-t", "-e", " ".join(ssh(READER))]
-        + [f"{at(READER, server)}:/atlas-*.dump", f"{BACKUPS}/"],
-        check=True,
-    )
-    # Names sort by date. A dump that cannot be listed cannot be restored, so it must not push out an old one.
-    dumps = sorted(BACKUPS.glob("atlas-*.dump"))
-    subprocess.run(["pg_restore", "--list", dumps[-1]], check=True, stdout=subprocess.DEVNULL)
-    for old in dumps[:-KEEP]:
+    rsync = ["rsync", "-t", "-e", " ".join(ssh(READER))]
+    source = at(READER, server) + ":/"
+    listing = subprocess.run(
+        [*rsync, "--list-only", source], check=True, capture_output=True, text=True
+    ).stdout
+    offered = re.findall(r"\batlas-\d{4}-\d\d-\d\d-\d{4}\.dump$", listing, re.MULTILINE)
+    this_week = date.today().isocalendar()[:2]
+    if not offered or week(max(offered)) > this_week:
+        raise OSError("the server has no backup, or one from the future")
+    here = {week(dump.name) for dump in BACKUPS.glob("atlas-*.dump")}
+    newest = max(offered)
+    if week(newest) not in here:
+        partial = BACKUPS / "incoming"
+        subprocess.run([*rsync, source + newest, partial], check=True)
+        # A dump that cannot be listed cannot be restored.
+        subprocess.run(["pg_restore", "--list", partial], check=True, stdout=subprocess.DEVNULL)
+        partial.rename(BACKUPS / newest)
+    for old in sorted(BACKUPS.glob("atlas-*.dump"))[:-KEEP]:
         old.unlink()
+    # The backup runs every Sunday night; a server that stopped making them must not go unnoticed.
+    if date.today() - datetime.strptime(newest[6:16], "%Y-%m-%d").date() > timedelta(days=8):
+        raise OSError("the newest backup on the server is over a week old")
 
 
 def refresh_planning(server):
