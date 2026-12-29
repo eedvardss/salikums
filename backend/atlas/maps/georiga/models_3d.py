@@ -376,6 +376,16 @@ def triangle_footprint(triangles):
     return parts[0] if len(parts) == 1 else MultiPolygon(parts)
 
 
+def _roof_triangles(polygon):
+    try:
+        return shapely.get_parts(shapely.constrained_delaunay_triangles(polygon))
+    except GEOSException:
+        # GEOS cannot join some holes to their outline. Plain triangles may cut a corner of such a roof, which
+        # the overview level hardly shows; without them one building would stop the whole import.
+        triangles = shapely.get_parts(shapely.delaunay_triangles(polygon))
+        return triangles[shapely.contains(polygon, shapely.centroid(triangles))]
+
+
 def prism(footprint, base, height, tolerance=0.5):
     """Flat-roofed block of a footprint (EPSG:3059), for the coarse overview level."""
     shape = footprint.simplify(tolerance, preserve_topology=True)
@@ -391,7 +401,7 @@ def prism(footprint, base, height, tolerance=0.5):
                 upper1, upper2 = (x1, y1, top), (x2, y2, top)
                 triangles += [(lower1, lower2, upper2), (lower1, upper2, upper1)]
                 roof += [False, False]
-        for triangle in shapely.get_parts(shapely.constrained_delaunay_triangles(polygon)):
+        for triangle in _roof_triangles(polygon):
             corners = np.asarray(triangle.exterior.coords)[:3]
             triangles.append([(x, y, top) for x, y in corners])
             roof.append(True)

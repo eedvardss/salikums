@@ -415,3 +415,13 @@ def test_dtm_import_without_finite_heights_fails_instead_of_writing_infinity(sto
     with pytest.raises(ValueError, match="no finite heights"):
         import_3d_dtm.import_dtm(step=1.0)
     assert not list(store.glob("dtm-*")) and not g.DTM_PATH.exists()
+
+
+def test_overview_roof_survives_a_shape_geos_cannot_triangulate(monkeypatch):
+    def refuse(_polygon):
+        raise g.GEOSException("Unable to find shell join index with interior join line")
+
+    monkeypatch.setattr(g.shapely, "constrained_delaunay_triangles", refuse)
+    hole = [(4, 4), (6, 4), (6, 6), (4, 6)]
+    courtyard = g.Polygon([(0, 0), (10, 0), (10, 10), (0, 10)], [hole])
+    assert sum(t.area for t in g._roof_triangles(courtyard)) == pytest.approx(96)
