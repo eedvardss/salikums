@@ -12,6 +12,11 @@ import {
   type Tariff,
 } from "./use-place-utilities";
 import {
+  heatingNote,
+  overdueNote,
+  type HeatingNote,
+} from "../lib/map-heating-arrears";
+import {
   historicalArrearsLines,
   WATER_ARREARS_CAVEAT,
   type HistoricalLine,
@@ -134,7 +139,24 @@ function TariffRow({ tariff }: { tariff: Tariff }) {
   );
 }
 
-function DebtRow({ debt }: { debt: Debt }) {
+/** The heating list has no amount for this building: say why, with the list's date. */
+function HeatingNoteRow({ note }: { note: HeatingNote }) {
+  return (
+    <UtilityRow icon={Flame} title={note.headline} hint={note.caption}>
+      {note.paragraphs.map((paragraph) => (
+        <p key={paragraph}>{paragraph}</p>
+      ))}
+      {note.sourceUrl && (
+        <a href={note.sourceUrl} target="_blank" rel="noreferrer">
+          Rīgas Siltums · publicētais pārskats
+          <ArrowUpRight size={13} aria-hidden="true" />
+        </a>
+      )}
+    </UtilityRow>
+  );
+}
+
+function DebtRow({ debt, overdue }: { debt: Debt; overdue: string }) {
   return (
     <UtilityRow
       icon={debt.provider === "Rīgas ūdens" ? Droplets : Flame}
@@ -145,7 +167,7 @@ function DebtRow({ debt }: { debt: Debt }) {
           : "ēkas parāds"
       } uz ${dateLabel(debt.asOf)}`}
     >
-      {debt.stale && <p>{STALE}</p>}
+      {overdue && <p>{overdue}</p>}
       <UtilityFacts rows={[{ label: "Adrese avotā", value: debt.address }]} />
       {debt.kind === "repayment-agreement" && (
         <p>
@@ -179,9 +201,13 @@ export default function PlaceUtilities({
   const data = usePlaceUtilities(address);
   const history = data?.historicalWaterArrears ?? null;
   const historyLines = historicalArrearsLines(history);
+  const note = heatingNote(data?.heatingArrears);
   if (
     !data ||
-    (!data.tariffs.length && !data.debts.length && !historyLines.length)
+    (!data.tariffs.length &&
+      !data.debts.length &&
+      !note &&
+      !historyLines.length)
   )
     return null;
 
@@ -191,8 +217,13 @@ export default function PlaceUtilities({
         <TariffRow key={tariff.id} tariff={tariff} />
       ))}
       {data.debts.map((debt) => (
-        <DebtRow key={`${debt.provider}-${debt.sourceUrl}`} debt={debt} />
+        <DebtRow
+          key={`${debt.provider}-${debt.sourceUrl}`}
+          debt={debt}
+          overdue={overdueNote(data.heatingArrears)}
+        />
       ))}
+      {note && <HeatingNoteRow note={note} />}
       {history &&
         historyLines.map((line) => (
           <HistoricalArrears key={line.id} line={line} history={history} />

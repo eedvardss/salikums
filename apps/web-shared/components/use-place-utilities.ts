@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { HeatingArrears } from "../lib/map-heating-arrears";
 import type { HistoricalWaterArrears } from "../lib/map-water-arrears";
 
 export type Tariff = {
@@ -13,7 +14,6 @@ export type Tariff = {
   decisionUrl?: string | null;
 };
 export type Debt = {
-  stale?: boolean;
   provider: string;
   amount: number;
   asOf: string;
@@ -25,6 +25,8 @@ export type Debt = {
 type UtilityData = {
   tariffs: Tariff[];
   debts: Debt[];
+  /** Whether the building is in the heating list; null outside Rīga. */
+  heatingArrears?: HeatingArrears | null;
   /** A dated historical report, kept apart from the live debts above. */
   historicalWaterArrears?: HistoricalWaterArrears | null;
 };
