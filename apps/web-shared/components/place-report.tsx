@@ -105,6 +105,12 @@ export function PlaceFacts({
           ))}
         </dl>
       )}
+      {analysis?.cadastreUnavailable && (
+        <p className="map-caption" role="status">
+          Zemes un ēkas pamatdatus pašlaik nevar ielādēt — VZD kartes serviss
+          neatbild.
+        </p>
+      )}
 
       {busy && <CheckProgress done={analysis?.checks.length ?? 0} />}
     </>

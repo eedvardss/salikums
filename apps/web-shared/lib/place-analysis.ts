@@ -25,6 +25,8 @@ export type PlaceAnalysis = {
   point: PlacePoint;
   parcel: { reference: string; area: number | null } | null;
   building: { reference: string; facts: Fact[] } | null;
+  /** VZD did not answer, so a missing parcel or building is unknown, not absent. */
+  cadastreUnavailable: boolean;
   energy: { class: string; issued: string; valid: boolean } | null;
   checks: Check[];
   signals: Signal[];
@@ -467,6 +469,7 @@ export async function analysePlace(
     point,
     parcel: null,
     building: null,
+    cadastreUnavailable: false,
     energy: null,
     checks: [],
     signals: [],
@@ -493,6 +496,8 @@ export async function analysePlace(
       inspectCadastre("parcels", point.lng, point.lat, signal),
       inspectCadastre("buildings", point.lng, point.lat, signal),
     ]);
+    state.cadastreUnavailable =
+      parcel.status === "rejected" || building.status === "rejected";
     if (parcel.status === "fulfilled" && parcel.value) {
       const area = Number(parcel.value.areavalue);
       state.parcel = {

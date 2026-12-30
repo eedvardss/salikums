@@ -163,7 +163,8 @@ export default function MapPropertyContext({
   useEffect(() => {
     onSelectionChange(feature);
   }, [feature, onSelectionChange]);
-  const mapFacts = usePropertyMapFacts(feature);
+  const { facts: mapFacts, failed: mapFactsFailed } =
+    usePropertyMapFacts(feature);
 
   if (!context)
     return (
@@ -212,6 +213,12 @@ export default function MapPropertyContext({
           <button type="button" className={ui.more} onClick={profile.retry}>
             Mēģināt vēlreiz
           </button>
+        </p>
+      )}
+      {mapFactsFailed && (
+        <p className={ui.status}>
+          Daļu ēkas raksturlielumu pašlaik nevar ielādēt — VZD kartes serviss
+          neatbild.
         </p>
       )}
       <MapPropertyValue

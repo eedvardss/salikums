@@ -133,28 +133,36 @@ export function usePropertyRegisters(
   } as const;
 }
 
-/** The map service's facts about the object; null until loaded or when it has none. */
+/** The live map service's extra facts about a building, and whether that service failed. */
 export function usePropertyMapFacts(feature: PropertyFeature | null) {
   const [loaded, setLoaded] = useState<{
     reference: string;
     facts: Record<string, unknown> | null;
+    failed: boolean;
   } | null>(null);
   useEffect(() => {
     setLoaded(null);
-    if (!feature) return;
+    // Everything shown about a parcel comes from the stored cadastre.
+    if (feature?.properties.kind !== "buildings") return;
     const abort = new AbortController();
+    const { reference } = feature.properties;
     fetchPropertyFacts(
       feature,
       AbortSignal.any([abort.signal, AbortSignal.timeout(FACTS_TIMEOUT_MS)]),
     )
       .then((facts) => {
         if (!abort.signal.aborted)
-          setLoaded({ reference: feature.properties.reference, facts });
+          setLoaded({ reference, facts, failed: false });
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!abort.signal.aborted)
+          setLoaded({ reference, facts: null, failed: true });
+      });
     return () => abort.abort();
   }, [feature]);
-  return feature && loaded?.reference === feature.properties.reference
-    ? loaded.facts
-    : null;
+  const current =
+    feature && loaded?.reference === feature.properties.reference
+      ? loaded
+      : null;
+  return { facts: current?.facts ?? null, failed: current?.failed ?? false };
 }
