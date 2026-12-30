@@ -324,5 +324,14 @@ SOURCES = (
     Source(
         "address-register", ("atlas.addresses.import_register",), "monthly", "VZD address register"
     ),
+    Source(
+        "heating-arrears",
+        ("atlas.maps.context.import_heating_arrears",),
+        "daily",
+        "Rīgas Siltums",
+        "file:.runtime/utility-sources/heating-arrears/active.json",
+        timeout=600,
+        note="Monthly list, checked daily; matched to the last address register",
+    ),
 )
 BY_NAME = {s.name: s for s in SOURCES}

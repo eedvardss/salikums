@@ -114,7 +114,7 @@ def test_ru_publication_preserves_repayment_context_and_riga_scope():
 
 def test_publication_links_cannot_change_host_or_fetch_arbitrary_documents():
     html = '<a href="https://evil.example/paradi.pdf">report</a><a href="/sites/default/files/page_file/paradi_uz_01_09_2026.pdf">report</a><a href="/admin/paradi.pdf">report</a>'
-    result = utilities._pdf_links(html, utilities.RS_PAGE, "rs")
+    result = utilities.pdf_links(html, utilities.RS_PAGE, "rs")
     assert result == [
         (
             "https://www.rs.lv/sites/default/files/page_file/paradi_uz_01_09_2026.pdf",
@@ -123,45 +123,22 @@ def test_publication_links_cannot_change_host_or_fetch_arbitrary_documents():
     ]
 
 
-def test_context_uses_exact_locality_and_does_not_request_debts_outside_riga(monkeypatch):
+def test_context_uses_the_exact_locality(monkeypatch):
     monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
-    calls = []
-
-    def debt(provider):
-        calls.append(provider)
-        raise RuntimeError("Unavailable")
-
-    monkeypatch.setattr(utilities, "_debts", debt)
     result = utilities.utilities_for_address(
         "Koraļļparauga iela 9, Katlakalns, Ķekavas pag., Ķekavas nov."
     )
     assert [t["territory"] for t in result["tariffs"]] == ["Katlakalns"]
-    assert result["debts"] == []
-    assert calls == []
-    result = utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
-    assert result["debts"] == []
-    assert {s["name"] for s in result["sources"] if s["status"] == "unavailable"} == {
-        "Rīgas Siltums"
-    }
+    assert result["debts"] == [] and result["heatingArrears"] is None
 
 
-def test_public_mode_omits_unlicensed_debt_lists_until_permission_is_recorded(monkeypatch):
-    monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
-    calls = []
+def test_unavailable_tariffs_do_not_hide_the_rest(monkeypatch):
+    def offline():
+        raise TimeoutError("Test network unavailable")
 
-    def debt(provider):
-        calls.append(provider)
-        return {"snapshots": [], "source": {"name": provider}}
-
-    monkeypatch.setattr(utilities, "_debts", debt)
-    monkeypatch.setenv("ATLAS_PUBLIC_MODE", "true")
-    monkeypatch.delenv("ATLAS_UTILITY_DEBTS_APPROVED", raising=False)
-    result = utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
-    assert calls == [] and result["debts"] == []
-    assert {s["name"] for s in result["sources"]} == {"SPRK"}
-    monkeypatch.setenv("ATLAS_UTILITY_DEBTS_APPROVED", "true")
-    utilities.utilities_for_address("Testa iela 1, Rīga, LV-1001")
-    assert sorted(calls) == ["rs"]  # Rīgas ūdens is paused: its debt list is no longer published
+    monkeypatch.setattr(utilities, "_tariffs", offline)
+    result = utilities.utilities_for_address("Testa iela 1, Jelgava")
+    assert result["sources"] == [{"name": "SPRK", "status": "unavailable"}]
 
 
 def test_tariff_endpoint_clips_to_bbox_and_rejects_invalid_bounds(monkeypatch):
@@ -181,40 +158,6 @@ def test_tariff_endpoint_clips_to_bbox_and_rejects_invalid_bounds(monkeypatch):
         client.get("/api/v1/map/utilities/tariffs", params={"bbox": "25,56,24,57"}).status_code
         == 400
     )
-
-
-def test_similar_building_numbers_never_inherit_each_others_debts(monkeypatch):
-    monkeypatch.setattr(utilities, "_tariffs", lambda: utilities.parse_tariffs(_tariff_html()))
-    d = date.today().replace(day=1).strftime("%d.%m.%Y")
-    snapshot = utilities.parse_debts(
-        f"Parādi uz {d}\nPiemēru iela 48     123.45\nPiemēru iela 48A     987.65\nPiemēru iela 49     -50.00\nPiemēru iela 50     0.00",
-        "https://www.rs.lv/example.pdf",
-        "rs",
-    )
-    monkeypatch.setattr(
-        utilities,
-        "_debts",
-        lambda provider: {
-            "snapshots": [snapshot] if provider == "rs" else [],
-            "source": {"name": provider},
-        },
-    )
-    for address, expected in [
-        ("Piemēru iela 48, Rīga", 123.45),
-        ("Piemēru iela 48A, Rīga", 987.65),
-        ("Piemēru iela 48 - 2, Rīga", 123.45),
-    ]:
-        result = utilities.utilities_for_address(address)
-        assert [d["amount"] for d in result["debts"]] == [expected]
-        assert result["debts"][0]["scope"] == "building-total"
-    for address in [
-        "Piemēru iela 48-2, Rīga",
-        "Piemēru iela 48, Rīgas nov.",
-        "Piemēru iela 48, Jelgava",
-        "Piemēru iela 49, Rīga",
-        "Piemēru iela 50, Rīga",
-    ]:
-        assert utilities.utilities_for_address(address)["debts"] == []
 
 
 def test_ru_repayment_balance_is_not_mislabelled_as_an_overdue_total():

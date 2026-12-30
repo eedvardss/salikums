@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from atlas.addresses.context import BUILDING_RESOURCE
-from atlas.maps.context import building_identity, utilities, water_arrears
+from atlas.maps.context import building_identity, heating_arrears, utilities, water_arrears
 from atlas.maps.context import import_water_arrears as importer
 from atlas.maps.context import water_arrears_fixture as fixture
 from atlas.maps.context import water_arrears_report as report
@@ -501,16 +501,13 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
     _publish_fixture(env)
     monkeypatch.setenv("ATLAS_ALLOW_FIXTURE_LAYERS", "true")
     monkeypatch.setattr(utilities, "_tariffs", lambda: {"records": [], "source": {"name": "SPRK"}})
-    monkeypatch.setattr(
-        utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}}
-    )
+    monkeypatch.setattr(heating_arrears, "lookup", lambda address: None)
     body = (
         _client()
         .get("/api/v1/map/utilities", params={"address": "Testupes iela 14, Rīga, LV-1004"})
         .json()
     )
-    assert body["debts"] == []  # live debts are untouched
-    assert utilities.DEBT_PROVIDERS == ("rs",)
+    assert body["debts"] == []  # the heating list's debts are untouched
     history = body["historicalWaterArrears"]
     assert history["status"] == "listed" and history["fixture"] is True
     debt, repayment = history["records"]
@@ -534,9 +531,7 @@ def test_utility_response_carries_the_historical_report_separately(env, monkeypa
 
 def test_no_loaded_report_leaves_the_place_panel_field_empty(env, monkeypatch):
     monkeypatch.setattr(utilities, "_tariffs", lambda: {"records": [], "source": {"name": "SPRK"}})
-    monkeypatch.setattr(
-        utilities, "_debts", lambda provider: {"snapshots": [], "source": {"name": provider}}
-    )
+    monkeypatch.setattr(heating_arrears, "lookup", lambda address: None)
     assert (
         utilities.utilities_for_address("Testupes iela 14, Rīga, LV-1004")["historicalWaterArrears"]
         is None

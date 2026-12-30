@@ -1,9 +1,9 @@
-"""Official service-area heat tariffs and dated building-level utility debts.
+"""Official service-area heat tariffs, the readers for building-debt reports and the place lookup.
 
 Provider publications are fixed, anonymous URLs. No resident or apartment debt
 records are collected. Missing/ambiguous addresses never become zero debt.
-The debt lists carry no reuse licence: a public deployment omits them until the
-operator records the providers' permission (ATLAS_UTILITY_DEBTS_APPROVED=true).
+Tariffs are fetched here when needed; debt reports are imported separately
+(``import_heating_arrears``, ``import_water_arrears``) and only read here.
 """
 
 import json
@@ -12,7 +12,6 @@ import re
 import threading
 import time
 from collections import namedtuple
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from html import unescape
@@ -28,11 +27,10 @@ from pypdf import PdfReader
 
 from ...core.crawler import USER_AGENT
 from ...core.paths import RUNTIME
-from ...core.publication import source_approved
 from ..cache import write_atomic
 from ..tiles import parse_bbox
+from . import heating_arrears, water_arrears
 from . import tariff_areas as context_tariff_areas
-from . import water_arrears
 from .building_identity import building_key, normalise
 
 router = APIRouter()
@@ -41,22 +39,18 @@ TARIFF_DATA = (
     "https://infogram.com/siltumenergijas-apgades-pakalpojumu-tarifu-karte-1hxr4zloongo6yo"
 )
 RS_PAGE = "https://www.rs.lv/saturs/daudzdzivoklu-maju-ipasnieku-paradi"
+# Paused: the Rīgas ūdens list vanished with its Oct/Nov 2026 site rebuild (the page now redirects to the
+# homepage). The parser still reads the last published format; see docs/utility-data-sources.md.
 RU_PAGE = "https://www.rigasudens.lv/lv/maksajumu-paradi-daudzdzivoklu-majas"
-# Building debts are shown only for these providers. Rīgas ūdens is paused: its list vanished with the
-# Oct/Nov 2026 site rebuild (RU_PAGE now redirects to the homepage). Its parser still reads the last
-# published format; see docs/utility-data-sources.md before switching it back on.
-DEBT_PROVIDERS = ("rs",)
 _MAX_BYTES = 8 * 1024 * 1024
 _TTL = 6 * 3600
 _STALE_TTL = 24 * 3600
 _RETRY_TTL = 10
 _CACHE_DIR = RUNTIME / "utility-sources"
 _LOG = logging.getLogger(__name__)
-_PROVIDERS = {"tariffs": "SPRK", "rs": "Rīgas Siltums", "ru": "Rīgas ūdens"}
 _UNAVAILABLE = {"Cache-Control": "no-store", "Retry-After": "10"}
 _CACHE = {}
-_LOCKS = {key: threading.Lock() for key in ("tariffs", "rs", "ru")}
-_POOL = ThreadPoolExecutor(max_workers=3, thread_name_prefix="utility-source")
+_LOCKS = {"tariffs": threading.Lock()}
 
 
 class _SameHostRedirect(HTTPRedirectHandler):
@@ -74,7 +68,7 @@ class _SameHostRedirect(HTTPRedirectHandler):
 _HTTP = build_opener(_SameHostRedirect())
 
 
-def _fetch(url):
+def fetch(url):
     host = urlsplit(url).hostname
     if urlsplit(url).scheme != "https" or host not in {
         "infogram.com",
@@ -127,17 +121,13 @@ def _read_snapshot(key):
         envelope = json.loads(path.read_text())
         value = envelope["data"]
         source = value["source"]
-        expected_url = {"tariffs": TARIFF_PAGE, "rs": RS_PAGE, "ru": RU_PAGE}[key]
         if (
             envelope.get("version") != 1
-            or source.get("url") != expected_url
+            or source.get("url") != TARIFF_PAGE
             or _snapshot_age(value) is None
         ):
             return None
-        if key == "tariffs":
-            if not isinstance(value.get("records"), list) or not 0 < len(value["records"]) <= 2000:
-                return None
-        elif not isinstance(value.get("snapshots"), list) or not 0 < len(value["snapshots"]) <= 3:
+        if not isinstance(value.get("records"), list) or not 0 < len(value["records"]) <= 2000:
             return None
         return value
     except (OSError, KeyError, TypeError, ValueError):
@@ -157,7 +147,7 @@ def _write_snapshot(key, value):
 
 
 def _cached(key, loader):
-    # Three provider keys only. Fresh verified disk data survive dev restarts;
+    # Fresh verified disk data survive dev restarts;
     # an expired snapshot is used for at most 24h and explicitly marked stale.
     with _LOCKS[key]:
         cached = _CACHE.get(key)
@@ -285,7 +275,7 @@ def parse_tariffs(html):
 
 
 def _tariffs():
-    return _cached("tariffs", lambda: parse_tariffs(_fetch(TARIFF_DATA).decode("utf-8")))
+    return _cached("tariffs", lambda: parse_tariffs(fetch(TARIFF_DATA).decode("utf-8")))
 
 
 class _Links(HTMLParser):
@@ -310,7 +300,7 @@ class _Links(HTMLParser):
             self.href = None
 
 
-def _pdf_links(html, page, provider):
+def pdf_links(html, page, provider):
     parsed = _Links()
     parsed.feed(html)
     links = []
@@ -432,64 +422,34 @@ def pdf_pages(raw, max_pages=150):
     return [page.extract_text(extraction_mode="layout") for page in reader.pages]
 
 
-def _debts(provider):
-    page = RS_PAGE if provider == "rs" else RU_PAGE
-
-    def load():
-        docs = _pdf_links(_fetch(page).decode("utf-8"), page, provider)
-        snapshots = []
-        for url, kind in docs:
-            text = "\n".join(pdf_pages(_fetch(url)))
-            snapshots.append(parse_debts(text, url, provider, kind))
-        return {
-            "snapshots": snapshots,
-            "source": {
-                "name": _PROVIDERS[provider],
-                "url": page,
-                "fetchedAt": _now(),
-                "asOf": max(s["asOf"] for s in snapshots),
-            },
-        }
-
-    return _cached(provider, load)
+def _tariffs_for(address):
+    """The tariffs of the address's locality and the state of their source."""
+    try:
+        result = _tariffs()
+    except Exception as exc:  # noqa: BLE001 - the rest of the panel still answers
+        _LOG.warning("Tariffs could not be loaded (%s): %s", type(exc).__name__, exc)
+        return [], {"name": "SPRK", "status": "unavailable"}
+    stale = bool(result["source"].get("stale"))
+    localities = {_locality(part) for part in address.split(",")}
+    tariffs = [
+        {**{k: v for k, v in row.items() if k != "geometry"}, "stale": stale}
+        for row in result["records"]
+        if _locality(row["territory"]) in localities
+    ]
+    return tariffs, {**result["source"], "status": "stale" if stale else "available"}
 
 
 def utilities_for_address(address):
-    locality_tokens = {_locality(part) for part in address.split(",")}
-    key = building_key(address, require_riga=True)
-    jobs = {"tariffs": _POOL.submit(_tariffs)}
-    if key and source_approved("ATLAS_UTILITY_DEBTS_APPROVED"):
-        jobs.update({provider: _POOL.submit(_debts, provider) for provider in DEBT_PROVIDERS})
-    tariffs, debts, sources = [], [], []
-    for name, future in jobs.items():
-        try:
-            result = future.result(timeout=28)
-        except Exception as exc:  # noqa: BLE001 - a failed refresh keeps the last good data
-            _LOG.warning(
-                "Utility context source %s could not complete (%s): %s",
-                name,
-                type(exc).__name__,
-                exc,
-            )
-            sources.append({"name": _PROVIDERS[name], "status": "unavailable"})
-            continue
-        stale = bool(result["source"].get("stale"))
-        sources.append({**result["source"], "status": "stale" if stale else "available"})
-        if name == "tariffs":
-            tariffs = [
-                {**{k: v for k, v in row.items() if k != "geometry"}, "stale": stale}
-                for row in result["records"]
-                if _locality(row["territory"]) in locality_tokens
-            ]
-        else:
-            for snapshot in result["snapshots"]:
-                if row := snapshot["records"].get(key):
-                    debts.append({**row, "stale": stale})
-    # A separate, explicitly dated historical report; never mixed into the live debts above.
+    tariffs, source = _tariffs_for(address)
+    heating = heating_arrears.lookup(address)
+    record = heating.pop("record", None) if heating else None
     return {
         "tariffs": tariffs,
-        "debts": debts,
-        "sources": sources,
+        "debts": [record] if record else [],
+        "sources": [source],
+        # Whether the building is in the dated list, so that a missing amount never reads as no debt.
+        "heatingArrears": heating,
+        # A separate, explicitly dated historical report; never mixed into the debts above.
         "historicalWaterArrears": water_arrears.lookup(address),
     }
 

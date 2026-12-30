@@ -165,11 +165,12 @@ runuser -u salikums -- .venv/bin/python -m atlas.refresh approve \
   cadastre nature-environment nature-vectors environment-vectors noise noise-partitions floods \
   forest forest-stands property-deals property-index map-prices map-summaries \
   georiga georiga-3d-lod2 georiga-3d-lod1 georiga-3d-dtm \
-  parcel-lockers map-mobility map-departures address-register
+  parcel-lockers map-mobility map-departures address-register heating-arrears
 runuser -u salikums -- .venv/bin/python -m atlas.refresh list
 ```
 
-These are all 44 sources that worked on 24 December 2026 and answer from abroad. The run history comes
+These are the 45 sources that work and answer from abroad (checked on 24 December 2026, `heating-arrears` on
+30 December). The run history comes
 along with the copied data, so each source runs when its own cadence is up, not all at once. To stop one,
 use `revoke` instead of `approve`.
 
